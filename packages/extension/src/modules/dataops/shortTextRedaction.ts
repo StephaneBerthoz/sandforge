@@ -118,6 +118,7 @@ import {
 } from './textRedaction.js';
 import { apartFrom, changed, countUpTo, type Change } from './textReading.js';
 import { onceOfEach } from './readOnce.js';
+import { withoutAThing } from './valuesOfAThing.js';
 import { addressesIn, linksOf } from './webAddresses.js';
 import { withoutAccents, type WordsAsWritten } from './wordsAsWritten.js';
 import { joinedRead, withWordsCut } from './wordsCut.js';
@@ -637,8 +638,9 @@ export function redactShortText(text: string, options: ShortTextOptions): string
   const { names } = options;
   const reading = encodedRead(text);
   const decoded = reading?.text ?? text;
-  const known = lookedFor([...(options.known ?? []), ...(names?.companies ?? [])]);
-  const beside = namesBeside(options.known ?? []);
+  const its = names ? withoutAThing(options.known ?? []) : (options.known ?? []);
+  const known = lookedFor([...its, ...(names?.companies ?? [])]);
+  const beside = namesBeside(its);
   const { digest, addressOf, numberOf } = options;
   /** What the run writes over the record's addresses, in lower case, and over any other. */
   const own = {

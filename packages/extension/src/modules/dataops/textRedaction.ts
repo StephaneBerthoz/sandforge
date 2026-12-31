@@ -133,6 +133,7 @@ import {
   type Reading,
 } from './textReading.js';
 import { inBothWays, onceOfEach } from './readOnce.js';
+import { withoutAThing } from './valuesOfAThing.js';
 import { addressesIn, linksOf } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 import { isWithinAWord, joinedRead, mayBeCut, withWordsCut } from './wordsCut.js';
@@ -1059,7 +1060,7 @@ function oneOfSeveral(key: string, value: string, replacement: string): string |
 
 /** The record's values sorted by how each is found in a text. */
 function knownOf({
-  known: own = [],
+  known: held = [],
   names,
   addresses = [],
   addressOf = (_address, drawn) => drawn,
@@ -1068,6 +1069,7 @@ function knownOf({
   encoded = machines,
   isTheirs,
 }: RedactionOptions): Known {
+  const own = encoded && names ? withoutAThing(held) : held;
   const known: Known = {
     addressOf,
     numberOf,
@@ -1569,8 +1571,12 @@ export function knownValuesLeftIn<V extends KnownValue>(
       ? linesReadIn(withoutWritten(text, values, encoded), true).map(asLookedUp)
       : []),
   ].map((read) => ({ read, plain: withoutAccents(read, encoded) }));
-  return values.filter((value) =>
-    readings.some(({ read, plain }) => holdsValue(read, plain, value, encoded)),
+  // The name of a contact typed for a service is looked for whole, as redact does (`ownNamesLeftIn`).
+  const alone = encoded ? new Set<KnownValue>(withoutAThing(values)) : undefined;
+  return values.filter(
+    (value) =>
+      alone?.has(value) !== false &&
+      readings.some(({ read, plain }) => holdsValue(read, plain, value, encoded)),
   );
 }
 

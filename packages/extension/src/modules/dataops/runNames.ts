@@ -129,6 +129,7 @@ import {
 import { byFirstWord, NamedSoFar, type ByFirstWord } from './namedSoFar.js';
 import { isSomeoneTypedWhole, saysAPerson } from './nameOfAPerson.js';
 import { isAPatronymic, lastNamesPast } from './namesBetween.js';
+import { saysAThing, type SaysAThing } from './namesOfAThing.js';
 import { nameCutIn, NamesByTheirStart, type HeldThere, type NameCut } from './namesCutShort.js';
 import {
   areLookedForTogether,
@@ -283,8 +284,10 @@ interface Kept {
   first: string | null;
   last: string | null;
   whole?: string | null;
-  /** Whether a name held whole says no one, "Microsoft Teams": neither of its words is looked for alone. */
+  /** Whether a name says no one, "Microsoft Teams": neither of its words is looked for alone. */
   isNoOne?: true;
+  /** What its two words say of a service, a role or a place, "Help Desk" (`namesOfAThing.ts`). */
+  says?: SaysAThing;
   /** Their middle name, folded. */
   middle?: string;
   next?: Kept;
@@ -338,6 +341,8 @@ const MAY_BE_SOMEONE = /^(?:00[135Q]|a)/;
 interface Whole {
   firsts: readonly string[];
   lasts: readonly string[];
+  /** What they say of a thing, where they are no one's. */
+  says?: SaysAThing | undefined;
   /** The last name as it is written, where another may be read of it (`lastNamesInUse.ts`). */
   last?: string;
 }
@@ -572,11 +577,19 @@ function nameTypedAsALast(last: string, fold?: Fold): Whole | undefined {
   return read && isSomeoneTypedWhole(read.firsts, read.lasts) ? read : undefined;
 }
 
-/** Whether a last name is someone's whole name, their first one being empty. */
+/** A name of two words or more that is a service's, a role's or a place's, by its first word and the others: "Help Desk". */
+function thingTypedWhole(name: string, fold?: Fold): Whole | undefined {
+  const [first, ...others] = wordsOfName(name, fold);
+  if (others.length === 0 || others.length > LAST_WORDS) return undefined;
+  if (saysAThing([first], others) !== 'thing') return undefined;
+  return { firsts: [first], lasts: others, says: 'thing' };
+}
+
+/** Whether a last name is someone's whole name, or a service's, their first one being empty. */
 export const isAWholeName = (first: unknown, last: unknown): last is string =>
   typeof last === 'string' &&
   (typeof first !== 'string' || first.trim() === '') &&
-  nameTypedAsALast(last) !== undefined;
+  (nameTypedAsALast(last) ?? thingTypedWhole(last)) !== undefined;
 
 /** A last name whoever a value names is called by, besides that of the two names it holds. */
 interface OtherLast {
@@ -639,6 +652,10 @@ function isTheirs(sender: Whole, name: string, address: unknown): boolean {
   return read !== undefined && isNamedByTheirAddress(read.firsts, read.lasts, address);
 }
 
+/** Whether a name held whole says no one: a tool, a service, a place. */
+const isNoPerson = ({ firsts, lasts, says }: Whole): boolean =>
+  says === 'thing' || saysAPerson(firsts, lasts) === undefined;
+
 /** No letter of Japan, China or Korea comes before it, those a decomposed one is made of apart. */
 const BEFORE_THOSE_LETTERS = 0x10ff;
 
@@ -652,8 +669,12 @@ const lookedForNoOne = (): Looked => ({
   inUse: new Map(),
 });
 
-/** Have a text read for the names that begin with the first word of each of the two. */
-function beginWith(looked: Looked, { firsts, lasts, last: held }: Whole): void {
+/**
+ * Have a text read for the names that begin with the first word of each of
+ * the two. Those of a thing are looked for as they are held, and never run
+ * together: "Kundenservice" is a word.
+ */
+function beginWith(looked: Looked, { firsts, lasts, last: held, says }: Whole): void {
   const { begins, goesOn, together, inOneWord, inUse, letters } = looked;
   const add = (word: string, bit: number): void => {
     const bits = begins.get(word) ?? 0;
@@ -665,6 +686,7 @@ function beginWith(looked: Looked, { firsts, lasts, last: held }: Whole): void {
   for (const words of [firsts, lasts]) {
     for (let at = 1; at < words.length; at++) goesOn.add(words[at]);
   }
+  if (says === 'thing') return;
   for (const other of held === undefined ? [] : otherLastNamesOf(held, wordsOfName)) {
     if (other.length > LAST_WORDS) continue;
     const written = keyOf(firsts, other);
@@ -704,6 +726,9 @@ export class RunNames {
 
   /** The last name of each, by it and by the id of their record. */
   private readonly lasts = new LastNamesOfTheRun();
+
+  /** The contacts typed for a service or a place, by their id, each with what `people` has them by. */
+  private readonly things = new Map<string, { key: string; kept: Kept }>();
 
   /** The names senders gave, each as written: undefined for one the run writes as read. */
   private readonly senders = new Map<string, Sender | undefined>();
@@ -830,15 +855,23 @@ export class RunNames {
     if (typeof last !== 'string' || isPlaceholder(last)) return;
     const lasts = lastNameWords(last, this.fold);
     if (!lasts) return;
-    const firsts =
-      typeof first === 'string' && !isPlaceholder(first)
-        ? firstNameWords(first, this.fold)
-        : undefined;
+    const isHeld = typeof first === 'string' && !isPlaceholder(first);
+    const firsts = isHeld ? firstNameWords(first, this.fold) : undefined;
+    const thing = isHeld ? this.thingOf(`${first} ${last}`) : undefined;
+    if (thing) {
+      // "Service Client", whose first word is the first name of no one, stays in its own texts too.
+      this.keepAThing(person.id, firsts ? thing : undefined, () => {
+        const names = written();
+        return names.first === first && names.last === last ? undefined : names;
+      });
+      return;
+    }
     if (!firsts) {
       this.keepLastAlone(person.id, last, lasts, written);
       return;
     }
-    this.keep(person.id, { firsts, lasts, last: withPlainSeparators(last) }, () => {
+    const says = this.saysOf(firsts, lasts);
+    this.keep(person.id, { firsts, lasts, last: withPlainSeparators(last), says }, () => {
       const names = written();
       if (names.first === first && names.last === last) return undefined;
       if (names.last !== last) {
@@ -860,8 +893,47 @@ export class RunNames {
         typeof person.middle === 'string'
           ? wordsOfName(person.middle, this.fold).join(' ')
           : undefined;
-      return { id: person.id, ...names, ...(middle ? { middle } : {}) };
+      return {
+        id: person.id,
+        ...names,
+        ...(middle ? { middle } : {}),
+        ...(says ? { says } : {}),
+      };
     });
+  }
+
+  /** What a name is a service's, a role's or a place's by; undefined by the rules someone wrote, whose texts are read as they were. */
+  private thingOf(name: string): Whole | undefined {
+    return this.everyLetter ? thingTypedWhole(name, this.fold) : undefined;
+  }
+
+  /** What two names say that are a service's or a place's, likewise. */
+  private saysOf(firsts: readonly string[], lasts: readonly string[]): SaysAThing | undefined {
+    return this.everyLetter ? saysAThing(firsts, lasts) : undefined;
+  }
+
+  /**
+   * Take a contact typed for a service, a role or a place: looked for by all
+   * of its words, in the texts about that contact. "Desk" and "Order" alone
+   * are said of anything there too.
+   *
+   * @param read - Its words; absent where no text is read for them.
+   */
+  private keepAThing(
+    id: string,
+    read: Whole | undefined,
+    written: () => Partial<Kept> | undefined,
+  ): void {
+    const make = (): Kept | undefined => {
+      const names = written();
+      if (!names) return undefined;
+      const kept: Kept = { id, first: null, last: null, ...names, isNoOne: true, says: 'thing' };
+      this.things.set(idKey(id), { key: read ? keyOf(read.firsts, read.lasts) : '', kept });
+      return kept;
+    };
+    if (read) this.keep(id, read, make);
+    else if (this.kept >= this.most) this.past.people = true;
+    else if (!this.things.has(idKey(id)) && make()) this.kept++;
   }
 
   /**
@@ -873,7 +945,7 @@ export class RunNames {
     this.eachOfACouple(name, written, (one, its) => this.addWhole(id, one, its));
     this.taken++;
     const about = idKey(id);
-    const read = wholeName(name, this.fold);
+    const read = this.wholeOf(name);
     for (const one of this.othersOf(name, read, written)) {
       this.lasts.addByField(about, one);
       if (!read && !one.titled) this.lasts.add(undefined, one.last.split(' '), one.written);
@@ -884,9 +956,17 @@ export class RunNames {
       this.keep(id, read, () => {
         const whole = written();
         if (whole === name) return undefined;
-        const titled = saysAPerson(read.firsts, read.lasts) === undefined;
+        const titled = isNoPerson(read);
         this.lasts.add(undefined, read.lasts, lastOfWhole(whole), { titled });
-        return { id, first: null, last: null, whole, ...(titled ? { isNoOne: true } : {}) };
+        const { says } = read;
+        return {
+          id,
+          first: null,
+          last: null,
+          whole,
+          ...(titled ? { isNoOne: true } : {}),
+          ...(says ? { says } : {}),
+        };
       });
     }
     const kept = person(this.everywhere, key, new Set([about]));
@@ -956,12 +1036,23 @@ export class RunNames {
     }
     const names = written();
     if (names.last === last) return;
+    const thing = this.thingOf(last);
+    if (thing) {
+      this.keepAThing(id, thing, () => ({ whole: names.last ?? names.first }));
+      return;
+    }
     this.lasts.add(idKey(id), lasts, names.last, { spelled: this.spelled(last) });
     this.kept++;
     const whole = nameTypedAsALast(last, this.fold);
     if (whole) {
       this.lookFor(whole, { id, first: null, last: null, whole: names.last ?? names.first });
     }
+  }
+
+  /** The two names of a value held whole, with what they say of a thing. */
+  private wholeOf(name: unknown): Whole | undefined {
+    const read = wholeName(name, this.fold);
+    return read && { ...read, says: this.saysOf(read.firsts, read.lasts) };
   }
 
   /** Look for someone in every text by their two names, after those who have the same. */
@@ -998,7 +1089,7 @@ export class RunNames {
     const sender = this.senderOf(name, written);
     const others = this.othersOfASender(name, written);
     if (!sender && others.length === 0) return;
-    if (sender && isTheirs(sender, String(name), address)) {
+    if (sender && sender.says !== 'thing' && isTheirs(sender, String(name), address)) {
       sender.theirs = true;
       this.lookEverywhereFor(sender);
     }
@@ -1028,7 +1119,7 @@ export class RunNames {
 
   /** A sender by the name they gave, each name kept once: every email of one holds it again. */
   private senderOf(name: unknown, written: () => string | null): Sender | undefined {
-    const read = wholeName(name, this.fold);
+    const read = this.wholeOf(name);
     if (!read || typeof name !== 'string') return undefined;
     if (this.senders.has(name)) return this.senders.get(name);
     if (this.kept >= this.most) {
@@ -1036,8 +1127,11 @@ export class RunNames {
       return undefined;
     }
     const whole = written();
+    const says = read.says ? { says: read.says } : {};
     const sender =
-      whole === name ? undefined : { ...read, kept: { id: '', first: null, last: null, whole } };
+      whole === name
+        ? undefined
+        : { ...read, kept: { id: '', first: null, last: null, whole, ...says } };
     this.senders.set(name, sender);
     if (sender) this.kept++;
     return sender;
@@ -1161,7 +1255,7 @@ export class RunNames {
       last = last.next;
     }
     // Known by their record alone: the texts about them are read for each name by itself.
-    if (isPastTheSame && this.lasts.has(idKey(id))) return;
+    if (isPastTheSame && (this.lasts.has(idKey(id)) || this.things.has(idKey(id)))) return;
     if (this.kept >= this.most) {
       this.past.people = true;
       return;
@@ -1197,7 +1291,10 @@ export class RunNames {
 
   /** Whether a record, by its key, is someone it holds. */
   private isSomeone(key: string): boolean {
-    return MAY_BE_SOMEONE.test(key) && (this.called.has(key) || this.lasts.of(key).length > 0);
+    return (
+      MAY_BE_SOMEONE.test(key) &&
+      (this.called.has(key) || this.things.has(key) || this.lasts.of(key).length > 0)
+    );
   }
 
   /**
@@ -1786,8 +1883,10 @@ export class RunNames {
       isAbout: ({ id }) => id === '' || around.about.has(idKey(id)),
     });
     return pairs.flatMap(({ who, first, last, isSure, isLabelled }) => {
-      if (isSure === doubtful) return [];
-      const { whole } = who;
+      const { whole, says } = who;
+      // "Purchase;Order" are two columns, whoever is typed for it.
+      if (says === 'thing' && !isLabelled && !around.about.has(idKey(who.id))) return [];
+      if ((isSure && (isLabelled || !says)) === doubtful) return [];
       const names = [
         whole === undefined ? who.first : firstOfWhole(whole),
         whole === undefined ? who.last : lastOfWhole(whole),
@@ -2012,9 +2111,14 @@ export class RunNames {
     }
     for (let at = 1; at < count; at++) {
       const [one, other] = [words.slice(0, at), words.slice(at)];
-      const kept = person(this.everywhere, keyOf(one, other), about);
-      const turned = kept ?? person(this.everywhere, keyOf(other, one), about);
+      const whose = (key: string): Kept | undefined =>
+        this.thingAbout(key, about) ?? person(this.everywhere, key, about);
+      const kept = whose(keyOf(one, other));
+      const turned = kept ?? whose(keyOf(other, one));
       if (!turned) continue;
+      // "Purchase order", the subject of anyone's case.
+      const isTheirs = about.has(idKey(turned.id)) && read.areCapitals(0, count - 1);
+      if (turned.says && !isTheirs) continue;
       const between = text.slice(ends[at - 1], starts[at]);
       const [before, after] = kept ? [kept.first, kept.last] : [turned.last, turned.first];
       return { start, end, replacement: composed(before, between, after, turned) };
@@ -2050,7 +2154,7 @@ export class RunNames {
       between?: string,
     ): Kept | undefined => {
       const key = `${first}|${last}`;
-      const kept = person(looked, key, about, between);
+      const kept = this.thingAbout(key, about) ?? person(looked, key, about, between);
       if (kept || !read.everyForm || !looked.inUse.has(key)) return kept;
       const own = last.slice(last.lastIndexOf(' ') + 1);
       const ownAt = lastAt + last.split(' ').length - 1;
@@ -2060,7 +2164,10 @@ export class RunNames {
         : undefined;
     };
     const isName = (first: number, length: number, from: number, end: number, kept: Kept) => {
-      const reading = read.reads(first, length, from, end, isAbout(kept));
+      const reading =
+        kept.says && read.everyForm
+          ? read.readsTheThing(first, from, end, isAbout(kept), kept.says)
+          : read.reads(first, length, from, end, isAbout(kept));
       return reading === 'name' || (doubtful && reading === 'doubt');
     };
     const take = (
@@ -2147,6 +2254,16 @@ export class RunNames {
       this.matchDeclined(looked, read, at, about, doubtful) ??
       ((bits & TOGETHER) === 0 ? undefined : togetherAt(looked, read, at, about))
     );
+  }
+
+  /** The contact typed for a service of that name whom a text is about: many a run holds, one for each account. */
+  private thingAbout(key: string, about: About): Kept | undefined {
+    if (this.things.size === 0) return undefined;
+    for (const id of about) {
+      const thing = this.things.get(id);
+      if (thing?.key === key) return thing.kept;
+    }
+    return undefined;
   }
 
   /**
@@ -2490,14 +2607,17 @@ function lastOfWhole(whole: string | null | undefined): string | null {
  * @param everyLetter - As {@link initialsAs} takes it.
  */
 function aloneOf(
-  { firsts, lasts }: Whole,
+  { firsts, lasts, says: thing }: Whole,
   kept: Kept,
   {
     isTheirsByIt = false,
     everyLetter = true,
   }: { isTheirsByIt?: boolean; everyLetter?: boolean } = {},
 ): Alone {
-  const says = saysAPerson(firsts, lasts) ?? (isTheirsByIt ? 'both' : undefined);
+  const says =
+    thing === 'thing'
+      ? undefined
+      : (saysAPerson(firsts, lasts) ?? (isTheirsByIt ? 'both' : undefined));
   const { whole } = kept;
   const isTurned = says === 'turned';
   const [first, last] = isTurned ? [lasts, firsts] : [firsts, lasts];
@@ -2897,6 +3017,11 @@ class WordsOfText {
     return /^\p{Lu}/u.test(this.text.slice(this.starts[at], this.ends[at]));
   }
 
+  /** Whether two words are each written with a capital, or are the number of a room. */
+  areCapitals(one: number, other: number): boolean {
+    return [one, other].every((at) => this.isCapital(at) || /^\p{N}/u.test(this.words[at]));
+  }
+
   /**
    * Whether a list of first names goes on at a word: "Martin, Rose and Paul",
    * three people, and never "Martin, Rose and Durand, Paul", nor
@@ -2927,6 +3052,23 @@ class WordsOfText {
   /** Whether a word starts a sentence, or a line. */
   private startsASentence(at: number): boolean {
     return at === 0 || /[.!?:;\r\n\u2022-]\s*$/.test(this.plain.slice(0, this.starts[at]));
+  }
+
+  /**
+   * What the words of a match say that say a service, a role or a place
+   * ("Help Desk", "San Marino"): the name of whoever a contact is, with their
+   * capitals and in the texts about that contact, and themselves anywhere
+   * else. Two that are only words of a language, "White Fox", may be someone's
+   * there too: a name beside what says someone, else to read again.
+   *
+   * @param its - As {@link reads} takes them, and what the two words say.
+   */
+  readsTheThing(first: number, from: number, end: number, its: boolean, says: SaysAThing): Reading {
+    const other = first === from ? end - 1 : from;
+    if (its && this.areCapitals(first, other)) return 'name';
+    if (says === 'thing') return 'words';
+    const { plain, starts, ends, words } = this;
+    return isSomeoneBeside(plain, starts[from], ends[end - 1], words[first]) ? 'name' : 'doubt';
   }
 
   /**

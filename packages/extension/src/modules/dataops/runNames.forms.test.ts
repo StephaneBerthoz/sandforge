@@ -890,3 +890,179 @@ describe('a name in an address, a header or a page as a text keeps them', () => 
     expect(found(text)).toEqual([]);
   });
 });
+
+describe('a contact typed for a service, a role, a room or a place', () => {
+  const run = (first: string | null, last: string) =>
+    running([
+      [first, last],
+      ['Robert', 'Kesselring'],
+    ]);
+
+  it.each([
+    ['Help', 'Desk'],
+    ['Front', 'Office'],
+    ['Back', 'Office'],
+    ['Head', 'Office'],
+    ['Call', 'Center'],
+    ['Purchase', 'Order'],
+    ['Web', 'Order'],
+    ['Quality', 'Control'],
+    ['Credit', 'Control'],
+    ['Control', 'Room'],
+    ['Conference', 'Room'],
+    ['Meeting', 'Room'],
+    ['Post', 'Room'],
+    ['Project', 'Manager'],
+    ['Store', 'Manager'],
+    ['Duty', 'Manager'],
+    ['Night', 'Shift'],
+    ['Shift', 'Leader'],
+    ['Supply', 'Chain'],
+    ['Goods', 'In'],
+    ['Security', 'Desk'],
+    ['Maintenance', 'Team'],
+    ['Delivery', 'Address'],
+    ['Ship', 'To'],
+    ['Sold', 'To'],
+    ['Bill', 'To'],
+    ['Site', 'Contact'],
+    ['Primary', 'Contact'],
+    ['Emergency', 'Contact'],
+    ['Dummy', 'Contact'],
+    ['Old', 'Contact'],
+    ['To', 'Delete'],
+    ['Do', 'Not Use'],
+    ['Direct', 'Line'],
+    ['Serial', 'Number'],
+    ['Parts', 'Department'],
+    ['Online', 'Shop'],
+    ['Factory', 'Gate'],
+    ['Night', 'Watch'],
+    ['Bureau', 'Études'],
+    ['Chef', 'Chantier'],
+    ['Responsable', 'Site'],
+    ['Data', 'Protection Officer'],
+    ['Meeting', 'Room 2'],
+    ['San', 'Marino'],
+    [null, 'Help Desk'],
+    [null, 'Delivery Address'],
+  ])(
+    'leaves %s %s in the texts of others, and reads it in theirs with its capitals',
+    (one, two) => {
+      const { read, found, doubts } = run(one, two);
+      const name = one === null ? two : `${one} ${two}`;
+      for (const text of [
+        `please ask the ${name.toLowerCase()} about it`,
+        `Please ask the ${name} about it`,
+        `${name}: closed on Monday`,
+        `the ${name.toUpperCase()} is closed`,
+        `Case of Robert, for the ${name}`,
+      ]) {
+        expect(read(text)).toBe(text);
+        expect(found(text)).toEqual([]);
+        expect(doubts(text)).toEqual([]);
+      }
+      const [written] = one === null ? ['Ashbury'] : ['Alex Ashbury'];
+      expect(read(`${name} called back`, 0)).toBe(`${written} called back`);
+      expect(found(`${name} called back`, 0)).not.toEqual([]);
+      const said = `we asked the ${name.toLowerCase()} about it`;
+      expect(read(said, 0)).toBe(said);
+      expect(found(said, 0)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['Customer', 'Service'],
+    ['Technical', 'Support'],
+    ['Accounts', 'Payable'],
+    ['Human', 'Resources'],
+    ['Service', 'Client'],
+  ])('leaves %s %s in every text, its own among them', (one, two) => {
+    const { read, found } = run(one, two);
+    for (const nth of [undefined, 0, 1]) {
+      const text = `${one} ${two} called, the ${one.toLowerCase()} ${two.toLowerCase()} is closed`;
+      expect(read(text, nth)).toBe(text);
+      expect(found(text, nth)).toEqual([]);
+    }
+  });
+
+  it.each([
+    'open a help desk ticket',
+    'the front office and the back office',
+    'a purchase order is missing',
+    'Purchase order 4500012345',
+    'quality control failed',
+    'the data protection officer',
+    'Kundenservice',
+    'Delivery to San Marino',
+    'Sydney, Australia',
+    'the helpdesk and the callcenter',
+    'https://acme.example/help-desk/purchase_order',
+  ])('leaves the thing itself, whoever is typed for it: %s', (text) => {
+    const { read, found } = running([
+      ['Help', 'Desk'],
+      ['Front', 'Office'],
+      ['Purchase', 'Order'],
+      ['Quality', 'Control'],
+      ['Data', 'Protection Officer'],
+      ['Kunden', 'Service'],
+      ['San', 'Marino'],
+      ['Sydney', 'Australia'],
+    ]);
+    expect(read(text)).toBe(text);
+    expect(found(text)).toEqual([]);
+  });
+
+  it('leaves neither of its words alone on their own records rewritten', () => {
+    const { read } = running([
+      ['Purchase', 'Order'],
+      ['Help', 'Desk'],
+    ]);
+    const order = 'Order 4500012345 is late. Purchase Order called: the Purchase is off.';
+    expect(read(order, 0)).toBe(
+      'Order 4500012345 is late. Alex Ashbury called: the Purchase is off.',
+    );
+    expect(read('Help needed at the Desk', 1)).toBe('Help needed at the Desk');
+  });
+
+  it('lists to read again two words that may be someone', () => {
+    const { read, found, doubts } = running([
+      ['White', 'Fox'],
+      ['Virginia', 'Beach'],
+      ['Sydney', 'Australia'],
+    ]);
+    for (const text of [
+      'Data of the White Fox',
+      'Virginia Beach, VA 23451',
+      'See Sydney Australia',
+    ]) {
+      expect(read(text)).toBe(text);
+      expect(found(text)).toEqual([]);
+      expect(doubts(text)).toHaveLength(1);
+    }
+    expect(read('Dear Virginia Beach,')).toBe('Dear Blair Birchwood,');
+    expect(read('Mr White Fox called')).toBe('Mr Alex Ashbury called');
+    expect(read('White Fox called', 0)).toBe('Alex Ashbury called');
+  });
+
+  it.each([
+    [['Rose', 'Price'], 'Rose Price called'],
+    [['Will', 'Müller'], 'ask will müller about it'],
+    [['Pierre', 'Blanc'], 'vu avec pierre blanc'],
+    [['Rose', 'Dupont'], 'vu avec rose dupont'],
+    [['Julie', 'Compta'], 'Julie Compta a appelé'],
+    [['Cruz', 'Torres'], 'Cruz Torres called'],
+    [['Costa', 'Santos'], 'seen with Costa Santos'],
+    [['Young', 'Park'], 'seen with Young Park'],
+    [['King', 'Long'], 'seen with King Long'],
+    [['Max', 'Power'], 'Max Power called'],
+    [['Lee', 'Shop'], 'seen with Lee Shop'],
+    [['An', 'Le'], 'seen with An Le'],
+    [['Grace', 'Hall'], 'Grace Hall called'],
+    [['Klein', 'Petit'], 'seen with Klein Petit'],
+  ] as const)('still replaces someone whose names are words: %s', ([first, last], text) => {
+    const { read, found } = run(first, last);
+    expect(read(text)).toContain('Alex Ashbury');
+    expect(found(text)).not.toEqual([]);
+  });
+});

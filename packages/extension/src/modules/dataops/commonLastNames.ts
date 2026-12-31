@@ -29,13 +29,13 @@ const ENGLISH = `
   coin coins cone conflict cook copper corn cotton counter court cove craft crisp crop cross crow
   cup dance darling day deal dean dear dial diamond diamonds dice dollar door dove drive driver
   drum duke eagle early east edge elder else england english fair faith farm fast father fear
-  fence fields fine finger first fish flag flame flash fleet flint flood floor flower ford fortune
+  fence field fields fine finger first fish flag flame flash fleet flint flood floor flower ford forest fortune
   forward found fountain fox france free fresh friend friends frost gale gate gates gear gentle
-  germany giant glass glory gold golden good goose grace gray great greatest green grey grim groom
+  garden gardens germany giant glass glory gold golden good goose grace gray great greatest green grey grim groom
   gross guest gun guy hail hall ham hammer handy harbor harbour harvest hawk hawks hay head heap
   heart heater high highway hill hills holland honey hook hope horse hour house hunt ireland irish
   iron island jewel joy judge justice keen keep key kid kind king kings kitchen knight knights
-  ladder lamb lane large last later laws lead leaf leaves legge lemon less letter letters level
+  ladder lake lamb lane large last later laws lead leaf leaves legge lemon less letter letters level
   lights lily link lion little lively lock locks loose lord loud love loving low luck mace main
   major mark market master mayor meek merchant mild mint mist mix moody moon moss motion mouse
   mouth music mustard neat needle nest nets new newer nickel night noble noon notes novel oak oaks
@@ -43,7 +43,7 @@ const ENGLISH = `
   pastor patch path peace pearl pebble peel pen pencil pennies penny people perfect petty pierce
   pilot pine pipe pipes plain plate player plenty pool poor pope pot pound power present pretty
   price pride prime prince print proud pull purple purse quarter queen quick quiet race rail
-  rainbow reach reader reading ready real red reed rice rich ride right ring rise road robin rock
+  rainbow reach reader reading ready real red reed rice rich ride right ring rise river rivers road robin rock
   rocks roof root roots rose rough round royal ruby rush salt sand sands savage scarce school
   scope score screen seal second self senior settle shade shadow sharp shell shine ship shoe shore
   short shot shoulders side sides sight signal silence silk silver simple singer single skill sky
@@ -301,6 +301,14 @@ export function isALabel(word: string): boolean {
 /** Whether a last name is a month, a day or a season as well. */
 export function isOfTheCalendar(last: string): boolean {
   return CALENDAR.has(last);
+}
+
+/** English, French and German, a list of words each; Spanish and Portuguese join two last names. */
+const WORDS_OF_A_LANGUAGE = [ENGLISH, FRENCH, GERMAN].map((words) => setOf(words));
+
+/** Whether words are all of one language's common ones: "Green Field", "Grand Moulin", and not "Cruz Torres". */
+export function areWordsOfOneLanguage(words: readonly string[]): boolean {
+  return WORDS_OF_A_LANGUAGE.some((language) => words.every((word) => language.has(word)));
 }
 
 /** Whether a word is a German one, which a text writes with a capital wherever it stands. */
