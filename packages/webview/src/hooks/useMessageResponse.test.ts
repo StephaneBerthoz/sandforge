@@ -644,6 +644,19 @@ describe('useMessageResponse', () => {
         }
       });
 
+      it('says what an org refused a reading with without the statement it quotes', () => {
+        const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+        act(() => {
+          result.current.listen('req-1');
+        });
+        const message =
+          'MALFORMED_QUERY: \nSELECT Id FROM\n       ^\nERROR at Row:1:Column:8\nno end';
+        act(() => simulateResponse('org:error', { message, code: 'READ_FAILED' }, 'req-1'));
+
+        expect(result.current.error).toBe('MALFORMED_QUERY: no end');
+        expect(result.current.errorPayload).toMatchObject({ message });
+      });
+
       it('leaves what an org answered, and the English of an English page, as it came', async () => {
         vi.useRealTimers();
         const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));

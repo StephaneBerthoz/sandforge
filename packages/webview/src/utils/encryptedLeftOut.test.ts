@@ -18,4 +18,10 @@ describe('encryptedLeftOutText', () => {
         'record written, as they may be masks. Run it again once the org answers.',
     );
   });
+
+  it('quotes no statement the org refused', () => {
+    const quoted =
+      'QUERY_TIMEOUT: \nSELECT Id FROM User\n       ^\nERROR at Row:1:Column:8\ntoo long';
+    expect(said(quoted)).toContain('could not be read (QUERY_TIMEOUT: too long)');
+  });
 });

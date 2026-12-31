@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Trash2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /** Props for {@link FrozenReloadRefused}. */
 export interface FrozenReloadRefusedProps {
@@ -65,7 +66,7 @@ export const FrozenReloadRefused: React.FC<FrozenReloadRefusedProps> = ({
           className="text-[11px] text-text-primary whitespace-pre-wrap wrap-break-word"
           data-testid="frozen-reload-refused-why"
         >
-          {message}
+          {withoutItsStatement(message)}
         </p>
       </div>
       <p className="text-[11px] text-text-secondary" data-testid="frozen-reload-refused-way-out">

@@ -21,6 +21,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 import { orgOptionLabel } from '../../utils/orgFormatters';
 import { formatNumber } from '../../utils/formatters';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { AdminCopy } from '../../components/ui/AdminCopy';
 import { Button } from '../../components/ui/Button';
 import { Select } from '../../components/ui/Select';
@@ -337,7 +338,7 @@ export const SyncConfigImport: React.FC<{
           role="alert"
           data-testid="sync-config-import-error"
         >
-          {refusal}
+          {withoutItsStatement(refusal)}
         </p>
       )}
     </div>

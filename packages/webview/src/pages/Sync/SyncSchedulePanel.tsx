@@ -28,6 +28,7 @@ import { syncConfigNameTaken } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { actStarted, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatStoredDate } from '../../utils/formatters';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { useRefusalText } from '../../hooks/useRefusalText';
 import { withColon } from '../../i18n/typography';
 
@@ -372,7 +373,7 @@ const SavedConfigs: React.FC<{
           role="alert"
           data-testid="reset-delta-error"
         >
-          {resetError}
+          {withoutItsStatement(resetError)}
         </p>
       )}
       {deleteDone !== null && (
@@ -394,7 +395,7 @@ const SavedConfigs: React.FC<{
           role="alert"
           data-testid="delete-config-error"
         >
-          {deleteError}
+          {withoutItsStatement(deleteError)}
         </p>
       )}
       {/* A configuration's file, exported here or by a teammate, saved

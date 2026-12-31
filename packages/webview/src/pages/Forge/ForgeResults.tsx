@@ -147,6 +147,7 @@ import { runFileStopWords } from '../../utils/runFileStop';
 import { operationText } from '../../utils/operationWords';
 import { useRunNoteText, useRunTitleText } from '../../utils/useRunNotes';
 import { withColon } from '../../i18n/typography';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /**
  * Whether a failure's samples name a required field left empty: the refusal
@@ -2104,7 +2105,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                             : 'runResults.writtenWithoutFields.withFirstOfList',
                           { value: replacedWith },
                         )} — `}
-                      <span className="font-mono">{reason}</span>
+                      <span className="font-mono">{withoutItsStatement(reason)}</span>
                     </li>
                   ),
                 ),

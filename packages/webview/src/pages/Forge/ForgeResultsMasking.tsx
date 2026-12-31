@@ -12,6 +12,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { formatStoredDate } from '../../utils/formatters';
 import { sayErrorsOf } from '../../utils/channelWords';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { DATAOPS_ERRORS, dataOpsErrorWords } from '../DataOps/dataOpsRefusal';
 import { AttestationExport, VerificationResult } from '../DataOps/MaskingVerify';
 
@@ -94,7 +95,7 @@ export const ForgeResultsMasking: React.FC<ForgeResultsMaskingProps> = ({
       />
       {openFailure && !opener.loading && (
         <p role="alert" className="text-xs text-status-error">
-          {openFailure}
+          {withoutItsStatement(openFailure)}
         </p>
       )}
       <AttestationExport key={found.verificationId} verificationId={found.verificationId} />

@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '../../theme';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /** Input component props. */
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -62,7 +63,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         />
         {error && (
           <span id={`${inputId}-error`} className="text-xs text-status-error" role="alert">
-            {error}
+            {withoutItsStatement(error)}
           </span>
         )}
         {!error && hint && (

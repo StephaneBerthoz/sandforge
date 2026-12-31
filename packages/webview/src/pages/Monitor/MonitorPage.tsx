@@ -63,6 +63,7 @@ import { PartBoundary } from '../../components/ui/PartBoundary';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 import { withEnglish } from '../../i18n/englishNamespaces';
 import { lazyPart } from '../../utils/loadOnce';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { jobInsightWords } from './jobInsightWords';
 import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 import { withColon } from '../../i18n/typography';
@@ -763,7 +764,7 @@ export const MonitorPage: React.FC = () => {
               data-testid="monitor-open-apex-jobs-error"
               className="rounded-lg border border-status-error/30 bg-status-error/5 px-4 py-2 text-xs text-status-error"
             >
-              {openApexJobsError}
+              {withoutItsStatement(openApexJobsError)}
             </p>
           )}
           {warningInsights.map((insight, idx) => (

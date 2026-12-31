@@ -4,6 +4,7 @@ import type { SeedExecutionResult, SeedOpenRecordResponse } from '@sandforge/sha
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
 import { objectLabelOf, type ObjectLabels } from '../../utils/objectLabels';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /** A record a run created, as its results list it. */
 export interface CreatedRecord {
@@ -85,7 +86,7 @@ export const SeedOpenRecord: React.FC<SeedOpenRecordProps> = ({
           role="alert"
           data-testid="seed-open-record-error"
         >
-          {failure}
+          {withoutItsStatement(failure)}
         </span>
       )}
     </>

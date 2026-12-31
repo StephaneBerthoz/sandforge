@@ -4,6 +4,7 @@ import i18n from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { withEnglish } from '../i18n/englishNamespaces';
 import { notInEnglish } from '../utils/interfaceLanguage';
+import { withoutItsStatement } from '../utils/quotedStatement';
 import { loadOnce, useLoaded, type Thenable } from '../utils/loadOnce';
 
 type RefusalWords = typeof import('../utils/refusalWords');
@@ -31,7 +32,8 @@ const asItCame = (): Thenable<RefusalWords> => ({ then: () => undefined });
 /**
  * How a refusal is said in the interface language, for a part that draws
  * several: as the extension wrote it in English, until the words are in, and
- * when they could not be fetched.
+ * when they could not be fetched. What an org said is said without the
+ * statement it quotes.
  *
  * @param any - Whether the part draws a refusal at all: its words are fetched then.
  */
@@ -40,7 +42,7 @@ export function useSayRefusal(any: boolean): (text: string) => string {
   const wanted = any && notInEnglish();
   const words = useLoaded(wanted ? loadRefusalWords : asItCame);
   return useCallback(
-    (text) => (wanted && words ? words.refusalText(t, text) : text),
+    (text) => withoutItsStatement(wanted && words ? words.refusalText(t, text) : text),
     [t, wanted, words],
   );
 }

@@ -27,6 +27,7 @@ import {
   type ExportLauncherChoice,
   type ExportSaveProgress,
 } from './usePipelineExport';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /** Props for {@link ExportPipelineDialog}. */
 export interface ExportPipelineDialogProps {
@@ -334,7 +335,7 @@ const SaveOutcome: React.FC<{ progress: ExportSaveProgress }> = ({ progress }) =
             : stopped.at === 'launcher'
               ? t('automation.export.stopped.errorLauncher')
               : t('automation.export.stopped.errorHandOver')}
-          {stopped.message && <span className="block">{stopped.message}</span>}
+          {stopped.message && <span className="block">{withoutItsStatement(stopped.message)}</span>}
         </p>
       )}
     </div>

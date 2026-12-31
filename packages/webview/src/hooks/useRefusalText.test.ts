@@ -48,6 +48,18 @@ describe('useRefusalText', () => {
     expect(result.current).toBe('');
   });
 
+  it('says what an org answered without the statement it quotes, in every language', async () => {
+    const said =
+      'MALFORMED_QUERY: \nSELECT Id FROM\n       ^\nERROR at Row:1:Column:8\nunexpected end';
+    const { result } = renderHook(() => useSayRefusal(true));
+    expect(result.current(said)).toBe('MALFORMED_QUERY: unexpected end');
+    await act(async () => {
+      await i18n.changeLanguage('fr');
+      await loadRefusalWords();
+    });
+    expect(result.current(said)).toBe('MALFORMED_QUERY: unexpected end');
+  });
+
   it('says several of them, and what an org answered as it came', async () => {
     await i18n.changeLanguage('fr');
     const { result } = renderHook(() => useSayRefusal(true));

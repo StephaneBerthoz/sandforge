@@ -17,6 +17,7 @@ import type { CDCFeedEvent } from '../../stores/useCDCLiveStore';
 import { useNow } from '../../hooks/useNow';
 import { formatRelativeTime, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { withColon } from '../../i18n/typography';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /** Map CDC change type to badge variant color. */
 const changeTypeVariantMap: Record<string, BadgeVariant> = {
@@ -189,14 +190,16 @@ const EventRow: React.FC<{ event: CDCFeedEvent; index: number; now: number }> = 
       <span className="w-[60px] shrink-0 text-center">
         <span
           className={icon.className}
-          title={event.error ?? outcomeLabel}
+          title={event.error ? withoutItsStatement(event.error) : outcomeLabel}
           aria-hidden="true"
           data-testid="cdc-event-outcome-icon"
         >
           <Icon name={icon.icon} />
         </span>
         <span className="sr-only">
-          {event.error ? `${withColon(outcomeLabel)} ${event.error}` : outcomeLabel}
+          {event.error
+            ? `${withColon(outcomeLabel)} ${withoutItsStatement(event.error)}`
+            : outcomeLabel}
         </span>
       </span>
     </div>

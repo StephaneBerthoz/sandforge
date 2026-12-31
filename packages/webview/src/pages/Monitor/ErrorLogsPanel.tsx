@@ -9,6 +9,7 @@ import { ListCapNote } from './ListCapNote';
 import { orgStatusWord } from './monitorUtils';
 import { dateTimeFormat, formatStoredDate, formatNumber } from '../../utils/formatters';
 import { withColon } from '../../i18n/typography';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /** Response shape from monitor:error-logs. */
 interface ErrorLogsData {
@@ -134,7 +135,9 @@ export const ErrorLogsPanel: React.FC = () => {
             <span className="w-24 shrink-0">
               <Badge variant="error">{orgStatusWord(t, error.errorType)}</Badge>
             </span>
-            <span className="text-xs text-text-secondary flex-1 truncate">{error.message}</span>
+            <span className="text-xs text-text-secondary flex-1 truncate">
+              {withoutItsStatement(error.message)}
+            </span>
             {error.user && (
               <span className="text-[11px] text-text-secondary w-20 text-right truncate">
                 {error.user}

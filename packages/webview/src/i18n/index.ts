@@ -84,8 +84,9 @@ function persistLanguage(lng: string): void {
  * ({@link i18nReady}). Interpolation escaping is disabled because React
  * handles XSS prevention. Every interpolation goes through
  * {@link countFormatter}, which groups its numbers in the interface's
- * language, and every text, once its values are in, through {@link oneStop}
- * and {@link noBreakSpaces}, which punctuate it.
+ * language and says an org's refusal without the statement it quotes, and
+ * every text, once its values are in, through {@link oneStop} and
+ * {@link noBreakSpaces}, which punctuate it.
  */
 void i18n
   .use(initReactI18next)

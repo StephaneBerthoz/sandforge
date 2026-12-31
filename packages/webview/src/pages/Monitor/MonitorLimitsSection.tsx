@@ -21,6 +21,7 @@ import {
 } from './monitorUtils';
 import { formatNumber, formatPercent } from '../../utils/formatters';
 import { limitFigure, limitName } from './limitName';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /**
  * Object the scan targets until the user picks another one. Account exists in
@@ -243,7 +244,7 @@ export const MonitorLimitsSection: React.FC<MonitorLimitsSectionProps> = React.m
               role="alert"
               data-testid="anomaly-scan-error"
             >
-              {scanFailure}
+              {withoutItsStatement(scanFailure)}
             </p>
           )}
 

@@ -3,7 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
-import { quotesAStatement, readRefusedWords, withoutItsStatement } from './readRefused';
+import { quotesAStatement } from '../../utils/quotedStatement';
+import { readRefusedWords } from './readRefused';
 
 const t = (key: string, options?: Record<string, unknown>): string => i18n.t(key, options ?? {});
 const { readRefused } = en.dataops;
@@ -80,24 +81,5 @@ describe('readRefusedWords', () => {
     const said = quoted('INVALID_FIELD', NO_COLUMN).replace(/\s+/g, ' ');
     expect(quotesAStatement(said)).toBe(true);
     expect(readRefusedWords(said, t)).toContain('the field Ssn__c of Lead');
-  });
-});
-
-describe('withoutItsStatement', () => {
-  it('keeps the code of a refusal and why, on several lines or on one', () => {
-    const said = quoted('INVALID_FIELD', "No such column 'Ssn__c' on entity 'Lead'.");
-    const kept = "INVALID_FIELD: No such column 'Ssn__c' on entity 'Lead'.";
-    expect(withoutItsStatement(said)).toBe(kept);
-    expect(withoutItsStatement(said.replace(/\s+/g, ' '))).toBe(kept);
-    expect(withoutItsStatement(`Reading Lead: ${said}`)).toBe(`Reading Lead: ${kept}`);
-    expect(withoutItsStatement('SELECT Id FROM ^ ERROR at Row:1:Column:15 unexpected end')).toBe(
-      'unexpected end',
-    );
-  });
-
-  it('leaves a refusal that quotes none as it is', () => {
-    for (const said of ['QUERY_TIMEOUT: too long', 'No access to Chatter.']) {
-      expect(withoutItsStatement(said)).toBe(said);
-    }
   });
 });

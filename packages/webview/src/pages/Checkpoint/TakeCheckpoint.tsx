@@ -55,6 +55,7 @@ import {
 import { checkpointErrorText, checkpointRefusalText } from './checkpointRefusal';
 import { CheckpointsLink } from './CheckpointsLink';
 import { CHECKPOINT_OBJECT_ROWS_MAX } from '../../utils/checkpointLimits';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { orgDisplayName } from '@sandforge/shared';
 
 /** What `checkpoint:scope` answers. */
@@ -1030,7 +1031,8 @@ const BeforeItRuns: React.FC<BeforeItRunsProps> = ({
         className="text-xs font-medium text-text-primary"
         data-testid="checkpoint-refusal"
       >
-        {checkpointRefusalText(t, answer.refusal, { orgName }) ?? answer.refusal.message}
+        {checkpointRefusalText(t, answer.refusal, { orgName }) ??
+          withoutItsStatement(answer.refusal.message)}
       </p>
     );
   } else {
@@ -1056,7 +1058,8 @@ const BeforeItRuns: React.FC<BeforeItRunsProps> = ({
             },
           )
         : answer.refusal &&
-          (checkpointRefusalText(t, answer.refusal, { orgName }) ?? answer.refusal.message);
+          (checkpointRefusalText(t, answer.refusal, { orgName }) ??
+            withoutItsStatement(answer.refusal.message));
     body = (
       <div className="flex flex-col gap-1.5 text-xs text-text-primary">
         {refusal !== undefined && (

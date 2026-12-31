@@ -10,6 +10,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useFileSave } from '../../hooks/useFileSave';
 import { formatNumber } from '../../utils/formatters';
 import { lazyPart } from '../../utils/loadOnce';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { Button } from '../../components/ui/Button';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { PartSuspense } from '../../components/ui/PartSuspense';
@@ -98,7 +99,7 @@ export const FrozenConfigExportNote: React.FC<{
   if (error !== null) {
     return (
       <p role="alert" className="text-xs text-status-error" data-testid={`${testId}-error`}>
-        {error}
+        {withoutItsStatement(error)}
       </p>
     );
   }

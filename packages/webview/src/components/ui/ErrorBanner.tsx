@@ -6,6 +6,7 @@ import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { cn } from '../../theme';
 import { useHintNotSaid } from '../../hooks/useHintWords';
 import type { RunReportFacts } from '../../utils/issueUrl';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { runFileStopWords } from '../../utils/runFileStop';
 import { ErrorExplanation } from './ErrorExplanation';
 import { ReportRunLink } from './runReportParts';
@@ -119,7 +120,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
             banner instead of spilling out of the sidebar. The copy keeps the
             message as it came: a bug report is read in English. */}
         <span className="flex-1 min-w-0 whitespace-pre-wrap wrap-break-word">
-          {runFileStopWords(t, message)}
+          {withoutItsStatement(runFileStopWords(t, message))}
         </span>
         {/* flex-row-reverse: the dismiss cross keeps its far-right position while
             staying the first button in the DOM, so callers that reach for the

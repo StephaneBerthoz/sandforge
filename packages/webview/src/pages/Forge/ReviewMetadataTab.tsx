@@ -6,6 +6,7 @@ import { useForgeStore, type MetadataDiffEntry } from '../../stores/useForgeStor
 import { Button } from '../../components/ui/Button';
 import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 import { withFieldExcluded } from '../../utils/forgeGapDecisions';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { AdminCopy } from '../../components/ui/AdminCopy';
 
 /**
@@ -235,7 +236,7 @@ export const ReviewMetadataTab: React.FC<ReviewMetadataTabProps> = ({
           data-testid="metadata-error"
           className="text-xs text-status-error text-center focus:outline-hidden"
         >
-          {error}
+          {withoutItsStatement(error)}
         </p>
         <RequestsLine requests={requests} />
       </div>

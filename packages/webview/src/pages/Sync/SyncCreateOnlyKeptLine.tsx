@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SyncCreateOnlyKept } from '@sandforge/shared';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /** Props for {@link SyncCreateOnlyKeptLine}. */
 export interface SyncCreateOnlyKeptLineProps {
@@ -27,7 +28,7 @@ export const SyncCreateOnlyKeptLine: React.FC<SyncCreateOnlyKeptLineProps> = ({ 
       {kept.unread !== undefined && (
         <>
           {` ${t('runResults.targetWords')} `}
-          <span className="font-mono wrap-break-word">{kept.unread}</span>
+          <span className="font-mono wrap-break-word">{withoutItsStatement(kept.unread)}</span>
         </>
       )}
     </p>

@@ -32,6 +32,7 @@ import {
   formatNumber,
   formatStoredDate,
 } from '../../../utils/formatters';
+import { withoutItsStatement } from '../../../utils/quotedStatement';
 import {
   asksBox,
   countShown,
@@ -781,8 +782,10 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
               <li key={object.objectApiName}>
                 <span className="font-mono">{object.objectApiName}</span>
                 {' · '}
-                {UNSEEN_KEYS[object.reason] ? t(UNSEEN_KEYS[object.reason]) : object.reason}
-                {object.detail !== undefined && ` (${object.detail})`}
+                {UNSEEN_KEYS[object.reason]
+                  ? t(UNSEEN_KEYS[object.reason])
+                  : withoutItsStatement(object.reason)}
+                {object.detail !== undefined && ` (${withoutItsStatement(object.detail)})`}
               </li>
             ))}
           </ul>
@@ -859,7 +862,7 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
           <ul className="ml-4 list-disc">
             {holding.map((refusal) => (
               <li key={refusal.code} data-testid={`empty-preview-holding-${refusal.code}`}>
-                {emptyRefusedWords(refusal, t) ?? refusal.message}
+                {emptyRefusedWords(refusal, t) ?? withoutItsStatement(refusal.message)}
               </li>
             ))}
           </ul>

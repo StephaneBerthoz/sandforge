@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '../../theme';
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import type { Notification } from '../../stores/useNotificationStore';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 const MAX_VISIBLE_TOASTS = 3;
 
@@ -184,7 +185,9 @@ export const FloatingToasts: React.FC = () => {
             <div className="flex items-start justify-between gap-2">
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-semibold truncate">{n.title}</p>
-                <p className={cn('text-xs mt-0.5', !staysUp(n) && 'line-clamp-2')}>{n.message}</p>
+                <p className={cn('text-xs mt-0.5', !staysUp(n) && 'line-clamp-2')}>
+                  {withoutItsStatement(n.message)}
+                </p>
                 {n.actions && n.actions.length > 0 && (
                   <div className="flex gap-2 mt-1.5">
                     {n.actions.map((action) =>

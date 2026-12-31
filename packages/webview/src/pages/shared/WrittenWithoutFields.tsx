@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ForgeFieldRefusal, SyncWrittenWithoutFields } from '@sandforge/shared';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /**
  * What refused a field records went in again without, as the line says it:
@@ -53,7 +54,7 @@ export const WrittenWithoutFields: React.FC<WrittenWithoutFieldsProps> = ({ writ
                 },
               )}
               {` ${t('runResults.targetWords')} `}
-              <span className="font-mono wrap-break-word">{reason}</span>
+              <span className="font-mono wrap-break-word">{withoutItsStatement(reason)}</span>
             </li>
           ),
         )}

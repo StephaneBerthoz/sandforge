@@ -4,6 +4,7 @@ import type { RecoveryErrorCode } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
 import { keyboardGoesOn, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { recoveryErrorCodeOf } from './useRecoveryBridge';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /**
  * The words of each code of `recovery:error`: the extension's English goes to
@@ -67,7 +68,7 @@ export const RecoveryError: React.FC<RecoveryErrorProps> = ({
       <span className="flex-1 min-w-0 wrap-break-word">
         {code && code !== 'SAVE_REFUSED'
           ? t(codeKeys?.[code] ?? ERROR_KEY[code], { alias })
-          : error}
+          : withoutItsStatement(error)}
       </span>
       {onRetry && (
         <Button

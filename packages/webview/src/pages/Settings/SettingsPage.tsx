@@ -13,6 +13,7 @@ import type { SupportedLanguage } from '../../i18n';
 import { changeLanguageLazy } from '../../i18n';
 import { ConfigProfilePanel } from './ConfigProfilePanel';
 import { useSettingsPageData } from './useSettingsPageData';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /**
  * Settings values exposed by this page.
@@ -383,7 +384,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   {t('settings.aiKeySaved')}
                 </span>
               )}
-              {aiKeyError && <span className="text-xs text-status-error">{aiKeyError}</span>}
+              {aiKeyError && (
+                <span className="text-xs text-status-error">{withoutItsStatement(aiKeyError)}</span>
+              )}
             </div>
 
             {/* Turning AI off, and taking the key back, were only in the
@@ -477,7 +480,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             )}
             {(aiSettingsError || aiKeyRemoveError) && (
               <span className="text-xs text-status-error" data-testid="ai-settings-error">
-                {aiSettingsError ?? aiKeyRemoveError}
+                {withoutItsStatement(aiSettingsError ?? aiKeyRemoveError ?? '')}
               </span>
             )}
 
@@ -520,7 +523,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
             {telemetryToggleError && (
               <span className="text-xs text-status-error" data-testid="telemetry-error">
-                {telemetryToggleError}
+                {withoutItsStatement(telemetryToggleError)}
               </span>
             )}
             {/* The log the errors are written to, SandForge's output

@@ -87,6 +87,16 @@ describe('the count a sentence interpolates', () => {
     expect(i18n.t('compare.deployment.report.atLine', { line: 1717 })).toBe('Zeile 1717');
   });
 
+  it('says why an org would not answer without the statement it quotes', () => {
+    const reason =
+      "INVALID_FIELD: \nSELECT Id, Ssn__c FROM Lead\n           ^\nERROR at Row:1:Column:12\nNo such column 'Ssn__c'";
+    expect(i18n.t('seed.fit.roomUnread', { org: 'UAT', reason })).toBe(
+      en.seed.fit.roomUnread
+        .replace('{{org}}', 'UAT')
+        .replace('{{reason}}', "INVALID_FIELD: No such column 'Ssn__c'"),
+    );
+  });
+
   it('groups every number of a sentence, whatever name the text gives it', async () => {
     const drafted = { count: 1200, path: 'rules.json', version: 3017, objects: 4, ruled: 31718 };
     expect(i18n.t('frozen.rulesReview.drafted', drafted)).toBe(

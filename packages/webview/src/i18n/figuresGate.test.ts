@@ -26,7 +26,6 @@ const NOT_A_PAGE: Record<string, string> = {
   'pages/Autopilot/ControlPanel/NodeRefusals.tsx':
     "an org's code and words, handed to translateError",
   'pages/Autopilot/autopilotRun.ts': "an org's error, kept with its object",
-  'pages/DataOps/readRefused.ts': "an org's refusal, its code first, as the org writes it",
   'pages/Forge/ForgeResults.tsx': 'the lines of the report copied in English',
   'pages/Forge/forgeDirectRelationsReport.ts': 'the lines of the report copied in English',
   'pages/Forge/forgeResultsExport.ts': 'the lines of the report copied in English',
@@ -35,6 +34,7 @@ const NOT_A_PAGE: Record<string, string> = {
   'pages/Reports/LineageGraph.tsx': 'a margin handed to the drawing of the graph',
   'pages/Seed/Scenario/ScenarioReview.tsx': "the schema's lines, handed to SchemaIssueText",
   'utils/issueUrl.ts': 'the English of an issue on GitHub',
+  'utils/quotedStatement.ts': "an org's refusal, its code first, as the org writes it",
 };
 
 function sourceFiles(dir: string, acc: string[] = []): string[] {

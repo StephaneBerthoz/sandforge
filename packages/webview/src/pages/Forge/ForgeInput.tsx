@@ -38,6 +38,7 @@ import { TemplateChoiceNote } from './TemplateChoiceNote';
 import { CarriedChoicesNote } from './CarriedChoicesNote';
 import { heldButton } from '../../hooks/useOutcomeFocus';
 import { extractRecordId } from '../../utils/recordId';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { orgDisplayName } from '@sandforge/shared';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 
@@ -376,7 +377,7 @@ export const ForgeInput: React.FC = () => {
                           data-testid="forge-preview-error"
                           className="p-2 rounded-md text-sm text-status-error bg-status-error/10 border border-status-error/20"
                         >
-                          {form.previewError}
+                          {withoutItsStatement(form.previewError)}
                         </div>
                       )}
                     </>
@@ -448,7 +449,7 @@ export const ForgeInput: React.FC = () => {
                       data-testid="forge-template-record-error"
                       className="mt-3 flex flex-col gap-1 p-2 rounded-md text-sm text-status-error bg-status-error/10 border border-status-error/20"
                     >
-                      <p>{form.previewError}</p>
+                      <p>{withoutItsStatement(form.previewError)}</p>
                       {form.recordNotInSource && savedTemplate && (
                         <p>{t('forge.recordGone.template', { name: savedTemplate.name })}</p>
                       )}

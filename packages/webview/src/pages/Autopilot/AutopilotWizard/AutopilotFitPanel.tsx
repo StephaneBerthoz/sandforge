@@ -17,6 +17,7 @@ import { formatNumber, roundedUpMegabytes, shareRoundedDown } from '../../../uti
 import { withItsPackage } from '../../../utils/listWords';
 import { storageCountedWords } from '../../../utils/storageCounted';
 import { withColon } from '../../../i18n/typography';
+import { withoutItsStatement } from '../../../utils/quotedStatement';
 
 /*
  * Fit to storage, on the review step: what the plan comes to against its
@@ -884,7 +885,7 @@ export const AutopilotFitSection: React.FC<AutopilotFitSectionProps> = ({
       )}
       {error && (
         <p role="alert" className="text-xs text-status-error" data-testid={`${testId}-error`}>
-          {error}
+          {withoutItsStatement(error)}
         </p>
       )}
     </section>

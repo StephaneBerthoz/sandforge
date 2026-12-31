@@ -9,13 +9,8 @@
  * there is mostly the rule of an administrator, in their own words.
  */
 
+import { quotesAStatement, REFUSAL_CODE } from '../../utils/quotedStatement';
 import type { Translate } from '../../utils/refusalSentences';
-
-/** The code of a refusal, in front of it or after what SandForge says first. */
-const CODE = /(?:^|[\s:(])([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)(?=[\s:)]|$)/;
-
-/** A statement quoted with the caret under the word Salesforce stops at. */
-const POINTS_INTO_A_STATEMENT = /\^\s*ERROR at Row:\d+:Column:\d+/;
 
 const NO_COLUMN = /No such column '([\w.]+)' on (?:entity|sobject of type) '?(\w+)/i;
 const NO_OBJECT = /sObject type '(\w+)' is not supported/i;
@@ -31,25 +26,9 @@ const BY_CODE: Readonly<Record<string, string>> = {
   MALFORMED_QUERY: 'dataops.readRefused.other',
 };
 
-/** Whether a refusal quotes the statement it is of. */
-export const quotesAStatement = (said: string): boolean => POINTS_INTO_A_STATEMENT.test(said);
-
-/**
- * `said` without the statement it quotes: its code, and why. For a sentence
- * that gives a refusal in passing, and says itself what to do.
- */
-export function withoutItsStatement(said: string): string {
-  const caret = POINTS_INTO_A_STATEMENT.exec(said);
-  if (!caret) return said;
-  const before = said.slice(0, caret.index);
-  const code = CODE.exec(before);
-  const kept = code ? `${before.slice(0, code.index + code[0].length)}: ` : '';
-  return `${kept}${said.slice(caret.index + caret[0].length).trim()}`;
-}
-
 /** `said`, the org's refusal of a reading, in the interface language; undefined of any other. */
 export function readRefusedWords(said: string, t: Translate): string | undefined {
-  const code = CODE.exec(said)?.[1] ?? 'SOQL';
+  const code = REFUSAL_CODE.exec(said)?.[1] ?? 'SOQL';
   const column = NO_COLUMN.exec(said);
   if (column) {
     return t('dataops.readRefused.field', { field: column[1], object: column[2], code });

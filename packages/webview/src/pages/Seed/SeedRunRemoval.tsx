@@ -20,6 +20,7 @@ import type {
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
 import { withColon } from '../../i18n/typography';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useNoteRunDeletion } from '../../stores/useRunDeletionStore';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
@@ -424,7 +425,9 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({
         </p>
         {/* The reason Production Guard gave: the other refusals are said whole. */}
         {kept.refusal.code === 'GUARD_BLOCKED' && (
-          <p className="text-[10px] text-text-secondary wrap-break-word">{kept.refusal.message}</p>
+          <p className="text-[10px] text-text-secondary wrap-break-word">
+            {withoutItsStatement(kept.refusal.message)}
+          </p>
         )}
         {kept.refusal.code === 'GUARD_BLOCKED' && kept.left.length > 0 && (
           <RunIdsFile runFile={kept.runFile} org={org} />

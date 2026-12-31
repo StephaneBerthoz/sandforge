@@ -133,4 +133,21 @@ describe('actNotesWords', () => {
     const unknown = actNote('The org is asleep.');
     expect(actNotesWords([unknown, unknown], t)).toEqual(['The org is asleep.']);
   });
+
+  it('gives what the org said without the statement it quotes, in a note with words or none', () => {
+    const quoted =
+      'INVALID_FIELD: SELECT Id, Level__c FROM Contact ^ ERROR at Row:1:Column:12 ' +
+      "No such column 'Level__c' on entity 'Contact'";
+    const without = "INVALID_FIELD: No such column 'Level__c' on entity 'Contact'";
+
+    expect(actNotesWords([actNote(`Nobody read it: ${quoted}`)], t)).toEqual([
+      `Nobody read it: ${without}`,
+    ]);
+    const [worded] = actNotesWords(
+      [{ code: 'actNotes.users.accessUnread', params: { ...SAMPLES, why: quoted }, message: '' }],
+      t,
+    );
+    expect(worded).toContain(without);
+    expect(worded).not.toContain('SELECT');
+  });
 });

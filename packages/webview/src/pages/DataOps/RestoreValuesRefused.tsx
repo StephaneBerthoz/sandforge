@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { valueRefusedOn, type ValueLeftOut, type ValueRefused } from '@sandforge/shared';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /** Why the restore sent no record a value, as its answer codes it. */
 const LEFT_OUT: Record<ValueLeftOut, string> = {
@@ -70,7 +71,9 @@ const Listed: React.FC<RestoreValuesRefusedProps & { title: string; saysWhy?: tr
               <span className="block font-mono wrap-break-word text-text-primary">
                 {valueRefusedOn(value)}
               </span>
-              {why && !saysWhy && <span className="block wrap-break-word">{why}</span>}
+              {why && !saysWhy && (
+                <span className="block wrap-break-word">{withoutItsStatement(why)}</span>
+              )}
             </li>
           );
         })}

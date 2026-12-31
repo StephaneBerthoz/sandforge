@@ -11,6 +11,7 @@ import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { withColon } from '../../i18n/typography';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { removalReasonText } from '../../utils/removalReason';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { RedatedByAutomationLine, type WrittenBy } from './RedatedByAutomationLine';
 
 /**
@@ -153,7 +154,7 @@ const ObjectResults: React.FC<{
             {object.reasons.length > 0 && (
               <ul className="ml-3 mt-0.5 list-disc list-inside wrap-break-word">
                 {object.reasons.map((reason) => (
-                  <li key={reason}>{reason}</li>
+                  <li key={reason}>{withoutItsStatement(reason)}</li>
                 ))}
               </ul>
             )}

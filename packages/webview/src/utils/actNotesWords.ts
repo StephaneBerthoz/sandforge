@@ -1,6 +1,7 @@
 import { UNWORDED, actNote, type RunNotice } from '@sandforge/shared';
 import type { Translate } from './refusalSentences';
 import { listWords } from './listWords';
+import { withoutItsStatement } from './quotedStatement';
 import { reasonInWords, removalReasonText } from './removalReason';
 
 /** What of a user itself a note names, beside the accesses it names as the org does. */
@@ -26,7 +27,7 @@ function usersWords(params: NonNullable<RunNotice['params']>, t: Translate): typ
 /** One note in words; the sentence it came as where it has none. */
 function inWords({ code, params = {}, message }: RunNotice, t: Translate): string {
   return code === UNWORDED
-    ? message
+    ? withoutItsStatement(message)
     : reasonInWords({ key: code, params: usersWords(params, t) }, t, whyInWords);
 }
 

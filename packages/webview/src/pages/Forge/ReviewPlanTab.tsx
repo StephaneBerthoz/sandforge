@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { ForgeLeftOutObject } from '@sandforge/shared';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { formatEstimateSec, uiLocale } from '../../utils/formatters';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import {
   leftOutAdminText,
   leftOutByReason,
@@ -164,7 +165,7 @@ export const ReviewPlanTab: React.FC<ReviewPlanTabProps> = ({ error = null }) =>
     return (
       <div className="flex flex-col gap-3">
         <div data-testid="plan-error" className="py-8 text-center text-sm text-status-error">
-          {error}
+          {withoutItsStatement(error)}
         </div>
         {leftOutSection}
       </div>

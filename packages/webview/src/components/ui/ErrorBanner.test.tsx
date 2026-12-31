@@ -47,6 +47,16 @@ describe('ErrorBanner', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(message));
   });
 
+  it('says what an org refused without the statement it quotes, and copies it with it', async () => {
+    const writeText = stubClipboard(() => Promise.resolve());
+    const message = 'MALFORMED_QUERY: \nSELECT Id FROM\n       ^\nERROR at Row:1:Column:8\nno end';
+    render(<ErrorBanner message={message} />);
+
+    expect(screen.getByText('MALFORMED_QUERY: no end')).toBeDefined();
+    fireEvent.click(screen.getByTestId('error-banner-copy'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(message));
+  });
+
   it('should have role alert', () => {
     render(<ErrorBanner message="Error" />);
     expect(screen.getByRole('alert')).toBeDefined();

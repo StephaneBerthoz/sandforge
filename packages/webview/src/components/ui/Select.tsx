@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '../../theme';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /** Option for the Select component. */
 export interface SelectOption {
@@ -85,7 +86,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         </select>
         {error && (
           <span id={`${selectId}-error`} className="text-xs text-status-error" role="alert">
-            {error}
+            {withoutItsStatement(error)}
           </span>
         )}
       </div>

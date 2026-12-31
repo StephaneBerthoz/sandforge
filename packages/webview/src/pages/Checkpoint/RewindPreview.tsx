@@ -45,6 +45,7 @@ import {
   formatNumber,
   formatStoredDate,
 } from '../../utils/formatters';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import {
   DELETE_WHEN_KEYS,
   RemovalAutomationView,
@@ -881,7 +882,7 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
 
   const refusedAct = { orgName, kind: 'rewind' } as const;
   const refusalSaid = refusal
-    ? (checkpointRefusalText(t, refusal, refusedAct) ?? refusal.message)
+    ? (checkpointRefusalText(t, refusal, refusedAct) ?? withoutItsStatement(refusal.message))
     : null;
   const lifted = refusal ? LIFTED_BY[refusal.code] : undefined;
   const refused = refusal !== undefined && (lifted === undefined || !ticked[lifted]);

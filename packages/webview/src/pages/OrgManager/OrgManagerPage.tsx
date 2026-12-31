@@ -65,6 +65,7 @@ import { orgFailureWords, saysHowToReachSalesforce } from '../../utils/orgFailur
 import { orgToFill } from '../../utils/orgToFill';
 import { FillOrgChoice, useFillChoice } from '../../components/org/FillOrgChoice';
 import { scratchExpiredOn } from '../../utils/orgFormatters';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { fillIntentOf } from '../../navigation/heroFor';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { ConnectionHelp } from '../../components/ui/runReportParts';
@@ -1221,7 +1222,7 @@ export const OrgManagerPage: React.FC = () => {
             data-testid="org-disconnect-error"
           >
             {disconnectFailures.map((failure) => (
-              <p key={failure}>{failure}</p>
+              <p key={failure}>{withoutItsStatement(failure)}</p>
             ))}
           </div>
         )}

@@ -4,6 +4,7 @@ import { localDay } from '@sandforge/shared';
 import { Copy, Download } from 'lucide-react';
 import { cn } from '../../theme';
 import { ProgressAnnouncer } from './ProgressBar';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /** Single log entry. */
 export interface LogEntry {
@@ -110,7 +111,7 @@ const LogLine = memo<{
       {level}
     </span>
     <span className={levelColorClasses[entry.level]}>
-      {say ? say(entry.message) : entry.message}
+      {say ? say(entry.message) : withoutItsStatement(entry.message)}
     </span>
   </div>
 ));

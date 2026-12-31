@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { CompareContentCoverage, CompareReadFailure } from '@sandforge/shared';
 import type { TFunction } from 'i18next';
 import { formatNumber } from '../../utils/formatters';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /** Props for the ContentCoverage component. */
 export interface ContentCoverageProps {
@@ -104,7 +105,7 @@ export const ContentCoverage: React.FC<ContentCoverageProps> = ({ coverage, orgN
                     data-testid="compare-coverage-read-failures"
                   >
                     {readFailures.map((reason) => (
-                      <li key={reason}>{reason}</li>
+                      <li key={reason}>{withoutItsStatement(reason)}</li>
                     ))}
                     {readFailuresLeftOut > 0 && (
                       <li>

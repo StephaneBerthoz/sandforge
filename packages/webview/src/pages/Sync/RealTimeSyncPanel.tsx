@@ -13,6 +13,7 @@ import { CDCEventFeed } from './CDCEventFeed';
 import { RealtimeCut } from './RealtimeCut';
 import { RealtimeSessionRuns } from './syncRemovalParts';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { useRefusalText } from '../../hooks/useRefusalText';
 import { withColon } from '../../i18n/typography';
 
@@ -188,7 +189,8 @@ export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
           <ul className="list-disc pl-5">
             {refused.map(({ objectApiName, reason }) => (
               <li key={objectApiName}>
-                {withColon(objectApiName)} <span className="font-mono">{reason}</span>
+                {withColon(objectApiName)}{' '}
+                <span className="font-mono">{withoutItsStatement(reason)}</span>
               </li>
             ))}
           </ul>

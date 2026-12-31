@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ForgeFieldRefusal, FrozenPerObjectLoadResult } from '@sandforge/shared';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 
 /** Props for {@link ReplayWrittenWithoutFields}. */
 export interface ReplayWrittenWithoutFieldsProps {
@@ -62,7 +63,7 @@ export const ReplayWrittenWithoutFields: React.FC<ReplayWrittenWithoutFieldsProp
                             : 'runResults.writtenWithoutFields.withFirstOfList',
                         { value: replacedWith },
                       )
-              } — ${reason}`}
+              } — ${withoutItsStatement(reason)}`}
             </li>
           ),
         )}

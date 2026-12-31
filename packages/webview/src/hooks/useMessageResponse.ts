@@ -22,6 +22,7 @@ import { saveRefusedWords } from '../utils/saveRefused';
 import { maskingStoppedWords } from '../utils/maskingStopped';
 import { restoreHeldText } from '../utils/callsRunning';
 import { muteRefusalWords } from '../utils/muteRefusal';
+import { withoutItsStatement } from '../utils/quotedStatement';
 import { panelRefusalWords } from '../utils/runCheckpoint';
 import { runWritingSentence } from '../utils/runWritingWords';
 import { storageCountedWords } from '../utils/storageCounted';
@@ -393,7 +394,8 @@ function transformBadPatternWords(rules: unknown): string | undefined {
 
 /**
  * What a handler's error says, in the interface language, and its code: by the
- * page it is sent to first, whose own refusals load with it.
+ * page it is sent to first, whose own refusals load with it. What an org said
+ * is said without the statement it quotes.
  *
  * @param requestType - The request it answers, named when it says nothing.
  * @param errorType - The channel it came on.
@@ -430,7 +432,7 @@ export function handlerErrorWords(
       (key, options) => i18n.t(key, options),
       (alone) => saidByPage(errorType, code, { ...carried, message: alone }),
     ) ??
-    said ??
+    (said === undefined ? undefined : withoutItsStatement(said)) ??
     requestError('bridge.failed', { request: requestType });
   return { code, words };
 }
@@ -481,11 +483,12 @@ export function sayHandlerError(
   say: (words: string, code: string | null) => void,
 ): void {
   const { code, words } = handlerErrorWords(requestType, errorType, payload);
+  const said = payload?.message;
   const asItCame = (): void => say(words, code);
   const issues = i18n.isInitialized ? payloadIssuesOf(code, payload) : undefined;
-  if (issues) void refusedWords(issues).then((said) => say(said, code), asItCame);
-  else if (words === payload?.message && notInEnglish())
-    void refusalSaid(words).then((said) => say(said, code), asItCame);
+  if (issues) void refusedWords(issues).then((worded) => say(worded, code), asItCame);
+  else if (typeof said === 'string' && words === withoutItsStatement(said) && notInEnglish())
+    void refusalSaid(words).then((worded) => say(worded, code), asItCame);
   else asItCame();
 }
 

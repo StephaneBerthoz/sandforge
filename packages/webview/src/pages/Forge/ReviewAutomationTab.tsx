@@ -30,6 +30,7 @@ import { useForgeStore } from '../../stores/useForgeStore';
 import { formatNumber, uiLocale } from '../../utils/formatters';
 import { BypassAssistant, ReadAgainButton, type BypassTarget } from './BypassAssistant';
 import type { MuteOffer } from '../../utils/muteOffer';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
 import { ChangeEventsLine } from '../shared/ChangeEventsLine';
 import { ProductionEndpointsLine } from '../shared/ProductionEndpointsLine';
@@ -247,7 +248,7 @@ export const ReviewAutomationTab: React.FC<ReviewAutomationTabProps> = ({
     return (
       <div data-testid="review-automation-tab" className="flex flex-col items-center gap-2 py-4">
         <p data-testid="automation-error" className="text-xs text-status-error text-center">
-          {error}
+          {withoutItsStatement(error)}
         </p>
         {readAgain}
       </div>

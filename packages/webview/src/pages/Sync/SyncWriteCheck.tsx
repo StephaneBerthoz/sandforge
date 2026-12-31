@@ -17,6 +17,7 @@ import { formatNumber } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
 import { runTimeText } from '../../utils/runTime';
 import { storageCountedWords } from '../../utils/storageCounted';
+import { withoutItsStatement } from '../../utils/quotedStatement';
 import { moveText } from './syncMoveText';
 
 /** Megabytes as the run says them: rounded up, two decimals under 10 MB. */
@@ -339,7 +340,7 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
               {/* The host's sentence: it holds what the org or this machine said. */}
               {check.checkpointUnread !== undefined && (
                 <p className="text-status-warning" data-testid="sync-write-check-checkpoint-unread">
-                  {check.checkpointUnread}
+                  {withoutItsStatement(check.checkpointUnread)}
                 </p>
               )}
               {(check.unwritable ?? []).map(({ objectApiName, rows, why, key }) => (
