@@ -208,6 +208,13 @@ import {
   toolListOf,
 } from './mcpPersonApproves.js';
 import {
+  ORGANIZATION_ID,
+  PIPELINE_ORG_KEY,
+  PIPELINE_VARIABLE,
+  pipelinePlanLine,
+  pipelineRunWords,
+} from './mcpPipelinePlan.js';
+import {
   ORGS_TOOL,
   RUNS_LEFT_TOOL,
   orgsCall,
@@ -910,63 +917,6 @@ function envReplaceNamed(act: 'plan' | 'apply'): Readonly<Record<string, string>
 /** What `env audit --save` keeps, as a line that names it is told. */
 const AUDIT_SAVES =
   'it keeps the scheduled jobs read on this machine, to compare with after the next refresh.';
-
-// ─── The plan of a pipeline ──────────────────────────────────────────────────
-
-/** A variable of a pipeline, as `--var <name>=<value>` names it: no `=`, not starting with `-`. */
-const PIPELINE_VARIABLE = /^[^=\r\n-][^=\r\n]{0,199}$/;
-
-/** An org of a pipeline file, by its key in the file: neither a space nor `=`, not starting with `-`. */
-const PIPELINE_ORG_KEY = /^[^\s=-][^\s=]{0,199}$/;
-
-/** An Organization Id: `00D`, then 12 letters and digits, or 15. */
-const ORGANIZATION_ID = /^00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/;
-
-/** What `pipeline_plan` reads of its arguments, and passes to the plan's line. */
-interface PipelinePlanArgs {
-  file: string;
-  approve?: string[] | undefined;
-  vars?: Array<{ name: string; value: string }> | undefined;
-  varEnvs?: Array<{ name: string; env: string }> | undefined;
-  acceptOrgs?: Array<{ key: string; organizationId: string }> | undefined;
-  store?: string | undefined;
-}
-
-/**
- * The line of `pipeline_plan`: `pipeline plan --file`, with what the run it
- * plans would be given, and `--json`. Never `run`: no tool runs a pipeline.
- * Exported so it can be tested.
- */
-export function pipelinePlanLine(args: PipelinePlanArgs): string[] {
-  return [
-    'plan',
-    '--file',
-    args.file,
-    ...(args.acceptOrgs ?? []).flatMap((org) => [
-      '--accept-org',
-      `${org.key}=${org.organizationId}`,
-    ]),
-    ...(args.vars ?? []).flatMap((each) => ['--var', `${each.name}=${each.value}`]),
-    ...(args.varEnvs ?? []).flatMap((each) => ['--var-env', `${each.name}=${each.env}`]),
-    ...(args.approve ?? []).flatMap((step) => ['--approve', step]),
-    ...(args.store !== undefined ? ['--store', args.store] : []),
-    '--json',
-  ];
-}
-
-/**
- * What a plan of a pipeline says after its own lines: that no tool runs it,
- * where it runs, and that the plan had no terminal to ask its Approval steps
- * on, as a person's run on a terminal has.
- */
-function pipelineRunWords(file: string): string {
-  return (
-    "No tool runs a pipeline: its run is the person's, on a terminal, " +
-    `${commandOf('pipeline')} run --file ${typedWord(file)} --dry-run first, then without ` +
-    '--dry-run. This plan had no terminal: an Approval step it says has no one to ask ' +
-    '(APPROVAL_NO_TERMINAL) is asked there, or answered ahead by approve.'
-  );
-}
 
 /** The alias `confirm` must name for a call of `tool` to `org`, and why, as its refusal says it. */
 export function confirmRefusal(
@@ -4364,7 +4314,9 @@ export const TOOLS: readonly ServedTool[] = [
       'typed, each step, and every refusal a run would meet before its first step, with what ' +
       "lifts it. It reads the orgs, on a copy of the pipeline's store, and writes nothing. No " +
       "tool runs a pipeline: its run is the person's, on a terminal, where its Approval steps " +
-      'are asked. approve answers one ahead, as a run with no terminal is answered; vars and ' +
+      'are asked, and what its masking steps write over is agreed to. approve answers an ' +
+      'Approval ahead, and yes agrees to the masking, as a run with no terminal is given them; ' +
+      'vars and ' +
       "varEnvs give its variables, a secret by varEnvs, a variable of the server's " +
       'environment; acceptOrgs takes an org whose Organization Id changed since the export, a ' +
       'sandbox refreshed, once the person using you checked it is the one.',
@@ -4387,6 +4339,13 @@ export const TOOLS: readonly ServedTool[] = [
         .describe(
           'Approval steps, by name, answered ahead, yes, as --approve answers them for a run ' +
             'with no terminal; never one before a write to a sandbox marked Staging.',
+        ),
+      yes: z
+        .boolean()
+        .optional()
+        .describe(
+          'true plans a run given --yes: the person using you agreed to what its masking steps ' +
+            'write over.',
         ),
       vars: z
         .array(
@@ -4468,6 +4427,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--approve':
         "is this tool's approve: the Approval steps answered ahead, by name; never one before " +
         'a write to a sandbox marked Staging, which a person answers at a terminal.',
+      '--yes': "is this tool's yes: the person agreed to what the masking steps write over.",
       '--accept-org':
         "is this tool's acceptOrgs: the org by its alias, or by its key in the file, and the " +
         'Organization Id taken for it, once the person using you checked it is the one.',

@@ -127,6 +127,13 @@ function exported(overrides: Partial<PipelineExport> = {}): PipelineExportOutcom
         notes: ['REWIND_NEEDS_CONFIRMATION', 'REWIND_CHECKPOINT_ELSEWHERE'],
       },
       {
+        stepId: 's-mask',
+        name: 'Mask',
+        type: 'anonymize',
+        fate: 'asks',
+        notes: ['MASKING_NEEDS_YES'],
+      },
+      {
         stepId: 's-del',
         name: 'Purge',
         type: 'delete',
@@ -222,6 +229,9 @@ describe('ExportPipelineDialog', () => {
     const rewind = screen.getByTestId('export-step-s-rw').textContent ?? '';
     expect(rewind).toContain('--confirm-rewind UAT');
     expect(rewind).toContain('import it first (sandforge checkpoint import)');
+    const mask = screen.getByTestId('export-step-s-mask').textContent ?? '';
+    expect(mask).toContain('Asks something');
+    expect(mask).toContain('it takes --yes: a line of the launcher, to uncomment.');
     const purge = screen.getByTestId('export-step-s-del').textContent ?? '';
     expect(purge).toContain('Refused');
     expect(purge).toContain('The run refuses it before its first step:');

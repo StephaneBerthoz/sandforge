@@ -5,6 +5,7 @@ import type {
   ConditionOperator,
   OperationCompleted,
   OperationFailed,
+  PipelineAct,
   PipelineCondition,
   PipelineDefinition,
   PipelineDeleteResponse,
@@ -40,6 +41,7 @@ import { useWebviewPersistedState } from '../../hooks/useWebviewPersistedState';
 import type { PipelineExecutionData, PipelineExecutionStep } from './PipelineExecutionView';
 import type { HistoryOutsidePipeline } from './PipelineHistoryView';
 import { resumedPipeline } from './pipelineOutside';
+import { actsToConfirm } from './runActs';
 import {
   blockedSteps,
   paletteBlocker,
@@ -674,8 +676,17 @@ export interface AutomationPageData {
   handleDeletePipeline: (target: PipelineDefinition) => void;
   /** The id of the saved pipeline whose delete is on its way, if one is. */
   deletingPipelineId: string | undefined;
-  /** Run the current pipeline, unless one of its steps cannot run. */
+  /**
+   * Run the current pipeline, unless one of its steps cannot run; one that
+   * writes over or deletes is asked about first ({@link runQuestion}).
+   */
   handleRunPipeline: () => void;
+  /** The steps that write over or delete the question before a run names, and whether it is open. */
+  runQuestion: { open: boolean; acts: readonly PipelineAct[] };
+  /** Run it, its question answered: the run carries the steps it named. */
+  handleRunConfirmed: () => void;
+  /** Leave the question unanswered: nothing runs. */
+  closeRunQuestion: () => void;
   /**
    * Stop the running pipeline: `execution:abort` for the run this page
    * started, which the extension stops through the orchestrator's abort path.
@@ -1121,7 +1132,17 @@ export function useAutomationPageData(): AutomationPageData {
         ? t('automation.dryRun.unavailable')
         : executeMutation.errorCode === 'PIPELINE_RUNNING'
           ? t('automation.runRunning', { name: lastRun?.name ?? '' })
-          : executeMutation.error;
+          : executeMutation.errorCode === 'RUN_NOT_CONFIRMED'
+            ? t('automation.runConfirm.changed')
+            : executeMutation.error;
+
+  // Refused for a step the question did not name: what the Sync steps run was
+  // changed since the page read it, and is read again for the next question.
+  const syncConfigsChanged = executeMutation.errorCode === 'RUN_NOT_CONFIRMED';
+  const refetchSyncConfigs = useLatestRef(syncConfigsQuery.refetch);
+  useEffect(() => {
+    if (syncConfigsChanged) refetchSyncConfigs.current();
+  }, [syncConfigsChanged, refetchSyncConfigs]);
 
   // Show error notifications from bridge hooks
   useEffect(() => {
@@ -1436,8 +1457,15 @@ export function useAutomationPageData(): AutomationPageData {
     deleteMutation.mutate({ id: target.id });
   };
 
+  /** The steps the question before a run names, and whether it is open. */
+  const [runQuestion, setRunQuestion] = useState<AutomationPageData['runQuestion']>({
+    open: false,
+    acts: [],
+  });
+  const closeRunQuestion = () => setRunQuestion((asked) => ({ ...asked, open: false }));
+
   /** Start a run of the pipeline on the canvas, or its dry run. */
-  const startRun = (dryRun: boolean) => {
+  const startRun = (dryRun: boolean, confirmed: readonly PipelineAct[] = []) => {
     // The Run button is disabled on the same condition; this keeps any other
     // caller from sending a pipeline the extension would refuse.
     if (!pipeline || runBlockers.length > 0) return;
@@ -1451,10 +1479,22 @@ export function useAutomationPageData(): AutomationPageData {
       pipeline: pipeline as unknown as Record<string, unknown>,
       variables: {},
       ...(dryRun ? { dryRun: true } : {}),
+      ...(confirmed.length > 0 ? { confirmed: confirmed.map((act) => act.stepId) } : {}),
     });
   };
 
-  const handleRunPipeline = () => startRun(false);
+  // A pipeline that writes over or deletes is asked about once, before its
+  // first step: the click on Run started its masking.
+  const handleRunPipeline = () => {
+    const acts = pipeline && runBlockers.length === 0 ? actsToConfirm(pipeline, syncConfigs) : [];
+    if (acts.length > 0) setRunQuestion({ open: true, acts });
+    else startRun(false);
+  };
+
+  const handleRunConfirmed = () => {
+    closeRunQuestion();
+    startRun(false, runQuestion.acts);
+  };
 
   const handleDryRunPipeline = () => startRun(true);
 
@@ -1732,6 +1772,9 @@ export function useAutomationPageData(): AutomationPageData {
     handleDeletePipeline,
     deletingPipelineId: deleteMutation.loading ? deleting?.id : undefined,
     handleRunPipeline,
+    runQuestion,
+    handleRunConfirmed,
+    closeRunQuestion,
     handleCancelRun,
     handleAnswerApproval,
     handleSavePipeline,

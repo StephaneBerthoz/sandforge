@@ -5986,6 +5986,17 @@
     },
     "ranFromCommandLine": "Befehlszeile",
     "runRunning": "„{{name}}“ läuft auf diesem Rechner bereits, aus einem anderen Fenster oder über die Befehlszeile: Führen Sie sie erneut aus, sobald dieser Lauf beendet ist.",
+    "runConfirm": {
+      "title": "„{{name}}“ ausführen?",
+      "description": "Was die Schritte überschreiben oder löschen, in der Reihenfolge, in der sie laufen. Vor Ihrer Bestätigung startet nichts.",
+      "mask": "Maskiert {{objects}} in {{org}} mit „{{name}}“: Ein Snapshot der Werte wird erstellt, dann werden sie überschrieben.",
+      "maskEvery": "Maskiert die Datensätze von {{org}} mit „{{name}}“: Ein Snapshot der Werte wird erstellt, dann werden sie überschrieben.",
+      "maskFiltered": "Nur die Datensätze, die der Bedingung entsprechen.",
+      "maskHistory": "Löscht danach den Feldverlauf des Maskierten und die Beiträge seines Feeds endgültig.",
+      "sync": "Führt „{{name}}“ nach {{org}} aus und löscht dort, was in der Quelle gelöscht wurde.",
+      "rewind": "Setzt {{org}} auf den Prüfpunkt zurück und macht jede seither von irgendjemandem vorgenommene Änderung rückgängig oder löscht sie.",
+      "changed": "Nichts wurde ausgeführt: Ein Schritt, der überschreibt oder löscht, kam seit Ihrer Bestätigung hinzu oder wurde geändert. Führen Sie die Pipeline erneut aus und lesen Sie, was jeder Schritt tun wird."
+    },
     "dryRun": {
       "button": "Simulieren",
       "running": "Simulation läuft…",
@@ -6030,6 +6041,7 @@
         "staging": "Steht vor einem Schreibvorgang in eine als Staging markierte Sandbox: Nur eine Person am Terminal beantwortet ihn, nie --approve.",
         "rewindConfirm": "Läuft, sobald {{alias}} auf dem Rechner des Laufs bestätigt ist: sandforge pipeline confirm in einem Terminal oder --confirm-rewind {{alias}}.",
         "rewindCheckpoint": "Sein Prüfpunkt liegt auf diesem Rechner: Importieren Sie ihn auf einem anderen zuerst ({{command}}).",
+        "masking": "Überschreibt Datensätze: Der Lauf fragt einmal in seinem Terminal, vor dem ersten Schritt. Ist niemand am Terminal, nimmt er --yes: eine Zeile des Starters, deren # zu entfernen ist.",
         "notification": "Gibt seine Nachricht in der Ausgabe des Laufs aus: Es gibt kein VS Code-Fenster, um sie anzuzeigen.",
         "syncAsHeld": "Dort, wo die Datei läuft, kopiert der Schritt personenbezogene Daten so, wie die Quelle sie enthält, außer E-Mails und Telefonnummern, sofern sie nicht beibehalten werden: Seine Konfiguration sagt nicht, ob sie anonymisiert, und die Datei enthält {{setting}} nicht, das hier auf everything steht. Um auch dort zu anonymisieren, setzen Sie {{variable}} dort, wo sie läuft, und {{salt}} für dieselben Pseudonyme bei jedem Lauf."
       },

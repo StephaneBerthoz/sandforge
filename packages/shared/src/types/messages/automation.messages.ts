@@ -224,6 +224,12 @@ export interface PipelineExecuteRequest extends BaseMessage {
      * run's answer carries `dryRun: true`.
      */
     dryRun?: boolean;
+    /**
+     * The steps that write over or delete a person agreed to before the run,
+     * by id (`pipelineActs`): a run, but for a dry one, is refused with
+     * `RUN_NOT_CONFIRMED` while one of its own is not among them.
+     */
+    confirmed?: string[];
   };
 }
 

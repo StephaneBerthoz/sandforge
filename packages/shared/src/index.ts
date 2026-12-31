@@ -563,6 +563,13 @@ export {
   type PipelineRewindStepConfig,
   type PipelineSeedStepConfig,
 } from './utils/pipelineStepRules.js';
+export {
+  pipelineActs,
+  syncDeletesInTarget,
+  type PipelineAct,
+  type PipelineActKind,
+  type PipelineActSync,
+} from './utils/pipeline-acts.js';
 export { pipelineWriteVerdict, type PipelineWriteVerdict } from './utils/pipelineWriteVerdict.js';
 export {
   PIPELINE_FILE_NOTE_CODES,

@@ -134,6 +134,8 @@ function stepNoteWords(
         variable: `${ANONYMIZATION_ENV}=everything`,
         salt: 'SANDFORGE_FROZEN_SALT',
       });
+    case 'MASKING_NEEDS_YES':
+      return t('automation.export.note.masking');
     case 'STEP_REFUSED':
       return undefined;
     default:

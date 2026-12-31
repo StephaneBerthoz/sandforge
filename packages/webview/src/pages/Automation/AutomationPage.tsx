@@ -26,6 +26,7 @@ import {
   ExportPipelineDialog,
   PipelineQuestion,
   RewindStepConfirm,
+  RunConfirm,
   SchedulerCalendar,
 } from './automationParts';
 import { draftSuggestionText, useAutomationPageData } from './useAutomationPageData';
@@ -139,6 +140,9 @@ export const AutomationPage: React.FC = () => {
     handleDeletePipeline,
     deletingPipelineId,
     handleRunPipeline,
+    runQuestion,
+    handleRunConfirmed,
+    closeRunQuestion,
     handleCancelRun,
     handleAnswerApproval,
     handleSavePipeline,
@@ -740,6 +744,19 @@ export const AutomationPage: React.FC = () => {
           pipeline={exporting}
           onClose={() => setExporting(null)}
           onHandedOver={handleHandedOver}
+        />
+      )}
+
+      {pipeline && (
+        <RunConfirm
+          open={runQuestion.open}
+          pipeline={pipeline}
+          acts={runQuestion.acts}
+          orgs={orgs}
+          syncConfigs={syncConfigs}
+          maskingTemplates={maskingTemplates}
+          onClose={closeRunQuestion}
+          onConfirm={handleRunConfirmed}
         />
       )}
 

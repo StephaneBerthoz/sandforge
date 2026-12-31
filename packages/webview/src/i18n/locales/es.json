@@ -5986,6 +5986,17 @@
     },
     "ranFromCommandLine": "Línea de comandos",
     "runRunning": "«{{name}}» ya se está ejecutando en este equipo, desde otra ventana o desde la línea de comandos: vuelva a ejecutarlo cuando termine esa ejecución.",
+    "runConfirm": {
+      "title": "¿Ejecutar «{{name}}»?",
+      "description": "Lo que sus pasos sobrescriben o eliminan, en el orden en que se ejecutan. Nada empieza antes de que lo confirme.",
+      "mask": "Enmascara {{objects}} en {{org}} con «{{name}}»: se toma una instantánea de los valores y después se sobrescriben.",
+      "maskEvery": "Enmascara los registros de {{org}} con «{{name}}»: se toma una instantánea de los valores y después se sobrescriben.",
+      "maskFiltered": "Solo los registros que cumplen su condición.",
+      "maskHistory": "Después elimina para siempre el historial de campos de lo que enmascara y las publicaciones de su feed.",
+      "sync": "Ejecuta «{{name}}» hacia {{org}} y elimina allí lo que se eliminó en su origen.",
+      "rewind": "Hace retroceder {{org}} a su punto de control, revirtiendo o eliminando todo cambio que cualquiera haya hecho desde entonces.",
+      "changed": "No se ejecutó nada: desde su confirmación se añadió o cambió un paso que sobrescribe o elimina. Vuelva a ejecutar el pipeline y lea lo que hará cada paso."
+    },
     "dryRun": {
       "button": "Simular",
       "running": "Simulando…",
@@ -6030,6 +6041,7 @@
         "staging": "Precede una escritura en un sandbox marcado como Staging: solo una persona en una terminal la responde, nunca --approve.",
         "rewindConfirm": "Se ejecuta una vez confirmada {{alias}} en el equipo de la ejecución: sandforge pipeline confirm en una terminal, o --confirm-rewind {{alias}}.",
         "rewindCheckpoint": "Su punto de control se guarda en este equipo: en otro, impórtelo primero ({{command}}).",
+        "masking": "Sobrescribe registros: la ejecución pregunta una vez en su terminal, antes de su primer paso. Si no hay nadie en una terminal, toma --yes: una línea del lanzador, que hay que descomentar.",
         "notification": "Imprime su mensaje en la salida de la ejecución: no hay ninguna ventana de VS Code donde mostrarlo.",
         "syncAsHeld": "Donde se ejecuta el archivo, copia los datos personales tal como los tiene el origen, salvo los correos electrónicos y los números de teléfono si no se conservan: su configuración no dice si anonimiza, y el archivo no incluye {{setting}}, que aquí está en everything. Para anonimizar también allí, defina {{variable}} donde se ejecuta, y {{salt}} para obtener los mismos seudónimos en cada ejecución."
       },

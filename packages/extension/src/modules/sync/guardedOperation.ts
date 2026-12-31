@@ -10,6 +10,7 @@
  */
 
 import type { SyncConfig, SyncOperation } from '@sandforge/shared';
+import { syncDeletesInTarget } from '@sandforge/shared';
 
 /** The heaviest wins: one object that deletes makes the whole run destructive in the guard's eyes. */
 const SEVERITY: Record<SyncOperation, number> = { insert: 0, update: 1, upsert: 2, delete: 3 };
@@ -20,7 +21,7 @@ export function guardedOperationOf(
     objects?: ReadonlyArray<{ operation: SyncOperation }>;
   },
 ): SyncOperation {
-  if (config.mode === 'delta' && config.propagateDeletes === true) return 'delete';
+  if (syncDeletesInTarget(config)) return 'delete';
   return (config.objects ?? []).reduce<SyncOperation>(
     (heaviest, { operation }) => (SEVERITY[operation] > SEVERITY[heaviest] ? operation : heaviest),
     'insert',

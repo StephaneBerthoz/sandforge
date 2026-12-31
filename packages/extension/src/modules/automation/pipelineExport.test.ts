@@ -227,7 +227,7 @@ describe('a pipeline exported as a file', () => {
       ['Go?', 'asks', ['STAGING_NEEDS_PERSON']],
       ['Accounts', 'runs', []],
       ['Seed demo', 'runs', []],
-      ['Mask people', 'runs', []],
+      ['Mask people', 'asks', ['MASKING_NEEDS_YES']],
       ['Back', 'asks', ['REWIND_NEEDS_CONFIRMATION', 'REWIND_CHECKPOINT_ELSEWHERE']],
     ]);
     expect(out.notes).toContainEqual(

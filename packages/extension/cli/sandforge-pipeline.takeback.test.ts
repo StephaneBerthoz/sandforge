@@ -124,7 +124,7 @@ describe('sandforge pipeline run, the take-back of an Anonymize step', () => {
       maskingTemplates: { [CONTACT_POINTS.id]: CONTACT_POINTS },
     });
 
-    const run = await world.run(['run', '--file', file, '--json']);
+    const run = await world.run(['run', '--file', file, '--yes', '--json']);
 
     expect(run.code).toBe(0);
     const answer = JSON.parse(run.stdout) as RunAnswer;
@@ -297,7 +297,7 @@ describe('sandforge pipeline run, the take-back of a Seed then an Anonymize of w
       maskingTemplates: { [names.id]: names },
     });
 
-    const run = await world.run(['run', '--file', file, '--json']);
+    const run = await world.run(['run', '--file', file, '--yes', '--json']);
 
     expect(run.code).toBe(0);
     expect(world.env.records('Account').map((row) => row['Name'])).not.toContain('PIPE account');
@@ -365,7 +365,7 @@ describe('sandforge pipeline run, stopped while a Seed step writes', () => {
       seedTemplates: { [ACCOUNTS_TEMPLATE.id]: ACCOUNTS_TEMPLATE },
     });
 
-    const run = await world.run(['run', '--file', file, '--json']);
+    const run = await world.run(['run', '--file', file, '--yes', '--json']);
     const answeredBeforeTheEnd = answered;
     const audit = diskAuditTrail(join(dir, 'journal', 'audit'), () => undefined).read();
 
@@ -415,7 +415,7 @@ describe('sandforge pipeline, beside the snapshots of the other commands', () =>
       maskingTemplates: { [CONTACT_POINTS.id]: CONTACT_POINTS },
     });
 
-    const run = await world.run([...words, '--file', file, '--json']);
+    const run = await world.run([...words, '--file', file, '--yes', '--json']);
 
     expect(run.code).toBe(0);
     // Nothing waits for the housekeeping: a removal it began ends in this time.
@@ -443,7 +443,7 @@ describe('sandforge pipeline, beside the snapshots of the other commands', () =>
       maskingTemplates: { [CONTACT_POINTS.id]: CONTACT_POINTS },
     });
 
-    const run = await world.run(['run', '--file', file, '--json']);
+    const run = await world.run(['run', '--file', file, '--yes', '--json']);
 
     expect(run.code).toBe(0);
     expect(listedAtWrite.length).toBeGreaterThan(0);

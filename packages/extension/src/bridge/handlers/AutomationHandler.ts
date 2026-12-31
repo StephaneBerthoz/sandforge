@@ -97,6 +97,11 @@ import type { ApprovalAsk, PipelineStepRunners, RewindCheckpoint } from './pipel
 import { RewindGrants, digestOf } from '../../modules/automation/RewindGrants.js';
 import type { GivenAnswer } from '../../core/precheck/ProductionGuard.js';
 import { ApprovalGate } from '../../modules/automation/ApprovalGate.js';
+import {
+  RUN_NOT_CONFIRMED,
+  actsNotConfirmed,
+  notConfirmedWords,
+} from '../../modules/automation/runConfirmation.js';
 import { inItsOwnRun } from '../../core/engine/runStop.js';
 import { AuditTrailStore, auditUserKey } from '../../modules/audit/auditTrail.js';
 
@@ -780,6 +785,25 @@ export class AutomationHandler implements DomainHandler {
         msg,
         new Error(DRY_RUN_UNAVAILABLE),
         { code: 'DRY_RUN_UNAVAILABLE', retryable: true },
+      );
+      return;
+    }
+
+    // The steps that write over or delete were asked about before the first
+    // one, by the page or the command line: masking starts on no click alone.
+    const unasked = dryRun
+      ? []
+      : actsNotConfirmed(pipeline.steps, payload.confirmed, (id) =>
+          this.stepRunners?.savedSyncConfig?.(id),
+        );
+    if (unasked.length > 0) {
+      sendHandlerError(
+        this.deps,
+        'pipeline:execute',
+        'pipeline:error',
+        msg,
+        new Error(notConfirmedWords(pipeline.name, unasked)),
+        { code: RUN_NOT_CONFIRMED, retryable: true },
       );
       return;
     }

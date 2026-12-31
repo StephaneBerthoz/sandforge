@@ -153,6 +153,8 @@ export type PipelineFileSettingKey = keyof PipelineFileSettings;
  * - `SYNC_COPIES_AS_HELD`: a Sync step anonymizes in the editor by its setting
  *   alone, which the file leaves out: a run of the file copies personal data
  *   as the source holds it unless `SANDFORGE_ANONYMIZATION=everything` is set.
+ * - `MASKING_NEEDS_YES`: an Anonymize step writes over records: a run asks once
+ *   at its terminal before its first step, or takes `--yes`.
  */
 export type PipelineFileNoteCode =
   | 'APPROVAL_NEEDS_PERSON'
@@ -165,7 +167,8 @@ export type PipelineFileNoteCode =
   | 'NOTIFICATION_PRINTED'
   | 'STEP_REFUSED'
   | 'TRIGGER_NOT_EXPORTED'
-  | 'SYNC_COPIES_AS_HELD';
+  | 'SYNC_COPIES_AS_HELD'
+  | 'MASKING_NEEDS_YES';
 
 /**
  * A note of the export, in English, with the code a page translates it by:

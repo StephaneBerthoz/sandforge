@@ -563,6 +563,87 @@ describe('useAutomationPageData — a Sync step', () => {
   });
 });
 
+describe('useAutomationPageData — a run that writes over or deletes', () => {
+  /** A pipeline that runs a Sync which deletes in its target, and no question to the guard. */
+  function deleting() {
+    queryData.set('pipeline:sync-configs', {
+      configs: [
+        {
+          id: 'cfg-1',
+          name: 'Accounts',
+          valid: true,
+          sourceOrgId: 'org-a',
+          targetOrgId: 'org-b',
+          guard: 'allowed',
+          deletes: true,
+        },
+      ],
+    });
+    useOrgStore.setState({
+      orgs: [
+        { id: 'org-a', alias: 'uat', username: 'u1', orgType: 'Sandbox' },
+        { id: 'org-b', alias: 'dev', username: 'u2', orgType: 'Sandbox' },
+      ] as unknown as SalesforceOrg[],
+    });
+    const hook = renderHook(() => useAutomationPageData());
+    act(() => hook.result.current.handleCreatePipeline());
+    act(() => hook.result.current.handleAddStep('sync'));
+    const [sync] = hook.result.current.pipeline?.steps ?? [];
+    act(() => hook.result.current.handleUpdateStep(sync.id, { config: { configId: 'cfg-1' } }));
+    expect(hook.result.current.runBlockers).toEqual([]);
+    return { ...hook, stepId: sync.id };
+  }
+
+  afterEach(() => {
+    useOrgStore.setState({ orgs: [] });
+    queryData.delete('pipeline:sync-configs');
+  });
+
+  it('asks before the first step, and carries the steps it named once answered', () => {
+    const { result, stepId } = deleting();
+    act(() => result.current.handleRunPipeline());
+
+    expect(mutationFor('pipeline:execute').mutate).not.toHaveBeenCalled();
+    expect(result.current.runQuestion).toMatchObject({
+      open: true,
+      acts: [{ stepId, act: 'sync' }],
+    });
+
+    act(() => result.current.handleRunConfirmed());
+    expect(result.current.runQuestion.open).toBe(false);
+    expect(mutationFor('pipeline:execute').mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmed: [stepId] }),
+    );
+  });
+
+  it('runs nothing once the question is left, and asks nothing of a dry run', () => {
+    const { result } = deleting();
+    act(() => result.current.handleRunPipeline());
+    act(() => result.current.closeRunQuestion());
+    expect(mutationFor('pipeline:execute').mutate).not.toHaveBeenCalled();
+
+    act(() => result.current.handleDryRunPipeline());
+    expect(result.current.runQuestion.open).toBe(false);
+    expect(mutationFor('pipeline:execute').mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ dryRun: true }),
+    );
+  });
+
+  it('says a run refused for a step changed since, and reads the Sync configurations again', () => {
+    const { result, rerender } = deleting();
+    act(() => result.current.handleRunPipeline());
+    act(() => result.current.handleRunConfirmed());
+    Object.assign(mutationFor('pipeline:execute'), {
+      error: 'The pipeline "Nightly" was not run: its step "Copy" writes over records.',
+      errorCode: 'RUN_NOT_CONFIRMED',
+    });
+    rerender();
+
+    expect(result.current.error).toBe(i18n.t('automation.runConfirm.changed'));
+    expect(refetchFor('pipeline:sync-configs')).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('useAutomationPageData — the steps a click under Steps adds', () => {
   afterEach(async () => {
     await i18n.changeLanguage('en');

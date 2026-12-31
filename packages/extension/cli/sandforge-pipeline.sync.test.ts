@@ -223,7 +223,7 @@ describe('sandforge pipeline, a Sync step', () => {
         maskingTemplates: { [names.id]: names },
       });
 
-      const run = await world.run(['run', '--file', file, '--json']);
+      const run = await world.run(['run', '--file', file, '--yes', '--json']);
 
       expect(run.code).toBe(0);
       const block = run.stderr.split('\n');

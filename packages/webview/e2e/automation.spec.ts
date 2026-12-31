@@ -1147,6 +1147,54 @@ test.describe('Automation page — canvas editing', () => {
     await expectWorkFocused(page.getByTestId('execution-title'));
   });
 
+  test('Run asks first about a step that deletes, and runs once the org’s name is typed', async ({
+    page,
+  }) => {
+    const [source, target] = MOCK_ORGS as Array<{ id: string; alias: string }>;
+    await openAutomation(page);
+    await answerMountQueries(page, {
+      syncConfigs: [
+        {
+          id: 'cfg-del',
+          name: 'Accounts, deletions carried',
+          valid: true,
+          sourceOrgId: source.id,
+          targetOrgId: target.id,
+          guard: 'allowed',
+          deletes: true,
+        },
+      ],
+    });
+    await page.getByTestId('create-pipeline-btn').click();
+    await page.getByTestId('palette-sync').click();
+    await canvasSteps(page).first().click();
+    await page.getByTestId('config-configId').selectOption('cfg-del');
+    await expect(page.getByTestId('pipeline-blocked')).toHaveCount(0);
+
+    await page.getByTestId('run-pipeline-btn').click();
+    const steps = page.getByTestId('run-confirm-steps');
+    await expect(steps).toContainText(
+      `Runs “Accounts, deletions carried” into ${target.alias} and deletes there what was deleted in its source.`,
+    );
+    expect(await outgoing(page, 'pipeline:execute')).toHaveLength(0);
+
+    // Left with Cancel, nothing runs; asked again, the name typed runs it.
+    await page.getByTestId('danger-dismiss-btn').click();
+    await expect(steps).toHaveCount(0);
+    expect(await outgoing(page, 'pipeline:execute')).toHaveLength(0);
+    await page.getByTestId('run-pipeline-btn').click();
+    await page.getByTestId('danger-input').fill(target.alias);
+    await page.getByTestId('danger-input').press('Enter');
+
+    const runs = await waitForOutgoing(page, 'pipeline:execute');
+    const sent = runs[runs.length - 1].payload as {
+      pipeline: { steps: Array<{ id: string }> };
+      confirmed: string[];
+    };
+    expect(sent.confirmed).toEqual([sent.pipeline.steps[0].id]);
+    await expectWorkFocused(page.getByTestId('execution-title'));
+  });
+
   test('a saved pipeline holding a step SandForge no longer has opens, marked, and cannot run', async ({
     page,
   }) => {

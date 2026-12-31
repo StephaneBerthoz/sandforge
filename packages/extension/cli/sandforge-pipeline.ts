@@ -73,6 +73,13 @@ import {
   pipelineSettingRefusal,
   type PipelineAsAsked,
 } from './pipelineAnonymization.js';
+import {
+  actLines,
+  actsOfFile,
+  asksBeforeRun,
+  notConfirmedRefusal,
+  runQuestion,
+} from './pipelineConfirmation.js';
 import { confirm, typed } from './prompt.js';
 import { saidLine, saidThrown } from './saidLine.js';
 import { withKeptMark } from './stagingGate.js';
@@ -97,6 +104,7 @@ import {
 } from '../src/modules/automation/cliRunHistory.js';
 import type { ApprovalAnswer } from '../src/modules/automation/ApprovalGate.js';
 import { grantRefusalWords } from '../src/modules/automation/RewindGrants.js';
+import { RUN_NOT_CONFIRMED } from '../src/modules/automation/runConfirmation.js';
 import { syncRunFileId } from '../src/modules/sync/SyncRunCreations.js';
 import type { ApprovalQuestionText } from '../src/services.js';
 import { OrgUntypedError } from '../src/core/precheck/orgKindLive.js';
@@ -140,6 +148,9 @@ Options (plan, run):
                             write to a sandbox marked Staging: a person answers it at a terminal
   --confirm-rewind <alias>  confirm the Rewind steps of the org of that alias, as typing it on
                             the page does; repeat for more
+  --yes                     go ahead with what the steps write over or delete, for a run with no
+                            one at a terminal: a run that masks asks once before its first step,
+                            each such step said, and is refused with neither an answer nor --yes
   --store <dir>             where the run keeps its state between runs: the Sync watermarks a
                             delta Sync reads on from, the Rewind confirmations, the audit
                             (default: the pipeline's folder under the folder
@@ -180,7 +191,7 @@ Exit codes:
   0  the plan refuses nothing; the run completed (with warnings, unless --fail-on-partial)
   1  the run failed, or could not start
   2  a bad command line, a file that does not read, or a run refused before its first step,
-     every cause said with what lifts it: nothing ran
+     every cause said with what lifts it, or answered no at its question: nothing ran
   3  --fail-on-partial, and the run completed with warnings
   129, 130, 143  a SIGHUP, a Ctrl-C or a SIGTERM stopped it: the step under way is stopped,
      waited for up to 30 s to end its call and say what it wrote, and the run ends
@@ -196,7 +207,7 @@ const VERBS: readonly Verb[] = ['plan', 'run', 'confirm', 'history'];
 const FLAGS: Readonly<Record<Verb, CommandFlags>> = {
   plan: {
     words: 1,
-    switches: ['--json'],
+    switches: ['--json', '--yes'],
     values: [
       '--file',
       '--org',
@@ -211,7 +222,7 @@ const FLAGS: Readonly<Record<Verb, CommandFlags>> = {
   },
   run: {
     words: 1,
-    switches: ['--json', '--dry-run', '--fail-on-partial'],
+    switches: ['--json', '--dry-run', '--fail-on-partial', '--yes'],
     values: [
       '--file',
       '--org',
@@ -267,6 +278,8 @@ export interface PipelineArgs extends MaskingStoresArgs {
   vars: Map<string, { value?: string; env?: string }>;
   approve: string[];
   confirmRewind: string[];
+  /** `--yes`: go ahead with what the steps write over or delete, unasked. */
+  yes: boolean;
   store?: string;
   json: boolean;
   dryRun: boolean;
@@ -400,6 +413,7 @@ export function parseArgs(
     vars,
     approve: all('--approve'),
     confirmRewind: all('--confirm-rewind'),
+    yes: args.includes('--yes'),
     ...(store !== undefined ? { store: resolve(store) } : {}),
     ...maskingStoreArgsOf(args),
     json: args.includes('--json'),
@@ -1192,6 +1206,13 @@ async function planIn(
     confirmLine: confirmLineOf(args),
   });
   refusals.push(...checkedRefusals);
+  // A dry run masks nothing: it has nothing to be agreed to.
+  const unasked = args.dryRun
+    ? undefined
+    : notConfirmedRefusal(file, orgs, { yes: args.yes, isTTY: deps.isTTY });
+  if (unasked !== undefined) refusals.push(unasked);
+  // What a plan has to say of them; a run says it in its question.
+  else if (args.verb === 'plan') notes.push(...actLines(file, orgs));
   // A step's refusal in the JSON is the one the run is refused with here.
   const check = {
     ...outcome,
@@ -1545,6 +1566,29 @@ async function planOrRun(
       return;
     }
 
+    // Asked once, before the first step, and after everything that refuses
+    // the run was said: nobody answers for a run that will not start.
+    if (!args.dryRun && !args.yes && asksBeforeRun(file)) {
+      const agreed = await confirm(runQuestion(file, planned.orgs), deps.terminal, stop.signal);
+      if (stoppedBy !== undefined) {
+        endWith(stopExitCode(stoppedBy));
+        return;
+      }
+      if (!agreed) {
+        say.line('Nothing was run.');
+        say.json({
+          tool: 'sandforge-pipeline',
+          pipeline: pipelineJson,
+          dryRun: false,
+          orgs: orgsJson(planned.orgs),
+          refusals: [{ code: RUN_NOT_CONFIRMED, message: 'Answered no: nothing was run.' }],
+          exit: REFUSED_EXIT,
+        });
+        endWith(REFUSED_EXIT);
+        return;
+      }
+    }
+
     // The run: its lock handed to the handler, which takes it for the run
     // as the command line's, and lets it go as the run ends.
     lock?.release();
@@ -1568,7 +1612,9 @@ async function planOrRun(
           ) ?? {}),
         },
         variables: planned.values,
-        ...(args.dryRun ? { dryRun: true } : {}),
+        ...(args.dryRun
+          ? { dryRun: true }
+          : { confirmed: actsOfFile(file).map((act) => act.stepId) }),
       },
       timeoutMs: RUN_WAIT_MS,
     });

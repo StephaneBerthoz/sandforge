@@ -90,6 +90,8 @@ export interface PipelineSyncConfigInfo {
    * whatever anyone answers. Absent for a configuration that does not read.
    */
   guard?: 'allowed' | 'asks' | 'refused';
+  /** Set when a run of it deletes in its target what its source deleted. */
+  deletes?: true;
 }
 
 /**

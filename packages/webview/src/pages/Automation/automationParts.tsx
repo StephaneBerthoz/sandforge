@@ -4,6 +4,7 @@ import { PartBoundary } from '../../components/ui/PartBoundary';
 import type { DangerConfirmProps } from '../../components/ui/DangerConfirm';
 import type { ExportPipelineDialogProps } from './ExportPipelineDialog';
 import type { RewindStepConfirmProps } from './RewindStepConfirm';
+import type { RunConfirmProps } from './RunConfirm';
 import type { SchedulerCalendarProps } from './SchedulerCalendar';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 import { lazyPart } from '../../utils/loadOnce';
@@ -23,7 +24,8 @@ import { lazyPart } from '../../utils/loadOnce';
  * of its unsaved changes ask come with the first of them: the dialog and what
  * it is built on are 15 kB no first paint draws. The export dialog comes once
  * Export… is pressed: what it says of each step, org, variable and launcher
- * is read by nobody who does not export.
+ * is read by nobody who does not export. The question before a run that
+ * writes over or deletes comes with the first such run.
  */
 
 const LoadedRewindStepConfirm = lazyPart(() =>
@@ -93,6 +95,26 @@ export const PipelineQuestion: FC<DangerConfirmProps> = (props) => {
     <PartBoundary>
       <PartSuspense fallback={null}>
         <LoadedDangerConfirm {...props} />
+      </PartSuspense>
+    </PartBoundary>
+  );
+};
+
+const LoadedRunConfirm = lazyPart(() =>
+  withEnglish(() => import('./RunConfirm'), [])().then((module) => ({
+    default: module.RunConfirm,
+  })),
+);
+
+/** What a click on Run asks first: loaded the first time it is asked, and kept, as the questions above. */
+export const RunConfirm: FC<RunConfirmProps> = (props) => {
+  const [asked, setAsked] = useState(props.open);
+  if (props.open && !asked) setAsked(true);
+  if (!asked) return null;
+  return (
+    <PartBoundary>
+      <PartSuspense fallback={null}>
+        <LoadedRunConfirm {...props} />
       </PartSuspense>
     </PartBoundary>
   );

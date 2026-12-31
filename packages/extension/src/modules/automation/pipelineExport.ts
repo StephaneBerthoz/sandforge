@@ -562,6 +562,14 @@ function stepsOf(
         `Rewind step "${step.name}" rewinds to a checkpoint kept on this machine: on another, ` +
           'import it first (sandforge checkpoint import).',
       );
+    } else if (step.type === 'anonymize') {
+      fate = 'asks';
+      add(
+        'MASKING_NEEDS_YES',
+        `Anonymize step "${step.name}" writes over records: a run of this file asks once, at its ` +
+          'terminal, before its first step; with no one at a terminal, it takes --yes, a line its ' +
+          'launcher holds commented out.',
+      );
     } else if (step.type === 'notification') {
       add(
         'NOTIFICATION_PRINTED',
@@ -766,6 +774,7 @@ export function buildPipelineExport(input: PipelineExportInput): PipelineExportO
       approvals: steps
         .filter((step) => step.type === 'approval' && step.fate === 'asks')
         .map((step) => ({ name: step.name, staging: step.notes.includes('STAGING_NEEDS_PERSON') })),
+      maskings: gathered.steps.filter((step) => step.type === 'anonymize').map((step) => step.name),
       rewinds: gathered.steps
         .filter((step) => step.type === 'rewind')
         .map((step) => {

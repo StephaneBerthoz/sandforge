@@ -245,7 +245,10 @@ describe('AutomationHandler: the confirmation of a Rewind step', () => {
         granted: expect.objectContaining({ digestMatches: false }) as unknown,
       }),
     ]);
-    await send('pipeline:execute', { pipeline: pipeline({ ...REWIND, maxRecords: 101 }) });
+    await send('pipeline:execute', {
+      pipeline: pipeline({ ...REWIND, maxRecords: 101 }),
+      confirmed: ['step-r'],
+    });
     const run = vi
       .mocked(deps.broker.postToWebview)
       .mock.calls.map(([m]) => m as BaseMessage & { payload: Record<string, unknown> })
@@ -253,7 +256,7 @@ describe('AutomationHandler: the confirmation of a Rewind step', () => {
     expect(String(run?.payload['error'])).toContain('has not been confirmed since it was changed');
 
     await save();
-    await send('pipeline:execute', { pipeline: pipeline() });
+    await send('pipeline:execute', { pipeline: pipeline(), confirmed: ['step-r'] });
     expect(rewind).not.toHaveBeenCalled();
     const steps = await send('pipeline:rewind-steps', { pipelineId: 'pipe-1' });
     expect(steps['steps']).toEqual([
@@ -304,7 +307,7 @@ describe('AutomationHandler: the confirmation of a Rewind step', () => {
 
   it('refuses a run of an unconfirmed Rewind step before its first step, asking the org nothing', async () => {
     await save();
-    await send('pipeline:execute', { pipeline: pipeline() });
+    await send('pipeline:execute', { pipeline: pipeline(), confirmed: ['step-r'] });
     expect(rewind).not.toHaveBeenCalled();
     const run = vi
       .mocked(deps.broker.postToWebview)
@@ -317,7 +320,7 @@ describe('AutomationHandler: the confirmation of a Rewind step', () => {
   it('runs a confirmed Rewind step with the confirmation, the trigger and the step named', async () => {
     await save();
     await grant('training-dev');
-    await send('pipeline:execute', { pipeline: pipeline() });
+    await send('pipeline:execute', { pipeline: pipeline(), confirmed: ['step-r'] });
     expect(rewind).toHaveBeenCalledTimes(1);
     expect(rewind.mock.calls[0][0]).toMatchObject({
       grant: { checkpointId: CHECKPOINT_ID, organizationId: '00D000000000001' },
@@ -427,7 +430,10 @@ describe('AutomationHandler: the confirmation of a Rewind step', () => {
   it('runs an edit of a confirmed step only once saved and confirmed again', async () => {
     await save();
     await grant('training-dev');
-    await send('pipeline:execute', { pipeline: pipeline({ ...REWIND, acceptNoUndo: true }) });
+    await send('pipeline:execute', {
+      pipeline: pipeline({ ...REWIND, acceptNoUndo: true }),
+      confirmed: ['step-r'],
+    });
     expect(rewind).not.toHaveBeenCalled();
   });
 
@@ -483,7 +489,7 @@ describe('AutomationHandler: the confirmation of a Rewind step', () => {
     });
     await save();
     await grant('training-dev');
-    await send('pipeline:execute', { pipeline: pipeline() });
+    await send('pipeline:execute', { pipeline: pipeline(), confirmed: ['step-r'] });
     const run = vi
       .mocked(deps.broker.postToWebview)
       .mock.calls.map(([m]) => m as BaseMessage & { payload: Record<string, unknown> })

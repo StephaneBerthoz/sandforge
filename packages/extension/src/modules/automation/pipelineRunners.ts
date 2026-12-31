@@ -68,6 +68,8 @@ export interface LauncherInput {
   variables: readonly LauncherVariable[];
   /** The Approval steps, by name, and whether each stands before a write to a sandbox marked Staging. */
   approvals: ReadonlyArray<{ name: string; staging: boolean }>;
+  /** The Anonymize steps, by name: a run of them with no one at a terminal takes `--yes`. */
+  maskings: readonly string[];
   /** The Rewind steps, by name, with the alias of the org each rewinds. */
   rewinds: ReadonlyArray<{ name: string; alias?: string }>;
   /**
@@ -106,6 +108,11 @@ export function bashQuote(text: string): string {
  */
 export function pwshQuote(text: string): string {
   return `'${text.replace(/['\u2018\u2019\u201a\u201b]/g, (quote) => quote + quote)}'`;
+}
+
+/** The line of a bash launcher that gives the run a flag, and its value when it takes one. */
+function bashFlag(flag: string, value?: string): string {
+  return `args+=(${flag}${value !== undefined ? ` ${bashQuote(value)}` : ''})`;
 }
 
 /**
@@ -192,14 +199,22 @@ function header(
   ];
 }
 
-/** The lines that say each Approval and Rewind step, and the line that answers it, commented out. */
+/** The lines that say each Anonymize, Approval and Rewind step, and the line that answers it, commented out. */
 function answeredAhead(
   input: LauncherInput,
   comment: string,
-  line: (flag: string, value: string) => string,
+  line: (flag: string, value?: string) => string,
   quote: (text: string) => string = bashQuote,
 ): string[] {
   const lines: string[] = [];
+  if (input.maskings.length > 0) {
+    lines.push(
+      `${comment} ${input.maskings.map((name) => `"${oneLine(name)}"`).join(', ')}: masks records, their values written over.`,
+      `${comment} Run with no one at a terminal, the run is refused before its first step unless`,
+      `${comment} that is agreed to here: remove the "${comment}" of the line to agree on every run.`,
+      `${comment} ${line('--yes')}`,
+    );
+  }
   if (input.approvals.length > 0) {
     lines.push(
       `${comment} An Approval step asks a person. Run with no one at a terminal, the run is`,
@@ -457,7 +472,7 @@ export function bashLauncher(raw: LauncherInput): PipelineLauncher {
     ...input.variables.map(
       (variable) => `args+=(--var-env ${bashQuote(`${variable.name}=${variable.env}`)})`,
     ),
-    ...answeredAhead(input, '#', (flag, value) => `args+=(${flag} ${bashQuote(value)})`),
+    ...answeredAhead(input, '#', bashFlag),
     '',
     'say "start"',
     `npx -y ${bashQuote(`sandforge@${input.sandforgeVersion}`)} "\${args[@]}" >>"$log" 2>&1`,
@@ -676,7 +691,8 @@ export function pwshLauncher(raw: LauncherInput): PipelineLauncher {
     ...answeredAhead(
       input,
       '#',
-      (flag, value) => `$runArgs += @('${flag}', ${pwshQuote(value)})`,
+      (flag, value) =>
+        `$runArgs += @('${flag}'${value !== undefined ? `, ${pwshQuote(value)}` : ''})`,
       pwshQuote,
     ),
     '',
@@ -838,7 +854,7 @@ export function githubActionsWorkflow(raw: LauncherInput): PipelineLauncher {
     ...input.variables.map(
       (variable) => `args+=(--var-env ${bashQuote(`${variable.name}=${variable.env}`)})`,
     ),
-    ...answeredAhead(input, '#', (flag, value) => `args+=(${flag} ${bashQuote(value)})`),
+    ...answeredAhead(input, '#', bashFlag),
     `npx -y ${bashQuote(`sandforge@${input.sandforgeVersion}`)} "\${args[@]}"`,
   ];
   lines.push(

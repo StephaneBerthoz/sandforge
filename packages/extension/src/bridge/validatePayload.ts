@@ -2677,6 +2677,8 @@ export const pipelineRunPayloadSchema = z.object({
   // A dry run: the steps that write say what they would do, and neither the
   // history nor the audit trail keeps the run.
   dryRun: z.boolean().optional(),
+  // The steps that write over or delete a person agreed to, by id.
+  confirmed: z.array(z.string().max(200)).max(200).optional(),
 });
 /**
  * Who starts a pipeline whose schedule was handed over at an export: cron,

@@ -46,6 +46,7 @@ function launcherInput(overrides: Partial<LauncherInput> = {}): LauncherInput {
       { name: "Go? (it's late)", staging: false },
       { name: 'Staging gate', staging: true },
     ],
+    maskings: ['Mask people'],
     rewinds: [{ name: 'Back', alias: 'UAT' }],
     copiedAsHeld: [],
     ...overrides,
@@ -240,10 +241,12 @@ describe('the bash launcher of a pipeline', () => {
     },
   );
 
-  it('never answers an Approval nor confirms a Rewind itself: the lines that would are commented out, none for a Staging gate', () => {
+  it('never agrees to a masking, answers an Approval nor confirms a Rewind itself: the lines that would are commented out, none for a Staging gate', () => {
     const text = bashLauncher(launcherInput()).text;
     expect(text).toContain(`# args+=(--approve ${bashQuote("Go? (it's late)")})`);
     expect(text).toContain("# args+=(--confirm-rewind 'UAT')");
+    expect(text).toContain('# "Mask people": masks records, their values written over.');
+    expect(text).toContain('\n# args+=(--yes)\n');
     expect(text).not.toMatch(/^args\+=\(--approve/m);
     expect(text).not.toContain("--approve 'Staging gate'");
     expect(text).toContain('"Staging gate" stands before a write to a sandbox marked Staging');

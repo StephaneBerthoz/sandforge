@@ -5986,6 +5986,17 @@
     },
     "ranFromCommandLine": "Command line",
     "runRunning": "“{{name}}” is already running on this machine, from another window or from the command line: run it again once that run has ended.",
+    "runConfirm": {
+      "title": "Run “{{name}}”?",
+      "description": "What its steps write over or delete, in the order they run. Nothing starts before you confirm.",
+      "mask": "Masks {{objects}} in {{org}} with “{{name}}”: a snapshot of the values is taken, then they are written over.",
+      "maskEvery": "Masks the records of {{org}} with “{{name}}”: a snapshot of the values is taken, then they are written over.",
+      "maskFiltered": "Only the records its condition keeps.",
+      "maskHistory": "Then deletes, for good, the field history of what it masks and the posts of its feed.",
+      "sync": "Runs “{{name}}” into {{org}} and deletes there what was deleted in its source.",
+      "rewind": "Puts {{org}} back to its checkpoint, reverting or deleting every change anyone made since.",
+      "changed": "Nothing ran: a step that writes over or deletes was added or changed since you confirmed. Run it again and read what each step will do."
+    },
     "dryRun": {
       "button": "Simulate",
       "running": "Simulating…",
@@ -6030,6 +6041,7 @@
         "staging": "Stands before a write to a sandbox marked Staging: only a person at a terminal answers it, never --approve.",
         "rewindConfirm": "Runs once {{alias}} is confirmed on the machine of the run: sandforge pipeline confirm at a terminal, or --confirm-rewind {{alias}}.",
         "rewindCheckpoint": "Its checkpoint is kept on this machine: on another, import it first ({{command}}).",
+        "masking": "Writes over records: the run asks once at its terminal, before its first step. With no one at a terminal, it takes --yes: a line of the launcher, to uncomment.",
         "notification": "Prints its message in the run's output: there is no VS Code window to show it in.",
         "syncAsHeld": "Where the file runs, copies personal data as the source holds it, but for emails and phone numbers unless kept: its configuration does not say whether it anonymizes, and the file leaves out {{setting}}, set to everything here. To anonymize there too, set {{variable}} where it runs, and {{salt}} for the same pseudonyms on every run."
       },

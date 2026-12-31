@@ -719,13 +719,17 @@ describe('AutomationHandler', () => {
 
   describe('a run on the real executor', () => {
     /** Send `pipeline:execute` for `steps` and wait for the handler to answer. */
-    async function run(steps: Array<Record<string, unknown>>, id = 'run-real'): Promise<void> {
+    async function run(
+      steps: Array<Record<string, unknown>>,
+      id = 'run-real',
+      confirmed: string[] = [],
+    ): Promise<void> {
       await handler.handle(
         inboundRequest({
           id,
           type: 'pipeline:execute',
           timestamp: Date.now(),
-          payload: { pipeline: pipelinePayload(steps), variables: {} },
+          payload: { pipeline: pipelinePayload(steps), variables: {}, confirmed },
         } as unknown as BaseMessage),
       );
     }
@@ -1335,12 +1339,16 @@ describe('AutomationHandler', () => {
         }),
       );
 
-      await run([
-        {
-          type: 'anonymize',
-          config: { orgId: 'org-b', templateId: 'tpl-gdpr-standard', verify: true },
-        },
-      ]);
+      await run(
+        [
+          {
+            type: 'anonymize',
+            config: { orgId: 'org-b', templateId: 'tpl-gdpr-standard', verify: true },
+          },
+        ],
+        'run-real',
+        ['s1'],
+      );
 
       expect(verifyMasking.mock.calls[0][1]?.aborted).toBe(false);
       expect(runResponse(deps).stepResults[0]).toMatchObject({
