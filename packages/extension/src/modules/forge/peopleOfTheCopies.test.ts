@@ -224,13 +224,13 @@ describe('the people the copies of a clone point at', () => {
     const QUORVATH = id('001', 1);
     const fields = [{ name: 'Id' }, lookup('ParentId', 'Case')];
     const email = { Id: id('02s', 1), ParentId: CASE };
-    const read = async (rows: Record<string, Row[]>, tie = true) => {
+    const read = async (rows: Record<string, Row[]>, companies = true) => {
       const tied: Row[] = [];
       const of = copiesOf(
         { Account: [{ Id: QUORVATH, Name: 'Quorvath Reliures' }], ...rows },
         {
-          companies: () => undefined,
-          ...(tie ? { tie: (records: readonly Row[]) => tied.push(...records) } : {}),
+          ...(companies ? { companies: () => undefined } : {}),
+          tie: (records: readonly Row[]) => tied.push(...records),
           fields: { Case: [{ name: 'Id' }, lookup('AccountId', 'Account')] },
         },
       );
@@ -242,16 +242,21 @@ describe('the people the copies of a clone point at', () => {
     const kase = { Id: CASE, AccountId: QUORVATH };
 
     expect(await read({ Case: [kase] })).toEqual({
-      tied: [kase],
+      // The email with it: a file attached to the email leads to them too.
+      tied: [kase, email],
       lookups: ['ParentId'],
       leads: true,
     });
     // Not given, or not visible: the names the records lead to through it are not known.
     expect(await read({ Case: [] })).toMatchObject({
-      tied: [],
+      tied: [email],
       peopleNotRead: [{ objectApiName: 'Case', code: 'RECORD_NOT_VISIBLE', from: ['Note__c'] }],
     });
-    expect(await read({ Case: [kase] }, false)).toEqual({ tied: [], lookups: [], leads: false });
+    expect(await read({ Case: [kase] }, false)).toEqual({
+      tied: [email],
+      lookups: [],
+      leads: false,
+    });
   });
 
   it('stop at the bound of the verification, which is told, and no failure', async () => {

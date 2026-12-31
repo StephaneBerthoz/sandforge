@@ -12,7 +12,7 @@ import { readsOfCompanies } from './companiesOfTheRows.js';
 import { feedOf } from './maskingFeed.js';
 import { historyFieldNames, historyOf, namesPerStatement } from './maskingHistory.js';
 import { mayHoldAValueKept, readGroups, VERIFIED_TEXT_TYPES } from './maskingVerification.js';
-import { readsOfPeopleNotMasked } from './peopleNotMasked.js';
+import { readsOfPeopleNotMasked, readsOfPeopleThrough } from './peopleNotMasked.js';
 import { fieldsSomeoneWrites } from './runFullNames.js';
 import { lookupsAtPeople } from './peoplePointedAt.js';
 import { RECORDS_PER_CALL } from './RecordRemoval.js';
@@ -51,6 +51,12 @@ export function slicesHeld(
   return slices;
 }
 
+/** Whom a record others are on names, of an object the masking has no describe of: a case, its contact and its owner. */
+const WHOM_IT_NAMES: readonly DescribedField[] = [
+  { name: 'ContactId', referenceTo: ['Contact'] },
+  { name: 'OwnerId', referenceTo: ['User'] },
+];
+
 /**
  * The requests that read those records again, about: two hundred records of a
  * slice each, once more for each hundred of the columns read — the fields
@@ -63,8 +69,9 @@ export function slicesHeld(
  * @param everyone - Whether the masking replaces the recognized personal
  *   fields: whom the records point at and it does not mask is read too, for
  *   the texts someone writes: whom a relation ties to them past its first page
- *   is not counted. So are the companies they are tied to, looked for in the
- *   texts of any masking that writes over the names of the accounts.
+ *   is not counted. So are those the records they are on point at, and the
+ *   companies they are tied to, looked for in the texts of any masking that
+ *   writes over the names of the accounts.
  * @param tied - The records of other objects tied to those, as the plan
  *   counted them: read for the values the masking takes away (`tiedRequests`).
  */
@@ -76,6 +83,12 @@ export function verificationRequests(
   const whole = new Set(objects.filter((o) => !o.where?.trim()).map((o) => o.objectApiName));
   const masksNamesOfAccounts = objects.some(
     ({ objectApiName, masked }) => objectApiName === 'Account' && masked.includes('Name'),
+  );
+  const describedAs = new Map(
+    objects.map(({ objectApiName, described }) => [
+      objectApiName,
+      (described as { fields?: readonly DescribedField[] } | undefined)?.fields ?? [],
+    ]),
   );
   let sent = 0;
   let encrypted = false;
@@ -105,6 +118,10 @@ export function verificationRequests(
         everyone && !whole.has('Account') ? 1 : 0,
       );
       sent += batches * (through > 0 ? through + accounts : 0);
+    }
+    if (people) {
+      sent +=
+        batches * readsOfPeopleThrough(fields, (name) => describedAs.get(name) ?? WHOM_IT_NAMES);
     }
     encrypted ||= batches > 0 && fields.some(({ type }) => type === ENCRYPTED_FIELD_TYPE);
     const rows = slices.reduce((sum, each) => sum + each, 0);

@@ -80,7 +80,7 @@ describe('verificationRequests', () => {
     expect(besides(cases, people)).toBe(2 * 4);
   });
 
-  it('counts the records an email is read through, for the company its text may name', () => {
+  it('counts the records an email is read through, for the company its text may name and whom they point at', () => {
     const reference = (name: string, ...referenceTo: string[]) => ({
       name,
       type: 'reference',
@@ -100,7 +100,17 @@ describe('verificationRequests', () => {
     expect(verificationRequests([emails, accounts]) - alone).toBe(2);
     const everyone = (...objects: ObjectToVerify[]): number =>
       verificationRequests(objects, { everyone: true });
-    expect(everyone(emails) - everyone({ ...emails, described: { fields: [body] } })).toBe(2 * 2);
+    const besides = (...objects: ObjectToVerify[]): number =>
+      everyone(emails, ...objects) -
+      everyone({ ...emails, described: { fields: [body] } }, ...objects);
+    // And of a masking of the recognized fields, those cases for their contacts and their owners.
+    expect(besides()).toBe(2 * (2 + 3));
+    const unowned = invoices({
+      objectApiName: 'Case',
+      described: { fields: [reference('ContactId', 'Contact')] },
+      slices: [],
+    });
+    expect(besides(unowned)).toBe(2 * (2 + 2));
   });
 
   it('counts the lines of field history over every record, two hundred at a time, where the object has one', () => {

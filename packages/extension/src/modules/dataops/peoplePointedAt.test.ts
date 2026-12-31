@@ -9,6 +9,7 @@ import {
   PeoplePointedAt,
   peopleReachedFrom,
   requestsForTheCompaniesOf,
+  peopleThrough,
   requestsForThePeopleOf,
   type PeopleRead,
   type PointingField,
@@ -212,7 +213,7 @@ describe('the companies the lookups of records name', () => {
     people.hold('Account', [business(450)]);
     await people.readFor('Opportunity', OPPORTUNITY, rows);
     await people.readFor('Opportunity', OPPORTUNITY, rows);
-    await people.readCompaniesFor(OPPORTUNITY, rows);
+    await people.readNamedBy('Opportunity', OPPORTUNITY, rows);
 
     expect(companies).toHaveLength(449);
     expect(companies).not.toContain('Quorvath 450');
@@ -399,8 +400,8 @@ describe('the companies of the records others point at', () => {
     const none = tying(rows);
     none.people.lookForNoCompany();
     await none.people.readFor('Task', TASK, [task(1, id('500', 1))]);
-    expect(none.people.looksBetween).toBe(false);
-    expect(past(none.asked)).toEqual([]);
+    expect(none.asked.filter((soql) => soql.includes('FROM Account'))).toEqual([]);
+    expect(none.told).toEqual([]);
   });
 
   it('are told by the record that leads to them where the org does not say whose it is', async () => {
@@ -485,6 +486,186 @@ describe('the companies of the records others point at', () => {
     expect(requestsForTheCompaniesOf(COMMENT, 100_000, 1, 200, few)).toBe(3);
     // Read two thousand at a time, those of one lookup are shared out over its objects.
     expect(requestsForTheCompaniesOf(TASK, 2_000, 0, 2_000, between)).toBe(11);
+  });
+});
+
+describe('the people of the records others point at', () => {
+  const OPPORTUNITY = [field('Id'), field('Buyer__c', 'Contact'), field('OwnerId', 'User')];
+  const DESCRIBED: Record<string, PointingField[]> = {
+    ...FIELDS,
+    Case: CASE,
+    Opportunity: OPPORTUNITY,
+    Contact: [...FIELDS.Contact, field('ReportsToId', 'Contact')],
+  };
+  const COMMENT = [field('Id'), field('ParentId', 'Case')];
+  const comment = (n: number, of: number): Row => ({ Id: id('00a', n), ParentId: id('500', of) });
+  const onCases = (rows: Record<string, Row[]>, more: Partial<PeopleRead> = {}) => {
+    const tied: Row[] = [];
+    const read = org(rows, {
+      fields: DESCRIBED,
+      ...more,
+      companies: {
+        take: () => undefined,
+        room: () => 1_000,
+        leftOut: () => undefined,
+        tie: (records) => tied.push(...records),
+      },
+    });
+    return { ...read, tied };
+  };
+  const cases = [
+    { Id: id('500', 1), ContactId: id('003', 1), OwnerId: id('005', 1), Subject: 'Boiler' },
+    { Id: id('500', 2), ContactId: id('003', 9) },
+  ];
+  const people = {
+    Contact: [contact(1, { ReportsToId: id('003', 2) }), contact(2)],
+    User: [{ Id: id('005', 1), FirstName: 'Nadia', LastName: 'Ferrand' }],
+  };
+
+  it('are read with those the run does not hold, and tied to them', async () => {
+    const run = onCases({ Case: cases, ...people });
+    await run.people.readFor('CaseComment', COMMENT, [comment(1, 1), comment(2, 1)]);
+    expect(run.taken).toEqual([
+      ['Contact', `${id('003', 1)}: Lindqvist1`],
+      ['User', `${id('005', 1)}: Ferrand`],
+    ]);
+    expect(run.tied).toEqual([
+      { Id: id('500', 1), ContactId: id('003', 1), OwnerId: id('005', 1) },
+    ]);
+    expect(run.asked[0]).toContain('SELECT Id, AccountId, ContactId, OwnerId, Lead__c FROM Case');
+    expect(run.told).toEqual([]);
+    expect(run.people.lacks(COMMENT, comment(1, 1))).toBe(false);
+  });
+
+  it('are read of a task on the case of another, whatever account it is on', async () => {
+    const task = [
+      field('Id'),
+      field('AccountId', 'Account'),
+      field('WhoId', 'Contact', 'Lead'),
+      field('WhatId', 'Account', 'Case', 'Opportunity'),
+    ];
+    const run = onCases({ Case: cases, TaskRelation: [], ...people });
+    const row = { Id: id('00T', 1), WhoId: id('003', 2), WhatId: id('500', 1), AccountId: null };
+    await run.people.readFor('Task', task, [row]);
+    expect(run.taken.map(([, who]) => who)).toContain(`${id('003', 1)}: Lindqvist1`);
+  });
+
+  it('are those of a run that looks for no company, and no user where it keeps the owners by name', async () => {
+    const run = onCases({ Case: cases, ...people }, { users: false });
+    run.people.lookForNoCompany();
+    await run.people.readFor('CaseComment', COMMENT, [comment(1, 1)]);
+    expect(run.asked[0]).toContain('SELECT Id, ContactId, AccountId, Lead__c FROM Case');
+    expect(run.asked.filter((soql) => soql.includes('FROM Account'))).toEqual([]);
+    expect(run.taken).toEqual([['Contact', `${id('003', 1)}: Lindqvist1`]]);
+  });
+
+  it('are asked for by the case the run holds where it did not read whom that points at', async () => {
+    const run = onCases({ Case: cases, ...people });
+    run.people.hold('Contact', [contact(9)]);
+    run.people.passKnown(
+      CASE,
+      cases.map((row) => ({ AccountId: null, ...row })),
+    );
+    await run.people.readFor('CaseComment', COMMENT, [comment(1, 1), comment(2, 2)]);
+    // Of the second, everyone is known.
+    expect(run.asked.filter((soql) => soql.includes('FROM Case '))).toEqual([
+      expect.stringContaining(`WHERE Id IN ('${id('500', 1)}')`),
+    ]);
+
+    const direct = onCases({ Case: cases, ...people });
+    await direct.people.readNamedBy('Case', CASE, [cases[0]!]);
+    await direct.people.readNamedBy('Contact', DESCRIBED['Contact']!, [
+      contact(3, { ReportsToId: id('003', 2) }),
+    ]);
+    expect(direct.taken.map(([, who]) => who)).toEqual([
+      `${id('003', 1)}: Lindqvist1`,
+      `${id('005', 1)}: Ferrand`,
+    ]);
+  });
+
+  it('are read without the companies those are of, for a run that reads these elsewhere', async () => {
+    const take = vi.fn();
+    const account = { Id: id('001', 1), Name: 'Quorvath Reliures' };
+    const held = [{ ...cases[0], AccountId: account.Id }];
+    const run = org(
+      { Case: held, Account: [account], ...people },
+      {
+        fields: DESCRIBED,
+        companies: {
+          take,
+          room: () => 1_000,
+          leftOut: () => undefined,
+          tie: () => undefined,
+          directOnly: true,
+        },
+      },
+    );
+    await run.people.readFor('CaseComment', COMMENT, [comment(1, 1)]);
+    expect(run.taken).toHaveLength(2);
+    expect(take).not.toHaveBeenCalled();
+    // The account a record names itself is.
+    await run.people.readFor('Case', CASE, held);
+    expect(take).toHaveBeenCalledTimes(1);
+  });
+
+  it('are not asked for where the run holds the case', async () => {
+    const run = onCases({ Case: cases, ...people });
+    run.people.pass(CASE, [{ ...cases[0], AccountId: null }]);
+    await run.people.readFor('CaseComment', COMMENT, [comment(1, 1)]);
+    expect(run.asked).toEqual([]);
+  });
+
+  it('are lacking to the records on one whose people, or that itself, were not given', async () => {
+    const run = onCases({ Case: cases, ...people });
+    const comments = [comment(1, 1), comment(2, 2), comment(3, 3)];
+    await run.people.readFor('CaseComment', COMMENT, comments);
+    expect(comments.map((row) => run.people.lacks(COMMENT, row))).toEqual([false, true, true]);
+    expect(run.told).toEqual([
+      ['Case', 'RECORD_NOT_VISIBLE', 0],
+      ['Contact', 'RECORD_NOT_VISIBLE', 1],
+    ]);
+  });
+
+  it('are in the requests, no more of them than the org holds', () => {
+    const between = new Map([
+      [
+        'Case',
+        {
+          accounts: 1,
+          people: new Map([
+            ['Contact', 1],
+            ['User', 3],
+          ]),
+        },
+      ],
+      ['Opportunity', { accounts: 1, people: new Map([['Contact', 2]]) }],
+    ]);
+    const task = [field('Id'), field('WhatId', 'Case', 'Opportunity')];
+    const through = peopleThrough(task, between);
+    expect(through).toEqual(
+      new Map([
+        ['Contact', 2],
+        ['User', 3],
+      ]),
+    );
+    expect(countedForThePeopleOf('Note__c', task, { users: true }, new Set(), through)).toEqual({
+      people: ['Contact', 'User'],
+      relations: [],
+    });
+    const requests = (known: string[], counted: Array<[string, number]> = []): number =>
+      requestsForThePeopleOf(
+        'Note__c',
+        task,
+        400,
+        { users: true },
+        new Set(known),
+        new Map(counted),
+        200,
+        through,
+      );
+    expect(requests([])).toBe(2 * 2 + 2 * 3);
+    expect(requests(['Contact'])).toBe(6);
+    expect(requests([], [['User', 10]])).toBe(4 + 2);
   });
 });
 

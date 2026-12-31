@@ -992,7 +992,7 @@ describe('a clone in the mode everything, the names of its other records', () =>
         },
         org,
       );
-    const BY_ID = `SELECT Id, SuppliedName, AccountId FROM Case WHERE Id IN ('${CASE}')`;
+    const BY_ID = `SELECT Id, SuppliedName, AccountId, ContactId FROM Case WHERE Id IN ('${CASE}')`;
 
     it('reads by its id the case a comment is on, for the names it holds and those it points at', async () => {
       const { copies, summary, timeline } = await resumed();

@@ -255,11 +255,19 @@ describe('SyncPeople', () => {
     ]);
     expect(people.lacks(COMMENTS, comment)).toBeUndefined();
 
-    // Read by the run, a case without a text is not asked for.
+    // Read by the run, a case is not asked for again once its company is known.
+    const held = { Id: CASE, AccountId: ACCOUNT };
     const read = peopleOf({ Case: [], Account: [quorvath] }, inAccounts);
-    await read.people.readFor(CASES_OF_ACCOUNTS, [], [{ Id: CASE, AccountId: ACCOUNT }]);
+    await read.people.readFor(CASES_OF_ACCOUNTS, [held]);
     await read.people.readFor(COMMENTS, [comment]);
-    expect(read.asked).toEqual([]);
+    expect(read.asked.filter((soql) => / FROM Case /.test(soql))).toEqual([]);
+    // One without a text was read for nobody: a comment on it names them all the same.
+    const without = peopleOf({ Case: [held], Account: [quorvath] }, inAccounts);
+    await without.people.readFor(CASES_OF_ACCOUNTS, [], [held]);
+    await without.people.readFor(COMMENTS, [comment]);
+    expect(without.companiesOf(comment).map(({ original }) => original)).toEqual([
+      'Quorvath Reliures',
+    ]);
 
     // One the source does not give: the text may name its company.
     const lost = peopleOf({ Case: [] }, inAccounts);
@@ -271,10 +279,11 @@ describe('SyncPeople', () => {
     );
     expect(lost.people.lacks(COMMENTS, comment)).toBe('companies');
 
-    // Nor is any where the accounts are written by their names as read.
+    // No company is looked for where the accounts are written by their names as read: whom the case is about still is.
     const asRead = peopleOf({ Case: [{ Id: CASE, AccountId: ACCOUNT }] }, inAccounts);
     asRead.people.lookForNoCompany();
     await asRead.people.readFor(COMMENTS, [comment]);
-    expect(asRead.asked).toEqual([]);
+    expect(asRead.asked).toEqual([`SELECT Id, AccountId FROM Case WHERE Id IN ('${CASE}')`]);
+    expect(asRead.people.lacks(COMMENTS, comment)).toBeUndefined();
   });
 });

@@ -47,6 +47,26 @@ describe('KeptPeople.heldIn', () => {
     expect(held.heldIn('Dean called', { Id: CASE, ContactId: OTHER })).toBe(true);
   });
 
+  it('finds a name alone in the comment of a case, of a masking that reads whom that case points at', () => {
+    const commentOn = { Id: '00a000000000001AAA', ParentId: CASE };
+    const described = { fields: [{ name: 'ParentId', referenceTo: ['Case'] }] };
+    const held = (everyForm: boolean): KeptPeople => {
+      const names = new KeptPeople(undefined, everyForm);
+      const contact = { Id: CONTACT, FirstName: 'Astrid', LastName: 'Lindqvist' };
+      names.takeFrom('Contact', contact, NAMES);
+      names.tie([{ Id: CASE, ContactId: CONTACT }]);
+      return names;
+    };
+    for (const text of ['Astrid injoignable', 'Le dossier Lindqvist avance']) {
+      expect(held(true).heldIn(text, commentOn), text).toBe(true);
+      expect(held(true).heldIn(text, { ...commentOn, ParentId: OTHER }), text).toBe(false);
+      // A masking of chosen fields reads the lookups of the record alone.
+      expect(held(false).heldIn(text, commentOn), text).toBe(false);
+    }
+    expect(held(true).lookupsOf(described)).toEqual(['ParentId']);
+    expect(held(false).lookupsOf(described)).toEqual([]);
+  });
+
   it('finds a last name alone in the records of its person and those that point at them, and after a civility in any', () => {
     const held = people([CONTACT, 'Astrid', 'Lindqvist'], [OTHER, 'Peter', 'Long']);
     for (const record of [{ Id: CONTACT }, { Id: CASE, ContactId: CONTACT }]) {

@@ -266,6 +266,19 @@ interface Looked {
   readonly inUse: Map<string, readonly string[]>;
 }
 
+/**
+ * Whom a text is about, by the first fifteen characters of the ids: the
+ * records its own points at, and itself, then the people those point at.
+ */
+interface About extends ReadonlySet<string> {
+  /** The first of the two, where there are others: of two people of one name, the one it points at itself. */
+  readonly near?: ReadonlySet<string>;
+}
+
+/** What begins the ids of the records that are someone, a contact, a lead or a user; and of those that may be, an account's and a custom object's. */
+const SOMEONE = /^00[35Q]/;
+const MAY_BE_SOMEONE = /^(?:00[135Q]|a)/;
+
 /** A name one field holds whole, as its two names are looked for. */
 interface Whole {
   firsts: readonly string[];
@@ -303,7 +316,7 @@ export interface NamesOfARun extends NamesAround {
 /** What the texts of a record are read for: worked out once for all of them, and for all the parts of each. */
 interface LookedAround {
   /** The records it points at, and itself, by the first fifteen characters of their ids. */
-  readonly about: ReadonlySet<string>;
+  readonly about: About;
   /** The names of others looked for beside the run's: {@link NamesOfARun.readWith}. */
   readonly own: RunNames | undefined;
   /** Whose names they are, first to last: of a name two of them hold, that of the first. */
@@ -611,6 +624,9 @@ export class RunNames {
   /** The companies the records read point at, by the id of each record. */
   private readonly ties = new Map<string, readonly KnownValue[]>();
 
+  /** The people they point at, likewise, of those that are no one themselves. */
+  private readonly tiedPeople = new Map<string, readonly string[]>();
+
   private kept = 0;
 
   /** How many times someone was taken, or looked for in more texts. */
@@ -895,7 +911,7 @@ export class RunNames {
    *
    * @param own - Other names they are read for too, before these.
    */
-  private lookedAround(about: ReadonlySet<string>, own?: RunNames): LookedAround {
+  private lookedAround(about: About, own?: RunNames): LookedAround {
     const held = own ? [own, this] : [this];
     const lasts = [...(own?.lastsAbout(about) ?? []), ...this.lastsAbout(about)];
     return {
@@ -911,10 +927,10 @@ export class RunNames {
   }
 
   /** The senders of the messages about records, as they are looked for; undefined for none. */
-  private sendersOf(about: ReadonlySet<string>): Looked | undefined {
+  private sendersOf(about: About): Looked | undefined {
     let looked: Looked | undefined;
     if (this.wroteIn.size === 0) return looked;
-    for (const id of about) {
+    for (const id of about.near ?? about) {
       for (const sender of this.wroteIn.get(id) ?? []) {
         looked ??= lookedForNoOne();
         const key = keyOf(sender.firsts, sender.lasts);
@@ -933,13 +949,13 @@ export class RunNames {
    * A contact who wrote in themselves is both, and takes the first name of
    * their record.
    */
-  private calledAbout(about: ReadonlySet<string>): Called[] {
+  private calledAbout(about: About): Called[] {
     const called: Called[] = [];
     for (const id of about) {
       for (let one = this.called.get(id); one !== undefined; one = one.next) called.push(one);
     }
     if (this.wroteIn.size === 0) return called;
-    for (const id of about) {
+    for (const id of about.near ?? about) {
       for (const sender of this.wroteIn.get(id) ?? []) {
         const alone = this.aloneOfASender(sender, about);
         if (alone.called) called.push(alone.called);
@@ -953,13 +969,13 @@ export class RunNames {
    * about, itself among them, then of whoever wrote in about it, after a
    * civility only where nothing says the name is a person's.
    */
-  private lastsAbout(about: ReadonlySet<string>): LastName[] {
+  private lastsAbout(about: About): LastName[] {
     const looked: LastName[] = [];
     for (const id of about) {
       looked.push(...this.lasts.of(id));
     }
     if (this.wroteIn.size === 0) return looked;
-    for (const id of about) {
+    for (const id of about.near ?? about) {
       for (const sender of this.wroteIn.get(id) ?? []) {
         looked.push(this.aloneOfASender(sender, about).last);
       }
@@ -968,7 +984,7 @@ export class RunNames {
   }
 
   /** What a sender is looked for by alone, as their full name is written: of a record of that name before the one they gave. */
-  private aloneOfASender(sender: Sender, about: ReadonlySet<string>): Alone {
+  private aloneOfASender(sender: Sender, about: About): Alone {
     const { firsts, lasts, kept, theirs } = sender;
     return aloneOf(sender, person(this.everywhere, keyOf(firsts, lasts), about) ?? kept, theirs);
   }
@@ -1019,13 +1035,22 @@ export class RunNames {
     return this.kept === 0 && this.companies.size === 0;
   }
 
+  /** Whether a record, by its key, is someone it holds. */
+  private isSomeone(key: string): boolean {
+    return MAY_BE_SOMEONE.test(key) && (this.called.has(key) || this.lasts.of(key).length > 0);
+  }
+
   /**
-   * Note the companies a record points at, for those that point at it: a
-   * comment names the account of its case.
+   * Note the companies and the people a record points at, once taken, for
+   * those that point at it: a comment names the account of its case, and is
+   * about the contact the case is about. Whom someone points at, their manager
+   * or the owner of their record, the texts about them are not.
    */
   tie(record: Readonly<Record<string, unknown>>): void {
     const id = record['Id'];
-    if (this.companies.size === 0 || typeof id !== 'string') return;
+    if (typeof id !== 'string') return;
+    this.tiePeople(idKey(id), record);
+    if (this.companies.size === 0) return;
     let tied: KnownValue[] | undefined;
     for (const [field, value] of Object.entries(record)) {
       const company =
@@ -1035,6 +1060,31 @@ export class RunNames {
     if (!tied) return;
     if (this.ties.size < this.most) this.ties.set(idKey(id), tied);
     else this.past.companies = true;
+  }
+
+  private tiePeople(of: string, record: Readonly<Record<string, unknown>>): void {
+    if (this.kept === 0 || SOMEONE.test(of) || this.isSomeone(of)) return;
+    let tied: string[] | undefined;
+    for (const [field, value] of Object.entries(record)) {
+      if (field === 'Id' || !mayBeAnId(value)) continue;
+      const key = idKey(value);
+      if (key !== of && this.isSomeone(key) && !tied?.includes(key)) (tied ??= []).push(key);
+    }
+    if (!tied) return;
+    if (this.tiedPeople.size < this.most) this.tiedPeople.set(of, tied);
+    else this.past.people = true;
+  }
+
+  /** Whom the texts of a record are about: the records it points at and itself, then the people those point at. */
+  aboutOf(record: Readonly<Record<string, unknown>>, ownId?: string): About {
+    const near = pointedAtBy(record);
+    if (ownId !== undefined) near.add(idKey(ownId));
+    if (this.tiedPeople.size === 0) return near;
+    const own = idKey(String(record['Id'] ?? ''));
+    const through = [...near].flatMap((id) =>
+      id === own ? [] : (this.tiedPeople.get(id) ?? []).filter((each) => !near.has(each)),
+    );
+    return through.length === 0 ? near : Object.assign(new Set([...near, ...through]), { near });
   }
 
   /**
@@ -1058,8 +1108,7 @@ export class RunNames {
     own?: RunNames,
     ownId?: string,
   ): NamesAround {
-    const about = pointedAtBy(record);
-    if (ownId !== undefined) about.add(idKey(ownId));
+    const about = this.aboutOf(record, ownId);
     const direct = new Set<KnownValue>();
     const through = new Set<KnownValue>();
     for (const [field, value] of Object.entries(record)) {
@@ -1177,7 +1226,7 @@ export class RunNames {
   foundIn(
     text: string,
     apart: ReadonlyArray<readonly [number, number]> = [],
-    about: ReadonlySet<string> = new Set(),
+    about: About = new Set(),
     named: NamedInText[] = [],
     ahead = '',
     behind = '',
@@ -1310,7 +1359,7 @@ export class RunNames {
     read: WordsOfText,
     { end: at, last, called, alone }: Match,
     held: readonly RunNames[],
-    about: ReadonlySet<string>,
+    about: About,
   ): NameFound | undefined {
     if (!last || !called || alone !== undefined || read.endsThere(at)) return undefined;
     const from = at - called.words.length;
@@ -1351,7 +1400,7 @@ export class RunNames {
     from: number,
     { end: at, last, called, alone }: Match,
     held: readonly RunNames[],
-    about: ReadonlySet<string>,
+    about: About,
   ): NameFound | undefined {
     if (!last || alone !== undefined || read.joinAfter(at - 1) !== 'space') return undefined;
     if (!read.isCapital(at)) return undefined;
@@ -1404,7 +1453,7 @@ export class RunNames {
   ): NameFound[] {
     if (this.kept === 0) return [];
     const read = new WordsOfText(text, '', apart, '', everyForm);
-    const around = this.lookedAround(pointedAtBy(record));
+    const around = this.lookedAround(this.aboutOf(record));
     const { about, wrote, called, looked: lasts } = around;
     const wide: NameFound[] = [];
     for (let at = 0; at < read.count; at++) {
@@ -1606,11 +1655,7 @@ export class RunNames {
    * in either order with any sign between: read as words of a sentence, "mark
    * will" is a verb and "marie_dupont" a code.
    */
-  private wholeText(
-    read: WordsOfText,
-    text: string,
-    about: ReadonlySet<string>,
-  ): NameFound | undefined {
+  private wholeText(read: WordsOfText, text: string, about: About): NameFound | undefined {
     const { count, words, starts, ends } = read;
     if (count < 2 || count > FIRST_WORDS + LAST_WORDS) return undefined;
     const start = starts[0];
@@ -1641,7 +1686,7 @@ export class RunNames {
     looked: Looked,
     read: WordsOfText,
     at: number,
-    about: ReadonlySet<string>,
+    about: About,
     { doubtful = false, everyForm = true }: { doubtful?: boolean; everyForm?: boolean } = {},
   ): Match | undefined {
     const bits = looked.begins.get(read.words[at]) ?? 0;
@@ -1777,7 +1822,7 @@ function togetherAt(
   looked: Looked,
   read: WordsOfText,
   at: number,
-  about: ReadonlySet<string>,
+  about: About,
 ): Match | undefined {
   const token = read.plain.slice(read.starts[at], read.ends[at]);
   const found = togetherIn(looked, read.words[at], token, about);
@@ -1789,7 +1834,7 @@ function togetherIn(
   looked: Looked,
   word: string,
   token: string,
-  about: ReadonlySet<string>,
+  about: About,
 ): Pick<NameFound, 'replacement' | 'together'> | undefined {
   const { people, together } = looked;
   const own = together.get(word);
@@ -1867,27 +1912,30 @@ function namesAt(
 function person(
   { people, inOneWord }: Looked,
   key: string,
-  about: ReadonlySet<string>,
+  about: About,
   between?: string,
 ): Kept | undefined {
   let first: Kept | undefined;
+  let further: Kept | undefined;
   for (
     let kept = people.get(key) ?? people.get(inOneWord.get(key) ?? '');
     kept !== undefined;
     kept = kept.next
   ) {
     if (between !== undefined && between.length > 1 && kept.middle !== between) continue;
-    if (about.has(idKey(kept.id))) return kept;
+    const id = idKey(kept.id);
+    if ((about.near ?? about).has(id)) return kept;
+    if (about.has(id)) further ??= kept;
     first ??= kept;
   }
-  return first;
+  return further ?? first;
 }
 
 /** The same, of whoever has the first name and is written with the last one beside it, "lucia|ferrandiz". */
 function personInUse(
   looked: Looked,
   key: string,
-  about: ReadonlySet<string>,
+  about: About,
   between?: string,
 ): Kept | undefined {
   let first: Kept | undefined;

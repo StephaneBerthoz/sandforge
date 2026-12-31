@@ -9,7 +9,10 @@ const ASTRID = '003000000000001AAA';
 const MARK = '003000000000002AAA';
 const CASE = '500000000000001AAA';
 
+const COMMENT = '00a000000000001AAA';
+
 const DESCRIBED: Record<string, unknown> = {
+  CaseComment: { fields: [{ name: 'Id' }, { name: 'ParentId', referenceTo: ['Case'] }] },
   Case: { fields: [{ name: 'Id' }, { name: 'ContactId', referenceTo: ['Contact'] }] },
   Contact: { fields: [{ name: 'Id' }, { name: 'FirstName' }, { name: 'LastName' }] },
 };
@@ -18,14 +21,15 @@ const CONTACTS: Row[] = [
   { Id: MARK, FirstName: 'Mark', LastName: 'Stone' },
 ];
 
-function reading(room = 100, fail?: (soql: string) => void) {
+function reading(room = 100, fail?: (soql: string) => void, cases: Row[] = []) {
   const soql: string[] = [];
   const onBound = vi.fn();
   const query = async (statement: string) => {
     soql.push(statement);
     fail?.(statement);
     const parsed = parseSoql(statement);
-    const records = selectFrom(parsed.object === 'Contact' ? CONTACTS : [], parsed);
+    const held: Record<string, Row[]> = { Contact: CONTACTS, Case: cases };
+    const records = selectFrom(held[parsed.object] ?? [], parsed);
     return { totalSize: records.length, records };
   };
   const people = new PeopleAMaskingLeft({
@@ -35,6 +39,7 @@ function reading(room = 100, fail?: (soql: string) => void) {
     hasRoom: () => soql.length < room,
     onBound,
     stopped: () => false,
+    ...(cases.length > 0 ? { companies: () => undefined } : {}),
   });
   const about = (id: string): Row => ({ Id: CASE, ContactId: id });
   return { people, soql, onBound, about };
@@ -68,6 +73,27 @@ describe('PeopleAMaskingLeft', () => {
     expect(people.heldIn('Call Noor Vance back', about(ASTRID))).toBeUndefined();
     // Words that say something else as well, on a record about someone else.
     expect(people.heldIn('please mark stone as delivered', about(ASTRID))).toBe('words');
+  });
+
+  it('finds a name alone in the comment of a case, by whom that case points at', async () => {
+    const cases = [
+      { Id: CASE, ContactId: ASTRID },
+      { Id: '500000000000002AAA', ContactId: MARK },
+    ];
+    const { people, soql } = reading(100, undefined, cases);
+    const on = (at: number): Row => ({ Id: COMMENT, ParentId: cases[at]!.Id });
+    expect(people.lookupsOf(DESCRIBED.CaseComment)).toEqual(['ParentId']);
+    await people.readFor('CaseComment', DESCRIBED.CaseComment, [on(0), { ...on(1), Id: 'other' }]);
+    expect(soql.filter((each) => / FROM Case /.test(each))).toHaveLength(1);
+
+    const text = 'Astrid injoignable, Lindqvist sera rappelée';
+    expect(people.leftIn(text, on(0), text)).toBe('name');
+    expect(people.heldIn('Astrid injoignable', on(0))).toBe('name');
+    expect(people.heldIn('Le dossier Lindqvist avance', on(0))).toBe('name');
+    expect(people.leftIn('Noor injoignable, Vance sera rappelée', on(0), text)).toBeUndefined();
+    // On the case of someone else, a word alone says no one.
+    expect(people.heldIn('Astrid injoignable', on(1))).toBeUndefined();
+    expect(people.heldIn('Le dossier Lindqvist avance', on(1))).toBeUndefined();
   });
 
   it('finds half the name a text the masking wrote held whole', async () => {

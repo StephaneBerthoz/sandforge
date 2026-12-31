@@ -4,7 +4,8 @@
  * (`PeoplePointedAt`), are looked for in the texts of every copy. With them,
  * where they are asked for, the companies of the accounts the records point at,
  * looked for in the texts tied to each (`CompaniesOfTheRun`), and those of the
- * records they point at that the run did not copy, an email's case.
+ * records they point at that the run did not copy, an email's case, with whom
+ * these point at.
  *
  * A verification knew the names of the records copied alone. A clone made
  * without its contacts kept, in a case's subject, the full name of the
@@ -29,7 +30,7 @@ import {
   peopleReachedFrom,
   type PointingField,
 } from '../dataops/peoplePointedAt.js';
-import { lookupsAtCompanies } from '../dataops/recordsWithAnAccount.js';
+import { lookupsThrough } from '../dataops/recordsWithAnAccount.js';
 import { aloneKeyOf, lastKeyOf, type PeopleOfTheRun } from './peopleOfTheRun.js';
 
 type Row = Readonly<Record<string, unknown>>;
@@ -48,9 +49,11 @@ export interface PeopleOfTheCopiesRead {
   companies?: (accounts: readonly Row[]) => void;
   /**
    * Take the records it did not copy that others lead to a company through, by
-   * their `Id` and their lookups at accounts; absent, none is read.
+   * their `Id` and their lookups.
    */
   tie?: (records: readonly Row[]) => void;
+  /** Whether the companies of the records others are on are read elsewhere. */
+  directOnly?: boolean;
   /** Whether one request more stays within the verification's bound. */
   hasRoom: () => boolean;
   /** Told that the bound left people unread. */
@@ -71,7 +74,7 @@ export class PeopleOfTheCopies {
   private from = '';
 
   constructor(
-    private readonly names: Pick<PeopleOfTheRun, 'addPerson'>,
+    private readonly names: Pick<PeopleOfTheRun, 'addPerson' | 'tie'>,
     private readonly org: PeopleOfTheCopiesRead,
   ) {
     this.people = new PeoplePointedAt(
@@ -87,7 +90,11 @@ export class PeopleOfTheCopies {
           ? {
               companies: {
                 take: org.companies,
-                ...(org.tie ? { tie: org.tie } : {}),
+                tie: (records: readonly Row[]) => {
+                  names.tie(records);
+                  org.tie?.(records);
+                },
+                ...(org.directOnly ? { directOnly: true } : {}),
                 room: () => Infinity,
                 leftOut: () => org.onBound(),
               },
@@ -115,7 +122,7 @@ export class PeopleOfTheCopies {
   lookupsOf(fields: readonly PointingField[]): string[] {
     const atPeople = lookupsAtPeople(fields, this.org.users).map(({ name }) => name);
     if (!this.people.looksBetween) return atPeople;
-    return [...new Set([...atPeople, ...lookupsAtCompanies(fields).map(({ field }) => field)])];
+    return [...new Set([...atPeople, ...lookupsThrough(fields).map(({ field }) => field)])];
   }
 
   /**
@@ -154,6 +161,8 @@ export class PeopleOfTheCopies {
     this.from = objectApiName;
     try {
       await this.people.readFor(objectApiName, fields, rows);
+      this.names.tie(rows);
+      this.org.tie?.(rows);
     } catch (err: unknown) {
       if (!(err instanceof RequestBoundError)) throw err;
       this.org.onBound();

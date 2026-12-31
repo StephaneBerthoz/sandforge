@@ -1029,7 +1029,7 @@ describe('the people a record an earlier run wrote points at', () => {
     ]);
   });
 
-  it('ask for nothing more where the whole table was read', async () => {
+  it('ask for the record alone, for whom it is about, where the whole table was read', async () => {
     const asked: string[] = [];
     const names = new NamesOfTheRun(anonymize);
     await names.readAhead(NODES, takenUp(asked, 1));
@@ -1037,8 +1037,9 @@ describe('the people a record an earlier run wrote points at', () => {
     await names.parentsOf('CaseComment', [COMMENT], FIELDS.CaseComment);
 
     expect(ahead).toBe(1);
-    expect(asked).toHaveLength(ahead);
+    expect(asked.slice(ahead)).toEqual([`SELECT Id, ContactId FROM Case WHERE Id IN ('${CASE}')`]);
     expect(found(names, COMMENT.CommentBody)).toHaveLength(1);
+    expect(found(names, 'Call Marie', COMMENT)).toEqual([`FirstName-${MARIE.Id}`]);
   });
 
   it('are counted among the requests announced', async () => {
@@ -1047,11 +1048,12 @@ describe('the people a record an earlier run wrote points at', () => {
       ['CaseComment', 1],
     ]);
 
-    // The table, or the case, its roles and who both name.
-    expect(await namesAheadRequests(rows, takenUp([], 1))).toBe(1);
-    expect(await namesAheadRequests(rows, takenUp([], 200_001))).toBe(3);
+    // The table and the case, or the case, its roles and who both name.
+    expect(await namesAheadRequests(rows, takenUp([], 1))).toBe(2);
+    // And a case a comment is on that the run copied none of, with its contact.
+    expect(await namesAheadRequests(rows, takenUp([], 200_001))).toBe(3 + 2);
     // A case that ties thousands: the pages of its roles, and their contacts by two hundred.
-    expect(await namesAheadRequests(rows, takenUp([], 200_001, 4_500))).toBe(1 + 3 + 24);
+    expect(await namesAheadRequests(rows, takenUp([], 200_001, 4_500))).toBe(1 + 3 + 24 + 2);
   });
 });
 

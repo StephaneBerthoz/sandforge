@@ -7,7 +7,8 @@
  * every text of the run.
  *
  * They are read by the lookups of the records with a text and by the relations
- * that tie people to them (`PeoplePointedAt`), once each. An object the org
+ * that tie people to them (`PeoplePointedAt`), once each; and so are whom the
+ * record a text is on points at, the contact of the case of a comment. An object the org
  * refuses, or someone it does not show, is told, and the masking goes on: the
  * run ends partial, naming it. A read that fails for a reason that may pass
  * fails the run instead, as the read of a page does, whose resume masks the
@@ -24,12 +25,22 @@ import { throughArchive } from './archivedActivities.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
 import {
   lookupsAtPeople,
+  lookupsBetween,
+  namedBetween,
+  PEOPLE_OBJECTS,
   PeoplePointedAt,
   peopleReachedFrom,
+  peopleThrough,
   relationsOf,
   type PersonFields,
   type PointingField,
 } from './peoplePointedAt.js';
+import {
+  AccountsOfRecords,
+  lookupsThrough,
+  objectsBetween,
+  type CompaniesReads,
+} from './recordsWithAnAccount.js';
 import type { RunNames } from './runNames.js';
 
 type Row = Readonly<Record<string, unknown>>;
@@ -109,6 +120,25 @@ export class PeopleNotMasked {
     rows: readonly Row[],
   ): Promise<void> {
     await this.people.readFor(objectApiName, fields, rows);
+    this.throwPassing();
+  }
+
+  /**
+   * Read the people of ids, of those not known: whom the records that rows
+   * hang on point at.
+   *
+   * @throws As {@link readFor} does.
+   */
+  async readNamed(ids: readonly unknown[]): Promise<void> {
+    await this.people.readNamedBy(
+      '',
+      [{ name: 'who', referenceTo: PEOPLE_OBJECTS }],
+      ids.map((who) => ({ who })),
+    );
+    this.throwPassing();
+  }
+
+  private throwPassing(): void {
     const { passing } = this;
     this.passing = undefined;
     if (passing && !this.reads.halted()) throw passing.err;
@@ -208,3 +238,33 @@ export function readsOfPeopleNotMasked(
   );
   return lists.reduce((sum, each) => sum + each, relations.length);
 }
+
+/**
+ * About how many requests reading whom the records two hundred others are on
+ * point at takes: one an object they may be on, then the people of each, two
+ * hundred a lookup.
+ *
+ * @param fieldsOf - The fields of an object; undefined for one the org refuses.
+ */
+export function readsOfPeopleThrough(
+  fields: readonly NotMaskedField[],
+  fieldsOf: (objectApiName: string) => readonly NotMaskedField[] | undefined,
+): number {
+  const between = new Map<string, ReturnType<typeof namedBetween>>();
+  for (const name of new Set(objectsBetween(fields).flat())) {
+    const named = namedBetween(name, fieldsOf(name) ?? [], WHOM);
+    if (named.people.size > 0) between.set(name, named);
+  }
+  const people = [...peopleThrough(fields, between).values()];
+  return people.reduce((sum, each) => sum + each, between.size);
+}
+
+/** Whom the records others are on are read for: the people, and no company. */
+const WHOM = { users: true, companies: false };
+
+/** The records others are on, read by their ids for whom they point at. */
+export const parentsRead = (reads: CompaniesReads): AccountsOfRecords =>
+  new AccountsOfRecords(reads, {
+    leads: lookupsThrough,
+    lookups: (objectApiName, fields) => lookupsBetween(objectApiName, fields, WHOM),
+  });

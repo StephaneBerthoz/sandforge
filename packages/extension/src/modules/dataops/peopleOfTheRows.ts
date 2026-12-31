@@ -13,7 +13,8 @@
  * is replaced in any text, as is their last name after a civility; their first
  * or their last name alone, in those about them. In a masking that replaces the
  * recognized personal fields, those of an object an admin added are among them,
- * each by the `Name` of their record (`isPersonObject`).
+ * each by the `Name` of their record (`isPersonObject`), and the texts of a
+ * record on another, a comment on a case, are about whom that one points at.
  *
  * The companies those records are tied to are looked for with them, each by
  * the name the run writes on its account (`CompaniesOfTheRows`).
@@ -52,9 +53,16 @@ import { feedOf } from './maskingFeed.js';
 import { idKey, mayBeAnId, RunNames } from './runNames.js';
 import { isTypedByASender } from './everyPersonalField.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
-import { PeopleNotMasked, readsOfPeopleNotMasked } from './peopleNotMasked.js';
+import {
+  parentsRead,
+  PeopleNotMasked,
+  readsOfPeopleNotMasked,
+  readsOfPeopleThrough,
+} from './peopleNotMasked.js';
 import { lookupsAtPeople } from './peoplePointedAt.js';
+import { RECORD_NOT_VISIBLE } from './parentsOfTexts.js';
 import { personNamePartsOf } from './personNameParts.js';
+import { lookupsThrough, objectsBetween, type AccountsOfRecords } from './recordsWithAnAccount.js';
 import type { NamesAround } from './textRedaction.js';
 
 type Row = Record<string, unknown>;
@@ -218,6 +226,9 @@ export class PeopleOfTheRows {
   /** Reads the people the run does not mask; undefined where their names stay in the texts too. */
   private notMasked: PeopleNotMasked | undefined;
 
+  /** Reads the records the rows are on, for whom they point at. */
+  private parents: AccountsOfRecords;
+
   /** The objects the org refused a read of, for the companies the texts are about. */
   private readonly refusedForCompanies = new Set<string>();
 
@@ -228,6 +239,7 @@ export class PeopleOfTheRows {
 
   constructor(private readonly reads: PeopleReads) {
     this.notMasked = this.others();
+    this.parents = this.theirParents();
     const accounts = reads.objects.find(({ objectApiName }) => sameName(objectApiName, 'Account'));
     this.companies = new CompaniesOfTheRows({
       engine: reads.engine,
@@ -270,6 +282,14 @@ export class PeopleOfTheRows {
       `[WARN] ${about}: ${objectApiName} was not read whole for whom the texts are about, whose ` +
         `name may stay in them: ${extractErrorMessage(err)}`,
     );
+  }
+
+  /** How the records the rows are on are read: a comment is about the contact of its case. */
+  private theirParents(): AccountsOfRecords {
+    return parentsRead({
+      describe: (name) => this.asked(name, () => this.reads.describe(name)),
+      rows: (name, ids, statement) => this.inParts(name, ids, (part) => statement(listed(part))),
+    });
   }
 
   /** How the people the run does not mask are read, into the names it holds now. */
@@ -359,6 +379,7 @@ export class PeopleOfTheRows {
       this.names = new RunNames();
       this.known.clear();
       this.notMasked = this.others();
+      this.parents = this.theirParents();
     }
     // Of an object that is people itself, those of the rows, as they are read.
     const own = people.find((each) => sameName(each.objectApiName, objectApiName));
@@ -370,14 +391,18 @@ export class PeopleOfTheRows {
       if (own) await this.take(own, await this.withFirstNames(own, rows));
       const atPeople = (await this.lookupsAt(objectApiName, people)).map(({ field }) => field);
       const atCompanies = await this.companies.lookupsOf(objectApiName);
+      const atParents = await this.lookupsAtParents(objectApiName);
       lookups = await this.lookupsOf(objectApiName, texts, [
-        ...new Set([...atPeople, ...atCompanies]),
+        ...new Set([...atPeople, ...atCompanies, ...atParents]),
       ]);
       await this.read(
         people,
         [...lookups.values()].flatMap((row) => atPeople.map((field) => row[field])),
       );
       await this.readNotMasked(objectApiName, texts, lookups);
+      if (atParents.length > 0) {
+        await this.readParents(objectApiName, people, texts.map(withLookups));
+      }
       companiesOf = await this.companies.of(objectApiName, texts.map(withLookups));
     } catch (err: unknown) {
       if (err instanceof StoppedShort) return undefined;
@@ -411,11 +436,49 @@ export class PeopleOfTheRows {
     );
   }
 
+  /** The lookups of an object at the records its own are on, where whom those point at is looked for. */
+  private async lookupsAtParents(objectApiName: string): Promise<string[]> {
+    if (!this.notMasked) return [];
+    const described = await this.asked(objectApiName, () => this.reads.describe(objectApiName));
+    const fields = described?.fields ?? [];
+    if (objectsBetween(fields).length === 0) return [];
+    return lookupsThrough(fields).map(({ field }) => assertSoqlIdentifier(field));
+  }
+
+  /** About how many requests {@link readParents} sends for two hundred rows. */
+  private async readsThrough(fields: Parameters<typeof objectsBetween>[0]): Promise<number> {
+    const between = new Map<string, Awaited<ReturnType<PeopleReads['describe']>> | undefined>();
+    for (const name of new Set(objectsBetween(fields).flat())) {
+      between.set(name, await this.asked(name, () => this.reads.describe(name)));
+    }
+    return readsOfPeopleThrough(fields, (name) => between.get(name)?.fields);
+  }
+
+  /** Read whom the records the rows are on point at, those the run masks as it masks them, and tie them to those. */
+  private async readParents(
+    objectApiName: string,
+    people: readonly People[],
+    rows: readonly Row[],
+  ): Promise<void> {
+    if (this.reads.halted?.() === true) return;
+    const described = await this.asked(objectApiName, () => this.reads.describe(objectApiName));
+    const { read, unseen } = await this.parents.readFor(described?.fields ?? [], rows);
+    for (const { objectApiName: name, lookupShown } of unseen) {
+      if (lookupShown && !this.refusedObjects.has(name)) this.leftOut(name, RECORD_NOT_VISIBLE);
+    }
+    const ids = read.flatMap(({ Id: _, ...lookups }) => Object.values(lookups));
+    if (ids.length === 0) return;
+    await this.read(people, ids);
+    await this.notMasked?.readNamed(ids);
+    for (const row of read) this.names.tie(row);
+  }
+
   /**
    * About how many requests the texts of the rows of one statement send beside
    * their update: the reads of {@link of}, their lookups, then the people each
    * may point at, those a relation ties to them past its first page left out,
-   * and the companies, with the records they are read through;
+   * whom the records they are on do, and the companies, with the records they
+   * are read through;
    * of people whose first name the run leaves, that name; and, of an object the
    * org follows in the feed of its records, the call the texts go in apart
    * (`UpdatesWithoutPost.update`).
@@ -435,7 +498,8 @@ export class PeopleOfTheRows {
     const whole = new Set(people.filter(({ where }) => !where?.trim()).map((o) => o.objectApiName));
     const notMasked =
       this.notMasked && described
-        ? readsOfPeopleNotMasked(objectApiName, described.fields, whole)
+        ? readsOfPeopleNotMasked(objectApiName, described.fields, whole) +
+          (await this.readsThrough(described.fields))
         : 0;
     const ofCompanies = await this.companies.readsPerBatch(objectApiName);
     if (at.length === 0) {

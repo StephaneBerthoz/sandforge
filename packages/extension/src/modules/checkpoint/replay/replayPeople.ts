@@ -14,10 +14,10 @@
  * there under the same Id or the same username. Two hundred of an object are
  * asked for first, and the others only where some of them are there.
  *
- * A record with no account of its own is about the company of the record it
- * points at, an email about that of its case. The replay sets the case up with
- * its account, or it is read here the same way: in the checkpoint, or in the
- * other org.
+ * A record on another is about the company of that one and the people it points
+ * at, an email about those of its case. The replay sets the case up with its
+ * account and its contact, or it is read here the same way: in the checkpoint,
+ * or in the other org.
  *
  * A name read in the other org is that org's, not the checkpoint's: a sandbox
  * masked before holds a made-up one under the same Id, and a person may have
@@ -34,6 +34,7 @@ import { REPLAY_MAX_RECORDS } from '@sandforge/shared';
 import {
   PEOPLE_OBJECTS,
   PeoplePointedAt,
+  lookupsBetween,
   peopleObjectOf,
   tiesOf,
   type PeopleRead,
@@ -43,10 +44,10 @@ import { isOtherFirstNameField } from '../../dataops/firstNameFields.js';
 import { idLists, RECORDS_PER_CALL } from '../../dataops/RecordRemoval.js';
 import {
   AccountsOfRecords,
-  lookupsAtAccounts,
-  lookupsAtCompanies,
+  lookupsThrough,
   objectsBetween,
   type AccountsUnseen,
+  type CompaniesReads,
   type PointingField,
 } from '../../dataops/recordsWithAnAccount.js';
 import { idKey, mayBeAnId, RUN_NAMES_MOST } from '../../dataops/runNames.js';
@@ -67,9 +68,9 @@ export interface ReplayPeopleNamed {
 /** The people of a replay: see the module's comment. */
 export interface ReplayPeople {
   named: readonly ReplayPeopleNamed[];
-  /** Whom each record replayed points at, or through which it leads to a company, by the first fifteen characters of its Id. */
+  /** Whom each record replayed points at, or through which it leads to a company and to people, by the first fifteen characters of its Id. */
   pointedAtBy: ReadonlyMap<string, readonly string[]>;
-  /** The records they lead to a company through that it does not set up: each by its `Id` and its lookups at accounts. */
+  /** The records they lead to those through that it does not set up: each by its `Id` and its lookups at them. */
   between?: readonly Row[];
   /** By object, how many of them, companies among them, neither the checkpoint nor the other org gave the name of. */
   notRead: ReadonlyArray<{ object: string; people: number }>;
@@ -121,13 +122,13 @@ export async function peopleOfAReplay(
   };
 
   const replayedIds = new Map<string, Set<string>>();
-  /** Of the objects with no account of their own, their records by the lookups that lead to one. */
+  /** Of the objects whose records are on others, them by the lookups that lead to an account and to people. */
   const leading: Array<{ fields: readonly PointingField[]; rows: Row[] }> = [];
   for (const objectApiName of read.replayed) {
     const ids = new Set<string>();
     replayedIds.set(objectApiName, ids);
     const fields = await read.describe(objectApiName).catch(() => []);
-    const lookups = objectsBetween(fields).length > 0 ? lookupsAtCompanies(fields) : [];
+    const lookups = objectsBetween(fields).length > 0 ? lookupsThrough(fields) : [];
     const rows: Row[] = [];
     if (lookups.length > 0) leading.push({ fields, rows });
     for await (const row of read.records(objectApiName)) {
@@ -165,7 +166,7 @@ export async function peopleOfAReplay(
   }
 
   const { between, unseen, requests } = await accountsBetween(read, leading, replayedIds);
-  // The accounts they are on, not the records themselves.
+  // The accounts they are on and whom they point at, not the records themselves.
   for (const row of between) {
     for (const [field, value] of Object.entries(row)) if (field !== 'Id') want(value);
   }
@@ -187,8 +188,8 @@ export async function peopleOfAReplay(
 }
 
 /**
- * The records through which those replayed lead to a company and that it does
- * not set up, as the checkpoint holds them, or the other org under the same
+ * The records through which those replayed lead to a company and to people and
+ * that it does not set up, as the checkpoint holds them, or the other org under the same
  * Id: asked two hundred at first, and for the others where some are there.
  */
 async function accountsBetween(
@@ -200,7 +201,9 @@ async function accountsBetween(
   const unseen: AccountsUnseen[] = [];
   const described = new Map<string, readonly PointingField[]>();
   let requests = 0;
-  const accounts = new AccountsOfRecords({
+  const lookupsOf = (objectApiName: string, fields: readonly PointingField[]): string[] =>
+    lookupsBetween(objectApiName, fields, { users: read.users });
+  const reads: CompaniesReads = {
     held: (objectApiName, key) => replayed.get(objectApiName)?.has(key) === true,
     describe: async (objectApiName) => {
       const fields = await read.describe(objectApiName).catch(() => undefined);
@@ -211,7 +214,7 @@ async function accountsBetween(
     rows: async (objectApiName, ids, statement) => {
       const rows: Row[] = [];
       const wanted = new Map(ids.map((id) => [idKey(id), id]));
-      const lookups = lookupsAtAccounts(described.get(objectApiName) ?? []);
+      const lookups = lookupsOf(objectApiName, described.get(objectApiName) ?? []);
       if (read.held.includes(objectApiName)) {
         for await (const row of read.records(objectApiName)) {
           const { Id } = row;
@@ -231,7 +234,8 @@ async function accountsBetween(
       if (there.length > 0) for (const listed of others) await ask(listed);
       return rows;
     },
-  });
+  };
+  const accounts = new AccountsOfRecords(reads, { leads: lookupsThrough, lookups: lookupsOf });
   for (const { fields, rows } of leading) {
     const found = await accounts.readFor(fields, rows);
     for (const row of found.read) between.push(row);

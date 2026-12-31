@@ -5,6 +5,7 @@ import {
   isAlwaysOnAnAccount,
   lookupsAtAccounts,
   lookupsAtCompanies,
+  lookupsThrough,
   objectsBetween,
 } from './recordsWithAnAccount.js';
 
@@ -43,6 +44,26 @@ describe('the lookups that lead to a company', () => {
     const hidden = [{ ...lookup('AccountId', 'Account'), queryable: false }];
     expect(lookupsAtCompanies(hidden)).toEqual([]);
     expect(lookupsAtAccounts(hidden)).toEqual([]);
+  });
+
+  it('go through the case or the opportunity a record is on, whatever account and person it names itself', () => {
+    const task = [
+      lookup('AccountId', 'Account'),
+      lookup('WhoId', 'Contact', 'Lead'),
+      lookup('WhatId', 'Account', 'Case', 'Opportunity', 'Campaign'),
+      lookup('Visit__c', 'Visit__c'),
+    ];
+    expect(lookupsThrough(task)).toEqual([
+      { field: 'AccountId', objects: ['Account'] },
+      { field: 'WhatId', objects: ['Account', 'Case', 'Opportunity'] },
+    ]);
+    expect(objectsBetween(task)).toEqual([['Case', 'Opportunity']]);
+    // A custom object of one that names nobody says whom, a contact says no other.
+    const photo = [lookup('AccountId', 'Account'), lookup('Visit__c', 'Visit__c')];
+    expect(objectsBetween(photo)).toEqual([['Visit__c']]);
+    expect(
+      objectsBetween([lookup('AccountId', 'Account'), lookup('ReportsToId', 'Contact')]),
+    ).toEqual([]);
   });
 
   it('go through no record where the object has an account of its own', () => {

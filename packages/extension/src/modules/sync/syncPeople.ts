@@ -154,7 +154,7 @@ export class SyncPeople {
    * Read who rows of an object point at, those not known yet.
    *
    * @param held - Every row of the object the run read, a text in it or not:
-   *   it holds the companies they are on.
+   *   it holds the companies they are on, and whom they point at.
    */
   async readFor(
     object: PointingObject,
@@ -162,8 +162,8 @@ export class SyncPeople {
     held: readonly Row[] = rows,
   ): Promise<void> {
     const fields = pointingFieldsOf(object);
-    this.people.pass(fields, held);
     await this.people.readFor(object.config.objectApiName, fields, rows);
+    this.people.passKnown(fields, held);
   }
 
   /**

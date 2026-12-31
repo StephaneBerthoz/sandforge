@@ -162,3 +162,47 @@ describe('a first name beside a last name shorter or longer than the one held', 
     expect(redactText(text, { names: names.around({}), digest })).toBe(text);
   });
 });
+
+describe('someone the record a text hangs on points at', () => {
+  const CASE = '500000000000001AAA';
+  const COMMENT = { Id: '00a000000000001AAA', ParentId: CASE };
+  const names = new RunNames();
+  const written = [
+    ['Robert', 'Kesselring', 'Alex', 'Ashbury'],
+    ['Robert', 'Oakhurst', 'Blair', 'Birchwood'],
+    ['Imogen', 'Tresilian', 'Casey', 'Cranmore'],
+  ] as const;
+  for (const [nth, [first, last, ...as]] of written.entries()) {
+    names.addPerson({ id: idOf(nth), first, last }, () => ({ first: as[0], last: as[1] }));
+  }
+  names.tie({ Id: CASE, ContactId: idOf(0) });
+  names.tie({ Id: idOf(0), ReportsToId: idOf(2) });
+  const read = (text: string, record: Record<string, unknown>): string =>
+    redactText(text, { names: names.around(record), digest, machines: true });
+
+  it('is someone the text is about', () => {
+    expect(read('Robert injoignable, Kesselring sera rappelé demain', COMMENT)).toBe(
+      'Alex injoignable, Ashbury sera rappelé demain',
+    );
+    expect(read('Call Robert', { Id: '00T000000000001AAA', WhatId: CASE })).toBe('Call Alex');
+  });
+
+  it('comes after whom the text points at itself', () => {
+    const task = { Id: '00T000000000001AAA', WhatId: CASE, WhoId: idOf(1) };
+    expect(read('Call Robert, then Kesselring', task)).toBe('Call Blair, then Ashbury');
+  });
+
+  it('is not followed past the record itself, nor through someone', () => {
+    const next = { Id: '00U000000000001AAA', WhatId: '00a000000000001AAA' };
+    names.tie(COMMENT);
+    expect(read('Call Robert', next)).toBe('Call Robert');
+    expect(read('Call Imogen', { Id: CASE, ContactId: idOf(0) })).toBe('Call Imogen');
+    expect(read('Call Imogen', COMMENT)).toBe('Call Imogen');
+  });
+
+  it('leaves the text of a record that hangs on another', () => {
+    names.tie({ Id: '500000000000002AAA', ContactId: idOf(2) });
+    const other = { Id: '00a000000000002AAA', ParentId: '500000000000002AAA' };
+    expect(read('Robert called', other)).toBe('Robert called');
+  });
+});

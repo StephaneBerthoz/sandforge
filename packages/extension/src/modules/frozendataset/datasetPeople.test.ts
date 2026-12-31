@@ -527,6 +527,36 @@ describe('DatasetNames', () => {
       expect(JSON.stringify(control)).not.toMatch(/Astrid|Lindqvist/i);
     });
 
+    it.each([
+      ['a dataset that holds the case', (held: Row) => ({ rows: { Case: [held] }, between: [] })],
+      ['one that does not', (held: Row) => ({ rows: {}, between: [held] })],
+    ])(
+      'fails the control on a name alone in a comment on the case of its person, in %s',
+      (_, at) => {
+        const { rows, between } = at({ Id: CASE, ContactId: ASTRID });
+        const rules = rulesOf({ 'CaseComment.CommentBody': { generator: 'redact' } });
+        const form = '{first} injoignable, {last} sera rappelée';
+        const real = said(form, ['Astrid', 'Lindqvist']);
+        const comment = { Id: idOf('00a', 1), ParentId: CASE, CommentBody: real };
+        const extracted = datasetOf({ CaseComment: [comment], ...rows }, { ...LEFT_OUT, between });
+        const frozen = new FrozenDatasetAnonymizer().anonymize({
+          extracted,
+          rules,
+          pseudonymizer,
+          datasetVersion: '1.0.0',
+        });
+        const passes = () =>
+          new NonReidentificationControl().run(extracted, frozen, rules, { pseudonymizer }).passed;
+        const { fields } = frozen.objects[0].records[0];
+        expect(fields.CommentBody).toBe(said(form, made));
+        expect(passes()).toBe(true);
+        for (const left of ['{first} injoignable', 'Le dossier {last} avance']) {
+          fields.CommentBody = said(left, ['Astrid', 'Lindqvist']);
+          expect(passes(), left).toBe(false);
+        }
+      },
+    );
+
     it('fails the control on a last name a tag cuts in its middle', () => {
       const real = '<p>vu Astrid Lind<b>qvist</b></p>';
       const extracted = datasetOf({ Case: [aCase(real)] }, LEFT_OUT);

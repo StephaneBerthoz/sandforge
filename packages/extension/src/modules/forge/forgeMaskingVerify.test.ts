@@ -2099,7 +2099,7 @@ describe('verifyCloneMasking', () => {
       );
       expect(verified).not.toHaveProperty('peopleNotRead');
       expect(source.soql.filter((soql) => / FROM Case /.test(soql))).toEqual([
-        `SELECT Id, AccountId FROM Case WHERE Id IN ('${TIED.source}')`,
+        `SELECT Id, AccountId, OwnerId FROM Case WHERE Id IN ('${TIED.source}')`,
       ]);
     });
 
@@ -2168,6 +2168,91 @@ describe('verifyCloneMasking', () => {
         expect(found.verdict).toBe(verdict);
       },
     );
+  });
+
+  describe('a name alone, in the texts of a record on the case of its person', () => {
+    const TIED = { source: '500S00000000001AAA', target: '500T00000000001AAA' };
+    const UNTIED = { source: '500S00000000002AAA', target: '500T00000000002AAA' };
+    const comment = (n: number) => ({
+      source: `00aS0000000000${n}AAA`,
+      target: `00aT0000000000${n}AAA`,
+    });
+    const ONE = comment(1);
+    const OTHER = comment(2);
+    const described: Record<string, Array<Record<string, unknown>>> = {
+      Contact: CONTACT_FIELDS,
+      Case: [
+        { name: 'Id', type: 'id' },
+        { name: 'ContactId', type: 'reference', referenceTo: ['Contact'] },
+      ],
+      CaseComment: [
+        { name: 'Id', type: 'id' },
+        { name: 'ParentId', type: 'reference', referenceTo: ['Case'] },
+        { name: 'CommentBody', type: 'textarea' },
+      ],
+    };
+
+    /** The two comments the verification finds a name in, the case and its contact copied or left out. */
+    const leftIn = async (body: string, copied: readonly string[]) => {
+      const org = (rows: Record<string, Record<string, unknown>>): ReturnType<typeof orgOf> => ({
+        ...orgOf(rows),
+        describe: async (object: string) => ({ name: object, fields: described[object] }),
+      });
+      const row = (Id: string, ParentId: string | null) => ({
+        Id,
+        ParentId,
+        CommentBody: body,
+        LastModifiedDate: BEFORE_RUN,
+      });
+      const cases = (side: 'source' | 'target', of: string, other: string) => ({
+        [TIED[side]]: { Id: TIED[side], ContactId: of, LastModifiedDate: BEFORE_RUN },
+        [UNTIED[side]]: { Id: UNTIED[side], ContactId: other, LastModifiedDate: BEFORE_RUN },
+        [ONE[side]]: row(ONE[side], TIED[side]),
+        [OTHER[side]]: row(OTHER[side], UNTIED[side]),
+      });
+      const ids: Record<string, Array<{ source: string; target: string }>> = {
+        CaseComment: [ONE, OTHER],
+        Case: [TIED, UNTIED],
+        Contact: [
+          { source: SOURCE_1, target: TARGET_1 },
+          { source: SOURCE_2, target: TARGET_2 },
+        ],
+      };
+      const pairs = copied.flatMap((object) => ids[object]!);
+      const verified = await verifyCloneMasking(
+        {
+          source: org({ ...sourceRows(), ...cases('source', SOURCE_1, SOURCE_2) }),
+          target: org({ ...targetRows(), ...cases('target', TARGET_1, TARGET_2) }),
+        },
+        cloneOf({
+          mode: 'everything',
+          records: copied.map((objectApiName) => ({
+            objectApiName,
+            ids: ids[objectApiName]!.map(({ target }) => target),
+          })),
+          remapTable: Object.fromEntries(pairs.map(({ source, target }) => [source, target])),
+          anonymized: { Contact: ['FirstName', 'LastName'], CaseComment: ['CommentBody'] },
+        }),
+        OPTIONS,
+      );
+      return verified.objects
+        .find(({ objectApiName }) => objectApiName === 'CaseComment')!
+        .elsewhere.flatMap(({ as, ids: at }) => (as === 'name' ? at : []));
+    };
+
+    it.each([
+      ['copied with their contact', ['CaseComment', 'Case', 'Contact']],
+      ['copied without it', ['CaseComment', 'Case']],
+      ['left out', ['CaseComment', 'Contact']],
+      ['left out with it', ['CaseComment']],
+    ])('finds it in a comment, its case %s', async (_, copied) => {
+      const { FirstName, LastName } = sourceRows()[SOURCE_1]!;
+      expect(await leftIn(`${String(FirstName)} injoignable ce matin`, copied)).toEqual([
+        ONE.target,
+      ]);
+      expect(await leftIn(`Le dossier ${String(LastName)} avance`, copied)).toEqual([ONE.target]);
+      expect(await leftIn('Injoignable ce matin', copied)).toEqual([]);
+    });
   });
 
   describe('the name whoever wrote in gave, in the texts about another message', () => {

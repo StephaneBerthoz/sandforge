@@ -4,7 +4,7 @@
  * whatever the accents, whoever wrote in by a web form or an email in the
  * texts about that message alone unless the address they gave says the name is
  * theirs, the first or the last name alone of those a text's record points
- * at, the last name of anyone after a civility, "Mme Lindqvist", and two
+ * at, or the record it is on, a case and its comment, the last name of anyone after a civility, "Mme Lindqvist", and two
  * words any sentence says, "luz roja", with a capital to each. What the run
  * leaves on purpose is no name left: a verification that looked for less
  * missed "DUPONT Marie", and one that looked for more counted the name of a
@@ -263,6 +263,19 @@ export class PeopleOfTheRun {
     const key = nameKeyOf(name);
     if (key !== undefined || !this.everything || lastKeysOfWhole(name).length === 0) return key;
     return String(name).trim();
+  }
+
+  /**
+   * Note the people records point at, once taken, for the texts of those that
+   * point at them: a comment is about whom its case is.
+   */
+  tie(records: Iterable<Row>): void {
+    if (this.everything) for (const record of records) this.index.tie(record);
+  }
+
+  /** Whom the texts of a record are about, by the first fifteen characters of their ids: those it points at, then those these do. */
+  aboutOf(record: Row): ReadonlySet<string> {
+    return this.index.aboutOf(record);
   }
 
   /** Take a name one field holds whole. */

@@ -42,7 +42,8 @@ import {
 } from '../forge/peopleOfTheRun.js';
 import { namesSomeoneWhole } from './everyPersonalField.js';
 import { fullNameOf, nameKeyOf } from './runFullNames.js';
-import { idKey, mayBeAnId, nameWordsOf, RUN_NAMES_MOST } from './runNames.js';
+import { lookupsThrough, type PointingField } from './recordsWithAnAccount.js';
+import { idKey, nameWordsOf, RUN_NAMES_MOST } from './runNames.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
 import { isPersonObject, type PersonObjectField } from './personObjects.js';
 import type { HalfName } from './halfNames.js';
@@ -89,7 +90,7 @@ export interface NamesFound {
   gone: readonly string[];
   /** Whether the masking kept the text as it was. */
   wrote: boolean;
-  /** The records it points at, by the first fifteen characters of their ids. */
+  /** The records it points at, and the people those do, by the first fifteen characters of their ids. */
   about: readonly string[];
   /** The words of a full name it held that may stand there alone, "Bonjour Isaure Perrin". */
   halves: readonly HalfName[];
@@ -207,18 +208,29 @@ export class KeptPeople {
     return this.people.addPerson(id, first, last);
   }
 
+  /** Note the people records point at, for the texts of those that are on them, of a masking that read them so. */
+  tie(records: Iterable<Row>): void {
+    if (this.everyForm) this.people.tie(records);
+  }
+
   /**
    * The lookups of an object at the people it holds, as its describe gives
-   * them: whom a record's texts are about.
+   * them: whom a record's texts are about; and, of a masking that read whom
+   * the record it is on points at, those at such a one.
    */
   lookupsOf(described: unknown): string[] {
     const fields = (described as { fields?: unknown } | null)?.fields;
     if (!Array.isArray(fields) || this.persons.size === 0) return [];
-    return fields.flatMap((field: unknown) => {
+    const at = fields.flatMap((field: unknown): PointingField[] => {
       const { name, referenceTo } = (field ?? {}) as { name?: unknown; referenceTo?: unknown };
       if (typeof name !== 'string' || !Array.isArray(referenceTo)) return [];
-      return referenceTo.some((to) => this.persons.has(String(to).toLowerCase())) ? [name] : [];
+      return [{ name, referenceTo: referenceTo.map(String) }];
     });
+    const people = at.filter(({ referenceTo }) =>
+      referenceTo?.some((to) => this.persons.has(to.toLowerCase())),
+    );
+    const through = this.everyForm ? lookupsThrough(at) : [];
+    return [...new Set([...people.map(({ name }) => name), ...through.map(({ field }) => field)])];
   }
 
   /** Whether records of an object are among those people. */
@@ -335,7 +347,7 @@ export class KeptPeople {
       before: [...found].filter((key) => held.has(key)),
       gone: [...held].filter((key) => !now.has(key)),
       wrote,
-      about: Object.values(record).filter(mayBeAnId).map(idKey),
+      about: [...this.people.aboutOf(record)],
       halves,
     };
   }

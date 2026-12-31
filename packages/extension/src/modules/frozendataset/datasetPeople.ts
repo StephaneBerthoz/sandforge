@@ -55,8 +55,8 @@ export type PeopleSource = Pick<PeopleRead, 'describe' | 'query' | 'stopped'>;
 /**
  * Read, in the source, the people and the companies the records of a dataset
  * point at, where a record holds a text the rules redact: nothing is asked
- * otherwise. The account of the case of a comment is asked for too, a text
- * being read for the company of the record it is on. There are no more
+ * otherwise. The account of the case of a comment is asked for too, with whom
+ * that case points at, a text being read for those of the record it is on. There are no more
  * companies to read than lookups at one in the dataset, which it holds.
  *
  * @param most - The most people it reads.
@@ -130,7 +130,7 @@ export async function peopleOfADataset(
       pointedAt.has(idKey(sourceId)) ? [fields] : [],
     );
     if (rows.length > 0) {
-      await people.readCompaniesFor(await source.describe(objectApiName), rows);
+      await people.readNamedBy(objectApiName, await source.describe(objectApiName), rows);
     }
   }
   return {
@@ -242,6 +242,9 @@ export class DatasetNames {
 
   private readonly companyNames = new CompanyNameFields();
 
+  /** The records of the dataset, and those they are on that it does not hold: whom each points at. */
+  private readonly tied: readonly Row[];
+
   /** Everyone taken, each name as read and what the dataset writes for it. */
   private readonly taken: Array<{
     id: string;
@@ -289,9 +292,12 @@ export class DatasetNames {
         yield undefined;
       }
     }
-    // The account of a case, for the texts of its comments.
-    for (const { records } of objects) for (const { fields } of records) this.names.tie(fields);
-    for (const row of people?.between ?? []) this.names.tie(row);
+    // The account and the contact of a case, for the texts of its comments.
+    this.tied = [
+      ...objects.flatMap(({ records }) => records.map(({ fields }) => fields)),
+      ...(people?.between ?? []),
+    ];
+    for (const row of this.tied) this.names.tie(row);
   }
 
   /** @param held - Whether the dataset holds the record that names it. */
@@ -425,6 +431,7 @@ export class DatasetNames {
       }
       yield undefined;
     }
+    held.tie(this.tied);
     return (this.looked = { held, writtenFor });
   }
 

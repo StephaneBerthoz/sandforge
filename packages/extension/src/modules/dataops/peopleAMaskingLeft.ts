@@ -51,11 +51,15 @@ export class PeopleAMaskingLeft {
 
   private readonly people: PeopleOfTheCopies;
 
-  constructor(org: Omit<PeopleOfTheCopiesRead, 'describe' | 'users'> & PeopleDescribed) {
+  constructor(
+    org: Omit<PeopleOfTheCopiesRead, 'describe' | 'users' | 'directOnly'> & PeopleDescribed,
+  ) {
     this.people = new PeopleOfTheCopies(this.names, {
       ...org,
       describe: async (objectApiName) => pointingFieldsOf(await org.describe(objectApiName)),
       users: true,
+      // The accounts of a comment's case: `CompaniesAMaskingLeft` finds them.
+      directOnly: true,
     });
   }
 

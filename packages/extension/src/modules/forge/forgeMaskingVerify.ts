@@ -1379,6 +1379,7 @@ async function verifyValues(
                 return row ? [{ target, row }] : [];
               });
               companies.tie(read);
+              names.tie(read.map(({ row }) => row));
               recordsRead = new Map(read.map(({ target, row }) => [keyOf(target), row]));
               textsRead = new Map();
               const kept = batch.map((pair) => {

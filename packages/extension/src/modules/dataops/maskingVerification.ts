@@ -736,6 +736,8 @@ export async function verifyMasking(
   const others = everyone
     ? new PeopleAMaskingLeft({
         companies: (accounts) => companies?.take(accounts),
+        // Whom the case of a comment points at, among those it masked too.
+        tie: (records) => people?.tie(records),
         describe: (objectApiName) => asked(() => reads.describe(objectApiName)),
         query: counted,
         byId: (objectApiName) => byIdReads(counted, objectApiName),
@@ -1317,7 +1319,11 @@ function heldInTied(
   everyForm: boolean,
 ): TiedLook['held'] {
   const written = new Map<unknown, ReadonlySet<string>>();
+  let last: unknown;
   return (row, field, described) => {
+    // A case read here, for the emails on it that are after it.
+    if (row !== last) people?.tie([row]);
+    last = row;
     const text = valueOf(row, field);
     if (typeof text !== 'string' || text === '') return { found: [], doubt: false };
     const { found } = foundIn(text, tookAway, { leavesLinks: false, everyForm });

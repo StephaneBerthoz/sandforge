@@ -5,6 +5,7 @@ import { AnonymizationEngine } from './AnonymizationEngine.js';
 import {
   PeopleNotMasked,
   readsOfPeopleNotMasked,
+  readsOfPeopleThrough,
   type NotMaskedField,
   type PeopleNotMaskedReads,
 } from './peopleNotMasked.js';
@@ -94,6 +95,14 @@ describe('PeopleNotMasked', () => {
     expect(soql).toEqual([expect.stringMatching(/ FROM CaseContactRole /)]);
   });
 
+  it('takes the people of ids, each once, and asks nothing of what is no one', async () => {
+    const { people, soql } = reading();
+    await people.readNamed([ASTRID, CASE, null]);
+    await people.readNamed([ASTRID, MARC]);
+    expect(soql.map((each) => /FROM (\w+)/.exec(each)?.[1])).toEqual(['Contact', 'Contact']);
+    expect(soql[1]).not.toContain(ASTRID);
+  });
+
   it('tells an object the org refuses, and fails on a read that may pass by the next run', async () => {
     const denied = reading({}, (statement) => {
       if (/ FROM Contact /.test(statement)) {
@@ -155,5 +164,15 @@ describe('readsOfPeopleNotMasked', () => {
       readsOfPeopleNotMasked('Asset', [at('ContactId', 'Contact')], new Set(['Contact'])),
     ).toBe(0);
     expect(readsOfPeopleNotMasked('Case', FIELDS.Case!, new Set(['Contact']))).toBe(3);
+  });
+});
+
+describe('readsOfPeopleThrough', () => {
+  it('counts the case of a comment, then its contact and its owner, and nothing for a record on none', () => {
+    const comment = [at('ParentId', 'Case')];
+    expect(readsOfPeopleThrough(comment, (name) => FIELDS[name])).toBe(1 + 2);
+    expect(readsOfPeopleThrough([at('ContactId', 'Contact')], (name) => FIELDS[name])).toBe(0);
+    // An object the org does not describe is not read.
+    expect(readsOfPeopleThrough(comment, () => undefined)).toBe(0);
   });
 });
