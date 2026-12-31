@@ -357,6 +357,62 @@ describe('the calls of a masking', () => {
     expect(await wordsOf(calls.waitBefore(ORG, all.conn, backupOf([7, 8])))).toBeUndefined();
   });
 
+  it('are forgotten once a resume read back that the org ran them, whole, and not in part', () => {
+    killedDuring(journalsOf());
+    const { calls } = journalsOf();
+    const rows = MASKED.flatMap(unconfirmedRowOf);
+
+    calls.foundDone(ORG, 'Contact', rows.slice(1));
+    calls.foundDone(ORG, 'Lead', rows);
+    calls.foundDone(
+      ORG,
+      'Contact',
+      rows.map((row) => ({ ...row, digest: 'other values' })),
+    );
+    expect(notes()).toHaveLength(1);
+
+    calls.foundDone(ORG, 'Contact', rows);
+    expect(notes()).toEqual([]);
+  });
+
+  it('are forgotten once a restore that goes on found the org ran them, and kept by one that waits for another', async () => {
+    const lead = (n: number): string => `00Q${String(n).padStart(12, '0')}AAA`;
+    killedDuring(journalsOf());
+    void journalsOf().calls.through(
+      {
+        orgId: ORG,
+        runId: 'rb-1',
+        objectApiName: 'Lead',
+        rows: [{ Id: lead(1), Email: 'a@b.test' }],
+      },
+      () => new Promise<never>(() => undefined),
+    );
+    const { calls } = journalsOf();
+    const both = {
+      parts: [
+        { snapshotId: 'bk-1', objectApiName: 'Contact' },
+        { snapshotId: 'bk-1', objectApiName: 'Lead' },
+      ],
+      batches: async (_snapshotId: string, objectApiName: string) => ({
+        async *[Symbol.asyncIterator]() {
+          if (objectApiName === 'Lead') yield [{ Id: lead(1), Email: 'lead@example.com' }];
+          else yield [1, 2, 3].map((n) => ({ Id: contact(n), Email: `person${n}@example.com` }));
+        },
+      }),
+    };
+
+    const masked = [...MASKED, { Id: lead(1), Email: 'lead@example.com' }];
+    expect(await wordsOf(calls.waitBefore(ORG, orgOf(masked).conn, both))).toContain(
+      '1 Lead record(s): ',
+    );
+    expect(notes()).toHaveLength(2);
+
+    expect(
+      await wordsOf(calls.waitBefore(ORG, orgOf(MASKED).conn, backupOf([1, 2, 3]))),
+    ).toBeUndefined();
+    expect(notes()).toHaveLength(1);
+  });
+
   it('of a masking and of a restore are each said, when both may still run', async () => {
     killedDuring(journalsOf());
     const restore = { orgId: ORG, runId: 'rb-1', objectApiName: 'Contact', by: 'restore' as const };

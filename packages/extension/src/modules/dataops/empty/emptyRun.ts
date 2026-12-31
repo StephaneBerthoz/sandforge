@@ -108,6 +108,7 @@ import {
   UNDATED,
   type DatingColumn,
 } from './emptyDating.js';
+import { forgetCallsDone } from '../../sync/callsDone.js';
 import { CallsFoundDone } from '../../sync/callsFoundDone.js';
 import { CallsOut } from '../../sync/callsOut.js';
 import { deletedRowsOf } from './emptyRelations.js';
@@ -477,6 +478,11 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
   /** Per object, the Draft status its records were last about to be set to. */
   const draftOf = new Map<string, string>();
   const run = { orgId: head.organizationId, runId: head.runId };
+  // The updates to Draft of the attempts before this one, those the org ran:
+  // the orders found there are not sent again, and nothing else tells of them.
+  if (deps.resumed) {
+    await forgetCallsDone(org.deletion, { orgId: run.orgId, by: 'empty', doing: 'update' });
+  }
   /** The deletes of the attempts before this one no answer came of, noted for what else reads the org. */
   const before = new CallsFoundDone(run);
   const named = namedDeletes(org.deletion, {

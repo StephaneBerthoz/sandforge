@@ -88,6 +88,7 @@ import {
 } from '../src/core/removal/undeletableEmails.js';
 import { unlessChanged, whenAndWho } from '../src/core/removal/unlessChanged.js';
 import { ARTICLES_NOT_CLEANED } from '../src/modules/seed/articleRemoval.js';
+import { forgetCallsDone, namesOf } from '../src/modules/sync/callsDone.js';
 import { CallsOut } from '../src/modules/sync/callsOut.js';
 import { auditCleanupRun } from './cleanupAudit.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
@@ -674,6 +675,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     notedUnder !== undefined
       ? new CallsOut({ orgId: notedUnder, runId: `sandforge-cleanup-${t0}`, by: 'cleanup' })
       : undefined;
+  // Those a cleanup before this one was killed during and the org ran: it waits for them no more.
+  if (notedUnder !== undefined && !args.dryRun) {
+    await forgetCallsDone(
+      { query: async (soql, options) => conn.query(soql, { ...options }) },
+      { orgId: notedUnder, by: 'cleanup' },
+    );
+  }
   // What a record left as changed hangs from: deleted next, its account took
   // along the contact the cleanup had just said it left.
   const above = new KeptAbove({
@@ -690,7 +698,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       query: async (soql: string) => conn.query(soql),
       destroy: (objectName: string, ids: string[]): Promise<unknown> => {
         const send = (): Promise<unknown> => conn.sobject(objectName).destroy(ids);
-        const call = { doing: 'delete', objectApiName: objectName, rows: ids.length } as const;
+        const call = {
+          doing: 'delete',
+          objectApiName: objectName,
+          rows: ids.length,
+          ...namesOf(ids),
+        } as const;
         return callsOut ? callsOut.through(call, send) : send();
       },
       describe: (objectName: string) => conn.describe(objectName),

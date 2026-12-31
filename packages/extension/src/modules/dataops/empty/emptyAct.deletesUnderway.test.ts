@@ -244,6 +244,19 @@ describe('what an emptying, and its undo, leave noted for a rewind of the org', 
     expect(noted()).toEqual([]);
   });
 
+  it('is nothing of an emptying killed as it set an order back to Draft once a resume of it finds it there', async () => {
+    const org = contactsOrg();
+    await killedDuring(org, 'update', () => emptyObject(org, 'Order'));
+    expect(noted()).toEqual([{ by: 'empty', doing: 'update', objectApiName: 'Order', rows: 1 }]);
+    await org.memory.update('Order', [{ Id: SALES.activatedOrder, Status: 'Draft' }]);
+    const [{ runId }] = await new EmptyJournalStore(root).runsOf(EMPTY_ORG_ID);
+
+    const resumed = await runEmptyAct(processOf(org), { resumeRunId: runId, accord: {} });
+
+    expect(resumed.ran && resumed.result.status).toBe('success');
+    expect(noted()).toEqual([]);
+  });
+
   it('stays the delete an emptying was killed during when its resume deletes the records itself', async () => {
     const org = contactsOrg();
     const runId = await killedDuringItsDelete(org);

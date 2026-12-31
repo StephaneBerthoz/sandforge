@@ -29,6 +29,7 @@ import { onOneLine } from '../../core/common/onOneLine.js';
 import { NEVER_BY_ITS_OWN_UNDELETE } from '../../core/removal/recycleBin.js';
 import { refusalWords } from '../../core/common/refusalWords.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
+import { namesOf } from './callsDone.js';
 import type { OthersMeanwhile } from '../forge/changedMeanwhile.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { orgAheadOf, stampsWritten, writerOnce } from './SyncRunRestore.js';
@@ -341,7 +342,15 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
         const bring = (): Promise<unknown> => input.undelete(back);
         const send = (): Promise<unknown> =>
           noted
-            ? noted({ doing: 'undelete', objectApiName: object, rows: back.length }, bring)
+            ? noted(
+                {
+                  doing: 'undelete',
+                  objectApiName: object,
+                  rows: back.length,
+                  ...namesOf(back),
+                },
+                bring,
+              )
             : bring();
         // Noted once that is read, as it goes: killed at the read, it never left.
         const undelete = (): Promise<unknown> =>

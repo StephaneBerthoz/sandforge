@@ -409,6 +409,32 @@ describe('sandforge-cleanup', () => {
           'ECONNRESET; the 200 record(s) of that call may have been deleted all the same; ' +
           '250 record(s) were never sent',
       });
+
+      // The org ran that call all the same. The cleanup after it finds its
+      // records in the bin, deletes the others, and leaves no call to wait for.
+      stdout = '';
+      const gone = new Set(ids.slice(0, 200));
+      org(
+        { IsSandbox: true },
+        undefined,
+        ids.filter((id) => !gone.has(id)),
+        (soql) =>
+          soql.includes('IsDeleted')
+            ? ids.filter((id) => soql.includes(id)).map((Id) => ({ Id, IsDeleted: gone.has(Id) }))
+            : undefined,
+      );
+      await run(argv('--objects', 'Case', '--max', '450', '--json', '--dry-run'));
+      process.exitCode = undefined;
+      expect(callsOutIn('00D000000000001AAA')).toHaveLength(1);
+
+      stdout = '';
+      await run(argv('--objects', 'Case', '--max', '450', '--json'));
+      process.exitCode = undefined;
+      expect((JSON.parse(stdout) as { objects: CleanupObject[] }).objects[0]).toMatchObject({
+        found: 250,
+        deleted: 250,
+      });
+      expect(callsOutIn('00D000000000001AAA')).toEqual([]);
     });
 
     /**

@@ -73,6 +73,7 @@ import {
   tellingWhatItSends,
 } from '../../modules/dataops/dataChangesKept.js';
 import type { DataChange } from '../../modules/checkpoint/dataChangeMarks.js';
+import { forgetCallsDone } from '../../modules/sync/callsDone.js';
 import { writesNoted } from '../../modules/sync/sessionCallsOut.js';
 import { searchSubject } from '../../modules/dataops/SubjectSearch.js';
 import {
@@ -555,6 +556,11 @@ export class DataOpsComplianceHandler implements DomainHandler {
 
       const { session, tooling } = await this.reads(orgId, 'dataops:dsr:erase');
       const readFrom = Date.now();
+      // An erasure killed during a call the org ran: a rewind waits for it no more.
+      await forgetCallsDone(session, {
+        orgId: runOrgIdOf(orgId, this.deps.orgManager),
+        by: 'erasure',
+      });
       const prepared = await prepareErasure(session, this.detector, mode, parsed.records, tooling);
       const plan = prepared.map((p) => p.plan);
       // What the erasure writes itself — not what the org deletes along with

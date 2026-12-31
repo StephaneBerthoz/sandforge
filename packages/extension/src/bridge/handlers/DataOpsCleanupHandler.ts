@@ -35,6 +35,7 @@ import {
 } from '../../modules/dataops/dataOpsAutomation.js';
 import { muteLines, type MuteLeaseOptions } from '../../modules/forge/AutomationMuteLease.js';
 import { runOrgIdOf } from '../../modules/audit/auditOrgKeys.js';
+import { forgetCallsDone } from '../../modules/sync/callsDone.js';
 import { writesNoted } from '../../modules/sync/sessionCallsOut.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
@@ -272,6 +273,11 @@ export class DataOpsCleanupHandler implements DomainHandler {
         CLEANUP_ACTION_LIMIT,
       );
       const { object, ids } = resolved;
+      // A cleanup killed during a delete the org ran: a rewind waits for it no more.
+      await forgetCallsDone(session, {
+        orgId: runOrgIdOf(orgId, this.deps.orgManager),
+        by: 'cleanup',
+      });
       if (object.deletable !== true) {
         // What is left: the copy the export keeps, and the right to ask for.
         throw new Error(

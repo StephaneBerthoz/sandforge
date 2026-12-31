@@ -31,6 +31,7 @@ import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
 import { dataChangesOfOrg } from '../../modules/checkpoint/dataChangeMarks.js';
 import { defaultCheckpointStoreRoot } from '../../modules/checkpoint/OrgCheckpointStore.js';
 import { storageWrittenDirOf } from '../../modules/forge/storageWritten.js';
+import { callsOutIn } from '../../modules/sync/callsOut.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { openMasking } from '../../test/openMasking.js';
@@ -453,7 +454,10 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
 
     const updatesBefore = org.updates.length;
     const readsBefore = org.reads.length;
+    expect(callsOutIn('org-1')).toHaveLength(1);
     await next.send('dataops:anonymize', { ...MASK, resumeFrom: offered?.id }, 'run-2');
+    // Read back as run whole: a rewind of the org waits for that call no more.
+    expect(callsOutIn('org-1')).toEqual([]);
 
     // Done with 400, of which the 200 read back held what the call had sent:
     // the same number the dry run said.

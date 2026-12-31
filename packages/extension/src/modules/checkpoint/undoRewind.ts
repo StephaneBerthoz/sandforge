@@ -921,6 +921,9 @@ async function undoFrom(
   input: UndoRewindInput,
 ): Promise<UndoRewindOutcome> {
   const { org, signal } = input;
+  // Before its first write: afterwards, what a killed undo's calls were to
+  // leave could be its own doing.
+  await org.earlierDone?.();
   // When the rewind last wrote, and how far ahead the org's clock was then, as
   // its journal says: a record the org dates later was changed since. Asked as
   // the undo runs, the org's clock is set against a machine's that may have

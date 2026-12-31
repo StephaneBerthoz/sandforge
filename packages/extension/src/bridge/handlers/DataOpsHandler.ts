@@ -6955,6 +6955,7 @@ export class DataOpsHandler implements DomainHandler {
         // first, so a kill after that call leaves no more refused rows than a
         // checkpoint keeps. Sent again unread, a masked row was masked twice.
         const unconfirmed = progress.unconfirmed ?? [];
+        const ranWhole: typeof unconfirmed = [];
         for (let i = 0; i < unconfirmed.length; i += MASKING_BATCH_SIZE) {
           if (stop.signal.aborted) {
             cancelled = true;
@@ -6980,6 +6981,7 @@ export class DataOpsHandler implements DomainHandler {
               tally.nothingToMask++;
               tally.alreadyMasked = (tally.alreadyMasked ?? 0) + 1;
               noteReadBack(tally, sent, maskedRules);
+              ranWhole.push(sent);
               // Masked by the run it resumes: its history is deleted with the rest.
               purge?.add(safeObj, [sent.id]);
             } else original.push(sent.id);
@@ -6992,6 +6994,7 @@ export class DataOpsHandler implements DomainHandler {
           else delete progress.unconfirmed;
           progress.refused.unshift(...original);
         }
+        this.journals.calls.foundDone(payload.orgId, safeObj, ranWhole);
         if (cancelled || usageAtStop() || sliceStop) break;
 
         // A resume then tries again, by Id, the rows the org refused last

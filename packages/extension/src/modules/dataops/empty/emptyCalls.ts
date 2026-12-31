@@ -24,6 +24,7 @@ import type { AskedBetweenJobs } from '../../../core/removal/changedBetweenJobs.
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import { tellingSendsAgain } from '../../../core/engine/sameSentTwice.js';
 import type { BulkDeleteAnswer, DeletionOrg } from '../../../core/removal/deleteRecords.js';
+import { namesOf } from '../../sync/callsDone.js';
 import { namedRows, sendNoted, type CallGoing, type CallsOut } from '../../sync/callsOut.js';
 import {
   readUnansweredCalls,
@@ -249,7 +250,12 @@ export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDelete
     ...(org.userId ? { userId: () => org.userId!() } : {}),
     // Those set back to Draft for the delete, and given their status back.
     update: (objectApiName, records, condition) => {
-      const call = { doing: 'update', objectApiName, rows: records.length } as const;
+      const call = {
+        doing: 'update',
+        objectApiName,
+        rows: records.length,
+        ...namesOf(records),
+      } as const;
       const send = (): Promise<unknown> =>
         sendNoted(naming.callsOut, call, () => org.update(objectApiName, records, condition));
       const draft = naming.drafting?.statusOf(objectApiName);

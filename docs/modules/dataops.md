@@ -329,7 +329,9 @@ What a restore does, in order:
   in the folder `SANDFORGE_JOURNAL_DIR` names (`~/.sandforge` by default),
   which goes once the org has answered: the object and how many records, and for a
   masking or a restore the `Id` of each record, the fields, a digest of the
-  values sent, for an emptying and its undo the `Id`s alone, no value. The editor and the command line keep
+  values sent; the same for an update of an emptying, a cleanup, an erasure, an
+  undo or the deletion of what a run wrote, and the `Id`s alone for their
+  deletes and what they bring back; no value. The editor and the command line keep
   their notes in that one folder, so a restore asked of one waits for a masking
   killed in the other; what another machine sent is not known here. A Bulk API
   job is read by its `Id`: one the org says it does not hold is waited for only
@@ -3546,7 +3548,12 @@ most: undone at once, it would leave them in Draft.
 A rewind of the org and a restore wait for such a call too, and for one of an undo
 killed the same way. The next undo that finds in the org what that call was to
 bring back, or the run taken up that finds gone what its call was to delete, says
-so beside the call: nothing waits for it any more. One whose records it had to
+so beside the call: nothing waits for it any more. The same goes for a run taken
+up that finds in Draft the orders its call was to set there; for the next
+cleanup, the next erasure or the next deletion of what a run wrote, which asks
+the org for the records of the call before it sends anything; for the resume of a
+masking, which reads them back; and for a restore that finds them holding what an
+earlier one, or a masking, had sent. One whose records it had to
 bring back or delete itself is waited for still, ten minutes at most: the org may
 not have run it yet.
 

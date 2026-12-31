@@ -14,9 +14,10 @@
  * other does not look. The notes go in the folder both already share, where
  * the checkpoints and what runs wrote are kept (`storageWrittenDirOf`): one file per
  * call, gone with its answer. A note holds an org's id, the id of a run, an
- * object and a count; for a masking or a restore the Ids and a digest of what
- * each record was sent, and for an emptying and its undo the Ids alone: never
- * a value. What another machine sends is not known here.
+ * object and a count; the Ids of the records a masking, a restore, an
+ * emptying, its undo, a removal, a cleanup or an erasure sends, with a digest
+ * of what an update writes to each: never a value. What another machine sends
+ * is not known here.
  *
  * An update or a delete the network broke goes again of itself, three times
  * at most (`sameSentTwice.ts`): its note is dated by its last send.
@@ -76,6 +77,9 @@ export type CallerKind = keyof typeof CALLERS;
 /** What a call does to the records it is sent. */
 export type CallDoing = 'insert' | 'update' | 'delete' | 'undelete';
 
+/** The most records of a call a note names. */
+export const NAMED_AT_MOST = 2_000;
+
 /** A record a call writes: the fields it was sent and a digest of their values, none when named alone. */
 const sentRowSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/),
@@ -96,7 +100,7 @@ const noteSchema = z.object({
     .string()
     .regex(/^[A-Za-z0-9]{15,18}$/)
     .optional(),
-  sent: z.array(sentRowSchema).max(2_000).optional(),
+  sent: z.array(sentRowSchema).max(NAMED_AT_MOST).optional(),
 });
 
 /** The run whose calls are noted. */
@@ -113,8 +117,8 @@ export interface CallGoing {
   objectApiName: string;
   rows: number;
   /**
-   * The records it writes: of a masking or a restore, with a digest of what
-   * each is sent; of an emptying or its undo, by their Id alone ({@link namedRows}).
+   * The records it writes, by their Id, with a digest of what an update writes
+   * to each. Absent, nothing tells which they are.
    */
   sent?: readonly SentRow[];
 }
@@ -243,10 +247,24 @@ export function callsLeftOf(
   const run = notesPrefixOf(orgId, runId);
   return notesOf(orgId, options)
     .filter(({ file }) => basename(file).startsWith(run))
-    .flatMap((note) => {
-      const call = callIn(note);
-      return call ? [{ ...call, answered: () => removeQuietly(note.file) }] : [];
-    });
+    .flatMap(leftIn);
+}
+
+/** The call a note holds, with what forgets it. */
+function leftIn(note: { file: string; stats: Stats }): CallLeftOut[] {
+  const call = callIn(note);
+  return call ? [{ ...call, answered: () => removeQuietly(note.file) }] : [];
+}
+
+/** Of {@link callsOutIn}, the calls of the runs of one kind, for the run after them to say which are over. */
+export function callsLeftBy(
+  orgId: string,
+  by: CallerKind,
+  options: CallsOutOptions = {},
+): CallLeftOut[] {
+  return notesOf(orgId, options)
+    .flatMap(leftIn)
+    .filter((call) => call.by === by);
 }
 
 /** `call` as `readUnansweredCalls` takes it. */

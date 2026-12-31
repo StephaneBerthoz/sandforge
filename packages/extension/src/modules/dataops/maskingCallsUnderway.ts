@@ -27,6 +27,7 @@ import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { idKey } from '../forge/sample/sampleRank.js';
 import {
   callerWords,
+  callsLeftBy,
   CallsOut,
   callsOutIn,
   unansweredCallOf,
@@ -65,6 +66,9 @@ const STOPPED = {
     'A run of SandForge got no answer for a call over records of an object this backup holds, and ' +
     'the org may still be running it, which would come after the restored values.',
 } as const;
+
+/** One row of a call: the record, and what it was sent. */
+const keyOf = ({ id, digest }: SentRow): string => `${idKey(id)} ${digest}`;
 
 /** A call of a masking or of a restore no answer came of. */
 interface CallLeft {
@@ -161,6 +165,23 @@ export class MaskingCalls {
   }
 
   /**
+   * The org holds, in each of `rows`, what a masking or a restore before this
+   * run sent it: their calls whose every row is among them are over, and a
+   * rewind waits for them no more. To say before this run sends any of them.
+   */
+  foundDone(orgId: string, objectApiName: string, rows: readonly SentRow[]): void {
+    const held = new Set(rows.map(keyOf));
+    if (held.size === 0) return;
+    for (const by of ['masking', 'restore'] as const) {
+      for (const call of callsLeftBy(this.filedUnder(orgId), by)) {
+        const { sent = [] } = call;
+        if (call.objectApiName !== objectApiName || sent.length === 0) continue;
+        if (sent.length === call.rows && sent.every((row) => held.has(keyOf(row)))) call.answered();
+      }
+    }
+  }
+
+  /**
    * Why a restore must wait for a call of a masking, or of another
    * restore, the org may still be running over records it puts back; undefined
    * when nothing holds it. A call whose every row holds what it sent is over:
@@ -196,6 +217,7 @@ export class MaskingCalls {
       ]),
     );
     const { running } = await readUnansweredCalls([...rowsOf.keys()], 'update', org);
+    const done: CallLeft[] = [];
     for (const { call, why } of running) {
       const { objectApiName, unread, rows, by } = rowsOf.get(call) as CallLeft;
       if (unread !== undefined) {
@@ -216,11 +238,17 @@ export class MaskingCalls {
       }
       if (held === 0) continue;
       const read = (soql: string) => rowsById(conn, objectApiName, soql);
-      if ((await heldInOrg(read, objectApiName, rows)) === rows.length) continue;
+      if ((await heldInOrg(read, objectApiName, rows)) === rows.length) {
+        done.push(rowsOf.get(call) as CallLeft);
+        continue;
+      }
       stopped.add(STOPPED[by]);
       waits.push(`${held} ${objectApiName} record(s): ${why}`);
     }
-    if (waits.length === 0) return undefined;
+    if (waits.length === 0) {
+      for (const { objectApiName, rows } of done) this.foundDone(orgId, objectApiName, rows);
+      return undefined;
+    }
     return {
       message: `${[...stopped].join(' ')} Nothing was restored. ${waits.join('. ')}`,
       ...unreadJobsOf(others),
@@ -268,7 +296,6 @@ export class MaskingCalls {
         return by === 'masking' || by === 'restore' ? [{ by, objectApiName, at, rows: sent }] : [];
       },
     );
-    const keyOf = ({ id, digest }: SentRow): string => `${idKey(id)} ${digest}`;
     const known = new Set(noted.flatMap(({ rows }) => rows.map(keyOf)));
     const checkpoints = this.deps.checkpoints();
     // Several of a template may have stopped, each of its own objects and filter.

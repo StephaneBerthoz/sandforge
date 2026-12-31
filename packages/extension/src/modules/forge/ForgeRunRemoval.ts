@@ -584,6 +584,8 @@ export type RemovalOrg = Pick<
   readonly dates?: DatesOfRemoval;
   /** Send a write the org's own calls do not cover, an undelete, noted as they are. */
   noted?: NotedCall;
+  /** Forget the calls earlier removals left without an answer that the org ran (`callsDone.ts`). */
+  earlierDone?: () => Promise<void>;
 };
 
 /** What only reads that org: nothing given it can write. */
@@ -2337,6 +2339,8 @@ async function recordsRemoved(
   asked: RunRemovalOptions,
 ): Promise<RunRemovalOutcome> {
   const options = await withGivenBackSpans(org, asked);
+  // Before anything is sent: what is found gone now is no doing of this removal.
+  if (options.previewOnly !== true) await org.earlierDone?.();
   /** The parts of the run it takes, the plan's first: one, but for a run cut and taken up. */
   const taken: PartRead[] = [
     { plan, span: options, laterParts: options.laterParts, ofPart: options.ofPart },

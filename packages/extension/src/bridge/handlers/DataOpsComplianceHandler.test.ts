@@ -1451,6 +1451,18 @@ describe('DataOpsComplianceHandler', () => {
     expect(callsOutIn('org-1')).toMatchObject([
       { by: 'erasure', doing: 'delete', objectApiName: 'Contact', rows: 1 },
     ]);
+
+    // The org ran that call after all: the next erasure finds its record in
+    // the recycle bin, and a rewind waits for it no more.
+    const answered = org.query.getMockImplementation()!;
+    org.query.mockImplementation(async (soql: string, ...rest: never[]) =>
+      soql.startsWith('SELECT Id, IsDeleted FROM Contact WHERE Id IN')
+        ? { totalSize: 1, records: [{ Id: janeRecord.Id, IsDeleted: true }] as never }
+        : (answered as (soql: string, ...rest: never[]) => Promise<never>)(soql, ...rest),
+    );
+    await eraseJane(requestId, true);
+
+    expect(callsOutIn('org-1')).toEqual([]);
   });
 
   it('plans a delete with the records it takes along, and gives its confirmation the records it deletes itself to read what fires on', async () => {

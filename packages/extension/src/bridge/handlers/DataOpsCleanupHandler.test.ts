@@ -357,6 +357,18 @@ describe('DataOpsCleanupHandler', () => {
     expect(callsOutIn('org-1')).toMatchObject([
       { by: 'cleanup', doing: 'delete', objectApiName: 'Account', rows: 2 },
     ]);
+
+    // The org ran that call after all: the next cleanup finds its records in
+    // the recycle bin, and a rewind waits for it no more.
+    const answered = org.query.getMockImplementation()!;
+    org.query.mockImplementation(async (soql: string) =>
+      soql.startsWith('SELECT Id, IsDeleted FROM Account WHERE Id IN')
+        ? { totalSize: 2, records: stale.map((Id) => ({ Id, IsDeleted: true })) as never }
+        : answered(soql),
+    );
+    await handler.handle(deleteStale(true));
+
+    expect(callsOutIn('org-1')).toEqual([]);
   });
 
   it("deletes the accounts without asking about a flow before a contact's delete: the contacts go with them, and the platform runs none of it", async () => {

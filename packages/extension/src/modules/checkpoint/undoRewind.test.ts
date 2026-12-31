@@ -1226,6 +1226,39 @@ describe('undoRewind, on the memory org', () => {
     expect(outcome.notes).toEqual([]);
   });
 
+  it('asks what became of the calls of an undo killed before it once, before its first undelete: afterwards, what they left could be its own doing', async () => {
+    vi.setSystemTime(LONG_AGO);
+    const org = new MemoryRestoreOrg(CHILDREN, { now: () => Date.now() });
+    org.add('Account', { Id: N1, Name: 'N1' });
+    org.add('Contact', { Id: N1C, LastName: 'N1c', AccountId: N1 });
+    const { folder, rewindId } = await rewoundDeleting(
+      [
+        { objectApiName: 'Account', ids: [N1] },
+        { objectApiName: 'Contact', ids: [N1C] },
+      ],
+      () => org.trash('Account', N1),
+    );
+    const order: string[] = [];
+
+    await undoRewind({
+      folder,
+      rewindId,
+      lock,
+      objects: [
+        { objectApiName: 'Account', readOrder: 0 },
+        { objectApiName: 'Contact', readOrder: 1 },
+      ],
+      org: Object.assign(org, { earlierDone: async () => void order.push('asked') }),
+      undelete: (ids) => {
+        order.push('undelete');
+        return org.undelete(ids);
+      },
+    });
+
+    expect(order[0]).toBe('asked');
+    expect(order).toContain('undelete');
+  });
+
   it('names with words that say why a record the org answered not in the recycle bin that stays there: deleted on its own before its account, Salesforce keeps it for good', async () => {
     vi.setSystemTime(LONG_AGO);
     const org = new MemoryRestoreOrg(CHILDREN, { now: () => Date.now() });

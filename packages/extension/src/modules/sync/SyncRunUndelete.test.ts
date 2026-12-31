@@ -41,7 +41,9 @@ describe('undeleteRunDeletions', () => {
       undelete: (ids) => org.undelete(ids),
     });
 
-    expect(calls).toEqual([{ doing: 'undelete', objectApiName: 'Contact', rows: 2 }]);
+    // Named, for the removal after it to say whether the org ran the call.
+    const sent = [C1, C2].map((id) => ({ id, fields: [], digest: '' }));
+    expect(calls).toEqual([{ doing: 'undelete', objectApiName: 'Contact', rows: 2, sent }]);
     expect(outcome.objects[0].undeleted).toBe(2);
   });
 
