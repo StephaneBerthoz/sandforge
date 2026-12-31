@@ -104,11 +104,20 @@ const ID_IN_TEXT =
   /(?<![A-Za-z0-9])(?=[A-Za-z]*\d)[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?(?![A-Za-z0-9])(?!\w*__)/g;
 
 /**
+ * Fifteen digits: a time in microseconds, the figures after a decimal point, a
+ * device's number, as a text writes them more often than an id of digits
+ * alone. That one holds, past its key prefix and its instance, a count of
+ * records whose first three characters are zeros.
+ */
+const DIGITS_OF_NO_ID = /^(?!\d{6}000)\d{15}$/;
+
+/**
  * Whether a run of that shape is an id: one of eighteen characters whose
  * checksum holds, or one of fifteen, which carries none to tell.
  */
 function isIdInText(found: string): boolean {
-  return found.length === 15 || isValidSalesforceId18(found);
+  if (found.length === 15) return !DIGITS_OF_NO_ID.test(found);
+  return isValidSalesforceId18(found);
 }
 
 /**

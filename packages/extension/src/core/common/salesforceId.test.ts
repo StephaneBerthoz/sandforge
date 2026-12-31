@@ -107,6 +107,15 @@ describe('record ids within a text', () => {
     expect(withRecordIdsReplaced('Nothing to see.', '[RECORD ID]')).toBe('Nothing to see.');
   });
 
+  it('takes fifteen digits for an id where they count records as one does, and else for a number', () => {
+    for (const number of ['3.141592653589793', '{"id":353456789012345}', 'IMEI 353456789012345']) {
+      expect(withRecordIdsReplaced(number, '[RECORD ID]')).toBe(number);
+      expect(holdsRecordId(number)).toBe(false);
+    }
+    expect(withRecordIdsReplaced('case 500050000012345', '[RECORD ID]')).toBe('case [RECORD ID]');
+    expect(holdsRecordId('case 500050000012345')).toBe(true);
+  });
+
   it('says whether a text still holds a record id, as the replacement finds one', () => {
     expect(holdsRecordId(text)).toBe(true);
     expect(holdsRecordId(`ref ${id15}`)).toBe(true);
