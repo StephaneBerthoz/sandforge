@@ -144,6 +144,37 @@ describe('NamesASyncLeft', () => {
     expect(await names.leftIn(object, [of('Xavier Perrin préfère le matin')])).toEqual({});
   });
 
+  it('counts the Name of a record that is someone, whose birthdate the run gave a constant', async () => {
+    const described = {
+      fields: [
+        { name: 'Id', type: 'id' },
+        { name: 'Name', type: 'string' },
+        { name: 'Birthdate__c', type: 'date' },
+        { name: 'Note__c', type: 'textarea' },
+      ],
+    };
+    const of = (n: number, Name: string, made: string, Note__c: string): RecordOfTheRun => {
+      const sent = { Name, Note__c };
+      return {
+        read: { Id: `a0100000000000${n}AAA`, Birthdate__c: '1984-02-09', ...sent },
+        sent,
+        now: { Name: made, Birthdate__c: '1970-01-01', Note__c },
+      };
+    };
+    const records = [
+      of(1, 'Paul Okafor', 'Robin Hale', ''),
+      of(2, 'Jeanne Martinez', 'Avery Lane', 'With Paul Okafor.'),
+    ];
+    const anonymized = ['Name', 'Note__c'];
+    const leftOf = (objectApiName: string) =>
+      new NamesASyncLeft(sourceOf(), { [objectApiName]: anonymized }).leftIn(
+        { objectApiName, described, anonymized, texts: ['Note__c'] },
+        records,
+      );
+    expect(await leftOf('Patient__c')).toEqual({ namesLeft: [{ field: 'Note__c', records: 1 }] });
+    expect(await leftOf('Pet__c')).toEqual({});
+  });
+
   it('looks for no one of an object whose names the run left as read', async () => {
     const source = sourceOf();
     const said = await leftIn(BODY, { source, anonymized: { Contact: ['FirstName', 'Email'] } });

@@ -44,7 +44,7 @@ import { namesSomeoneWhole } from './everyPersonalField.js';
 import { fullNameOf, nameKeyOf } from './runFullNames.js';
 import { idKey, mayBeAnId, nameWordsOf, RUN_NAMES_MOST } from './runNames.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
-import { isPersonObject } from './personObjects.js';
+import { isPersonObject, type PersonObjectField } from './personObjects.js';
 import type { HalfName } from './halfNames.js';
 import { LastNamesGiven } from './lastNamesGiven.js';
 import { linksAndAddressesOf } from './textRedaction.js';
@@ -170,19 +170,26 @@ export class KeptPeople {
       for (const first of firsts) this.people.addPerson(id, valueOf(row, first), last);
       if (lastKeyOf(last) !== undefined) this.persons.add(objectApiName.toLowerCase());
     }
-    if (this.everyForm && names.includes('Name')) this.noteTheirName(objectApiName, names);
+    if (this.everyForm && names.includes('Name')) {
+      this.noteTheirName(
+        objectApiName,
+        names.map((name) => ({ name })),
+      );
+    }
     for (const field of names) {
       if (this.isWhole(objectApiName, field)) this.people.addWhole(id, valueOf(row, field));
     }
     return isNamed;
   }
 
-  /** Note an object whose fields masked say its records are people named by their `Name`. */
-  private noteTheirName(objectApiName: string, names: readonly string[]): void {
+  /**
+   * Note an object whose fields say its records are people named by their
+   * `Name`: those masked, or all of them where a describe is at hand, since a
+   * birthdate left as it was says so too.
+   */
+  noteTheirName(objectApiName: string, fields: readonly PersonObjectField[]): void {
     const object = objectApiName.toLowerCase();
-    if (this.named.has(object)) return;
-    const beside = names.map((name) => ({ name }));
-    if (!isPersonObject(objectApiName, beside)) return;
+    if (this.named.has(object) || !isPersonObject(objectApiName, fields)) return;
     this.named.add(object);
     this.persons.add(object);
   }

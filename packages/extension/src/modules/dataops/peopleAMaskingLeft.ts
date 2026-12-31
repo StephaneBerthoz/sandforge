@@ -70,6 +70,15 @@ export class PeopleAMaskingLeft {
   }
 
   /**
+   * Note an object whose `Name` was replaced as its person's, where the fields
+   * its describe gives say its records are people, those left as read among them.
+   */
+  namedByTheirName(objectApiName: string, described: unknown): void {
+    const fields = (described as { fields?: unknown } | null)?.fields;
+    if (Array.isArray(fields)) this.names.noteTheirName(objectApiName, fields);
+  }
+
+  /**
    * Take the names of a record's own values that were replaced, and those
    * written in their place.
    *
