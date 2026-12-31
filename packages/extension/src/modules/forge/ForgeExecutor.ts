@@ -225,11 +225,7 @@ import {
   type RecordTypeReadNote,
   type RecordTypeValues,
 } from './stages/RecordTypePicklists.js';
-import {
-  changesOnceAnonymized,
-  requiredChoicesOf,
-  type GivenInEmptied,
-} from './stages/requiredPicklists.js';
+import { GivenInEmptied, requiredChoicesOf } from './stages/requiredPicklists.js';
 import {
   recordTypeGivenOfTally,
   withoutRecordTypeWhy,
@@ -19914,7 +19910,7 @@ export class ForgeExecutor {
       });
       const sources = cleanedRecords.map((c) => c.source);
       await state.names?.parentsOf(node.objectApiName, sources, fieldInfos);
-      const given: GivenInEmptied = new Map();
+      const given = new GivenInEmptied();
       recordsToInsert = this.anonymizeRows(
         state,
         node.objectApiName,
@@ -19957,9 +19953,7 @@ export class ForgeExecutor {
       sayHeldUnread(onProgress, node.objectApiName, notGiven.unread, 'without-values-given');
       // The picklist values this write does not send as read, said and counted the same way.
       const changed = new PicklistChangeTally();
-      for (const [i, { cleaned, picklistChanges = [] }] of cleanedRecords.entries()) {
-        const sent = recordsToInsert[i];
-        const changes = changesOnceAnonymized(picklistChanges, cleaned, sent, given.get(i));
+      for (const changes of given.keptOn(cleanedRecords, written)) {
         changed.add(node.objectApiName, changes);
         config.decisions.countGiven(node.objectApiName, changes, state.decisionsApplied);
         state.picklistChanges.add(node.objectApiName, changes);

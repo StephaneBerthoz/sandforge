@@ -35,7 +35,25 @@ export type RequiredChoice = (
 ) => string | undefined;
 
 /** What rows were given in the required picklists the anonymization emptied, by the place of each. */
-export type GivenInEmptied = Map<number, PicklistChange[]>;
+export class GivenInEmptied extends Map<number, PicklistChange[]> {
+  /**
+   * Each row's picklists not written as they were read ({@link changesOnceAnonymized}),
+   * kept on the row in place of what was changed of it before it was anonymized.
+   *
+   * @param rows - The rows, in the order they were anonymized in.
+   * @param anonymized - The fields the run writes itself, by the names it writes them under.
+   */
+  *keptOn(
+    rows: ReadonlyArray<{ picklistChanges?: PicklistChange[] }>,
+    anonymized: ReadonlySet<string>,
+  ): Generator<PicklistChange[]> {
+    for (const [place, row] of rows.entries()) {
+      const { picklistChanges = [] } = row;
+      row.picklistChanges = changesOnceAnonymized(picklistChanges, anonymized, this.get(place));
+      yield row.picklistChanges;
+    }
+  }
+}
 
 /**
  * How a page of rows takes its required picklists: see {@link requiredChoices}.
@@ -55,27 +73,22 @@ export function requiredChoicesOf(
 }
 
 /**
- * The picklists a row is not written with as they were read, once the run's
- * anonymization wrote it: what was changed of those it left alone, and what it
- * gave in those it emptied. A value the target does not take, replaced by the
- * record type's default and then written over, was in no row the run sent.
+ * The picklists a row is not written with as they were read, once the run
+ * anonymized it: what was changed of those it leaves alone, and what it gave in
+ * those it emptied. Of one it empties, a value the target does not take is said
+ * nowhere: no row sent held it nor what stood in its place, and a results page
+ * or a simulation's gap would name what the run is to keep from the target.
  *
  * @param changes - What was changed of the row before it was anonymized.
- * @param before - The row before it.
- * @param sent - The row as it is sent.
- * @param given - What it was given in the picklists emptied ({@link GivenInEmptied}).
+ * @param anonymized - The fields the run writes itself, by the names it writes them under.
+ * @param given - What the row was given in the picklists emptied ({@link GivenInEmptied}).
  */
 export function changesOnceAnonymized(
   changes: readonly PicklistChange[],
-  before: Readonly<Record<string, unknown>>,
-  sent: Readonly<Record<string, unknown>>,
+  anonymized: ReadonlySet<string>,
   given: readonly PicklistChange[] = [],
 ): PicklistChange[] {
-  const own = new Set(given.map(({ field }) => field));
-  return [
-    ...changes.filter(({ field }) => !own.has(field) && sent[field] === before[field]),
-    ...given,
-  ];
+  return [...changes.filter(({ field }) => !anonymized.has(field)), ...given];
 }
 
 /**

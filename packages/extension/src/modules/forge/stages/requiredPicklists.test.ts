@@ -5,9 +5,9 @@ import type { FieldInfo } from '../ForgeExecutor.js';
 import type { PicklistChange, RecordTypeValues } from './RecordTypePicklists.js';
 import {
   changesOnceAnonymized,
+  GivenInEmptied,
   requiredChoices,
   requiredChoicesOf,
-  type GivenInEmptied,
 } from './requiredPicklists.js';
 
 const picklist = (name: string, values: string[], over: Partial<FieldInfo> = {}): FieldInfo => ({
@@ -106,7 +106,7 @@ describe('requiredChoices', () => {
   });
 
   it('keeps what each row was given, with what the value is the first or the default of, and no value read', () => {
-    const given: GivenInEmptied = new Map();
+    const given = new GivenInEmptied();
     const choose = requiredChoicesOf(
       {
         targetFields: [
@@ -178,12 +178,11 @@ describe('changesOnceAnonymized', () => {
     replacement: 'first',
   };
 
-  it('says of a field the value given last, the one before in no row sent', () => {
+  it('says of a field anonymized the value given last, and none of those read, replaced or left out', () => {
     expect(
       changesOnceAnonymized(
-        [change('Gender__c', 'F'), change('Origin__c', 'Web'), change('Status__c', 'New')],
-        { Gender__c: 'F', Origin__c: 'Web', Status__c: 'New' },
-        { Gender__c: 'F', Origin__c: null, Status__c: 'New' },
+        [change('Gender__c', 'F'), change('Faith__c'), change('Status__c', 'New')],
+        new Set(['Gender__c', 'Faith__c']),
         [gender],
       ),
     ).toEqual([change('Status__c', 'New'), gender]);
@@ -192,8 +191,18 @@ describe('changesOnceAnonymized', () => {
   it('leaves what was changed of a row nothing anonymized, a value left out among it', () => {
     const changes = [change('Status__c', 'New'), change('Kind__c')];
 
-    expect(changesOnceAnonymized(changes, { Status__c: 'New' }, { Status__c: 'New' })).toEqual(
-      changes,
-    );
+    expect(changesOnceAnonymized(changes, new Set())).toEqual(changes);
+  });
+
+  it('keeps on each row of a page what is said of it, by the place it was anonymized at', () => {
+    const rows = [
+      { picklistChanges: [change('Gender__c', 'F'), change('Status__c', 'New')] },
+      { picklistChanges: undefined },
+    ];
+
+    const said = [...new GivenInEmptied([[1, [gender]]]).keptOn(rows, new Set(['Gender__c']))];
+
+    expect(said).toEqual([[change('Status__c', 'New')], [gender]]);
+    expect(rows.map((row) => row.picklistChanges)).toEqual(said);
   });
 });

@@ -449,7 +449,8 @@ requires the field the row takes a value of its list instead, the same for every
 record of its record type: `picklistValuesChanged` names it too, its `reason`
 `anonymized`, its `values` empty — what the records held is not said — and the
 value written as `replacedBy`. Of a field the anonymization writes over, a value
-the check had replaced or left out before is not listed: no row sent held it.
+the target does not take is named nowhere, nor among the gaps of a simulation: no
+row sent holds it.
 
 The check can let through a value the target then refuses. A record type that
 was never given values of a field takes none of them, while the UI API answers

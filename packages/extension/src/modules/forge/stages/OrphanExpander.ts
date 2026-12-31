@@ -86,7 +86,7 @@ import {
 } from './RecordTypePicklists.js';
 import { KeptCall } from './keptCall.js';
 import type { AnonymizedWrite } from '../anonymizedAsWritten.js';
-import { changesOnceAnonymized, type GivenInEmptied } from './requiredPicklists.js';
+import { changesOnceAnonymized, GivenInEmptied } from './requiredPicklists.js';
 import {
   fieldsToLeaveOut,
   notSentAgainNote,
@@ -895,7 +895,7 @@ export class OrphanExpander {
     const typed = mapped['RecordTypeId'];
     if (typeof typed === 'string' && typed !== '') asRead['RecordTypeId'] = typed;
     else if (namesMasterRecordType(asRead['RecordTypeId'])) delete asRead['RecordTypeId'];
-    const given: GivenInEmptied = new Map();
+    const given = new GivenInEmptied();
     const payload = anonymize
       ? await anonymize(objectName, mapped, { ...r, Id: sourceRecordId }, fields, rename, {
           shown: targetSets?.fields,
@@ -905,7 +905,11 @@ export class OrphanExpander {
       : mapped;
     input.picklistChanges?.add(
       objectName,
-      changesOnceAnonymized(changes, mapped, payload, given.get(0)),
+      changesOnceAnonymized(
+        changes,
+        new Set(anonymize ? input.writtenByTheRun?.(objectName) : []),
+        given.get(0),
+      ),
     );
     // Copied as read, an activated order or contract was refused — "choose
     // Draft" — and the child that needed it with it. It goes in as a draft,

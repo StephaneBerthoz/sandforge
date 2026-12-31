@@ -270,6 +270,38 @@ describe('ForgeExecutor, a personal field the target requires', () => {
     ]);
   });
 
+  it('says no value of a list the run empties, which the target would have refused, in the results of a run nor of its simulation', async () => {
+    const faith = field('Faith__c', {
+      type: 'picklist',
+      restrictedPicklist: true,
+      picklistValues: ['None'],
+    });
+    const described = [...FIELDS['Patient__c'], faith];
+    for (const dryRun of [false, true]) {
+      const { deps } = orgs();
+      deps.describeFields.mockResolvedValue(described);
+      deps.queryRecords.mockImplementation(async (org) =>
+        org === 'src'
+          ? [{ ...ROWS['Patient__c'][0], Gender__c: 'Withheld', Faith__c: 'Pastafarian' }]
+          : [],
+      );
+      const graph = graphOf('Patient__c');
+      graph.nodes[0]!.piiFields = [...graph.nodes[0]!.piiFields, 'Faith__c'];
+      graph.nodes[0]!.anonymizeFields = [...graph.nodes[0]!.anonymizeFields, 'Faith__c'];
+
+      const summary = await new ForgeExecutor(deps).execute(
+        graph,
+        'src',
+        'tgt',
+        () => undefined,
+        options(graph, { dryRun }),
+      );
+
+      expect(summary.picklistValuesChanged).toEqual([{ ...GIVEN, rows: 1 }]);
+      expect(JSON.stringify(summary)).not.toMatch(/Withheld|Pastafarian/);
+    }
+  });
+
   it('is written so on a parent copied from outside the graph, and named with it', async () => {
     const { deps, inserted } = orgs();
     const graph = graphOf('Visit__c');
