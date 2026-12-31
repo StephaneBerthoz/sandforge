@@ -13,6 +13,7 @@ import {
 } from '../../core/common/existingRecordMatch.js';
 import { CHANGED_SINCE_SENT, mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
+import { CHANGED_SINCE_REFUSAL } from '../../core/common/updateUnlessChanged.js';
 import { noteChangedMeanwhile } from './changedMeanwhile.js';
 import { firstNamed } from './heldBySnapshot.js';
 import type { MaskingProgress } from './MaskingCheckpointStore.js';
@@ -27,6 +28,7 @@ const OF_THE_MOMENT: ReadonlySet<string> = new Set([
   'TXN_SECURITY_METERING_ERROR',
   'SERVER_UNAVAILABLE',
   CHANGED_SINCE_SENT,
+  CHANGED_SINCE_REFUSAL.statusCode,
 ]);
 
 /** Whether an org that refused a record for `detail` would refuse the same values again. */

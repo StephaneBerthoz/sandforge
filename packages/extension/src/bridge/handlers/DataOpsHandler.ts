@@ -6713,6 +6713,8 @@ export class DataOpsHandler implements DomainHandler {
           tookTexts: (rows) => changes?.tookAlone(rows),
           again: async (ids, asRead) => {
             const reads = 2 + (await people.readsPerBatch(safeObj));
+            // Cancelled here, the run leaves them as they are: it ends so, were they its last.
+            cancelled ||= stop.signal.aborted;
             if (halted() || !room.has(reads)) return undefined;
             const named = ids.map((id) => `'${id}'`).join(', ');
             const soql = `SELECT ${fields}, LastModifiedDate FROM ${safeObj} WHERE Id IN (${named})`;
@@ -6721,14 +6723,15 @@ export class DataOpsHandler implements DomainHandler {
             await changes?.keep(tally, held);
             const rows = held.map(asRead);
             const around = await people.of(safeObj, rows, rulesOf);
-            return (
+            const masked =
               around &&
-              inTurn(
+              (await inTurn(
                 rows,
                 (row) => maskedBy(engine, row, rulesOf(row), lengths, around(row)),
                 halted,
-              )
-            );
+              ));
+            if (!masked) cancelled ||= stop.signal.aborted;
+            return masked;
           },
         });
         // The copies of events, which Salesforce writes, or not: read again once those are written.

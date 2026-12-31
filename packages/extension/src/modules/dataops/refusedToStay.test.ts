@@ -50,6 +50,7 @@ describe('the records a resume would have refused again', () => {
       'REQUEST_LIMIT_EXCEEDED',
       'UNKNOWN_EXCEPTION',
       'CHANGED_SINCE_SENT',
+      'ENTITY_FAILED_IFLASTMODIFIED_ON_UPDATE',
       'MAY_BE_WRITTEN_THEN_CHANGED',
     ]) {
       expect(comesAgain(refusal(code)), code).toBe(false);

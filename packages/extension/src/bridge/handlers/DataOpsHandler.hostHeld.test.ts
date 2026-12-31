@@ -12,6 +12,7 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { orgStamp } from '../../test/memoryRemovalOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
 import { LONG, startReading, textsRead } from '../../test/textsRead.js';
@@ -112,8 +113,9 @@ describe('DataOpsHandler — a Cancel pressed while it anonymizes texts', () => 
   async function maskCancelledAfter(
     after: number,
     org: SlicedOrg,
+    connection = org.connection,
   ): Promise<Record<string, unknown>> {
-    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    vi.mocked(getJsforceConnection).mockResolvedValue(connection as never);
     startReading(after, () => void registry.abort(RUN));
     const payload = { orgId: 'org-1', templateId: 'tpl-texts', objects: [org.objectApiName] };
     const type = 'dataops:anonymize';
@@ -147,6 +149,40 @@ describe('DataOpsHandler — a Cancel pressed while it anonymizes texts', () => 
     expect(answer).toMatchObject({ cancelled: true, recordsProcessed: 0 });
     expect(org.rows.map((row) => row.Description)).toEqual(
       contacts().map((row) => row.Description),
+    );
+  });
+
+  it('stops between two records changed since their page was read, as it anonymizes them again: each keeps its text', async () => {
+    const org = orgOf('Contact', contacts());
+    const { connection } = org;
+    const send = connection.request as (call: { url: string }) => Promise<unknown>;
+    const rewritten = (n: number): string =>
+      `${LONG} : personne${n}@example.com a répondu, rien à faire.`;
+    let typed = false;
+    // A colleague saves each of them as the first update leaves.
+    connection.request = async (call: { url: string }) => {
+      if (!typed && call.url.endsWith('/composite/sobjects')) {
+        typed = true;
+        org.rows.forEach((row, i) =>
+          Object.assign(row, {
+            Description: rewritten(i + 1),
+            LastModifiedDate: orgStamp(Date.now() + 1_000),
+          }),
+        );
+      }
+      return send(call);
+    };
+
+    const answer = await maskCancelledAfter(RECORDS + BEFORE_THE_CANCEL, org, connection);
+
+    expect(textsRead()).toBeGreaterThan(RECORDS);
+    expect(textsRead()).toBeLessThan(RECORDS * 1.5);
+    expect(updatesOf(org)).toBe(1);
+    expect(answer).toMatchObject({ cancelled: true, recordsProcessed: 0 });
+    // The org refused none for good: a resume masks them.
+    expect(answer.message).toContain('Resume masks only what this run left.');
+    expect(org.rows.map((row) => row.Description)).toEqual(
+      org.rows.map((_, i) => rewritten(i + 1)),
     );
   });
 
