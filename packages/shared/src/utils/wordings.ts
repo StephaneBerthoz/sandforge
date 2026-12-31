@@ -124,6 +124,8 @@ const SHAPED: Readonly<Record<string, string>> = {
   quotedValues: several('"[^"]*"'),
   /** A field with its object before it, as in `Contact.AccountId`. */
   lookup: '\\w+\\.\\w+',
+  /** A field, after the lookup it is reached through when there is one, as in `FeedItemId.ParentId`. */
+  fieldPath: '\\w+(?:\\.\\w+)*',
   /** The id of one record, and of several, set apart by commas. */
   recordId: AN_ID,
   recordIds: several(AN_ID),

@@ -1260,7 +1260,7 @@
         "pricesAtStandard_other": "{{count}} prices that use the standard price written at the amount the target holds it at, not the one read, as Salesforce requires",
         "standardPricesUnread": "the standard prices the target holds could not be read: a price that uses one is written at its own amount, and the target refuses it where its standard price has another ({{refusal}})",
         "underSeries": "{{number}} left out: {{apiName}} names a series, which is not written, its occurrences are",
-        "underUser": "{{number}} left out: {{apiName}} names a user, and the run copies none",
+        "underUser": "{{number}} left out: {{fieldPath}} names a user, and the run copies none",
         "underTrackedChange": "{{number}} left out: {{apiName}} names a tracked change, which the platform writes itself",
         "underCopy": "{{number}} left out: {{apiName}} names a copy in an invitee's calendar, which no run writes",
         "seriesLeft_one": "{{count}} series left out: the platform would make its occurrences a second time, and each one read is written on its own",

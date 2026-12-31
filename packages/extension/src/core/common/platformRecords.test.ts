@@ -1449,6 +1449,17 @@ describe('the rows of a calendar', () => {
     );
   });
 
+  it('says of a row under one that names a user the path to that user, the row itself naming none', () => {
+    const left = new RowsLeftToThePlatform();
+    left.leaveOutAs('FeedItem', 'post', { rows: A_USER, through: 'ParentId' });
+
+    expect(left.keep('FeedComment', [{ Id: '1', FeedItemId: 'post' }], ['FeedItemId'])).toEqual([]);
+    const [{ count, why }] = left.counts('FeedComment');
+    expect(leftToThePlatformNote(count, why)).toBe(
+      '1 left out: FeedItemId.ParentId names a user, and the run copies none',
+    );
+  });
+
   it('writes an event of a series on its own, without the pattern an insert makes the series from', () => {
     const read = { Id: '1', Subject: 'Visit', Recurrence2PatternText: 'RRULE:FREQ=DAILY;COUNT=3' };
 

@@ -1260,7 +1260,7 @@
         "pricesAtStandard_other": "{{count}} precios que usan el precio estándar, escritos con el importe que el destino tiene de este, no con el leído, como exige Salesforce",
         "standardPricesUnread": "no se pudieron leer los precios estándar que el destino contiene: un precio que usa uno se escribe con su propio importe, y el destino lo rechaza si su precio estándar tiene otro ({{refusal}})",
         "underSeries": "{{number}} omitidos: {{apiName}} apunta a una serie, que no se escribe, a diferencia de sus repeticiones",
-        "underUser": "{{number}} omitidos: {{apiName}} apunta a un usuario, y la ejecución no copia ninguno",
+        "underUser": "{{number}} omitidos: {{fieldPath}} apunta a un usuario, y la ejecución no copia ninguno",
         "underTrackedChange": "{{number}} omitidos: {{apiName}} apunta a un cambio con seguimiento, que la plataforma escribe ella misma",
         "underCopy": "{{number}} omitidos: {{apiName}} apunta a una copia en el calendario de un invitado, que ninguna ejecución escribe",
         "seriesLeft_one": "{{count}} serie omitida: la plataforma crearía sus repeticiones una segunda vez, y cada una de las leídas se escribe por separado",

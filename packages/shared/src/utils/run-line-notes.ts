@@ -318,7 +318,7 @@ const LEFT_TO_THE_PLATFORM: readonly Wording[] = [
   ),
   wording(
     'monitor.liveOps.part.underUser',
-    '{{number}} left out: {{apiName}} names a user, and the run copies none',
+    '{{number}} left out: {{fieldPath}} names a user, and the run copies none',
   ),
   wording(
     'monitor.liveOps.part.underTrackedChange',

@@ -1260,7 +1260,7 @@
         "pricesAtStandard_other": "{{count}} prix qui utilisent le prix standard, écrits au montant que la cible a pour celui-ci, et non à celui lu, comme Salesforce l'exige",
         "standardPricesUnread": "les prix standard que contient la cible n'ont pas pu être lus : un prix qui en utilise un est écrit à son propre montant, et la cible le refuse si son prix standard en a un autre ({{refusal}})",
         "underSeries": "{{number}} laissés de côté : {{apiName}} désigne une série, qui n'est pas écrite, au contraire de ses occurrences",
-        "underUser": "{{number}} laissés de côté : {{apiName}} désigne un utilisateur, et l'exécution n'en copie aucun",
+        "underUser": "{{number}} laissés de côté : {{fieldPath}} désigne un utilisateur, et l'exécution n'en copie aucun",
         "underTrackedChange": "{{number}} laissés de côté : {{apiName}} désigne un changement suivi, que la plateforme écrit elle-même",
         "underCopy": "{{number}} laissés de côté : {{apiName}} désigne une copie dans le calendrier d'un invité, qu'aucune exécution n'écrit",
         "seriesLeft_one": "{{count}} série laissée de côté : la plateforme créerait ses occurrences une seconde fois, et chacune de celles lues est écrite à part",

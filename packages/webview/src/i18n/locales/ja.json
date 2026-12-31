@@ -1114,7 +1114,7 @@
         "pricesAtStandard_other": "標準価格を使用する価格 {{count}} 件: Salesforce の要件により、読み取った金額ではなく、ターゲットが持つ標準価格の金額で書き込み",
         "standardPricesUnread": "ターゲットにある標準価格を読み取れませんでした。標準価格を使用する価格はその価格自身の金額で書き込まれ、ターゲットの標準価格が別の金額の場合は拒否されます ({{refusal}})",
         "underSeries": "除外 {{number}} 件: {{apiName}} の参照先は定期シリーズで、書き込むのは各回だけです",
-        "underUser": "除外 {{number}} 件: {{apiName}} の参照先はユーザーで、この実行はユーザーをコピーしません",
+        "underUser": "除外 {{number}} 件: {{fieldPath}} の参照先はユーザーで、この実行はユーザーをコピーしません",
         "underTrackedChange": "除外 {{number}} 件: {{apiName}} の参照先は追跡された変更で、プラットフォームが自ら書き込みます",
         "underCopy": "除外 {{number}} 件: {{apiName}} の参照先は招待者のカレンダーにあるコピーで、どの実行も書き込みません",
         "seriesLeft_other": "定期シリーズを除外 {{count}} 件: 書き込むとプラットフォームが各回をもう一度作成します。読み取った各回は個別に書き込みます",

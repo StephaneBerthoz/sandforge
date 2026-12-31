@@ -91,6 +91,7 @@ const LEFT_TO_THE_PLATFORM: readonly NoteWritten[] = [
   cloned(left(2, { rows: TASK_SERIES }), 'seriesLeft'),
   cloned(left(2, { rows: EVENT_SERIES, through: 'EventId' }), 'underSeries'),
   cloned(left(2, { rows: A_USER, through: 'RelationId' }), 'underUser'),
+  cloned(left(2, { rows: A_USER, through: 'FeedItemId.ParentId' }), 'underUser'),
   cloned(left(1, { rows: TRACKED_CHANGES, through: 'FeedItemId' }), 'underTrackedChange'),
   cloned(left(1, { rows: COPIES_FOR_INVITEES, through: 'EventId' }), 'underCopy'),
   cloned(left(1, { rows: COPIES_FOR_INVITEES }), 'copiesLeft'),

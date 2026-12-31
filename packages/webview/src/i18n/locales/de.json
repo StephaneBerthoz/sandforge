@@ -1260,7 +1260,7 @@
         "pricesAtStandard_other": "{{count}} Preise, die den Standardpreis verwenden, mit dem Betrag geschrieben, den das Ziel dafür enthält, nicht mit dem gelesenen, wie Salesforce es verlangt",
         "standardPricesUnread": "die Standardpreise, die das Ziel enthält, konnten nicht gelesen werden: Ein Preis, der einen davon verwendet, wird mit seinem eigenen Betrag geschrieben, und das Ziel lehnt ihn ab, wenn sein Standardpreis einen anderen hat ({{refusal}})",
         "underSeries": "{{number}} ausgelassen: {{apiName}} verweist auf eine Serie, die nicht geschrieben wird, ihre Termine schon",
-        "underUser": "{{number}} ausgelassen: {{apiName}} verweist auf einen Benutzer, und der Lauf kopiert keinen",
+        "underUser": "{{number}} ausgelassen: {{fieldPath}} verweist auf einen Benutzer, und der Lauf kopiert keinen",
         "underTrackedChange": "{{number}} ausgelassen: {{apiName}} verweist auf eine verfolgte Änderung, die die Plattform selbst schreibt",
         "underCopy": "{{number}} ausgelassen: {{apiName}} verweist auf eine Kopie im Kalender eines Eingeladenen, die kein Lauf schreibt",
         "seriesLeft_one": "{{count}} Serie ausgelassen: Die Plattform würde ihre Termine ein zweites Mal anlegen, und jeder gelesene wird einzeln geschrieben",

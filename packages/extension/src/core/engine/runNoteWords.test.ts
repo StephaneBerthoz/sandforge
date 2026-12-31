@@ -288,6 +288,10 @@ const SAID: ReadonlyArray<readonly [said: string, keys: readonly string[]]> = [
   ],
   [leftToThePlatformReason({ rows: A_USER, through: 'RelationId' }), ['forge.copiesNoUser']],
   [
+    leftToThePlatformReason({ rows: A_USER, through: 'FeedItemId.ParentId' }),
+    ['forge.copiesNoUser'],
+  ],
+  [
     ownValuesKeptNote(1, ['Roles'], {
       one: 'the role since the run made its opportunity',
       several: '',

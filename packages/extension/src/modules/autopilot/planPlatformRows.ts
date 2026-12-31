@@ -3,8 +3,9 @@
  * told before it runs: a tracked change and the comments on it, the relation
  * of a task or of an event to its what, the relation of an email by address
  * alone, an event's copy in an invitee's calendar, a series whose occurrences
- * are rows of their own, and the relation of an event to a user, whom no plan
- * copies.
+ * are rows of their own, and what names a user, whom no plan copies, in a
+ * lookup it may not leave empty: the relation of an event to one, a post on
+ * the profile of one.
  *
  * The scan counts an object's rows, whatever they are: a plan of two emails
  * and their five relations, two of them by address alone, said eight records
@@ -24,7 +25,7 @@ import {
   type RowsLeftOut,
   type RowsNotSentRule,
 } from '../../core/common/platformRecords.js';
-import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { logger } from '../../logger.js';
 import {
   copiedWhole,
@@ -46,6 +47,8 @@ export interface RowsLeftOutOfThePlan extends RelationsLeftOut {
   platformRequests: number;
 }
 
+type Describes = SchemaScanResult['objectDescribes'];
+
 /** What tells them: the plan, and what its scan found. */
 interface Planned {
   plan: Pick<ExecutionPlan, 'waves'>;
@@ -55,19 +58,55 @@ interface Planned {
   >;
 }
 
+/** The object of a user, whom no plan copies. */
+const USER = 'User';
+
+/** The rows whose lookup, by the name of its relationship, names a user, left out through `through`. */
+const ofAUser = (relationship: string, through: string): RowsNotSentRule => ({
+  why: { rows: A_USER, through },
+  left: `${assertSoqlIdentifier(relationship)}.Type = '${USER}'`,
+  sent: `${assertSoqlIdentifier(relationship)}.Type != '${USER}'`,
+});
+
+/**
+ * Of the rows of an object, those that name a user in a lookup they may not
+ * leave empty, as the run tells them: the relation of an event says whom it is
+ * to, whatever its describe says, and any other lookup counts where the source
+ * requires it and it may name a record of the plan. An owner is the target's
+ * to give.
+ */
+function rulesOfUsers(objectApiName: string, describes: Describes): RowsNotSentRule[] {
+  const fields = describes.get(objectApiName as ApiName)?.fields ?? [];
+  return fields.flatMap(({ name, nillable, referenceTo = [], relationshipName }) => {
+    const ofTheRelation = objectApiName === EVENT_RELATION && name === TIED_TO;
+    const required = !nillable && referenceTo.some((other) => describes.has(other as ApiName));
+    if (!referenceTo.includes(USER) || name === 'OwnerId' || !relationshipName) return [];
+    return ofTheRelation || required ? [ofAUser(relationshipName, name)] : [];
+  });
+}
+
 /** The kinds of rows of an object the run leaves to the platform, those of the objects the plan `copies`. */
-function rulesOf(objectApiName: string, copies: (name: string) => boolean): RowsNotSentRule[] {
+function rulesOf(
+  objectApiName: string,
+  copies: (name: string) => boolean,
+  describes: Describes,
+): RowsNotSentRule[] {
   const rules = rulesOfRowsNotSent(objectApiName, copies, INVITES_NOBODY);
   const hanging = hangingFromThePlatforms(objectApiName);
   if (hanging && copies(hanging.parent)) {
     const { why, condition } = hanging;
     rules.push({ why, left: condition, sent: condition.replace(' IN (', ' NOT IN (') });
+    // And what hangs from a post on the profile of a user, which goes with it.
+    const [ofTheirs] = rulesOfUsers(hanging.parent, describes);
+    const { through } = ofTheirs?.why ?? {};
+    const own = describes
+      .get(objectApiName as ApiName)
+      ?.fields.find(({ name }) => through !== undefined && name === through);
+    if (own?.relationshipName) {
+      rules.push(ofAUser(own.relationshipName, `${why.through}.${own.name}`));
+    }
   }
-  if (objectApiName === EVENT_RELATION) {
-    const why = { rows: A_USER, through: TIED_TO };
-    rules.push({ why, left: `Relation.Type = 'User'`, sent: `Relation.Type != 'User'` });
-  }
-  return rules;
+  return [...rules, ...rulesOfUsers(objectApiName, describes)];
 }
 
 /** What holds of the rows a plan copies of an object it does not copy whole, a condition for each statement. */
@@ -107,7 +146,11 @@ async function platformRowsOf(
       name === EMAIL_RELATION && fields?.every((field) => field.name !== TIED_TO) === true;
     const others: string[] = [];
     let bounds: string[] | undefined;
-    for (const { why, left: condition, sent } of rulesOf(name, (other) => copied(other) > 0)) {
+    for (const { why, left: condition, sent } of rulesOf(
+      name,
+      (other) => copied(other) > 0,
+      scan.objectDescribes,
+    )) {
       try {
         const conditions = [...others, condition];
         let count: number;

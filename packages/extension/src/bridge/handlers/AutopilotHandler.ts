@@ -1069,7 +1069,7 @@ export class AutopilotHandler implements DomainHandler {
    * or tied to nobody, and what it leaves to the platform. Counted once for the
    * plan's scan and rules, in the source, as the target describes its emails
    * and answers of whom they name. None where the source would not say, which
-   * the log names: the next that asks asks again.
+   * the log names: the next that asks of the relations asks again.
    */
   private leftOutOfThePlan(
     operation: AutopilotOperation,

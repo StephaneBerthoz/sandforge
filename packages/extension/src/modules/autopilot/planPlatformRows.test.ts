@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiName } from '@sandforge/shared';
 import { logger } from '../../logger.js';
 import { EMAIL_ORG_ROWS, emailOrg } from '../../test/emailOrg.js';
-import { fitConnection } from '../../test/fitOrg.js';
+import { fitConnection, lookupField } from '../../test/fitOrg.js';
 import {
   leftToThePlatformByObject,
   leftToThePlatformLines,
@@ -11,14 +11,20 @@ import {
   rowsLeftOutOfThePlan,
   rowsNotWritten,
 } from './planPlatformRows.js';
-import type { SchemaScanResult } from './SchemaScanner.js';
+import type { FieldDescribeResult, SchemaScanResult } from './SchemaScanner.js';
 
 const RELATION = 'EmailMessageRelation';
 
 /** The rows of a table no run writes, by the condition that tells them, of its first rows up. */
 const LEFT: Readonly<Record<string, ReadonlyArray<readonly [condition: string, rows: number]>>> = {
-  FeedItem: [[`Type = 'TrackedChange'`, 4]],
-  FeedComment: [[`FeedItemId IN (SELECT Id FROM FeedItem WHERE Type = 'TrackedChange')`, 2]],
+  FeedItem: [
+    [`Type = 'TrackedChange'`, 4],
+    [`Parent.Type = 'User'`, 3],
+  ],
+  FeedComment: [
+    [`FeedItemId IN (SELECT Id FROM FeedItem WHERE Type = 'TrackedChange')`, 2],
+    [`Parent.Type = 'User'`, 1],
+  ],
   Event: [
     ['IsChild = true', 2],
     ['IsRecurrence = true', 1],
@@ -52,6 +58,18 @@ function sourceOf(answer: (soql: string) => number | undefined = () => undefined
   };
 }
 
+/** The lookups at a user of the objects that have one they may not leave empty, and a comment's path to it. */
+const LOOKUPS: Readonly<Record<string, FieldDescribeResult[]>> = {
+  FeedItem: [lookupField('ParentId', ['Account', 'User'], true)],
+  FeedComment: [lookupField('ParentId', ['Account', 'User'])],
+  EventRelation: [lookupField('RelationId', ['Contact', 'User'])],
+};
+
+const describesOf = (names: readonly string[]) =>
+  new Map(
+    names.map((name) => [name, { fields: LOOKUPS[name] ?? [] }]),
+  ) as unknown as SchemaScanResult['objectDescribes'];
+
 /** What the run of a plan of `counts` leaves out, its source answering as `sourceOf` does. */
 function leftOutOf(
   counts: Record<string, number>,
@@ -64,7 +82,7 @@ function leftOutOf(
     {
       plan: { waves: [{ order: 0, objects, dependsOn: [] }] },
       scan: {
-        objectDescribes: new Map(),
+        objectDescribes: describesOf(objects),
         recordCounts: new Map(Object.entries(counts)) as Map<ApiName, number>,
         parentIds: new Map(),
         personAccounts: new Map(),
@@ -109,7 +127,9 @@ describe('rowsLeftOutOfThePlan', () => {
 
     expect(byReason(leftOut)).toEqual([
       ['FeedItem', 4, 'tracked change'],
+      ['FeedItem', 3, 'ParentId: user'],
       ['FeedComment', 2, 'FeedItemId: tracked change'],
+      ['FeedComment', 1, 'FeedItemId.ParentId: user'],
       ['Event', 2, "copy in an invitee's calendar"],
       ['Event', 1, 'series'],
       ['EventRelation', 3, 'what relation'],
@@ -119,7 +139,7 @@ describe('rowsLeftOutOfThePlan', () => {
       ['TaskRelation', 3, 'what relation'],
       ['TaskRelation', 1, 'TaskId: series'],
     ]);
-    expect(leftOut).toMatchObject({ platformRequests: 10, requests: 0, count: 0 });
+    expect(leftOut).toMatchObject({ platformRequests: 12, requests: 0, count: 0 });
     // Each of those the reasons before it left: no row is counted out twice.
     expect(source.queries.filter((soql) => soql.includes('FROM EventRelation'))).toEqual([
       'SELECT COUNT() FROM EventRelation WHERE (IsWhat = true)',
@@ -136,6 +156,30 @@ describe('rowsLeftOutOfThePlan', () => {
 
     expect(byReason(leftOut)).toEqual([['TaskRelation', 3, 'what relation']]);
     expect(source.queries).toEqual(['SELECT COUNT() FROM TaskRelation WHERE (IsWhat = true)']);
+  });
+
+  it('counts out a record that names a user where the source requires the lookup and the plan may fill it, and no other', async () => {
+    const source = sourceOf(() => 1);
+    const owned = [
+      lookupField('OwnerId', ['Account', 'User'], true),
+      lookupField('Approver__c', ['Account', 'User']),
+      lookupField('Agent__c', ['User'], true),
+    ];
+    const objectDescribes = new Map([
+      ['Account', { fields: [] }],
+      ['Visit__c', { fields: owned }],
+    ]) as unknown as SchemaScanResult['objectDescribes'];
+
+    // An owner is the target's to give, an optional lookup goes in empty, and a
+    // field that names users alone is said with what the target requires.
+    const counts = { Account: 1, Visit__c: 3 };
+    expect((await leftOutOf(counts, source, { objectDescribes })).ofThePlatform).toEqual([]);
+    expect(source.queries).toEqual([]);
+
+    owned.push(lookupField('Guest__c', ['Account', 'User'], true));
+    expect(byReason(await leftOutOf(counts, source, { objectDescribes }))).toEqual([
+      ['Visit__c', 1, 'Guest__c: user'],
+    ]);
   });
 
   it('counts, of an object read by id, those of its ids alone, and asks for none where its table holds none', async () => {

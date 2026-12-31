@@ -487,7 +487,11 @@ export class RowsLeftToThePlatform {
     for (const through of activity ? [activity, ...requiredLookups] : requiredLookups) {
       const value = row[through];
       const parent = typeof value === 'string' ? this.reasons.get(value) : undefined;
-      if (parent) return { rows: parent.rows, through };
+      if (parent) {
+        // The record named is no user, but names one: the path says so.
+        const path = isAUser(parent.rows) && parent.through ? `.${parent.through}` : '';
+        return { rows: parent.rows, through: `${through}${path}` };
+      }
     }
     return undefined;
   }

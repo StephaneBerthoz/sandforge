@@ -1260,7 +1260,7 @@
         "pricesAtStandard_other": "{{count}} preços que usam o preço padrão, gravados com o valor que o destino tem dele, não com o lido, como o Salesforce exige",
         "standardPricesUnread": "não foi possível ler os preços padrão que o destino contém: um preço que usa um deles é gravado com o próprio valor, e o destino o recusa se o preço padrão dele tem outro ({{refusal}})",
         "underSeries": "{{number}} deixados de fora: {{apiName}} aponta para uma série, que não é gravada, ao contrário das suas ocorrências",
-        "underUser": "{{number}} deixados de fora: {{apiName}} aponta para um usuário, e a execução não copia nenhum",
+        "underUser": "{{number}} deixados de fora: {{fieldPath}} aponta para um usuário, e a execução não copia nenhum",
         "underTrackedChange": "{{number}} deixados de fora: {{apiName}} aponta para uma alteração rastreada, que a própria plataforma grava",
         "underCopy": "{{number}} deixados de fora: {{apiName}} aponta para uma cópia no calendário de um convidado, que nenhuma execução grava",
         "seriesLeft_one": "{{count}} série deixada de fora: a plataforma criaria as ocorrências dela uma segunda vez, e cada uma das lidas é gravada por si",
