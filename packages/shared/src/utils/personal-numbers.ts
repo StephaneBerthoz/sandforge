@@ -362,33 +362,105 @@ function costsWhatFollows([first = '', ...between]: readonly string[]): boolean 
  * `Country_Manager_Passport__c`.
  */
 function saysSomethingOfThePaper(words: readonly string[]): boolean {
-  const isSaidOfIt = (word = ''): boolean =>
-    OF_THE_PAPER.has(word) || OF_THE_PAPER_COMPOUND.test(word);
   const said = words.filter((word) => !JOINING.has(word));
   return (
-    said.some((word, at) => isSaidOfIt(word) && !PEOPLE_WORDS.has(said[at + 1] ?? '')) &&
-    !said.some((word, at) => NUMBER_WORD.test(word) && !isSaidOfIt(said[at - 1]))
+    said.some((word, at) => isSaidOfAPaper(word) && !PEOPLE_WORDS.has(said[at + 1] ?? '')) &&
+    !said.some((word, at) => NUMBER_WORD.test(word) && !isSaidOfAPaper(said[at - 1]))
   );
+}
+
+/** Whether a word says something of a paper, its country or its dates. */
+function isSaidOfAPaper(word = ''): boolean {
+  return OF_THE_PAPER.has(word) || OF_THE_PAPER_COMPOUND.test(word);
 }
 
 /** What says something of a paper after it alone: `Drivers_License_State__c`, and not `State_Drivers_License__c`. */
 const AFTER_THE_PAPER = wordsOf('state province kind verified checked received');
+
+/** The same as {@link saysSomethingOfAPaper}, of words nothing joins. */
+function onlySaysSomethingOfIt(words: readonly string[]): boolean {
+  if (AFTER_THE_PAPER.has(words.at(-1) ?? '')) return true;
+  let said = words.length;
+  while (said > 0 && OF_THE_PAPER.has(words[said - 1] ?? '')) said--;
+  if (said < words.length && NUMBER_WORD.test(words[said - 1] ?? '')) return true;
+  return saysSomethingOfThePaper(words);
+}
+
+/** Words that join two things one field holds, "license number and state". */
+const JOINS_TWO = wordsOf(
+  'and or with plus including incl et ou avec y o con e ed com und oder mit en met inkl',
+);
+
+/**
+ * The words of a name between those that join them. The "e" of
+ * `E_Passport_Country__c` joins nothing, nor does a French "en cours".
+ */
+function joinedParts(words: readonly string[]): string[][] {
+  const parts: string[][] = [[]];
+  words.forEach((word, at) => {
+    const next = words[at + 1] ?? '';
+    const joins =
+      JOINS_TWO.has(word) && (word !== 'en' || isSaidOfAPaper(next) || NUMBER_WORD.test(next));
+    if (joins) parts.push([]);
+    else parts.at(-1)?.push(word);
+  });
+  return parts.filter((part) => part.length > 0);
+}
+
+/** A paper that is none of these, and shares what is said of both: "passport and visa status". */
+const ANOTHER_PAPER = /^(?:visas?|visum|visado|visto|(?:(?:work|residence) )?permits?)\b/;
+
+/** What the detector reads of an English name written in one word, `Driverslicense_and_State__c`. */
+const RUN_TOGETHER = /licen[cs]e|socialsecurity/;
+
+/**
+ * Whether a name joins a paper, or its number, to what is said of it, and so
+ * holds both: `Drivers_License_Number_and_State__c`, `SSN_and_State__c`,
+ * `Pasaporte_y_Pais__c`. Not one that joins two things said of the paper,
+ * `Passport_Type_and_Country__c`, nor one that says the same of two papers,
+ * the first word said in French, `Date_Expiration_Passeport_et_Carte_Identite__c`,
+ * the last one in English, `Passport_and_Visa_Status__c`.
+ *
+ * @param parts - The words of the name, {@link joinedParts}.
+ */
+function holdsItsNumberToo(parts: ReadonlyArray<readonly string[]>): boolean {
+  if (parts.length < 2) return false;
+  /** What a part names: a number that is one by itself, an SSN, or a paper that has one. */
+  const namedIn = (part: readonly string[] = []): 'number' | 'paper' | undefined => {
+    const joined = part.join(' ');
+    const named = IDENTITY_NUMBERS.find(
+      ({ kind, words: paper }) => kind === 'identity' && paper.test(joined),
+    );
+    if (named?.certain || named?.acronym || part.some((word) => NUMBER_WORD.test(word))) {
+      return 'number';
+    }
+    return named || RUN_TOGETHER.test(joined) ? 'paper' : undefined;
+  };
+  return parts.some((part, at) => {
+    const named = namedIn(part);
+    if (named === undefined || onlySaysSomethingOfIt(part)) return false;
+    if (named === 'number') return true;
+    const [before, after] = [parts[at - 1], parts[at + 1] ?? []];
+    const isSaidOfBoth =
+      (isSaidOfAPaper(before?.[0]) && namedIn(before) !== undefined) ||
+      (ANOTHER_PAPER.test(after.join(' ')) && onlySaysSomethingOfIt(after));
+    return !isSaidOfBoth;
+  });
+}
 
 /**
  * Whether the name of an English paper or national number says something of
  * it and holds no number: `Passport_Country__c`, `Drivers_License_State__c`,
  * `Passport_Number_Status__c`. Where English says its number first and what
  * is said of it last, the other languages say it the other way round
- * ({@link namesAnIdentityNumber}).
+ * ({@link namesAnIdentityNumber}). One that joins the two holds both
+ * ({@link holdsItsNumberToo}).
  *
  * @param words - The words of an API name, or of a label, without an accent.
  */
 export function saysSomethingOfAPaper(words: readonly string[]): boolean {
-  if (AFTER_THE_PAPER.has(words.at(-1) ?? '')) return true;
-  let said = words.length;
-  while (said > 0 && OF_THE_PAPER.has(words[said - 1] ?? '')) said--;
-  if (said < words.length && NUMBER_WORD.test(words[said - 1] ?? '')) return true;
-  return saysSomethingOfThePaper(words);
+  const parts = joinedParts(words);
+  return parts.length > 1 ? !holdsItsNumberToo(parts) : onlySaysSomethingOfIt(words);
 }
 
 /** Whether words after it leave it so: each a word for a number, or says which one it is or whose. */
@@ -450,11 +522,18 @@ export function namesAnIdentityNumber(words: readonly string[]): boolean {
   const named = NATIONAL_NUMBERS.exec(joined) ?? PAPERS.exec(joined) ?? FRENCH_PAPERS.exec(joined);
   if (named) {
     const before = joined.slice(0, named.index).split(' ').filter(Boolean);
-    return !saysSomethingOfThePaper(words) && !costsWhatFollows(before);
+    if (costsWhatFollows(before)) return false;
+    return holdsItsNumberToo(joinedParts(words)) || !saysSomethingOfThePaper(words);
   }
   const at = words.findIndex((word) => ACRONYMS.test(word) || word === 'cni');
   if (at < 0) return false;
-  return words.every((word, index) => index === at || saysWhoseOrWhich(word));
+  const isJoined = holdsItsNumberToo(joinedParts(words));
+  return words.every(
+    (word, index) =>
+      index === at ||
+      saysWhoseOrWhich(word) ||
+      (isJoined && (JOINS_TWO.has(word) || isSaidOfAPaper(word))),
+  );
 }
 
 /** The digits a field takes before its decimals; undefined where the describe does not say. */

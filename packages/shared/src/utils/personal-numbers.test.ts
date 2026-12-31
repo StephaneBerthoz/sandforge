@@ -313,6 +313,23 @@ describe('namesAnIdentityNumber', () => {
     expect(read(names)).toEqual(names.trim().split(/\s+/));
   });
 
+  it('reads one joined to what is said of it, and neither two things said of it nor of two papers', () => {
+    const both = `
+      Passeport_et_Pays__c Pasaporte_y_Pais__c Pais_y_Pasaporte__c Pasaporte_con_Vencimiento__c
+      Passaporto_e_Stato__c Passaporte_e_Validade__c Reisepass_und_Ausstellungsland__c
+      Reisepass_mit_Ablaufdatum__c Paspoort_en_Land__c Codice_Fiscale_e_Tipo__c DNI_y_Pais__c
+      CPF_e_Estado__c Tipo_y_Numero_DNI__c`;
+    expect(read(both)).toEqual(both.trim().split(/\s+/));
+    expect(
+      read(`
+        Pays_et_Type_Passeport__c Tipo_y_Pais_Pasaporte__c Pasaporte_Tipo_y_Pais__c
+        Fecha_y_Lugar_Expedicion_Pasaporte__c Tipo_e_Stato_Passaporto__c
+        Passeport_en_Cours_de_Validite__c Pasaporte_Expedido_en_Pais__c
+        Date_Expiration_Passeport_et_Carte_Identite__c Fecha_y_Lugar_Expedicion_DNI__c
+        CPF_et_Formation__c Noch_nie_und_Datum__c Estado_CPF__c`),
+    ).toEqual([]);
+  });
+
   it('leaves the letters that say something else, and words that only look like them', () => {
     expect(
       read(`
@@ -407,5 +424,40 @@ describe('saysSomethingOfAPaper', () => {
 
   it('says nothing of a name with no words', () => {
     expect(saysSomethingOfAPaper([])).toBe(false);
+    expect(saysSomethingOfAPaper(['and'])).toBe(false);
+  });
+
+  it('tells a paper or its number joined to what is said of it, which holds both', () => {
+    for (const name of [
+      'Drivers_License_Number_and_State__c',
+      'Driverslicense_and_State__c',
+      'State_or_Drivers_License__c',
+      'SSN_plus_Status__c',
+      'SSN_and_Visa_Status__c',
+      'SSN_and_Drivers_License_State__c',
+      'Passport_and_Passport_Country__c',
+      'Country_of_Passport_and_SSN__c',
+      'Passport_Country_and_Number__c',
+      'Country_and_Number_of_Passport__c',
+      'Passport_and_Issuing_Country__c',
+      'Passport_and_Marital_Status__c',
+    ]) {
+      expect(says(name), name).toBe(false);
+    }
+  });
+
+  it('tells two things said of a paper from the paper, and one said of two papers', () => {
+    for (const name of [
+      'Passport_Country_and_State__c',
+      'Country_and_Type_of_Passport__c',
+      'Country_and_Passport_Type__c',
+      'Passport_Verified_and_Valid__c',
+      'Passport_and_Visa_Expiry_Date__c',
+      'Passport_and_Work_Permit_Type__c',
+      'Country_of_Passport_and_ID_Card__c',
+      'E_Passport_Type__c',
+    ]) {
+      expect(says(name), name).toBe(true);
+    }
   });
 });

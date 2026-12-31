@@ -375,9 +375,14 @@ function saysABirthdate(text: string): boolean {
     );
 }
 
+/** The words of a label that names a paper: a sign joins its number to what is said of it, "License # & State". */
+function wordsOfAPaper(label: string): string[] {
+  return plainWords(label.replace(/[&+/]/g, ' and '));
+}
+
 /** Whether words say a number that identifies someone, in French or another language ({@link namesAnIdentityNumber}). */
 function saysAnIdentityNumber(text: string): boolean {
-  return namesAnIdentityNumber(plainWords(text));
+  return namesAnIdentityNumber(wordsOfAPaper(text));
 }
 
 /**
@@ -629,7 +634,7 @@ export class PIIDetector {
         if (pattern.paper) {
           // The API name tells, where it names the paper, whatever the type.
           const isInName = (runs ??= wordRuns(words)).some((run) => pattern.regex.test(run));
-          if (saysSomethingOfAPaper(isInName ? words : plainWords(field.label))) continue;
+          if (saysSomethingOfAPaper(isInName ? words : wordsOfAPaper(field.label))) continue;
         }
         this.addDetection(detected, field, {
           classification: pattern.classification,

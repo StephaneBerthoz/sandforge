@@ -2967,7 +2967,8 @@ one person's records, export them, and erase them.
   written in Latin letters: `Geschlecht__c`, `Nacionalidad__c`,
   `Estado_Civil__c`, `Religione__c`, `Discapacidad__c`, `Ketsuekigata__c`. A
   text that says the type, the country, the dates or the status of a paper,
-  `Passport_Country__c` or `Tipo_Documento_Identidad__c`, is not.
+  `Passport_Country__c` or `Tipo_Documento_Identidad__c`, is not; one that holds
+  the number too, `Drivers_License_Number_and_State__c`, is.
   The words alone name no picklist (`Address_Type__c`). In a Sync, a field
   the target marks unique, which a write may match on, is not anonymized for
   its words, nor for a national number, a name or a birthdate in another

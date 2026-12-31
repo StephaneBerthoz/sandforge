@@ -11,8 +11,9 @@ import { PIIDetector } from './PIIDetector.js';
 /**
  * The country, the type, the dates and the status of a passport were replaced
  * as its number in English, where they kept their value in the other
- * languages. A name that says the number, or that holds the paper alone, is
- * replaced; one that says something of it is not.
+ * languages. A name that says the number, that holds the paper alone or that
+ * joins it to what is said of it, "license and state", is replaced; one that
+ * says something of it is not.
  */
 
 /** Written `Name__c:type`, a text without. */
@@ -42,6 +43,26 @@ const NUMBERS = [
   'Social_Security_Number__c',
   'Numero_Passeport__c',
   'Pasaporte__c',
+  // The number and what is said of it, in one field.
+  'Drivers_License_Number_and_State__c',
+  'Driver_s_License_Number_and_State__c',
+  'Driver_License_and_State__c',
+  'Drivers_License_with_State__c',
+  'DriversLicense_State_or_Number__c',
+  'SSN_and_State__c',
+  'SSN_and_Birth_Date__c',
+  'Passport_and_Expiry__c',
+  'Passport_and_Country__c',
+  'Passport_Number_and_Country__c',
+  'Country_and_Passport__c',
+  'National_ID_and_Type__c',
+  'Passeport_et_Pays__c',
+  'Pasaporte_y_Pais__c',
+  'Passaporto_e_Stato__c',
+  'Passaporte_com_Validade__c',
+  'Reisepass_und_Land__c',
+  'Paspoort_en_Land__c',
+  'DNI_y_Pais__c',
 ];
 
 const OF_THEM = [
@@ -67,6 +88,18 @@ const OF_THEM = [
   'SSN_Verified__c:boolean',
   'Pais_Pasaporte__c',
   'Statut_Passeport__c',
+  // Two things said of it, and no number.
+  'Passport_Type_and_Country__c',
+  'Passport_Place_and_Date_of_Issue__c',
+  'Type_and_Status_of_Passport__c',
+  'Drivers_License_State_and_Class__c',
+  'Passport_Number_Status_and_Date__c',
+  'Passport_and_Visa_Status__c',
+  'E_Passport_Country__c',
+  'Pays_et_Type_Passeport__c',
+  'Tipo_y_Pais_Pasaporte__c',
+  'Fecha_de_Emision_y_Vencimiento_Pasaporte__c',
+  'Passeport_en_Cours_de_Validite__c',
 ];
 
 const READERS = [
@@ -90,9 +123,17 @@ describe('a passport, a licence and a national number', () => {
       { apiName: 'Field_3__c', label: 'Passport expiry date', type: 'date' },
       { apiName: 'Passport_Country__c', label: 'Passport', type: 'string' },
       { apiName: 'Passport__c', label: 'Passport type and number', type: 'string' },
+      { apiName: 'Field_4__c', label: 'Passport and State', type: 'string' },
+      { apiName: 'Field_5__c', label: 'Driving license # & State', type: 'string' },
+      { apiName: 'Field_6__c', label: 'Pasaporte / País', type: 'string' },
+      { apiName: 'Field_7__c', label: 'Passport type/country', type: 'string' },
+      { apiName: 'Field_8__c', label: 'Passport expiry (dd/mm/yyyy)', type: 'string' },
     ]);
     expect(piiFields.map(({ fieldApiName }) => fieldApiName).sort()).toEqual([
       'Field_1__c',
+      'Field_4__c',
+      'Field_5__c',
+      'Field_6__c',
       'Passport__c',
     ]);
   });
