@@ -48,6 +48,8 @@ const FIELDS = {
     textField('FirstName', { type: 'string', length: 40 }),
     textField('LastName', { type: 'string', length: 80 }),
     textField('Email', { type: 'email', length: 80 }),
+    textField('Personal_Email__c', { type: 'email', length: 80 }),
+    textField('Phone', { type: 'phone', length: 40 }),
     lookupField('AccountId', 'Account'),
   ],
   Case: [
@@ -55,10 +57,14 @@ const FIELDS = {
     textField('Subject', { type: 'string', length: 255 }),
     textField('Description', { type: 'textarea', length: 32_000 }),
     textField('SuppliedEmail', { type: 'email', length: 80 }),
+    textField('SuppliedPhone', { type: 'phone', length: 40 }),
     lookupField('ContactId', 'Contact'),
     lookupField('AccountId', 'Account'),
   ],
 };
+
+/** The number of a person, `+33 1 42 50 …`. */
+const phoneOf = (at: number): string => `+33 1 42 50 ${10 + Math.floor(at / 90)} ${10 + (at % 90)}`;
 
 /** Contacts of one account, and a case about each, which names them. */
 function tables(people: number): Record<string, FakeRow[]> {
@@ -79,15 +85,24 @@ function tables(people: number): Record<string, FakeRow[]> {
     ],
     Contact: each((at) => {
       const { first, last, email } = named(at);
-      return { Id: id('003', at), FirstName: first, LastName: last, Email: email, AccountId: ACME };
+      return {
+        Id: id('003', at),
+        FirstName: first,
+        LastName: last,
+        Email: email,
+        Personal_Email__c: `home${at}@acme.example`,
+        Phone: phoneOf(at),
+        AccountId: ACME,
+      };
     }),
     Case: each((at) => {
       const { first, last, email } = named(at);
       return {
         Id: id('500', at),
         Subject: `${first} ${last} called`,
-        Description: `Call ${first} ${last} back, or write to ${email}, for Brulgant Freres.`,
+        Description: `Call ${first} ${last} back, or write to ${email} or home${at}@acme.example, for Brulgant Freres.`,
         SuppliedEmail: email,
+        SuppliedPhone: phoneOf(at),
         ContactId: id('003', at),
         AccountId: ACME,
       };
@@ -101,7 +116,11 @@ function graph() {
       (described) =>
         described
           .map((field) => field.name)
-          .filter((field) => /^(?:(?:First|Last)Name|(?:Supplied)?Email)$/.test(field)),
+          .filter((field) =>
+            /^(?:(?:First|Last)Name|(?:Supplied)?Email|Personal_Email__c|(?:Supplied)?Phone)$/.test(
+              field,
+            ),
+          ),
       name,
       FIELDS[name].map((field) => ({ ...field, type: field.type ?? '' })),
       'everything',
@@ -117,6 +136,8 @@ function graph() {
 }
 
 type Orgs = ReturnType<typeof keptTargetOrg> & {
+  /** What is copied, when it is not the account, its contacts and their cases. */
+  copied?: { source: Record<string, FakeRow[]>; plan: ReturnType<typeof graph> };
   /** The statements asked of the source and the target, in turn. */
   statements: string[];
   /** Whether the target refuses a statement. */
@@ -135,8 +156,7 @@ async function clone(
   stopAt?: string,
 ): Promise<ExecutionSummary | undefined> {
   const { deps, statements } = orgs;
-  const source = tables(people);
-  const plan = graph();
+  const { source, plan } = orgs.copied ?? { source: tables(people), plan: graph() };
   const queryRecords = async (org: string, soql: string): Promise<Row[]> => {
     statements.push(`${org}: ${soql}`);
     if (org === 'tgt') {
@@ -189,9 +209,10 @@ function expectTheSameNames(orgs: Orgs, people: number): void {
     const name = `${String(contact['FirstName'])} ${String(contact['LastName'])}`;
     expect(about['Subject']).toBe(`${name} called`);
     expect(about['Description']).toBe(
-      `Call ${name} back, or write to ${String(contact['Email'])}, for ${account}.`,
+      `Call ${name} back, or write to ${String(contact['Email'])} or ${String(contact['Personal_Email__c'])}, for ${account}.`,
     );
     expect(about['SuppliedEmail']).toBe(contact['Email']);
+    expect(about['SuppliedPhone']).toBe(contact['Phone']);
   }
 }
 
@@ -333,4 +354,131 @@ describe('a clone in the mode everything taken up after its contacts', () => {
     expect(reads).toHaveLength(3 + 1);
     expect(boundaries[0].writeReads).toBeGreaterThanOrEqual(reads.length);
   });
+});
+
+/** The orgs of a clone of someone's record, then of one that names them and points at it. */
+function copying(
+  fields: Record<string, ReturnType<typeof textField>[]>,
+  source: Record<string, FakeRow[]>,
+): Orgs {
+  const [person, text] = Object.keys(fields);
+  const nodes = [person, text].map((name, at) => {
+    const personal = personalFieldsOfMode(
+      (described) =>
+        described
+          .map((field) => field.name)
+          .filter((field) => /^(?:(?:First|Last)Name|(?:Login_)?Email(?:__c)?)$/.test(field)),
+      name,
+      fields[name].map((field) => ({ ...field, type: field.type ?? '' })),
+      'everything',
+    );
+    return { ...graphNode(name, at), piiFields: personal, anonymizeFields: personal };
+  });
+  const plan = graphOf(nodes, [graphEdge(person, text)]);
+  return { ...keptTargetOrg(fields, source), statements: [], copied: { source, plan } };
+}
+
+describe('a clone in the mode everything of an object of its own whose records are people', () => {
+  const GUEST = id('a01', 1);
+  const GUESTS = {
+    Guest__c: [
+      idField,
+      textField('Name', { type: 'string', length: 80 }),
+      textField('Birthdate__c', { type: 'date' }),
+      textField('Email__c', { type: 'email', length: 80 }),
+    ],
+    Stay__c: [
+      idField,
+      textField('Notes__c', { type: 'textarea', length: 32_000 }),
+      lookupField('Guest__c', 'Guest__c'),
+    ],
+  };
+
+  function guests(): Orgs {
+    const source = {
+      Guest__c: [
+        {
+          Id: GUEST,
+          Name: 'Aurélien Lindqvist',
+          Birthdate__c: '1984-02-09',
+          Email__c: 'aurelien@acme.example',
+        },
+      ],
+      Stay__c: [
+        {
+          Id: id('a02', 1),
+          Notes__c: 'Aurélien Lindqvist asked for a late arrival, aurelien@acme.example.',
+          Guest__c: GUEST,
+        },
+      ],
+    };
+    return copying(GUESTS, source);
+  }
+
+  it.each([
+    ['its journal and the key beside it', (journal: ReturnType<typeof memoryRunFile>) => journal],
+    [
+      'a journal an earlier version kept, with no key beside it',
+      (journal: ReturnType<typeof memoryRunFile>) => memoryRunFile(journal.text()),
+    ],
+  ])('names in what it had left the person it copied before, from %s', async (_what, kept) => {
+    const orgs = guests();
+    const journal = memoryRunFile();
+    await clone(orgs, 1, { stream: { store: ForgeRunStore.open(journal) } }, 'Stay__c');
+    expect(orgs.rowsOf('Guest__c')).toHaveLength(1);
+    expect(orgs.rowsOf('Stay__c')).toHaveLength(0);
+
+    await clone(orgs, 1, { stream: { store: ForgeRunStore.open(kept(journal)) } });
+
+    const [{ Name: name, Email__c: email }] = orgs.rowsOf('Guest__c');
+    expect(name).not.toBe('Aurélien Lindqvist');
+    expect(orgs.rowsOf('Stay__c')[0]['Notes__c']).toBe(
+      `${String(name)} asked for a late arrival, ${String(email)}.`,
+    );
+  });
+});
+
+it('gives in a text the address of the person, not the one apart a field held unique took, from a journal with no key', async () => {
+  const orgs = copying(
+    {
+      Contact: [
+        idField,
+        textField('FirstName', { type: 'string', length: 40 }),
+        textField('LastName', { type: 'string', length: 80 }),
+        textField('Login_Email__c', { type: 'email', length: 80, unique: true }),
+        textField('Email', { type: 'email', length: 80 }),
+      ],
+      Note__c: [
+        idField,
+        textField('Body__c', { type: 'textarea', length: 32_000 }),
+        lookupField('Contact__c', 'Contact'),
+      ],
+    },
+    {
+      Contact: [
+        {
+          Id: id('003', 1),
+          FirstName: 'Aurélien',
+          LastName: 'Lindqvist',
+          Login_Email__c: 'aurelien@acme.example',
+          Email: 'aurelien@acme.example',
+        },
+      ],
+      Note__c: [
+        {
+          Id: id('a03', 1),
+          Body__c: 'Write to aurelien@acme.example.',
+          Contact__c: id('003', 1),
+        },
+      ],
+    },
+  );
+  const journal = memoryRunFile();
+  await clone(orgs, 1, { stream: { store: ForgeRunStore.open(journal) } }, 'Note__c');
+  const [{ Login_Email__c: login, Email: email }] = orgs.rowsOf('Contact');
+  expect(login).not.toBe(email);
+
+  await clone(orgs, 1, { stream: { store: ForgeRunStore.open(memoryRunFile(journal.text())) } });
+
+  expect(orgs.rowsOf('Note__c')[0]['Body__c']).toBe(`Write to ${String(email)}.`);
 });

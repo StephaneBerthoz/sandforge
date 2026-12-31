@@ -131,6 +131,9 @@ export function keepsNoWord(value: string): boolean {
   return value.trim() === '' || (isFictionalNumber(value) && !/\p{L}/u.test(value));
 }
 
+/** A number of the source as the run keeps the fictional one it drew for it by: its digits, and its plus. */
+const sourceKey = (value: string): string => value.replace(/[^\p{Nd}+]/gu, '');
+
 /** A number of the range in the one form the run keeps them taken by: `+3363998` and its last four digits. */
 function fictionalKey(value: string): string {
   return `+3363998${value.replace(/\D/g, '').slice(-4)}`;
@@ -542,6 +545,20 @@ export class ContactPointNeutralizer {
   }
 
   /**
+   * Give a number of the source the fictional one a copy holds in its place,
+   * written by an earlier part of the run: whatever this part would have
+   * drawn, and to no other number while the range lasts. A number met already
+   * keeps the one it has.
+   */
+  giveAgain(value: string, made: string): void {
+    const digits = sourceKey(value);
+    if (!/\p{Nd}/u.test(digits) || keepsItsNumber(value) || !isFictionalNumber(made)) return;
+    if (this.drawnFor.has(digits)) return;
+    this.drawnFor.set(digits, fictionalKey(made));
+    this.taken.add(fictionalKey(made));
+  }
+
+  /**
    * What a phone field takes in the mode `everything`: a number, never a word
    * beside it nor in its place. A value with no digit takes a fictional number
    * drawn from its words, the same for the same ones; the number the run wrote
@@ -746,7 +763,7 @@ export class ContactPointNeutralizer {
    * @param asWritten - The same for the same writing alone: see {@link apart}.
    */
   private drawnNumber(value: string, asWritten: boolean): string | null {
-    const digits = asWritten ? `${value} as written` : value.replace(/[^\p{Nd}+]/gu, '');
+    const digits = asWritten ? `${value} as written` : sourceKey(value);
     const known = this.drawnFor.get(digits);
     if (known !== undefined) return known;
     if (this.taken.size >= FICTIONAL_NUMBERS) {

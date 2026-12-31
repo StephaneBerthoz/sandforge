@@ -516,8 +516,10 @@ export interface CopyOfAPerson {
   record: string;
   first?: string;
   last?: string;
-  /** The address the source holds, and the one written in its place. */
-  address?: { held: string; made: string };
+  /** The addresses the source holds, each with the one written in its place, and whether it is the person's own. */
+  addresses?: ReadonlyArray<{ held: string; made: string; own: boolean }>;
+  /** Their phone numbers, each with the fictional one written in its place. */
+  numbers?: ReadonlyArray<{ held: string; made: string }>;
 }
 
 /**
@@ -610,15 +612,19 @@ export class ForgeAnonymizer {
   }
 
   /**
-   * Take the name and the address the copy of a person holds in the target,
-   * where an earlier part of the run wrote it: what this part writes names
-   * them so, their address wherever a text gives it, and gives no one else
-   * their name while names last.
+   * Take the name, the addresses and the numbers the copy of a person holds in
+   * the target, where an earlier part of the run wrote it: what this part
+   * writes names them so, gives their address and their number wherever it
+   * meets them, and gives no one else their name while names last.
    */
-  carryOnFrom({ record, first, last, address }: CopyOfAPerson): void {
+  carryOnFrom({ record, first, last, addresses = [], numbers = [] }: CopyOfAPerson): void {
     const registry = this.smartAnonymizer.getPersonaRegistry();
     if (first !== undefined && last !== undefined) registry.giveAgain(record, first, last);
-    if (address) registry.addresses.own(address.held, record, address.made);
+    for (const { held, made, own } of addresses) {
+      if (own) registry.addresses.own(held, record, made);
+      else registry.addresses.of(held, made);
+    }
+    for (const { held, made } of numbers) this.contactPoints.giveAgain(held, made);
   }
 
   /** The addresses it gives, for the part that takes the run up to give them again. */

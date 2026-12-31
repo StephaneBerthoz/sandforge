@@ -5961,6 +5961,11 @@ export class ForgeExecutor {
     const madeUp = config.anonymization !== undefined || !config.keepContactPoints;
     const maskingKey = madeUp ? store?.maskingKey() : undefined;
     const anonymizer = config.anonymization ? anonymizerOf(this.deps, maskingKey, store) : null;
+    // An upsert matches by external id: one written neutralized is drawn the
+    // same from one run to the next, or the next run matches nothing.
+    const contactPoints = config.keepContactPoints
+      ? null
+      : new ContactPointNeutralizer(maskingKey, { upsertKeys: config.upsertMode === 'auto' });
     const pricesWritten = new PricesOfTheRun();
     const state: ExecutionState = {
       ...(bulk ? { bulk } : {}),
@@ -6090,14 +6095,10 @@ export class ForgeExecutor {
       statusChildrenRead: new Map(),
       shortOfRows: new ShortOfRows((id) => state.remapper.get(id), store),
       anonymize: anonymizer?.anonymize ?? null,
-      // An upsert matches by external id: one written neutralized is drawn the
-      // same from one run to the next, or the next run matches nothing.
-      contactPoints: config.keepContactPoints
-        ? null
-        : new ContactPointNeutralizer(maskingKey, { upsertKeys: config.upsertMode === 'auto' }),
+      contactPoints,
       detectedPersonalFields: new Map<string, string[]>(),
       anonymizedAsWritten: new AnonymizedAsWritten(),
-      ...namesOf(config.anonymization, anonymizer),
+      ...namesOf(config.anonymization, anonymizer, contactPoints),
       privateContacts: new PrivateContacts(runGraph, this.deps, targetOrgId),
       keysAsRead: new KeysAsRead(),
       fileScope: new Map<string, string[]>(),

@@ -82,6 +82,7 @@ import {
   type MadeUpField,
 } from './namesAlreadyWritten.js';
 import { writtenFieldFacts } from './uniquePersonalFields.js';
+import type { ContactPointNeutralizer } from './stages/ContactPointNeutralizer.js';
 
 const ACCOUNT = 'Account';
 
@@ -400,7 +401,10 @@ function shownOf(fields: readonly FieldInfo[]): ReadonlySet<string> {
  * Whether an object's own names are read ahead whatever wrote in: people by
  * two fields or by their record's `Name`, and the accounts.
  */
-function holdsPeople({ as, names: { person, company, own } }: Known): boolean {
+function holdsPeople({
+  as,
+  names: { person, company, own },
+}: Pick<Known, 'as' | 'names'>): boolean {
   return (
     person !== undefined ||
     own !== undefined ||
@@ -416,7 +420,7 @@ function holdsPeople({ as, names: { person, company, own } }: Known): boolean {
  * Undefined for any other object.
  *
  * @param takesUp - Whether the run goes on from one that wrote some of them:
- *   with their own address then, which their copy holds made up.
+ *   with their addresses and numbers then, which their copy holds made up.
  */
 function readAheadOf(object: Known, takesUp: boolean): string[] | undefined {
   const { as, names, fields } = object;
@@ -425,22 +429,47 @@ function readAheadOf(object: Known, takesUp: boolean): string[] | undefined {
   const addresses = addressesBeside(whole).filter((name) => shown.has(name));
   if (!holdsPeople(object) && addresses.length === 0) return undefined;
   const columns = [...columnsOf(person), company, ...whole, ...addresses];
-  if (takesUp && person) columns.push(...ownAddressesOf(as));
+  if (takesUp && holdsPeople(object)) {
+    columns.push(...addressesOnRecord(as), ...numbersOnRecord(as));
+  }
   if (as.objectApiName === 'Contact') columns.push('IsPersonAccount');
   if (addresses.length > 0) columns.push(...ABOUT_A_MESSAGE);
   return ['Id', ...new Set(columns.flatMap((name) => (name && shown.has(name) ? [name] : [])))];
 }
 
-/** The fields anonymized that hold the address of the person a record is. */
-function ownAddressesOf({ objectApiName, selected }: AnonymizedAs): string[] {
-  return selected.filter((name) => personaPartOf(objectApiName, name) === 'email');
-}
+/** Whether a field holds the address of the person a record is, not another of theirs. */
+const isTheirOwnAddress = ({ objectApiName }: AnonymizedAs, name: string): boolean =>
+  personaPartOf(objectApiName, name) === 'email';
+
+/** The type of a field of an object, as its describe gives it. */
+const typeOf = ({ selected, fields }: AnonymizedAs, name: string): string =>
+  fields[selected.indexOf(name)]?.type.toLowerCase() ?? '';
+
+/**
+ * The fields anonymized that hold an address of whoever a record is: theirs
+ * first, which a text gives, then those an admin added. One of these the org
+ * holds unique took another address for the same one of the source.
+ */
+const addressesOnRecord = (as: AnonymizedAs): string[] => {
+  const own = as.selected.filter((name) => isTheirOwnAddress(as, name));
+  return [
+    ...own,
+    ...as.selected.filter((name) => typeOf(as, name) === 'email' && !own.includes(name)),
+  ];
+};
+
+/** The fields anonymized that hold a number of theirs. */
+const numbersOnRecord = (as: AnonymizedAs): string[] =>
+  as.selected.filter((name) => typeOf(as, name) === 'phone');
 
 /** The fields of an object whose values the run makes up and its texts name people by. */
 function madeUpFieldsOf(as: AnonymizedAs): MadeUpField[] {
-  const { person, company, whole } = nameFieldsOf(as);
+  const named = nameFieldsOf(as);
+  const { person, company, whole } = named;
   const names = [person?.first, person?.last, ...(person?.others ?? []), company, ...whole];
-  if (person) names.push(...ownAddressesOf(as));
+  if (holdsPeople({ as, names: named })) {
+    names.push(...addressesOnRecord(as), ...numbersOnRecord(as));
+  }
   return as.selected.flatMap((name, at) =>
     names.includes(name) ? [{ name, writtenAs: as.fields[at].name }] : [],
   );
@@ -616,7 +645,8 @@ export class NamesOfTheRun {
    * Take the names of an object's rows, as the source holds them, once each.
    */
   take(as: AnonymizedAs, sources: readonly SourceRow[]): void {
-    const { person, company, whole } = nameFieldsOf(as);
+    const names = nameFieldsOf(as);
+    const { person, company, whole } = names;
     if (!person && !company && whole.length === 0) return;
     const { objectApiName, selected, fields, methods } = as;
     const wanted = new Set(
@@ -664,9 +694,9 @@ export class NamesOfTheRun {
       if (id === '' || (objectApiName === 'Contact' && source['IsPersonAccount'] === true)) {
         continue;
       }
+      if (holdsPeople({ as, names })) this.tellTheCopy(as, id, source, names);
       if (person) {
         const { first, last, middle } = person;
-        this.tellTheCopy(as, id, source, person);
         const held = {
           id,
           first: source[first],
@@ -703,18 +733,24 @@ export class NamesOfTheRun {
     as: AnonymizedAs,
     record: string,
     source: SourceRow,
-    { first, last }: NonNullable<NameFields['person']>,
+    { person, own }: NameFields,
   ): void {
     const copy = this.copies?.of(source);
     if (!copy) return;
-    const [own] = ownAddressesOf(as);
-    const held = own === undefined ? undefined : source[own];
-    const made = own === undefined ? undefined : copy.get(own);
+    // Written whole, a name made up is a first name in one word, then the last.
+    const [, first, last] = /^(\S+) (.+)$/.exec((own && copy.get(own)) ?? '') ?? [];
+    const inTheCopy = (name: string): Array<{ held: string; made: string }> => {
+      const [held, made] = [source[name], copy.get(name)];
+      return typeof held === 'string' && made !== undefined ? [{ held, made }] : [];
+    };
     this.carryOnFrom({
       record,
-      first: copy.get(first),
-      last: copy.get(last),
-      ...(typeof held === 'string' && made !== undefined ? { address: { held, made } } : {}),
+      first: person ? copy.get(person.first) : first,
+      last: person ? copy.get(person.last) : last,
+      addresses: addressesOnRecord(as).flatMap((name) =>
+        inTheCopy(name).map((address) => ({ ...address, own: isTheirOwnAddress(as, name) })),
+      ),
+      numbers: numbersOnRecord(as).flatMap(inTheCopy),
     });
   }
 
@@ -1060,17 +1096,28 @@ export class NamesOfTheRun {
   }
 }
 
-/** The names of a run that anonymizes in the mode `everything`; nothing for any other. */
+/**
+ * The names of a run that anonymizes in the mode `everything`; nothing for any other.
+ *
+ * @param contactPoints - What draws the numbers of the rows ahead of the
+ *   anonymizer, told those the copies hold; none in a run that keeps them.
+ */
 export function namesOf(
   anonymization: { everything?: boolean } | undefined,
   anonymizer: {
     anonymize: ConstructorParameters<typeof NamesOfTheRun>[0];
     carryOnFrom?: ConstructorParameters<typeof NamesOfTheRun>[2];
   } | null,
+  contactPoints: Pick<ContactPointNeutralizer, 'giveAgain'> | null = null,
 ): { names?: NamesOfTheRun } {
   if (!anonymization?.everything || !anonymizer) return {};
   const { anonymize, carryOnFrom } = anonymizer;
-  return { names: new NamesOfTheRun(anonymize, undefined, carryOnFrom) };
+  return {
+    names: new NamesOfTheRun(anonymize, undefined, (copy) => {
+      carryOnFrom?.(copy);
+      for (const { held, made } of copy.numbers ?? []) contactPoints?.giveAgain(held, made);
+    }),
+  };
 }
 
 /** What reading the names ahead comes to, told before anything is read. */

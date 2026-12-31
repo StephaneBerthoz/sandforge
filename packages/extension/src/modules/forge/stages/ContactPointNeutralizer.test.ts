@@ -170,6 +170,27 @@ describe('contactPointFieldsOf', () => {
 });
 
 describe('ContactPointNeutralizer', () => {
+  it('gives a number again the fictional one its copy holds, however it is typed, and to no other', () => {
+    const drawn = new ContactPointNeutralizer('salt').phone('01 42 50 10 11');
+    const neutralizer = new ContactPointNeutralizer('salt');
+
+    // The one this part would have drawn for another number of the source.
+    neutralizer.giveAgain('01 42 50 10 12', String(drawn));
+
+    expect(neutralizer.phone('01.42.50.10.12')).toBe(String(drawn).replace(/ /g, '.'));
+    expect(neutralizer.phone('01 42 50 10 11')).not.toBe(drawn);
+  });
+
+  it('gives no number again from a copy that holds one of no range kept for fiction, nor over one it drew', () => {
+    const alone = new ContactPointNeutralizer('salt').phone('01 42 50 10 11');
+    const neutralizer = new ContactPointNeutralizer('salt');
+
+    neutralizer.giveAgain('01 42 50 10 11', '01 42 50 10 99');
+    expect(neutralizer.phone('01 42 50 10 11')).toBe(alone);
+    neutralizer.giveAgain('01 42 50 10 11', '06 39 98 00 01');
+    expect(neutralizer.phone('01 42 50 10 11')).toBe(alone);
+  });
+
   it('writes an email field’s address under .invalid, readable and never delivered', () => {
     const [row] = neutralized(
       new ContactPointNeutralizer('salt'),

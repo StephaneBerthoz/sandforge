@@ -12,10 +12,10 @@
  * kept nothing, and neither does a run retried whose journal is gone. The copy
  * says it for good, so it is read there, two hundred records a request.
  *
- * Only a name a run makes up is taken from the target (`isMadeUpName`), and
- * only an address no email reaches: a name an earlier part copied as the
- * source holds it, or someone typed there since, may be someone's, and goes
- * into no text.
+ * Only a name a run makes up is taken from the target (`isMadeUpName`), an
+ * address no email reaches and a number of the range kept for fiction: a name
+ * an earlier part copied as the source holds it, or someone typed there since,
+ * may be someone's, and goes into no text.
  *
  * What it reads goes into the texts written in the target and nowhere else: a
  * read the target refuses is said by its object and its code.
@@ -29,6 +29,7 @@ import { isMadeUpName } from '../autopilot/SmartAnonymizer.js';
 import { codeOf } from '../dataops/maskingVerification.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { idKey } from '../dataops/runNames.js';
+import { isFictionalNumber } from './stages/ContactPointNeutralizer.js';
 import type { WrittenBefore } from './stages/ForgeStageConfig.js';
 
 /** A record as an org holds it. */
@@ -86,12 +87,13 @@ export interface MadeUpField {
   writtenAs: string;
 }
 
-/** What the target holds of a record's name and address, by the names of the fields in the source. */
+/** What the target holds of a record's name, addresses and numbers, by the names of the fields in the source. */
 export type HeldByTheCopy = ReadonlyMap<string, string>;
 
 /** Whether a value read in the target is one a run made up. */
 const isMadeUp = (value: unknown): value is string =>
-  isMadeUpName(value) || (typeof value === 'string' && value.endsWith(NOWHERE));
+  isMadeUpName(value) ||
+  (typeof value === 'string' && (value.endsWith(NOWHERE) || isFictionalNumber(value)));
 
 /** The names of the copies: see the module's comment. */
 export class NamesAlreadyWritten {
