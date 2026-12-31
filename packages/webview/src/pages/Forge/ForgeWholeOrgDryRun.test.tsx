@@ -1,14 +1,16 @@
 import { describe, it, expect, vi } from 'vitest';
 import { cleanup, render, screen, within, fireEvent } from '@testing-library/react';
 import '../../i18n';
-import { ForgeWholeOrgDryRunResult } from './ForgeWholeOrgDryRun';
-import type { ForgeRunAnonymizationChoice } from './forgeRunMode';
+import {
+  ForgeWholeOrgDryRunResult,
+  type ForgeWholeOrgDryRunResultProps,
+} from './ForgeWholeOrgDryRun';
 import { sampleBudgetTerms, wholeOrgDryRun, wholeOrgSample } from './testing/wholeOrg';
 
 /** The result as the results screen draws it, the source `prod` into `uat`. */
 function renderDry(
   over: Parameters<typeof wholeOrgDryRun>[0] = {},
-  anonymization?: ForgeRunAnonymizationChoice,
+  anonymization?: ForgeWholeOrgDryRunResultProps['anonymization'],
 ): void {
   render(
     <ForgeWholeOrgDryRunResult
@@ -212,17 +214,21 @@ describe('ForgeWholeOrgDryRunResult', () => {
       'account names, most of each address, every text and any field SandForge does not recognize';
     const everything =
       'in a text, the first or last name alone of someone the record is not about (but for a last name after a title such as Mrs), the name of someone whose record the clone does not read and a postal address, and any field SandForge does not recognize';
+    const neutralized =
+      'Email addresses and phone numbers among them are neutralized all the same.';
     const birthdate = [{ objectApiName: 'Contact', fields: ['Birthdate'] }];
 
     for (const [asIs, anonymization, said] of [
       [[], { anonymizePII: true }, standard],
       [[], { anonymizePII: true, anonymizationMode: 'everything' }, everything],
-      [birthdate, { anonymizePII: true }, `1 field, on Contact; and ${standard}`],
-      [birthdate, { anonymizePII: false }, '1 field, on Contact'],
+      [birthdate, { anonymizePII: true }, `1 field, on Contact; and ${standard}. ${neutralized}`],
+      [birthdate, { anonymizePII: false }, `1 field, on Contact. ${neutralized}`],
+      // Kept on the form's own asking, they are copied as they are too.
+      [birthdate, { anonymizePII: false, keepContactPoints: true }, '1 field, on Contact'],
       [
         [],
         { anonymizePII: false, anonymizationMode: 'everything' },
-        'every field, as Anonymize PII is off; discovery named none personal',
+        `every field, as Anonymize PII is off; discovery named none personal. ${neutralized}`,
       ],
     ] as const) {
       renderDry(

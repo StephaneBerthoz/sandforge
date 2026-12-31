@@ -22,7 +22,9 @@ describe('TemplateChoiceNote', () => {
     render(<TemplateChoiceNote onTemplateTab={false} everything={false} />);
 
     expect(screen.getByTestId('forge-template-choice').textContent).toContain(
-      'The template “Open cases” still chooses the personal fields the next run anonymizes',
+      'The template “Open cases” still chooses the personal fields the next run anonymizes: those ' +
+        'it left out go into the target as the source holds them. Email addresses and phone ' +
+        'numbers among them are neutralized all the same.',
     );
 
     fireEvent.click(screen.getByTestId('forge-template-choice-drop'));

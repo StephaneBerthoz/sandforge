@@ -145,7 +145,7 @@ export const ReviewWholeOrgNotes: React.FC<ReviewWholeOrgNotesProps> = ({
             {fieldCount > 0 &&
               left !== undefined &&
               ` ${t('forgeRun.review.wholeOrg.personalLeftToo', { left })}`}
-            {fieldCount > 0 &&
+            {(fieldCount > 0 || left === undefined) &&
               !keepsContactPoints &&
               ` ${t('forgeRun.review.fieldsAsReadNeutralized')}`}
           </p>

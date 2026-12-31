@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import {
   forgeRunGateStopOf,
+  type ForgeConfig,
   type ForgeWholeOrgAllowanceCheck,
   type ForgeWholeOrgDryRun as WholeOrgDryRun,
   type ForgeWholeOrgRefusal,
@@ -27,7 +28,7 @@ export interface ForgeWholeOrgDryRunResultProps {
   source: string;
   target: string;
   /** What the run's config says of its anonymization: what it copies as it is depends on it. */
-  anonymization?: ForgeRunAnonymizationChoice | null;
+  anonymization?: (ForgeRunAnonymizationChoice & Pick<ForgeConfig, 'keepContactPoints'>) | null;
   /** The run was to take a checkpoint first, which its requests count. */
   checkpointAsked: boolean;
   /**
@@ -118,20 +119,26 @@ function refusalWords(
  * standard, which copies every account's name.
  *
  * @param left - What a run that anonymizes copies all the same; absent for one that does not.
+ * @param neutralizes - Whether the emails and phone numbers among them reach nobody all the same.
  */
 function personalWords(
   t: TFunction,
   asIs: WholeOrgDryRun['personalAsIs'],
   left: string | undefined,
+  neutralizes: boolean,
 ): string {
   const count = asIs.reduce((sum, { fields }) => sum + fields.length, 0);
-  if (count === 0) return left ?? t('forgeRun.wholeOrgDryRun.personalNone');
+  const said = (words: string): string =>
+    neutralizes ? t('forgeRun.wholeOrgDryRun.personalNeutralized', { fields: words }) : words;
+  if (count === 0) return left ?? said(t('forgeRun.wholeOrgDryRun.personalNone'));
   const fields = t('forgeRun.wholeOrgDryRun.personalFields', {
     count,
     formatted: n(count),
     objects: asIs.map(({ objectApiName }) => objectApiName).join(', '),
   });
-  return left === undefined ? fields : t('forgeRun.wholeOrgDryRun.personalAnd', { fields, left });
+  return said(
+    left === undefined ? fields : t('forgeRun.wholeOrgDryRun.personalAnd', { fields, left }),
+  );
 }
 
 /**
@@ -320,7 +327,12 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
     {
       id: 'personal',
       label: t('forgeRun.wholeOrgDryRun.personalAsIs'),
-      value: personalWords(t, dry.personalAsIs, copiedAllTheSame(t, anonymization)),
+      value: personalWords(
+        t,
+        dry.personalAsIs,
+        copiedAllTheSame(t, anonymization),
+        anonymization != null && anonymization.keepContactPoints !== true,
+      ),
     },
   ];
 

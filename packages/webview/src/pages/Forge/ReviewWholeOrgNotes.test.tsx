@@ -149,7 +149,7 @@ describe('ReviewWholeOrgNotes', () => {
 
     expect(said()).toBe(
       'Anonymize PII is off: every field goes into uat as the source holds it. Discovery named ' +
-        'none personal.',
+        'none personal. Email addresses and phone numbers among them are neutralized all the same.',
     );
   });
 

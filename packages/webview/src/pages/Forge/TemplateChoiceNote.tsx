@@ -35,6 +35,7 @@ export const TemplateChoiceNote: React.FC<TemplateChoiceNoteProps> = ({
   const presetOf = useForgeStore((s) => s.anonymizationPresetOf);
   const dropTemplate = useForgeStore((s) => s.dropTemplateChoice);
   const setPresetId = useForgeStore((s) => s.setAnonymizationPresetId);
+  const keepsContactPoints = useForgeStore((s) => s.config?.keepContactPoints === true);
   const preset = template === null ? presetWords(t, presetId)?.name : undefined;
   if (template === null && preset === undefined) return null;
   // A template that names no field chooses none: the runs set its lists and its preset aside.
@@ -51,6 +52,7 @@ export const TemplateChoiceNote: React.FC<TemplateChoiceNoteProps> = ({
         {template === null
           ? t('forge.templateChoice.presetStill', { name: preset })
           : t('forge.templateChoice.still', { name: template })}
+        {!keepsContactPoints && ` ${t('forge.templateChoice.neutralized')}`}
       </p>
       <Button
         variant="secondary"

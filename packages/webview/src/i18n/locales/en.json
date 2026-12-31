@@ -7484,6 +7484,7 @@
     "templateChoice": {
       "still": "The template “{{name}}” still chooses the personal fields the next run anonymizes: those it left out go into the target as the source holds them.",
       "presetStill": "The preset “{{name}}”, picked on Review of an earlier run, still chooses the personal fields the next run anonymizes on the objects it lists: those it leaves out go into the target as the source holds them.",
+      "neutralized": "Email addresses and phone numbers among them are neutralized all the same.",
       "drop": "Drop this choice"
     },
     "carried": {
@@ -9041,6 +9042,7 @@
       "personalAnd": "{{fields}}; and {{left}}",
       "personalFields_one": "{{formatted}} field, on {{objects}}",
       "personalFields_other": "{{formatted}} fields, on {{objects}}",
+      "personalNeutralized": "{{fields}}. Email addresses and phone numbers among them are neutralized all the same.",
       "byObject": "What it would write, by object",
       "object": "Object",
       "recordsColumn": "Records",

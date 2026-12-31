@@ -7484,6 +7484,7 @@
     "templateChoice": {
       "still": "O modelo “{{name}}” ainda escolhe os campos pessoais que a próxima execução anonimiza: os que ele deixou de fora vão para o destino como a origem os mantém.",
       "presetStill": "A predefinição “{{name}}”, escolhida na revisão de uma execução anterior, ainda escolhe os campos pessoais que a próxima execução anonimiza nos objetos que ela lista: os que ela deixa de fora vão para o destino como a origem os mantém.",
+      "neutralized": "Endereços de e-mail e números de telefone entre eles são neutralizados mesmo assim.",
       "drop": "Remover esta escolha"
     },
     "carried": {
@@ -9041,6 +9042,7 @@
       "personalAnd": "{{fields}}; e {{left}}",
       "personalFields_one": "{{formatted}} campo, em {{objects}}",
       "personalFields_other": "{{formatted}} campos, em {{objects}}",
+      "personalNeutralized": "{{fields}}. Endereços de e-mail e números de telefone entre eles são neutralizados mesmo assim.",
       "byObject": "O que gravaria, por objeto",
       "object": "Objeto",
       "recordsColumn": "Registros",

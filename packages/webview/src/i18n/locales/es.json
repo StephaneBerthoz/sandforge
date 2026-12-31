@@ -7484,6 +7484,7 @@
     "templateChoice": {
       "still": "La plantilla «{{name}}» sigue eligiendo los campos personales que anonimiza la próxima ejecución: los que dejó fuera llegan al destino tal como los tiene el origen.",
       "presetStill": "El preajuste «{{name}}», elegido en la revisión de una ejecución anterior, sigue eligiendo los campos personales que anonimiza la próxima ejecución en los objetos que enumera: los que deja fuera llegan al destino tal como los tiene el origen.",
+      "neutralized": "Las direcciones de correo y los números de teléfono entre ellos se neutralizan igualmente.",
       "drop": "Quitar esta elección"
     },
     "carried": {
@@ -9041,6 +9042,7 @@
       "personalAnd": "{{fields}}; y {{left}}",
       "personalFields_one": "{{formatted}} campo, en {{objects}}",
       "personalFields_other": "{{formatted}} campos, en {{objects}}",
+      "personalNeutralized": "{{fields}}. Las direcciones de correo y los números de teléfono entre ellos se neutralizan igualmente.",
       "byObject": "Lo que escribiría, por objeto",
       "object": "Objeto",
       "recordsColumn": "Registros",

@@ -7484,6 +7484,7 @@
     "templateChoice": {
       "still": "Die Vorlage „{{name}}“ bestimmt weiterhin, welche personenbezogenen Felder der nächste Lauf anonymisiert: Die übrigen gelangen so ins Ziel, wie die Quelle sie enthält.",
       "presetStill": "Die Voreinstellung „{{name}}“, in der Überprüfung eines früheren Laufs gewählt, bestimmt weiterhin, welche personenbezogenen Felder der nächste Lauf auf den darin aufgeführten Objekten anonymisiert: Die übrigen gelangen so ins Ziel, wie die Quelle sie enthält.",
+      "neutralized": "E-Mail-Adressen und Telefonnummern darunter werden trotzdem neutralisiert.",
       "drop": "Diese Auswahl entfernen"
     },
     "carried": {
@@ -9041,6 +9042,7 @@
       "personalAnd": "{{fields}}; und {{left}}",
       "personalFields_one": "{{formatted}} Feld, auf {{objects}}",
       "personalFields_other": "{{formatted}} Felder, auf {{objects}}",
+      "personalNeutralized": "{{fields}}. E-Mail-Adressen und Telefonnummern darunter werden trotzdem neutralisiert.",
       "byObject": "Was er schreiben würde, nach Objekt",
       "object": "Objekt",
       "recordsColumn": "Datensätze",

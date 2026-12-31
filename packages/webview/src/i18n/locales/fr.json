@@ -7484,6 +7484,7 @@
     "templateChoice": {
       "still": "Le modèle « {{name}} » choisit toujours les champs personnels que la prochaine exécution anonymise : ceux qu'il a laissés arrivent dans la cible tels que la source les détient.",
       "presetStill": "Le préréglage « {{name}} », choisi dans la revue d'une exécution précédente, choisit toujours les champs personnels que la prochaine exécution anonymise sur les objets qu'il liste : ceux qu'il laisse de côté arrivent dans la cible tels que la source les détient.",
+      "neutralized": "Les adresses e-mail et les numéros de téléphone parmi eux sont neutralisés malgré tout.",
       "drop": "Retirer ce choix"
     },
     "carried": {
@@ -9041,6 +9042,7 @@
       "personalAnd": "{{fields}} ; et {{left}}",
       "personalFields_one": "{{formatted}} champ, sur {{objects}}",
       "personalFields_other": "{{formatted}} champs, sur {{objects}}",
+      "personalNeutralized": "{{fields}}. Les adresses e-mail et les numéros de téléphone parmi eux sont neutralisés malgré tout.",
       "byObject": "Ce qu'il écrirait, par objet",
       "object": "Objet",
       "recordsColumn": "Enregistrements",
