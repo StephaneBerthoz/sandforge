@@ -174,6 +174,17 @@ describe('the org as the audits read it', () => {
     );
   });
 
+  it('says of a call that was cut or found no way to the org that it was not reached, never that it refused', () => {
+    const cut = Object.assign(
+      new Error('The connection to org.example.com was cut before the end of the answer.'),
+      { code: 'ECONNRESET' },
+    );
+    expect(unreadReasonOf(cut)).toBe('the org could not be reached (ECONNRESET)');
+    expect(
+      unreadReasonOf(new Error('request to the org failed, reason: getaddrinfo ENOTFOUND')),
+    ).toBe('the org could not be reached (ENOTFOUND)');
+  });
+
   it('gives the org’s words for a refusal on one line, its code first, bounded', () => {
     const reason = unreadReasonOf(
       sfError('INVALID_FIELD', `No such column\n'Foo__c' on entity 'Bar__mdt'.${' x'.repeat(400)}`),

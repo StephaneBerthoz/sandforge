@@ -161,6 +161,16 @@ describe('readEmailDeliverability', () => {
     });
   });
 
+  it('says of a call that was cut that the org was not reached, never that it refused', async () => {
+    const cut = Object.assign(
+      new Error('The connection to org.example.com was cut before the end of the answer.'),
+      { code: 'ECONNRESET' },
+    );
+    expect(
+      (await readEmailDeliverability(orgAnswering(() => Promise.reject(cut)))).reading,
+    ).toEqual({ unread: 'the org could not be reached (ECONNRESET)' });
+  });
+
   it('never reads the refusal of a closed org as withheld for a user who may not send email', async () => {
     expect(
       (await readEmailDeliverability(orgAnswering(CLOSED, holdsSendEmail(false)))).reading,

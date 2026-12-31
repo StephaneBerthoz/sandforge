@@ -19,6 +19,7 @@
 import type { Connection } from 'jsforce';
 import * as z from 'zod';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { networkFailureOf } from '../../core/common/isNetworkError.js';
 import { TimeoutError, TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import { isTooling, TOOLING_REQUEST_WEIGHT } from '../../core/precheck/orgKindLive.js';
 
@@ -95,14 +96,18 @@ export interface AuditRows {
 }
 
 /**
- * Why a request got no answer, in the org's words or the wait's, on one line
- * and bounded: a reason, never a value the org holds.
+ * Why a request got no answer, in the org's words, the wait's or the
+ * network's, on one line and bounded: a reason, never a value the org holds.
+ * A call that was cut or never reached the org was refused by nobody.
  */
 export function unreadReasonOf(err: unknown, timeoutMs: number = AUDIT_TIMEOUT_MS): string {
+  const network = networkFailureOf(err);
   const words =
     err instanceof TimeoutError
       ? `the org did not answer within ${Math.round(timeoutMs / 1000)} s`
-      : `the org refused it: ${extractErrorMessage(err)}`;
+      : network === undefined
+        ? `the org refused it: ${extractErrorMessage(err)}`
+        : `the org could not be reached (${network})`;
   const line = words.replace(/\s+/g, ' ').trim();
   return line.length > REASON_CHARS ? `${line.slice(0, REASON_CHARS - 1)}…` : line;
 }

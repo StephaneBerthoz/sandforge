@@ -52,6 +52,7 @@ import type {
 } from '@sandforge/shared';
 import { emailSendersOf, mutePlanOf, stillRunningOf } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { networkFailureOf } from '../../core/common/isNetworkError.js';
 import { TimeoutError, TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import { TOOLING_REQUEST_WEIGHT } from '../../core/precheck/orgKindLive.js';
 import {
@@ -133,11 +134,15 @@ function waitWords(ms: number): string {
   return ms % 1000 === 0 ? `${ms / 1000} s` : `${ms} ms`;
 }
 
-/** Why a request of the read got no answer, in the org's words or the wait's. */
+/** Why a request of the read got no answer, in the org's words, the wait's or the network's. */
 function refusedWords(err: unknown, timeoutMs: number): string {
-  return err instanceof TimeoutError
-    ? `the org did not answer within ${waitWords(timeoutMs)}`
-    : `the org refused it: ${extractErrorMessage(err)}`;
+  if (err instanceof TimeoutError) {
+    return `the org did not answer within ${waitWords(timeoutMs)}`;
+  }
+  const network = networkFailureOf(err);
+  return network === undefined
+    ? `the org refused it: ${extractErrorMessage(err)}`
+    : `the org could not be reached (${network})`;
 }
 
 /**
