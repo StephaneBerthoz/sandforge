@@ -242,6 +242,13 @@ export const ForgeVerificationView: React.FC<ForgeVerificationViewProps> = ({ ve
                 {[...object.brokenLinks, ...(object.explainedLinks ?? [])].map((link) => (
                   <li key={`${link.recordId}:${link.field}`}>{linkLine(t, link)}</li>
                 ))}
+                {object.emptyPerhapsByTheRun !== undefined && (
+                  <li>
+                    {t('forgeRun.verify.emptyPerhapsByTheRun', {
+                      fields: object.emptyPerhapsByTheRun.join(', '),
+                    })}
+                  </li>
+                )}
                 {object.recycleBinUnread !== undefined && (
                   <li>
                     {t('forgeRun.verify.recycleBinUnread', { reason: object.recycleBinUnread })}

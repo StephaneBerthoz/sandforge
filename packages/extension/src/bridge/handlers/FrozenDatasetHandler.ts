@@ -5786,6 +5786,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         ...(args.dataset ? { dataset: args.dataset } : {}),
         mapping,
         mandatoryLookups: args.config.mandatoryLookups,
+        excludedFields: args.config.excludedFields,
         presenceKeys: args.config.presenceKeys,
         ...(args.datasetNotChecked !== undefined
           ? { datasetNotChecked: args.datasetNotChecked }

@@ -98,6 +98,12 @@ export interface PostLoadVerifyOptions {
   mapping?: ReadonlyMap<string, string>;
   /** Mandatory lookups of the graph: `ObjectApiName → [lookupField, ...]`. */
   mandatoryLookups?: Record<string, string[]>;
+  /**
+   * The fields the project leaves out of its dataset, per object: a mandatory
+   * lookup among them is empty in every record by choice, and is said rather
+   * than looked for.
+   */
+  excludedFields?: Record<string, string[]>;
   /** Presence-by-key check: `ObjectApiName → key field` (e.g. ExternalId). */
   presenceKeys?: Record<string, string>;
   /**
@@ -275,6 +281,7 @@ export class PostLoadVerifier {
     const loaded = options.mapping ? loadedIdsByObject(options.mapping) : undefined;
     for (const [objectApiName, fields] of Object.entries(options.mandatoryLookups ?? {})) {
       for (const field of fields) {
+        if (leftOutOfTheDataset(options, objectApiName, field)) continue;
         // Counted apart, beside the orphans: the load left the lookup empty
         // because the record it names was not loaded, and says so.
         const leftEmpty = new Set(
@@ -492,13 +499,22 @@ export class PostLoadVerifier {
           ]
         : []),
     ];
+    const excluded = Object.entries(options.mandatoryLookups ?? {}).flatMap(([object, fields]) =>
+      fields
+        .filter((field) => leftOutOfTheDataset(options, object, field))
+        .map((field) => `${object}.${field}`),
+    );
+    const notLookedFor =
+      excluded.length === 0
+        ? ''
+        : `; not looked for, excludedFields leaving it out of the dataset: ${excluded.join(', ')}`;
     checks.push({
       name: 'orphans',
       passed: orphanParts.length === 0,
       detail:
         orphanParts.length === 0
-          ? 'No orphans on the mandatory lookups of the graph'
-          : orphanParts.join('; '),
+          ? `No orphans on the mandatory lookups of the graph${notLookedFor}`
+          : `${orphanParts.join('; ')}${notLookedFor}`,
     });
 
     const notChecked = options.datasetNotChecked;
@@ -599,6 +615,20 @@ function stableSerialize(value: unknown): string {
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableSerialize(v)}`).join(',')}}`;
   }
   return JSON.stringify(value);
+}
+
+/**
+ * Whether the project leaves `field` out of its dataset (`excludedFields`), a
+ * dataset extracted before it did excepted: one of its records holds it.
+ */
+function leftOutOfTheDataset(
+  { excludedFields, dataset }: Pick<PostLoadVerifyOptions, 'excludedFields' | 'dataset'>,
+  objectApiName: string,
+  field: string,
+): boolean {
+  if (excludedFields?.[objectApiName]?.includes(field) !== true) return false;
+  const records = dataset?.objects.find((o) => o.objectApiName === objectApiName)?.records ?? [];
+  return !records.some((record) => (record.fields[field] ?? null) !== null);
 }
 
 /**

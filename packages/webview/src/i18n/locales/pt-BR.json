@@ -7938,6 +7938,7 @@
       "linkEmpty": "{{record}}: {{field}} está vazio; a execução o definiu como {{expected}}",
       "linkElsewhere": "{{record}}: {{field}} aponta para {{found}}; a execução o definiu como {{expected}}",
       "linkLeftEmptyByTheRun": "{{record}}: {{field}} está vazio: a execução o deixou vazio, como disse, em vez de defini-lo como {{expected}}",
+      "emptyPerhapsByTheRun": "Encontrados vazios: {{fields}}. O que foi lido desta execução não diz todos os campos de pesquisa que ela deixou de fora por escolha ou que o destino recusou: um deles deixado vazio de propósito é contado entre os que não se mantêm.",
       "linkLeftEmptyByFilter": "{{record}}: {{field}} está vazio: o filtro de pesquisa do destino recusou {{expected}}, e a execução o deixou vazio",
       "linkSetByAutomation": "{{record}}: {{field}} aponta para {{found}}, que a automação do destino criou durante a execução; a execução o definiu como {{expected}}",
       "recycleBinUnread": "A lixeira não pôde ser lida: {{reason}}",

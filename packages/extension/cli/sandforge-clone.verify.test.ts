@@ -440,6 +440,23 @@ describe('sandforge-clone --verify', () => {
       expect(verified.leftEmptyByFilter).toEqual(leftEmpty);
     });
 
+    it('hands the verification the fields the run was told to leave out and to rename, which hold no lookup of it', async () => {
+      const choices = {
+        fieldExclusions: { Contact: ['AccountId'] },
+        fieldMappings: { Contact: { ReportsToId: 'Manager__c' } },
+      };
+      expect(
+        await run(['--verify', file(runSummary({}, choices)), '--target', 'TGT']),
+      ).toBeUndefined();
+      expect(await run(['--verify', file(runSummary()), '--target', 'TGT'])).toBeUndefined();
+
+      const [said, unsaid] = verifierCalls.map((call) => call.run);
+      expect(said).toMatchObject(choices);
+      expect(said).not.toHaveProperty('leftOutUnknown');
+      // The summary of an earlier version, whose journal is not named either.
+      expect(unsaid).toMatchObject({ leftOutUnknown: true });
+    });
+
     // Verified from its journal on a scratch org, a clone of the whole org of
     // person accounts and synced quotes was partial with every record there:
     // its synced quote, left empty as the run said, read as a broken lookup,
@@ -954,6 +971,36 @@ describe('sandforge-clone verification lines', () => {
       'verification: VERIFIED (2 readings of TGT)',
       '  OpportunityContactRole: none written by the run, and 1 written by the platform with their record there',
     ]);
+  });
+
+  it('names the lookups found empty that the run may have left out on purpose, when nothing says which it did', () => {
+    const lines = verificationLines(
+      verification({
+        verdict: 'partial',
+        objects: [
+          {
+            ...verification().objects[0],
+            linksBroken: 1,
+            brokenLinks: [
+              {
+                recordId: TGT('003', 1),
+                field: 'AccountId',
+                expected: TGT('001', 1),
+                found: null,
+              },
+            ],
+            emptyPerhapsByTheRun: ['AccountId'],
+          },
+        ],
+      }),
+      'TGT',
+    );
+
+    expect(lines).toContain(
+      'found empty: Contact.AccountId. What was read of this run does not say every lookup it ' +
+        'left out by choice or the target refused: one of them left empty on purpose is counted ' +
+        'among those that do not hold',
+    );
   });
 
   it('says an unstable verification as one to run again, and the lookups it could not check', () => {

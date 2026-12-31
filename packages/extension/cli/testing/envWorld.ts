@@ -415,13 +415,6 @@ class DeletingOrg extends MemoryRestoreOrg {
   }
 }
 
-/** The source org: its connection alone tells the fields of an object. */
-class SourceOrg extends MemoryRemovalOrg {
-  override async describe(objectApiName: string): Promise<unknown> {
-    return { ...((await super.describe(objectApiName)) as object), fields: [] };
-  }
-}
-
 /**
  * The org with its methods on the object itself, as `removalOrg` answers one:
  * a sweep run through a handler spreads it to add its counts (`sweepOrgOf`),
@@ -582,10 +575,11 @@ export class EnvWorld {
     this.org.countsOpportunities = options.countsOpportunities === true;
     // Its fields described to a removal, its sweep and a verification as they
     // are to a write: a sweep reads who created a record, and when, by them.
+    this.source = options.source !== undefined ? new MemoryRemovalOrg(CHILDREN) : undefined;
     for (const name of Object.keys(this.objects)) {
       this.org.changeSchema(name, this.describeOf(name).fields as unknown[]);
+      this.source?.changeSchema(name, this.describeOf(name).fields as unknown[]);
     }
-    this.source = options.source !== undefined ? new SourceOrg(CHILDREN) : undefined;
     if (options.template !== undefined) {
       this.copyIn('Pricebook2', [{ Name: 'Standard Price Book', IsStandard: true }]);
     }

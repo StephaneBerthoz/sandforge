@@ -62,6 +62,7 @@ import {
   type SyncRunKept,
 } from '../src/modules/sync/SyncRunCreations.js';
 import {
+  lookupsLeftOutByObject,
   SyncRunVerifier,
   syncRunWrites,
   syncVerificationTotals,
@@ -148,6 +149,9 @@ const summaryResultSchema = z
                   .object({ fields: z.array(z.object({ field: z.string() }).loose()) })
                   .loose()
                   .optional(),
+                lookupsLeftOut: z
+                  .array(z.object({ records: z.number(), fields: z.array(z.string()) }).loose())
+                  .optional(),
               })
               .loose(),
           )
@@ -171,6 +175,8 @@ interface VerifySubject {
   source: string;
   /** Per object, the fields its rows were written again without. */
   writtenWithout?: Readonly<Record<string, readonly string[]>>;
+  /** Per object and lookup, how many records it wrote without it, when its summary says. */
+  lookupsLeftOut?: SyncRunToVerify['lookupsLeftOut'];
   /** Whether it kept the emails and phone numbers as read, when its summary says. */
   keptContactPoints?: boolean;
   /** Per object, the fields it anonymized and the short texts it read, when its summary says. */
@@ -273,6 +279,7 @@ function subjectOfSummary(path: string): VerifySubject {
     ...(summary.targetOrgId !== undefined ? { targetOrgId: summary.targetOrgId } : {}),
     source: summary.source,
     ...(Object.keys(writtenWithout).length > 0 ? { writtenWithout } : {}),
+    lookupsLeftOut: lookupsLeftOutByObject(result.objectResults ?? []),
     ...(neutralized === false ? { keptContactPoints: true } : {}),
     ...(anonymized && Object.keys(anonymized).length > 0 ? { anonymized } : {}),
     ...(shortTexts ? { shortTexts } : {}),

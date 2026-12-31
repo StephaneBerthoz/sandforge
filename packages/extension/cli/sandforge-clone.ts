@@ -532,11 +532,9 @@ import {
 } from '../src/modules/forge/rehearsal/rehearse.js';
 import type { ForgeRunVerification } from '@sandforge/shared';
 import {
-  lookupsLeftEmptyByTheRun,
   RunVerifier,
   verificationTotals,
   verifiedOrg,
-  writtenWithoutByObject,
   type VerifiedOrg,
 } from '../src/modules/forge/RunVerifier.js';
 import { holdOutputWhole } from './wholeOutput.js';
@@ -574,12 +572,8 @@ import {
   sourceAnonymizationOf,
   typedOnce,
 } from './clone/productionSource.js';
-import {
-  encryptedLeftOutLines,
-  lookupLeftEmptySchema,
-  writtenAgainLines,
-  writtenWithoutFieldsSchema,
-} from './clone/fieldsLeftEmpty.js';
+import { encryptedLeftOutLines, writtenAgainLines } from './clone/fieldsLeftEmpty.js';
+import { fieldChoicesJson, leftOutOf, perhapsLeftOutLines } from './clone/leftOutByChoice.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { AUTOMATION_NOT_ACCEPTED, firingRefusalsOf } from './clone/firingRefusals.js';
@@ -4547,24 +4541,6 @@ export function maxTotalRefusal(rows: number, max: number, dryRun = false): stri
   );
 }
 
-/**
- * The rows a run wrote again without the fields the target refused, as its
- * summary names them: read apart from what a removal reads, and nothing from
- * a summary that names none or names them otherwise.
- */
-const writtenWithoutSchema = z.object({
-  result: z.object({ writtenWithoutFields: writtenWithoutFieldsSchema }),
-});
-
-/**
- * The lookups a run left empty on a lookup filter's refusal, by record, as
- * its summary names them: read apart from what a removal reads, and nothing
- * from a summary that names none or names them otherwise.
- */
-const leftEmptySchema = z.object({
-  result: z.object({ lookupsLeftEmptyByFilter: z.array(lookupLeftEmptySchema) }),
-});
-
 /** The exit code each verdict leaves. */
 const VERDICT_EXIT: Readonly<Record<ForgeRunVerification['verdict'], number>> = {
   verified: 0,
@@ -4668,6 +4644,7 @@ export function verificationLines(verification: ForgeRunVerification, target: st
       );
     }
   }
+  lines.push(...perhapsLeftOutLines(verification));
   const changedCount = verification.objects.reduce((sum, o) => sum + o.changed, 0);
   if (changedCount > 0) {
     lines.push(
@@ -4761,8 +4738,7 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
     );
     return;
   }
-  const written = writtenWithoutSchema.safeParse(raw);
-  const leftEmpty = leftEmptySchema.safeParse(raw);
+  const leftOut = await leftOutOf(raw, summary);
 
   /** End refused, under its code: a sentence with no code left stdout empty with --json. */
   const refuse = (refused: RunRefusal | undefined): void => {
@@ -4822,17 +4798,11 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
       remapTable: summary.result.remapTable,
       ...(await windowToVerify(conn, summary)),
       ...(removalStamps ? { removalStamps } : {}),
-      ...(written.success
-        ? { writtenWithout: writtenWithoutByObject(written.data.result.writtenWithoutFields) }
-        : {}),
-      ...(leftEmpty.success
-        ? { leftEmptyByFilter: leftEmpty.data.result.lookupsLeftEmptyByFilter }
-        : {}),
-      // What a clone of the whole org leaves empty and says so, and what the
-      // platform wrote with the run's records: verified from its journal on a
-      // scratch org, the synced quote read as a broken lookup and the person
-      // accounts' contacts as ten created besides, every record there.
-      leftEmptyByTheRun: lookupsLeftEmptyByTheRun(summary.wholeOrg === true),
+      // What the run left out by choice or left empty and said so.
+      ...leftOut,
+      // What the platform wrote with the run's records: verified from its
+      // journal on a scratch org, the person accounts' contacts read as ten
+      // created besides, every record there.
       ...(summary.result.withTheirRecordSourceIds
         ? { withTheirRecord: summary.result.withTheirRecordSourceIds }
         : {}),
@@ -7786,6 +7756,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     result: {
       ...(ended ? { status: ended } : {}),
       ...jsonResult(counted, args.readCeiling),
+      // The fields it was told to leave out and to rename, which its
+      // verification holds no lookup to.
+      ...fieldChoicesJson(args),
       // The user it wrote as: what its removal and its sweep hold the
       // target's work for the run to.
       ...(runUserId ? { runUserId } : {}),

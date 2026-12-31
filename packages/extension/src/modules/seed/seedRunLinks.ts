@@ -10,7 +10,7 @@
  * already. No value, and no id the run drew.
  */
 
-import type { SeedObjectConfig, SeedTemplate } from '@sandforge/shared';
+import type { FieldRule, SeedObjectConfig, SeedTemplate } from '@sandforge/shared';
 import { seedEntriesByObject } from '@sandforge/shared';
 
 /** Where a lookup's parents come from: the run's records, the org's own, or records named by id. */
@@ -33,7 +33,7 @@ export interface SeedRunLink {
    * account, another under an opportunity.
    */
   orObjects?: string[];
-  /** Set where an entry of the object leaves the lookup empty, and another fills it. */
+  /** Set where an entry of the object, or a row of one, leaves the lookup empty, and another fills it. */
   mayBeEmpty?: true;
 }
 
@@ -82,7 +82,7 @@ export function seedRunLinksOf(
       const parentObject = rule.config.referenceObject;
       if (rule.ruleType !== 'reference' || !parentObject) continue;
       const field = rule.fieldApiName;
-      const others = entries.map((entry) => fillOf(entry, field));
+      const others = entries.flatMap((entry) => fillsOf(entry, field));
       const orObjects = others.flatMap((fill) =>
         typeof fill === 'object' && nameKey(fill.object) !== nameKey(parentObject)
           ? [fill.object]
@@ -104,13 +104,35 @@ export function seedRunLinksOf(
   return links;
 }
 
-/** What an entry leaves in a lookup: a record of an object, a value it gives itself, or nothing. */
-function fillOf(entry: SeedObjectConfig, field: string): { object: string } | 'value' | 'empty' {
+/** What an entry leaves in a lookup of a record: a record of an object, a value it gives itself, or nothing. */
+type Fill = { object: string } | 'value' | 'empty';
+
+/**
+ * What the records of an entry hold in `field`: what each of its rows gives
+ * there, which stands over what a rule draws — nothing, for one that gives it
+ * empty —, and what the rule draws for the others.
+ */
+function fillsOf(entry: SeedObjectConfig, field: string): Fill[] {
   const same = (name: string): boolean => nameKey(name) === nameKey(field);
-  const rule = (entry.fieldRules ?? []).find((one) => same(one.fieldApiName));
-  if (rule?.ruleType === 'reference' && rule.config.referenceObject) {
+  const rows = entry.rows ?? [];
+  const given = rows.flatMap((row) =>
+    Object.entries(row.values).flatMap(([name, value]) => (same(name) ? [held(value)] : [])),
+  );
+  return given.length > 0 && given.length === rows.length
+    ? given
+    : [...given, drawnBy((entry.fieldRules ?? []).find((one) => same(one.fieldApiName)))];
+}
+
+/** What a value given as it stands leaves in a lookup. */
+function held(value: unknown): Fill {
+  return value === undefined || value === null || value === '' ? 'empty' : 'value';
+}
+
+/** What a rule leaves in a lookup, or an entry with none for it. */
+function drawnBy(rule: FieldRule | undefined): Fill {
+  if (!rule) return 'empty';
+  if (rule.ruleType === 'reference' && rule.config.referenceObject) {
     return { object: rule.config.referenceObject };
   }
-  const given = entry.rows?.some((row) => Object.keys(row.values).some(same)) === true;
-  return rule || given ? 'value' : 'empty';
+  return rule.ruleType === 'static' ? held(rule.config.staticValue) : 'value';
 }

@@ -4009,6 +4009,14 @@ export interface ForgeVerificationObject {
   /** The first few of them. */
   brokenLinks: ForgeVerificationLink[];
   /**
+   * The lookups found empty, by their fields, when what was read of the run
+   * does not say every one it left empty on purpose: the summary of an
+   * earlier version, a journal, a configuration no longer kept. One of them
+   * left out by choice is counted in `linksBroken` all the same. Absent when
+   * the run says them, or no lookup was found empty.
+   */
+  emptyPerhapsByTheRun?: string[];
+  /**
    * Of the lookups checked, those empty because a lookup filter of the target
    * refused the record they named, the run leaving them so: not broken.
    * Absent from verifications made before they were told apart.

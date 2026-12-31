@@ -7938,6 +7938,7 @@
       "linkEmpty": "{{record}}: {{field}} ist leer; der Lauf hat es auf {{expected}} gesetzt",
       "linkElsewhere": "{{record}}: {{field}} zeigt auf {{found}}; der Lauf hat es auf {{expected}} gesetzt",
       "linkLeftEmptyByTheRun": "{{record}}: {{field}} ist leer: vom Lauf leer gelassen, wie er gemeldet hat, statt auf {{expected}} gesetzt",
+      "emptyPerhapsByTheRun": "Leer gefunden: {{fields}}. Was von diesem Lauf gelesen wurde, nennt nicht jedes Nachschlagefeld, das er absichtlich weggelassen oder das das Ziel abgelehnt hat: Ein absichtlich leer gelassenes wird zu denen gezählt, die nicht stimmen.",
       "linkLeftEmptyByFilter": "{{record}}: {{field}} ist leer: Der Nachschlagefilter des Ziels hat {{expected}} abgelehnt, und der Lauf hat es leer gelassen",
       "linkSetByAutomation": "{{record}}: {{field}} zeigt auf {{found}}, den die Automatisierung des Ziels während des Laufs erstellt hat; der Lauf hat es auf {{expected}} gesetzt",
       "recycleBinUnread": "Der Papierkorb konnte nicht gelesen werden: {{reason}}",

@@ -1226,6 +1226,11 @@ describe('what an apply says of a verification that ended partial', () => {
   const CASES: ReadonlyArray<[found: object, short: string | undefined, besides?: string]> = [
     [{ present: 1, deleted: 1 }, 'Contact 1 of 2 not there'],
     [{ linksBroken: 1 }, 'Contact 1 lookup(s) that do not hold'],
+    [
+      { linksBroken: 1, emptyPerhapsByTheRun: ['AccountId'] },
+      'Contact 1 lookup(s) that do not hold (AccountId found empty, perhaps left out by choice: ' +
+        'what is kept of the run does not say)',
+    ],
     [{ error: 'INVALID_TYPE' }, 'Contact not read (INVALID_TYPE)'],
     [{ linksUnchecked: 'no source' }, undefined, 'Contact lookups not checked (no source)'],
     [

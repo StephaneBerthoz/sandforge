@@ -2135,6 +2135,9 @@ async function verifyTheRun(
                 deleted: o.deleted,
                 notVisible: o.notVisible,
                 linksBroken: o.linksBroken,
+                ...(Array.isArray(o.emptyPerhapsByTheRun)
+                  ? { emptyPerhapsByTheRun: o.emptyPerhapsByTheRun }
+                  : {}),
                 ...(numberOf(o.withTheirRecord) !== undefined
                   ? { withTheirRecord: o.withTheirRecord }
                   : {}),

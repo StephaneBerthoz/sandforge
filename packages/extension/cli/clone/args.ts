@@ -1275,8 +1275,9 @@ Verify what a run created:
                          twice) and 4 when UNSTABLE (no two readings agreed:
                          something still writes to the records).
   --source <alias>       the org the run read from      (default: the summary's)
-                         A lookup the clone left out with --exclude reads as
-                         one left empty.
+                         A lookup the clone was told to leave out or to
+                         rename is not judged; of a run that does not say
+                         them all, those found empty are named.
   --values               of a run that anonymized, read the values too: each
                          copy of an object it anonymized fields of, read in
                          --target and set against its source record, read

@@ -253,6 +253,41 @@ describe('PostLoadVerifier — link integrity', () => {
     expect(verdict.status).toBe('passed');
   });
 
+  it('looks for no orphan on a mandatory lookup the project leaves out of its dataset, and says so', async () => {
+    const contractPath = writeContract(makeTmpDir(), ACCOUNT_CONTRACT);
+    const orphans = async (overrides: Partial<PostLoadVerifyOptions>) => {
+      const query = makeQuery([
+        { match: 'AccountId = null', responses: [[{ Id: '003ORPHAN1' }]] },
+        { match: '', responses: [[{ cnt: 2 }]] },
+      ]);
+      const { deps, options } = makeOptions(contractPath, query, {
+        mandatoryLookups: { Contact: ['AccountId'] },
+        excludedFields: { Contact: ['AccountId'] },
+        ...overrides,
+      });
+      const verdict = await new PostLoadVerifier(deps).verify(options);
+      return verdict.checks.find((c) => c.name === 'orphans');
+    };
+
+    expect(await orphans({})).toEqual({
+      name: 'orphans',
+      passed: true,
+      detail:
+        'No orphans on the mandatory lookups of the graph; not looked for, excludedFields ' +
+        'leaving it out of the dataset: Contact.AccountId',
+    });
+    // A dataset extracted before the field was left out holds it: judged.
+    const dataset = {
+      objects: [
+        {
+          objectApiName: 'Contact',
+          records: [{ referenceId: 'Contact-000001', fields: { AccountId: 'Account-000001' } }],
+        },
+      ],
+    } as unknown as NonNullable<PostLoadVerifyOptions['dataset']>;
+    expect(await orphans({ dataset })).toMatchObject({ passed: false });
+  });
+
   it('passes orphans when no mandatory lookup is null', async () => {
     const sasDir = makeTmpDir();
     const contractPath = writeContract(sasDir, ACCOUNT_CONTRACT);

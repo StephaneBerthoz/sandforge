@@ -100,6 +100,27 @@ describe('seedRunLinksOf', () => {
     ]);
   });
 
+  it('says a lookup a row gives empty may be so, and one a row gives itself as the org’s own', () => {
+    const contacts = (values: Array<Record<string, string | null>>): SeedObjectConfig => ({
+      ...object('Contact', [{ field: 'AccountId', to: 'Account' }]),
+      rows: values.map((row, i) => ({ key: `c${i}`, values: row })),
+    });
+    const declared = (values: Array<Record<string, string | null>>) =>
+      seedRunLinksOf({ objects: [object('Account'), contacts(values)] })[0];
+    const link = { objectApiName: 'Contact', field: 'AccountId', parentObject: 'Account' };
+
+    expect(declared([{ LastName: 'Doe' }, { LastName: 'Roe', AccountId: null }])).toEqual({
+      ...link,
+      parents: 'run',
+      mayBeEmpty: true,
+    });
+    expect(declared([{ LastName: 'Doe' }, { AccountId: '001000000000007AAA' }])).toEqual({
+      ...link,
+      parents: 'org',
+    });
+    expect(declared([{ LastName: 'Doe' }])).toEqual({ ...link, parents: 'run' });
+  });
+
   it('declares nothing for a template with no lookup to fill', () => {
     expect(seedRunLinksOf({ objects: [object('Account')] })).toEqual([]);
   });

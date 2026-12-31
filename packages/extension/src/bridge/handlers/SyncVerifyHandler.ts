@@ -20,6 +20,7 @@ import { leftAsReadOf, withLeftAsRead } from '../../modules/sync/keysAsRead.js';
 import { toldByTheRunFile } from '../../modules/sync/notAsRead.js';
 import { withRelationsStillKept } from '../../modules/sync/relationsMadeAgain.js';
 import {
+  lookupsLeftOutByObject,
   SyncRunVerifier,
   syncRunWrites,
   syncVerificationTotals,
@@ -205,6 +206,8 @@ export class SyncVerifyHandler implements DomainHandler {
         ...(earlierCopies ? { earlierCopies } : {}),
         ...(Object.keys(writtenWithout).length > 0 ? { writtenWithout } : {}),
         ...(anonymized && Object.keys(anonymized).length > 0 ? { anonymized } : {}),
+        // The lookups it wrote records without, as its history entry counts them.
+        ...(entry ? { lookupsLeftOut: lookupsLeftOutByObject(entry.result.objectResults) } : {}),
         ...(told?.writtenWithout ? { writtenWithout: told.writtenWithout } : {}),
         ...(told?.anonymized ? { anonymized: told.anonymized } : {}),
         ...(told?.anonymizationUnknown ? { anonymizationUnknown: true } : {}),

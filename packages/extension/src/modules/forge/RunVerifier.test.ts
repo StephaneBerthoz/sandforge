@@ -199,6 +199,24 @@ function objectOf(verification: ForgeRunVerification, name: string) {
   return object;
 }
 
+/** A target holding the two contacts of {@link scenario}, pointing where given. */
+function contactsPointing(
+  accounts: readonly (string | null)[],
+  reportsTo: readonly (string | null)[],
+): VerifiedOrg & SourceOrg {
+  return fakeOrg({
+    Contact: {
+      fields: CONTACT_FIELDS,
+      rows: new Map(
+        accounts.map((AccountId, i) => [
+          tid('003', i + 1),
+          targetRow(tid('003', i + 1), { AccountId, ReportsToId: reportsTo[i] }),
+        ]),
+      ),
+    },
+  });
+}
+
 describe('RunVerifier', () => {
   it('verifies a run whose records are all there and whose lookups point at the ids its parents got', async () => {
     const { target, source, run } = scenario();
@@ -397,6 +415,80 @@ describe('RunVerifier', () => {
 
     expect(verification.verdict).toBe('verified');
     expect(objectOf(verification, 'Contact')).toMatchObject({ linksChecked: 1, linksBroken: 0 });
+  });
+
+  it('leaves out a lookup of an object and a field named in another case than the org spells them, as the run does', async () => {
+    const { source, run } = scenario();
+    const emptied = contactsPointing([tid('001', 1), null], [null, null]);
+
+    const verification = await new RunVerifier({ target: emptied, source }).verify(
+      {
+        ...run,
+        records: [run.records[0]],
+        fieldExclusions: { contact: ['accountid', 'REPORTSTOID'] },
+      },
+      NO_WAIT,
+    );
+
+    expect(verification.verdict).toBe('verified');
+    expect(objectOf(verification, 'Contact')).toMatchObject({ linksChecked: 0, linksBroken: 0 });
+  });
+
+  it('names the lookups found empty of a run nothing says the choices of, and counts them all the same', async () => {
+    const { source, run } = scenario();
+    const emptied = contactsPointing([null, null], [null, tid('003', 1)]);
+    const contacts = { ...run, records: [run.records[0]] };
+
+    const unknown = await new RunVerifier({ target: emptied, source }).verify(
+      { ...contacts, leftOutUnknown: true },
+      NO_WAIT,
+    );
+    const known = await new RunVerifier({ target: emptied, source }).verify(contacts, NO_WAIT);
+
+    expect(unknown.verdict).toBe('partial');
+    expect(objectOf(unknown, 'Contact')).toMatchObject({
+      linksBroken: 2,
+      emptyPerhapsByTheRun: ['AccountId'],
+    });
+    expect(objectOf(known, 'Contact').linksBroken).toBe(2);
+    expect(objectOf(known, 'Contact')).not.toHaveProperty('emptyPerhapsByTheRun');
+  });
+
+  it('counts as left by the run as many empty lookups as it said it wrote records without, and those past them as broken', async () => {
+    const { source, run } = scenario();
+    const emptied = contactsPointing([null, null], [null, tid('003', 1)]);
+
+    const verification = await new RunVerifier({ target: emptied, source }).verify(
+      {
+        ...run,
+        records: [run.records[0]],
+        leftEmptyOnSome: { Contact: { AccountId: 1 } },
+      },
+      NO_WAIT,
+    );
+
+    expect(objectOf(verification, 'Contact')).toMatchObject({
+      linksLeftEmptyByTheRun: 1,
+      linksBroken: 1,
+    });
+  });
+
+  it('expects of a lookup what the run wrote under its name, a value of its own included', async () => {
+    const { source, run } = scenario();
+    // Both contacts hang from the account the run was told to give them.
+    const target = contactsPointing([tid('001', 9), tid('001', 9)], [null, tid('003', 1)]);
+
+    const verification = await new RunVerifier({ target, source }).verify(
+      {
+        ...run,
+        records: [run.records[0]],
+        writtenAs: (_object, row) => ({ ...row, AccountId: sid('001', 9) }),
+      },
+      NO_WAIT,
+    );
+
+    expect(verification.verdict).toBe('verified');
+    expect(objectOf(verification, 'Contact').linksBroken).toBe(0);
   });
 
   it('checks a lookup the run wrote under another name in the target under that name', async () => {

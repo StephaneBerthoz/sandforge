@@ -3269,6 +3269,27 @@ describe('sandforge-clone describes', () => {
       expect(said.off!.result).not.toHaveProperty('anonymizedAsWritten');
     });
 
+    it('keeps in the JSON summary the fields it was told to leave out and to rename, and says when it was told none', async () => {
+      const said: unknown[] = [];
+      for (const flags of [
+        ['--exclude', 'Contact.AccountId', '--map', 'Contact.LastName=Surname__c'],
+        [],
+      ]) {
+        withFakeOrgs();
+        const { stdout } = captureStreams();
+        expect(await run(argv('--dry-run', '--json', ...flags))).toBeUndefined();
+        said.push((JSON.parse(stdout.join('')) as { result: unknown }).result);
+      }
+
+      expect(said).toEqual([
+        expect.objectContaining({
+          fieldExclusions: { Contact: ['AccountId'] },
+          fieldMappings: { Contact: { LastName: 'Surname__c' } },
+        }),
+        expect.objectContaining({ fieldExclusions: {}, fieldMappings: {} }),
+      ]);
+    });
+
     it('prints the objects of the graph as JSON alone on stdout under --list-objects --json', async () => {
       // stdout carries the JSON alone under --json, and the listing is not
       // JSON: it went to stderr, and a CI job that saved the objects a clone

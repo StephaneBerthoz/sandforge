@@ -311,6 +311,25 @@ describe('ForgeVerificationView', () => {
     ]);
   });
 
+  it('names the lookups found empty that the run may have left out on purpose, when nothing says which it did', () => {
+    const [contacts, accounts] = PARTIAL.objects;
+    const { rerender } = render(<ForgeVerificationView verification={PARTIAL} />);
+    expect(screen.queryByText(/by choice/)).toBeNull();
+
+    rerender(
+      <ForgeVerificationView
+        verification={{
+          ...PARTIAL,
+          objects: [{ ...contacts, emptyPerhapsByTheRun: ['AccountId', 'ReportsToId'] }, accounts],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-verification-Contact').textContent).toContain(
+      'Found empty: AccountId, ReportsToId. What was read of this run does not say every lookup it left out by choice',
+    );
+  });
+
   it('says the lookups the target explains apart from those that hold, each with why, under a verified verdict', () => {
     render(
       <ForgeVerificationView

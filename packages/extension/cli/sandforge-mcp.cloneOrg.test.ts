@@ -784,6 +784,7 @@ describe('clone_org', () => {
                     deleted: 0,
                     notVisible: 0,
                     linksBroken: 1,
+                    emptyPerhapsByTheRun: ['AccountId'],
                   },
                   {
                     objectApiName: 'Ticket__c',
@@ -845,6 +846,7 @@ describe('clone_org', () => {
           deleted: 0,
           notVisible: 0,
           linksBroken: 1,
+          emptyPerhapsByTheRun: ['AccountId'],
         },
       ],
     });

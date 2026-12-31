@@ -1244,6 +1244,7 @@ export const forgeVerifyAnswerSchema = z.object({
         changed: countSchema,
         linksChecked: countSchema,
         linksBroken: countSchema,
+        emptyPerhapsByTheRun: z.array(z.string()).optional(),
         error: z.string().optional(),
         linksUnchecked: z.string().optional(),
         moreInTheWindow: countSchema.optional(),
@@ -1492,7 +1493,13 @@ export function verificationShortOf(answer: Pick<ForgeVerifyAnswer, 'result'>): 
         ? [`${object.objectApiName} ${missing} of ${object.expected} not there`]
         : []),
       ...(object.linksBroken > 0
-        ? [`${object.objectApiName} ${object.linksBroken} lookup(s) that do not hold`]
+        ? [
+            `${object.objectApiName} ${object.linksBroken} lookup(s) that do not hold` +
+              (object.emptyPerhapsByTheRun
+                ? ` (${object.emptyPerhapsByTheRun.join(', ')} found empty, perhaps left out by ` +
+                  'choice: what is kept of the run does not say)'
+                : ''),
+          ]
         : []),
     ];
   });

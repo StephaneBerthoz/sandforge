@@ -7,6 +7,7 @@ import type { SyncRunKept } from './SyncRunCreations.js';
 import {
   SyncRunVerifier,
   heldAsWritten,
+  lookupsLeftOutByObject,
   syncRemapTable,
   syncRunWrites,
   syncVerificationTotals,
@@ -608,6 +609,81 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     expect(read).toMatchObject({ compared: 3, fields: [] });
     expect(verification.objects.find((o) => o.objectApiName === 'Contact')).toMatchObject({
       linksBroken: 0,
+    });
+  });
+
+  describe('of a lookup the run was told to write otherwise than the source holds it', () => {
+    /** The configuration of the contacts, with what it says of their account. */
+    const contacts = (of: Partial<SyncObjectConfig>): SyncObjectConfig => ({
+      objectApiName: 'Contact',
+      operation: 'insert',
+      fieldMappings: [],
+      transformRules: [],
+      excludedFields: [],
+      addOnFields: [],
+      batchSize: 200,
+      insertOrder: 1,
+      ...of,
+    });
+    const empty = { [C1.t]: { AccountId: null }, [C2.t]: { AccountId: null } };
+
+    it('expects none of a lookup a fixed value empties', async () => {
+      const verification = await verify(
+        { target: empty },
+        {
+          lookupsLeftOut: {},
+          objects: [
+            contacts({
+              addOnFields: [{ fieldApiName: 'AccountId', value: '', overwriteExisting: true }],
+            }),
+          ],
+        },
+      );
+
+      expect(verification.verdict).toBe('verified');
+      expect(verification.objects.find((o) => o.objectApiName === 'Contact')?.linksBroken).toBe(0);
+    });
+
+    it('counts apart as many empty lookups as the run said it wrote records without', async () => {
+      const verification = await verify(
+        { target: empty },
+        {
+          objects: [contacts({})],
+          lookupsLeftOut: lookupsLeftOutByObject([
+            {
+              objectApiName: 'Contact',
+              lookupsLeftOut: [{ records: 1, fields: ['AccountId'] }],
+            },
+          ]),
+        },
+      );
+
+      expect(verification.verdict).toBe('partial');
+      expect(verification.objects.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+        linksBroken: 1,
+        linksLeftEmptyByTheRun: 1,
+      });
+    });
+
+    it('names the lookups found empty of a run whose configuration is not known, and of none that says it', async () => {
+      const contactsOf = (v: SyncRunVerification) =>
+        v.objects.find((o) => o.objectApiName === 'Contact');
+
+      const unknown = await verify(
+        { target: empty },
+        { lookupsLeftOut: {}, configurationUnknown: 'it is not kept' },
+      );
+      const known = await verify(
+        { target: empty },
+        { lookupsLeftOut: {}, objects: [contacts({})] },
+      );
+
+      expect(contactsOf(unknown)).toMatchObject({
+        linksBroken: 2,
+        emptyPerhapsByTheRun: ['AccountId'],
+      });
+      expect(contactsOf(known)?.linksBroken).toBe(2);
+      expect(contactsOf(known)).not.toHaveProperty('emptyPerhapsByTheRun');
     });
   });
 

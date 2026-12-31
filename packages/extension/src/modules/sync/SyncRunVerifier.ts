@@ -115,6 +115,13 @@ export interface SyncRunToVerify {
   /** Per object, the fields the run wrote rows again without, the target having refused them. */
   writtenWithout?: Readonly<Record<string, readonly string[]>>;
   /**
+   * Per object, the lookups the run said it wrote records without, and on
+   * how many (`lookupsLeftOutByObject`): as many found empty are the run's
+   * doing, never a lookup that broke. Absent when nothing read of the run
+   * says it: a lookup found empty may then be one of them.
+   */
+  lookupsLeftOut?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /**
    * Per object, the fields the run anonymized before it wrote them, by the
    * target's names (`SyncAnonymizationReport.fields`): left out of the
    * comparison, where each would read as a field the target rewrote.
@@ -299,6 +306,29 @@ function linkMapping(objectConfig: SyncObjectConfig | undefined): {
   return { renamed, excluded };
 }
 
+/** What an object's result says of the lookups its records were written without. */
+interface LookupsLeftOutOf {
+  objectApiName: string;
+  lookupsLeftOut?: ReadonlyArray<{ records: number; fields: readonly string[] }>;
+}
+
+/**
+ * Per object and lookup, how many records the run said it wrote without it:
+ * what {@link SyncRunToVerify.lookupsLeftOut} takes, from the run's results.
+ */
+export function lookupsLeftOutByObject(
+  results: readonly LookupsLeftOutOf[],
+): Record<string, Record<string, number>> {
+  const byObject: Record<string, Record<string, number>> = {};
+  for (const { objectApiName, lookupsLeftOut } of results) {
+    for (const { records, fields } of lookupsLeftOut ?? []) {
+      const counts = (byObject[objectApiName] ??= {});
+      for (const field of fields) counts[field] = (counts[field] ?? 0) + records;
+    }
+  }
+  return byObject;
+}
+
 /**
  * How far the org's clock is ahead of this machine's, in milliseconds: none
  * when it will not say. The run's file dates its writes on this machine's
@@ -481,7 +511,21 @@ export class SyncRunVerifier {
       removalStamps: { ...run.removal?.removalStamps, ...landed },
       ...(Object.keys(fieldMappings).length > 0 ? { fieldMappings } : {}),
       ...(Object.keys(fieldExclusions).length > 0 ? { fieldExclusions } : {}),
+      // A lookup a constant, a rule or an add-on field sets holds what the
+      // configuration gave it, not the source's parent.
+      ...(configOf.size > 0
+        ? {
+            writtenAs: (objectApiName, row) => {
+              const config = configOf.get(objectApiName);
+              return config ? this.sentOf(row, config) : row;
+            },
+          }
+        : {}),
+      ...(input.configurationUnknown !== undefined || input.lookupsLeftOut === undefined
+        ? { leftOutUnknown: true }
+        : {}),
       ...(input.writtenWithout ? { writtenWithout: input.writtenWithout } : {}),
+      ...(input.lookupsLeftOut ? { leftEmptyOnSome: input.lookupsLeftOut } : {}),
       ...(runUserId ? { runUserId } : {}),
     };
     const verification: ForgeRunVerification = await new RunVerifier(this.deps).verify(
@@ -593,6 +637,17 @@ export class SyncRunVerifier {
       ...whom,
       contactPoints,
     };
+  }
+
+  /** A source record as the run sent it: through its object's mappings, rules and add-on fields. */
+  private sentOf(read: Record<string, unknown>, config: SyncObjectConfig): Record<string, unknown> {
+    return this.fieldMapping.applyAddOns(
+      this.transforms.transformRecord(
+        this.fieldMapping.apply(read, config.fieldMappings, config.excludedFields),
+        config,
+      ),
+      config.addOnFields,
+    );
   }
 
   /**
@@ -837,13 +892,7 @@ export class SyncRunVerifier {
       }
       let sent: Record<string, unknown>;
       try {
-        sent = this.fieldMapping.applyAddOns(
-          this.transforms.transformRecord(
-            this.fieldMapping.apply(read, config.fieldMappings, config.excludedFields),
-            config,
-          ),
-          config.addOnFields,
-        );
+        sent = this.sentOf(read, config);
       } catch (err: unknown) {
         return { ...result, unchecked: extractErrorMessage(err) };
       }

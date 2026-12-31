@@ -64,6 +64,7 @@ import { articleStatusFilters } from '../seed/articleRemoval.js';
 import { emailsOwnTasks, namesATask } from './emailsOwnTasks.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
 import { evenlyKept } from './fitBudget.js';
+import { entryOf } from './objectNames.js';
 import { leavesPartial } from './partialReasons.js';
 import {
   CREATED_BY,
@@ -165,10 +166,31 @@ export interface RunToVerify {
    * id: a record last modified no later than that was not changed since.
    */
   removalStamps?: Readonly<Record<string, string>>;
-  /** Per object, the fields the run was told to leave out, by their source names. */
+  /** Per object, the fields the run was told to leave out, by their source names, whatever their case. */
   fieldExclusions?: Readonly<Record<string, readonly string[]>>;
   /** Per object, a source field and the target field the run wrote it under. */
   fieldMappings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /**
+   * Set when what was read of the run does not say every lookup it left
+   * empty on purpose: the summary of an earlier version, a journal, a
+   * configuration no longer kept. A lookup found empty is then counted as any
+   * other, and its field named as one the run may have left so
+   * (`emptyPerhapsByTheRun`).
+   */
+  leftOutUnknown?: true;
+  /**
+   * A record as the run wrote it, from the source's lookups alone, its ids
+   * the source's: for a run whose mappings, rules and fixed values are more
+   * than a field left out or renamed. A lookup is then checked against what
+   * comes out of it under the target's name.
+   */
+  writtenAs?: (objectApiName: string, row: Record<string, unknown>) => Record<string, unknown>;
+  /**
+   * Per object and field, how many records the run said it wrote without that
+   * lookup: as many found empty are left so by the run, and those past them
+   * are broken.
+   */
+  leftEmptyOnSome?: Readonly<Record<string, Readonly<Record<string, number>>>>;
   /**
    * Per object, the fields rows were written again without, the target
    * having refused them: empty on purpose in those rows, which the run said.
@@ -318,6 +340,8 @@ interface Explaining {
   emptiedByFilter: ReadonlySet<string>;
   /** The lookups the run leaves empty on every record, by object and field: see {@link fieldKey}. */
   emptiedByTheRun: ReadonlySet<string>;
+  /** On how many records the run left a lookup empty, by object and field: see {@link fieldKey}. */
+  emptiedOnSome: ReadonlyMap<string, number>;
   /** The records the run created, by their first fifteen characters. */
   createdByRun: ReadonlySet<string>;
   /** The records the platform wrote with the run's, by their ids in the target. */
@@ -370,6 +394,8 @@ interface ObjectReading {
   broken: ForgeVerificationLink[];
   /** The lookups that do not point where the run set them, the target explaining why. */
   explained: ForgeVerificationLink[];
+  /** The lookups found empty of a run that does not say all it left out: see `ForgeVerificationObject.emptyPerhapsByTheRun`. */
+  emptyPerhapsByTheRun?: string[];
   error?: string;
   recycleBinUnread?: string;
   linksUnchecked?: string;
@@ -613,6 +639,11 @@ export class RunVerifier {
         fields.map((field) => fieldKey(objectApiName, field)),
       ),
     );
+    const emptiedOnSome = new Map(
+      Object.entries(run.leftEmptyOnSome ?? {}).flatMap(([objectApiName, fields]) =>
+        Object.entries(fields).map(([field, count]) => [fieldKey(objectApiName, field), count]),
+      ),
+    );
     const withTheirRecord = [
       ...new Set(
         (run.withTheirRecord ?? []).flatMap((sourceId) => {
@@ -627,6 +658,7 @@ export class RunVerifier {
     return {
       emptiedByFilter,
       emptiedByTheRun,
+      emptiedOnSome,
       withTheirRecord,
       // Every record of the run, whether its id map names it or not: a seed
       // keeps no map, and a lookup pointing at its own record is the run's.
@@ -772,13 +804,26 @@ export class RunVerifier {
           .filter((f) => f.type === 'reference' && (f.createable === true || f.updateable === true))
           .map((f) => f.name),
       );
-      const excluded = new Set(run.fieldExclusions?.[name] ?? []);
-      const renamed = run.fieldMappings?.[name] ?? {};
-      const pairs = read.fields
-        .filter((f) => f.type === 'reference' && !excluded.has(f.name))
+      const left = new Set((entryOf(run.fieldExclusions, name) ?? []).map((f) => f.toLowerCase()));
+      const isLeftOut = (field: string): boolean => left.has(field.toLowerCase());
+      const renamed = entryOf(run.fieldMappings, name) ?? {};
+      const lookups = read.fields.filter((f) => f.type === 'reference' && !isLeftOut(f.name));
+      const pairs = lookups
         .map((f) => ({ from: f.name, to: renamed[f.name] ?? f.name }))
-        .filter(({ to }) => settable.has(to) && !excluded.has(to));
-      if (pairs.length === 0) return empty;
+        .filter(({ to }) => settable.has(to) && !isLeftOut(to));
+      // A field of another type the run wrote under a lookup's name took its
+      // place where it held a value: read with them.
+      const inTheirPlace = read.fields
+        .filter((f) => f.type !== 'reference' && settable.has(renamed[f.name] ?? ''))
+        .map((f) => f.name)
+        .filter((field) => !isLeftOut(field));
+      // Through mappings of its own, any lookup of the source may be the one a
+      // field was written from.
+      const columns = [
+        ...(run.writtenAs ? lookups.map((f) => f.name) : pairs.map((p) => p.from)),
+        ...(pairs.length > 0 ? inTheirPlace : []),
+      ];
+      if (columns.length === 0) return empty;
 
       const sourceOf = new Map<string, string>();
       const targetOf = new Map<string, string>();
@@ -794,11 +839,14 @@ export class RunVerifier {
       const rows = await readRecordsById(
         byIdReadsOf(source, name),
         name,
-        pairs.map((p) => p.from),
+        columns,
         sample.map((id) => sourceOf.get(recordKey(id)) as string),
       );
       const expected = new Map<string, ExpectedLink[]>();
+      const excluded = new Set(read.fields.map((f) => f.name).filter(isLeftOut));
       const replaced = ownValueReplaced(read.fields, { excluded, renamed, upserts: false });
+      const parentOf = (value: unknown): string | undefined =>
+        typeof value === 'string' ? targetOf.get(recordKey(value)) : undefined;
       for (const row of rows) {
         const sourceId = idOf(row);
         const targetId = sourceId ? targetOf.get(recordKey(sourceId)) : undefined;
@@ -806,11 +854,20 @@ export class RunVerifier {
         const links: ExpectedLink[] = [];
         // Salesforce fills these in itself: the run sent none.
         const filled = lookupsThePlatformFills(name, row);
-        for (const { from, to } of pairs) {
-          if (replaced(from, row) || filled.includes(from)) continue;
-          const value = row[from];
-          const parent = typeof value === 'string' ? targetOf.get(recordKey(value)) : undefined;
-          if (parent) links.push({ field: to, expected: parent });
+        if (run.writtenAs) {
+          const sent = new Map(
+            Object.entries(run.writtenAs(name, row)).map(([f, value]) => [f.toLowerCase(), value]),
+          );
+          for (const to of settable) {
+            const parent = filled.includes(to) ? undefined : parentOf(sent.get(to.toLowerCase()));
+            if (parent) links.push({ field: to, expected: parent });
+          }
+        } else {
+          for (const { from, to } of pairs) {
+            if (replaced(from, row) || filled.includes(from)) continue;
+            const parent = parentOf(row[from]);
+            if (parent) links.push({ field: to, expected: parent });
+          }
         }
         if (links.length > 0) expected.set(recordKey(targetId), links);
       }
@@ -1446,6 +1503,7 @@ export class RunVerifier {
           return reading;
         }
         const leftOut = new Set(run.writtenWithout?.[name] ?? []);
+        const emptiedOnSome = new Map(explaining.emptiedOnSome);
         /** Pointing elsewhere: broken, unless the target's automation set it. */
         const elsewhere: LinkFound[] = [];
         for (const row of sampled) {
@@ -1482,6 +1540,15 @@ export class RunVerifier {
             // Written again without the field, the target having refused it:
             // empty on purpose, as the run said.
             if (found === null && leftOut.has(field)) continue;
+            // Left empty by the run on as many records as it said, which it
+            // did not name: those past them are broken.
+            const said = found === null ? (emptiedOnSome.get(fieldKey(name, field)) ?? 0) : 0;
+            if (said > 0) {
+              emptiedOnSome.set(fieldKey(name, field), said - 1);
+              reading.linksChecked++;
+              reading.explained.push({ recordId: id, field, expected, found, cause: 'run' });
+              continue;
+            }
             reading.linksChecked++;
             const link: ForgeVerificationLink = { recordId: id, field, expected, found };
             if (found === null && !namesATask(name, field)) reading.broken.push(link);
@@ -1489,6 +1556,10 @@ export class RunVerifier {
           }
         }
         await this.judgeElsewhere(elsewhere, plan, explaining, reading);
+        const empty = reading.broken.filter(({ found }) => found === null);
+        if (run.leftOutUnknown && empty.length > 0) {
+          reading.emptyPerhapsByTheRun = [...new Set(empty.map(({ field }) => field))].sort();
+        }
       } catch (err: unknown) {
         reading.linksUnchecked = extractErrorMessage(err);
       }
@@ -1599,6 +1670,7 @@ function objectResult(reading: ObjectReading): ForgeVerificationObject {
     linksChecked: reading.linksChecked,
     linksBroken: reading.broken.length,
     brokenLinks: reading.broken.slice(0, NAMED_PER_LIST),
+    ...(reading.emptyPerhapsByTheRun ? { emptyPerhapsByTheRun: reading.emptyPerhapsByTheRun } : {}),
     ...(reading.explained.length > 0
       ? {
           linksLeftEmptyByFilter: reading.explained.filter((l) => l.cause === 'lookup-filter')
