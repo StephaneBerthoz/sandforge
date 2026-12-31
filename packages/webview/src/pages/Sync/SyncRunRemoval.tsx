@@ -1112,6 +1112,11 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
     ...(putBack.length > 0 ? (['givesBack'] as const) : []),
     ...(bringBack.length > 0 ? (['bringsBack'] as const) : []),
   ];
+  /** Of a removal that counts nothing: what the call it settles left, or the run's records untold. */
+  const nothingCounted =
+    callNamed && !kept.sweepRefused
+      ? 'runRemoval.question.callAlone'
+      : 'runRemoval.question.deletesUncounted';
   /** Closed: a call its list settled is no longer named by the card. */
   const closeConfirmation = (): void => {
     setConfirming(false);
@@ -1349,15 +1354,22 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
         onClose={closeConfirmation}
         {...(nothingLeft ? { held: t('runRemoval.sync.nothingLeftToConfirm') } : {})}
         onConfirm={confirmRemoval}
-        title={t(words.removeTitle, { org })}
+        title={t(sweepAlone ? 'runRemoval.question.sweepAloneTitle' : words.removeTitle, { org })}
         // What goes, or comes back, by object, then what stays: the rules
-        // behind the two are one click away, under Details.
+        // behind the two are one click away, under Details. None of the run's
+        // records left, it is what the sweep below lists that goes.
         description={
-          kind === 'deleted'
-            ? t('runRemoval.sync.removeDescriptionDeleted', { org })
-            : t(acts[0] ? ACT_WORDS[acts[0]] : 'runRemoval.question.deletesUncounted', { org })
+          sweepAlone
+            ? t('runRemoval.question.sweepAlone', { org })
+            : kind === 'deleted'
+              ? t('runRemoval.sync.removeDescriptionDeleted', { org })
+              : t(acts[0] ? ACT_WORDS[acts[0]] : nothingCounted, { org })
         }
-        details={detailsOf(t, kept, kind, bringBack.length > 0, org)}
+        details={
+          sweepAlone
+            ? [t('runRemoval.question.sweepAloneDescription', { org })]
+            : detailsOf(t, kept, kind, bringBack.length > 0, org)
+        }
         confirmText={org}
         confirmLabel={confirmLabelOf(t, removing, putBack, bringBack, sweep)}
       >

@@ -11369,6 +11369,10 @@
     "question": {
       "deletes": "Exclui de {{org}} os registros abaixo; eles vão para a lixeira dela.",
       "deletesUncounted": "Exclui de {{org}} os registros que esta execução criou; eles vão para a lixeira dela.",
+      "sweepAloneTitle": "Excluir de {{org}} o que a automação criou para esta execução",
+      "sweepAlone": "Exclui de {{org}} apenas o que a varredura abaixo lista; vai para a lixeira dela. Nada do que esta execução criou resta lá.",
+      "sweepAloneDescription": "Nada do que esta execução criou ficou em {{org}}. Isto exclui apenas o que a varredura abaixo pega: o que os fluxos e acionadores de {{org}} criaram para a execução, em nome do usuário da execução, os filhos antes dos pais; vai para a lixeira dela. Um registro alterado desde a execução, ou por outra pessoa enquanto ela ainda gravava, é mantido, a menos que você o inclua abaixo.",
+      "callAlone": "Exclui de {{org}} apenas o que a varredura abaixo lista: o que a chamada gravou e o que a automação da org criou para ela. Vai para a lixeira dela.",
       "givesBack": "Devolve aos registros abaixo, em {{org}}, os valores que tinham antes da execução.",
       "bringsBack": "Recupera da lixeira de {{org}} os registros abaixo, que a execução excluiu; um esvaziado da lixeira desde então se perdeu de vez.",
       "stays": "Fica em {{org}}: o que alguém alterou desde a execução ou a que adicionou registros, a menos que você o inclua abaixo, e aquilo de que depende um registro que fica.",

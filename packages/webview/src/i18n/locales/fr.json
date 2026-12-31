@@ -11369,6 +11369,10 @@
     "question": {
       "deletes": "Supprime de {{org}} les enregistrements ci-dessous ; ils vont dans sa corbeille.",
       "deletesUncounted": "Supprime de {{org}} les enregistrements créés par cette exécution ; ils vont dans sa corbeille.",
+      "sweepAloneTitle": "Supprimer de {{org}} ce que son automatisation a créé pour cette exécution",
+      "sweepAlone": "Supprime de {{org}} seulement ce que liste le balayage ci-dessous ; cela va dans sa corbeille. Il n'y reste rien de ce que cette exécution a créé.",
+      "sweepAloneDescription": "Il ne reste dans {{org}} rien de ce que cette exécution a créé. Ceci supprime seulement ce que trouve le balayage ci-dessous : ce que les Flows et déclencheurs de {{org}} ont créé pour l'exécution, sous l'utilisateur de l'exécution, les enfants avant leurs parents ; cela va dans sa corbeille. Un enregistrement modifié depuis l'exécution, ou par quelqu'un d'autre pendant qu'elle écrivait encore, est conservé, sauf si vous l'incluez ci-dessous.",
+      "callAlone": "Supprime de {{org}} seulement ce que liste le balayage ci-dessous : ce que l'appel a écrit, et ce que l'automatisation de l'org a créé pour lui. Cela va dans sa corbeille.",
       "givesBack": "Rend aux enregistrements ci-dessous, dans {{org}}, les valeurs qu'ils avaient avant l'exécution.",
       "bringsBack": "Rétablit depuis la corbeille de {{org}} les enregistrements ci-dessous, que l'exécution a supprimés ; un enregistrement vidé de la corbeille depuis est perdu définitivement.",
       "stays": "Reste dans {{org}} : ce que quelqu'un a modifié depuis l'exécution ou complété d'autres enregistrements, sauf si vous l'incluez ci-dessous, et ce dont dépend un enregistrement qui reste.",

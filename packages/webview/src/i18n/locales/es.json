@@ -11369,6 +11369,10 @@
     "question": {
       "deletes": "Elimina de {{org}} los registros siguientes; van a su papelera de reciclaje.",
       "deletesUncounted": "Elimina de {{org}} los registros que creó esta ejecución; van a su papelera de reciclaje.",
+      "sweepAloneTitle": "Eliminar de {{org}} lo que su automatización creó para esta ejecución",
+      "sweepAlone": "Elimina de {{org}} solo lo que lista el barrido de abajo; va a su papelera de reciclaje. No queda allí nada de lo que creó esta ejecución.",
+      "sweepAloneDescription": "No queda en {{org}} nada de lo que creó esta ejecución. Esto elimina solo lo que toma el barrido de abajo: lo que los flujos y desencadenadores de {{org}} crearon para la ejecución, con el usuario de la ejecución, los hijos antes que sus padres; va a su papelera de reciclaje. Un registro modificado desde la ejecución, o por otra persona mientras aún escribía, se conserva salvo que lo incluya abajo.",
+      "callAlone": "Elimina de {{org}} solo lo que lista el barrido de abajo: lo que escribió la llamada y lo que la automatización de la org creó para ella. Va a su papelera de reciclaje.",
       "givesBack": "Devuelve a los registros siguientes, en {{org}}, los valores que tenían antes de la ejecución.",
       "bringsBack": "Recupera de la papelera de {{org}} los registros siguientes, que la ejecución eliminó; uno vaciado de la papelera desde entonces se ha perdido para siempre.",
       "stays": "Se queda en {{org}}: lo que alguien modificó desde la ejecución o a lo que añadió registros, salvo que lo incluya abajo, y aquello de lo que depende un registro que se queda.",

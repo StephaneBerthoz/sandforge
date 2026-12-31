@@ -11369,6 +11369,10 @@
     "question": {
       "deletes": "Löscht die folgenden Datensätze aus {{org}}; sie landen in ihrem Papierkorb.",
       "deletesUncounted": "Löscht aus {{org}} die Datensätze, die dieser Lauf erstellt hat; sie landen in ihrem Papierkorb.",
+      "sweepAloneTitle": "Aus {{org}} löschen, was ihre Automatisierung für diesen Lauf erstellt hat",
+      "sweepAlone": "Löscht aus {{org}} nur, was das Aufräumen unten auflistet; es landet in ihrem Papierkorb. Von dem, was dieser Lauf erstellt hat, ist dort nichts mehr übrig.",
+      "sweepAloneDescription": "Von dem, was dieser Lauf erstellt hat, ist in {{org}} nichts mehr übrig. Dies löscht nur die Datensätze des Aufräumens unten: was die Flows und Auslöser von {{org}} für den Lauf als dessen Benutzer erstellt haben, untergeordnete vor ihren übergeordneten; es landet in ihrem Papierkorb. Ein Datensatz, der seit dem Lauf oder von jemand anderem geändert wurde, während der Lauf noch schrieb, bleibt erhalten, sofern Sie ihn unten nicht einbeziehen.",
+      "callAlone": "Löscht aus {{org}} nur, was das Aufräumen unten auflistet: was der Aufruf geschrieben hat und was die Automatisierung der Org dafür erstellt hat. Es landet in ihrem Papierkorb.",
       "givesBack": "Gibt den folgenden Datensätzen in {{org}} die Werte zurück, die sie vor dem Lauf hatten.",
       "bringsBack": "Stellt die folgenden Datensätze, die der Lauf gelöscht hat, aus dem Papierkorb von {{org}} wieder her; ein seither aus dem Papierkorb entfernter Datensatz ist endgültig weg.",
       "stays": "Bleibt in {{org}}: was jemand seit dem Lauf geändert oder um Datensätze ergänzt hat, sofern Sie es unten nicht einbeziehen, und wovon ein verbleibender Datensatz abhängt.",

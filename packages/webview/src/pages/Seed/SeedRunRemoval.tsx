@@ -646,15 +646,26 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({
         onClose={closeConfirmation}
         {...(nothingLeft ? { held: t('seed.removal.nothingLeftToConfirm') } : {})}
         onConfirm={confirmRemoval}
-        title={t('runRemoval.sync.removeTitle', { org })}
-        description={t(
-          plan.length > 0 ? 'runRemoval.question.deletes' : 'runRemoval.question.deletesUncounted',
+        title={t(
+          sweepAlone ? 'runRemoval.question.sweepAloneTitle' : 'runRemoval.sync.removeTitle',
           { org },
         )}
-        details={[
-          t('seed.removal.removeDescription', { org }),
-          t('seed.removal.changedRule', { org }),
-        ]}
+        // None of the seed's records left, it is what the sweep below lists
+        // that goes: what the automation made, or what the open call wrote.
+        description={t(
+          plan.length > 0
+            ? 'runRemoval.question.deletes'
+            : sweepAlone
+              ? 'runRemoval.question.sweepAlone'
+              : callNamed
+                ? 'runRemoval.question.callAlone'
+                : 'runRemoval.question.deletesUncounted',
+          { org },
+        )}
+        details={(sweepAlone
+          ? ['runRemoval.question.sweepAloneDescription']
+          : ['seed.removal.removeDescription', 'seed.removal.changedRule']
+        ).map((key) => t(key, { org }))}
         confirmText={org}
         confirmLabel={removalConfirmLabel(t, plan, sweep)}
       >

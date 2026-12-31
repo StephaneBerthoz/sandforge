@@ -255,6 +255,12 @@ describe('SyncRunRemoval', () => {
     expect((screen.getByTestId('sync-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
       true,
     );
+    const said = screen.getByRole('dialog').textContent;
+    expect(said).toContain(
+      'Deletes from DEV-SANDBOX only what the sweep below lists: what the call wrote, and what ' +
+        "the org's automation created for it. It goes to its recycle bin.",
+    );
+    expect(said).not.toContain('Deletes from DEV-SANDBOX the records this run created');
     expect(sentAll('sync:remove:sweep').pop()?.payload).toEqual({ runId: 'run-1' });
     fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));
@@ -591,6 +597,14 @@ describe('SyncRunRemoval', () => {
     expect((screen.getByTestId('sync-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
       true,
     );
+    const said = screen.getByRole('dialog').textContent;
+    expect(said).toContain('Delete from DEV-SANDBOX what its automation created for this run');
+    expect(said).toContain(
+      'Deletes from DEV-SANDBOX only what the sweep below lists; it goes to its recycle bin. ' +
+        'Nothing this run created is left there.',
+    );
+    expect(said).not.toContain('Deletes from DEV-SANDBOX the records this run created');
+    expect(said).not.toContain('Deletes from DEV-SANDBOX what this run created');
   });
 
   it('goes on offering what came late and a removal’s sweep left, no tick asking for it', () => {

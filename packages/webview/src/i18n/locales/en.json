@@ -11369,6 +11369,10 @@
     "question": {
       "deletes": "Deletes from {{org}} the records below; they go to its recycle bin.",
       "deletesUncounted": "Deletes from {{org}} the records this run created; they go to its recycle bin.",
+      "sweepAloneTitle": "Delete from {{org}} what its automation created for this run",
+      "sweepAlone": "Deletes from {{org}} only what the sweep below lists; it goes to its recycle bin. Nothing this run created is left there.",
+      "sweepAloneDescription": "Nothing this run created is left in {{org}}. This deletes only the records of the sweep below: what {{org}}'s flows and triggers created for the run, as the run's user, children before their parents; it goes to its recycle bin. A record changed since the run, or by someone else while it was still writing, is kept unless you include it below.",
+      "callAlone": "Deletes from {{org}} only what the sweep below lists: what the call wrote, and what the org's automation created for it. It goes to its recycle bin.",
       "givesBack": "Gives the records below, in {{org}}, the values they held before the run.",
       "bringsBack": "Brings back from the recycle bin of {{org}} the records below, which the run deleted; one emptied from the bin since is gone for good.",
       "stays": "Stays in {{org}}: what someone changed since the run or added records to, unless you include it below, and what a record that stays depends on.",
