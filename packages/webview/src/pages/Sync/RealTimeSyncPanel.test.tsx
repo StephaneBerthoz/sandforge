@@ -1,8 +1,9 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { RealTimePublishingObject, UIConflict } from '@sandforge/shared';
 import '../../i18n';
+import { loadHintWords } from '../../hooks/useHintWords';
 import { RealTimeSyncPanel } from './RealTimeSyncPanel';
 import { ConflictResolutionPanel } from './ConflictResolutionPanel';
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
@@ -78,6 +79,10 @@ function sentTypes(): string[] {
     ([envelope]) => (envelope as { payload: { type: string } }).payload.type,
   );
 }
+
+beforeAll(async () => {
+  await loadHintWords();
+});
 
 describe('RealTimeSyncPanel', () => {
   beforeEach(() => {

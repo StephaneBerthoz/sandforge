@@ -311,7 +311,7 @@ describe('DataOpsPage once a restore had records refused', () => {
       ],
     });
     await answerAll();
-    expect(screen.getByTestId('restore-errors-Contact')).toHaveTextContent(
+    expect(await screen.findByTestId('restore-errors-Contact')).toHaveTextContent(
       '2 × FIELD_CUSTOM_VALIDATION_EXCEPTION (Email)',
     );
     expect(screen.getByTestId('restore-errors-Contact')).toHaveTextContent(
