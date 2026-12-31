@@ -28,6 +28,7 @@
 
 import { passesLuhn } from '../../core/precheck/paymentIdentifiers.js';
 import { TO_THE_CODE } from './codeWords.js';
+import { matchesIn } from './textReading.js';
 
 /**
  * A number as a text writes one: digits with a space, a dot or a dash between
@@ -486,17 +487,20 @@ function groupsOfOthers(text: string, numbers: readonly Group[]): Map<number, bo
 export function cardNumbersIn(text: string, proven: readonly Group[] = []): Group[] {
   const others = groupsOfOthers(text, [
     ...proven,
-    ...[...text.matchAll(US_SSN_AMONG)].map((ssn): Group => [ssn.index, ssn.index + ssn[0].length]),
+    ...[...matchesIn(text, US_SSN_AMONG)].map((ssn): Group => [
+      ssn.index,
+      ssn.index + ssn[0].length,
+    ]),
   ]);
   const found: Group[] = [];
   // As a number is usually written, then with any signs between its groups:
   // read by the second alone, a card before a bracket or a dash with more
   // digits behind, "4111 1111 1111 1111 (5678 1234)", would be left.
-  for (const match of text.matchAll(NUMBER_IN_TEXT)) {
+  for (const match of matchesIn(text, NUMBER_IN_TEXT)) {
     if (match[0].startsWith('+')) continue;
     found.push(...cardsAmong(text, groupsOf(match.index, match[0]), false, false, others));
   }
-  for (const match of text.matchAll(DIGITS_AND_SIGNS)) {
+  for (const match of matchesIn(text, DIGITS_AND_SIGNS)) {
     const groups = groupsOf(match.index, match[0]);
     // Run into a letter, the first group and the last are a code's, but for a
     // card's own words, and for letters alone after a card an issuer gives.

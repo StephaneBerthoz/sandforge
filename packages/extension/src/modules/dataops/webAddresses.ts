@@ -13,6 +13,7 @@
 
 import { plainDigits } from '@sandforge/shared';
 
+import { matchesIn } from './textReading.js';
 /** What an address may be written with, or without, before its host. */
 const BEFORE_HOST = String.raw`(?:(?:[a-z][a-z0-9+.-]*:)?\/\/)?(?:www\.)?`;
 
@@ -34,7 +35,7 @@ const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
 
 /** Where the links of a text stand, start and end. */
 export function linksOf(text: string): Array<[number, number]> {
-  return Array.from(text.matchAll(LINK), ({ 0: link, index }) => [index, index + link.length]);
+  return Array.from(matchesIn(text, LINK), ({ 0: link, index }) => [index, index + link.length]);
 }
 
 /** An address without what is written before its host nor its final slash; undefined for a value that is none. */
@@ -57,7 +58,7 @@ export function addressesIn(text: string, value: string): Array<[number, number]
   const written = address.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(`${STARTS}${BEFORE_HOST}${written}\\/*(?!${goesOn})`, 'giu');
   const links = linksOf(text);
-  return [...text.matchAll(pattern)]
+  return [...matchesIn(text, pattern)]
     .map((match): [number, number] => [match.index, match.index + match[0].length])
     .filter(([start]) => !links.some(([from, to]) => from < start && start < to));
 }

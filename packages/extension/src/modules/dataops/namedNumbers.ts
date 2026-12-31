@@ -16,6 +16,7 @@
  */
 
 import { apiNameWords } from '../../core/precheck/PIIDetector.js';
+import { matchesIn } from './textReading.js';
 
 /** A number a text names, and what it is: a social security number, or another that says who someone is. */
 export interface NamedNumber {
@@ -385,6 +386,9 @@ const A_KEY =
   /(?<![\p{L}\p{N}_-])(\p{L}[\p{L}\p{N}]*(?:[_-]+[\p{L}\p{N}]+)*)["']?\s?[:=>]\s?["']?(?=[a-z\d])/giu;
 const RUN_TOGETHER = /[_-]|\p{Ll}\p{Lu}/u;
 
+/** Whether a text may hold a name of several words run together: most hold none, "14:30" or a tag of a page. */
+const MAY_HOLD_ONE = /\p{L}\p{N}*[_-]|\p{Ll}\p{Lu}/u;
+
 /** How far a value is read after the name of its key. */
 const VALUE_REACH = 60;
 
@@ -393,8 +397,8 @@ const VALUE_REACH = 60;
  * of its own: "customer ssn: 219456789", and where the value starts in the text.
  */
 export function* labelledIn(text: string): Generator<{ said: string; from: number; at: number }> {
-  if (!/[:=>]/.test(text)) return;
-  for (const { 0: key, 1: name, index } of text.matchAll(A_KEY)) {
+  if (!/[:=>]/.test(text) || !MAY_HOLD_ONE.test(text)) return;
+  for (const { 0: key, 1: name, index } of matchesIn(text, A_KEY)) {
     if (!RUN_TOGETHER.test(name)) continue;
     const at = index + key.length;
     const label = `${apiNameWords(name).join(' ')}: `;
@@ -421,7 +425,7 @@ export function namedNumbersIn(text: string, before: () => string = () => ''): N
     }
   };
   const readWords = (said: string, isAKey: boolean, taken: typeof add): void => {
-    for (const word of said.matchAll(WORDS)) {
+    for (const word of matchesIn(said, WORDS)) {
       const group = word.findIndex((each, at) => at > 0 && each !== undefined) - 1;
       const written = word[0];
       const isAWord = !isAKey && written !== written.toUpperCase();
@@ -436,7 +440,7 @@ export function namedNumbersIn(text: string, before: () => string = () => ''): N
       if (start === from) add(ahead.length + at, ahead.length + at + end - start, kind);
     });
   }
-  for (const { 0: code, index } of text.matchAll(PROVES_ITSELF)) {
+  for (const { 0: code, index } of matchesIn(text, PROVES_ITSELF)) {
     found.push({ start: index, end: index + code.length, kind: 'identity' });
   }
   if (/[\u2013\u2014]/.test(text)) {

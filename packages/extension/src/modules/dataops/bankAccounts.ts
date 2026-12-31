@@ -19,6 +19,7 @@
 
 import { IBAN_LENGTHS, ibanLengthAt } from '../../core/precheck/paymentIdentifiers.js';
 import { uuidsIn } from './machineIdsInText.js';
+import { matchesIn } from './textReading.js';
 
 /** An account of a text, and what it is written as. */
 export interface BankAccount {
@@ -171,7 +172,7 @@ export function bankAccountsIn(text: string, before: () => string = () => ''): B
   if (!/\d{4}/.test(text) && !/\d{2}[ ./-]\d{2}/.test(text)) return [];
   const found: BankAccount[] = [];
   let past = 0;
-  for (const { index } of text.matchAll(IBAN_START)) {
+  for (const { index } of matchesIn(text, IBAN_START)) {
     if (index < past) continue;
     const end = endOfAnIban(text, index);
     if (end === undefined) continue;
@@ -179,7 +180,7 @@ export function bankAccountsIn(text: string, before: () => string = () => ''): B
     past = end;
   }
   past = 0;
-  for (const { index } of text.matchAll(RIB_START)) {
+  for (const { index } of matchesIn(text, RIB_START)) {
     if (index < past) continue;
     const end = endOfARib(text, index, false);
     if (end === undefined) continue;
@@ -195,7 +196,7 @@ export function bankAccountsIn(text: string, before: () => string = () => ''): B
   }
   const ahead = before();
   const read = ahead + text;
-  for (const { 0: said, 1: word, index } of read.matchAll(NAMES_ONE)) {
+  for (const { 0: said, 1: word, index } of matchesIn(read, NAMES_ONE)) {
     const at = index + said.length;
     if (at < ahead.length) continue;
     const isARib = word!.toLowerCase() !== 'iban';

@@ -8,6 +8,8 @@
  * Pure: a text in, where its identifiers stand out.
  */
 
+import { matchesIn } from './textReading.js';
+
 /** A UUID, whatever its case. */
 const UUID = /(?<![\p{L}\p{N}])[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}(?![\p{L}\p{N}])/giu;
 
@@ -20,7 +22,7 @@ const ERROR_ID =
   /(?<![\p{L}\p{N}.-])[1-9]\d{4,12}-\d{2,9} ?\(-\d{5,12}\)|(?<=(?<!\p{L})(?:error|erreur|fehler|errore|erro)[\s-]?(?:id|code|n[\u00b0o]|nr\.?)?[\s:#]{1,3})[1-9]\d{4,12}-\d{2,9}(?: ?\(-?\d{5,12}\))?(?![.-]?\d)/giu;
 
 const spansOf = (text: string, pattern: RegExp): Array<[number, number]> =>
-  Array.from(text.matchAll(pattern), ({ 0: id, index }) => [index, index + id.length]);
+  Array.from(matchesIn(text, pattern), ({ 0: id, index }) => [index, index + id.length]);
 
 /** Where the UUIDs of a text start and end, in order. */
 export const uuidsIn = (text: string): Array<[number, number]> => spansOf(text, UUID);

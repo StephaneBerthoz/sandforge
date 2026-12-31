@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   changed,
+  matchesIn,
   overlapping,
   PiecesRead,
   readThrough,
@@ -107,5 +108,19 @@ describe('overlapping', () => {
     expect(overlapping(changes, { start: 3, end: 10 })).toEqual(changes);
     expect(overlapping(changes, { start: 6, end: 9 })).toEqual([]);
     expect(overlapping([], { start: 0, end: 9 })).toEqual([]);
+  });
+});
+
+describe('matchesIn', () => {
+  it('gives every match of a global pattern, at each call', () => {
+    const digits = /\d+/g;
+    const all = (text: string): Array<[number, string]> =>
+      Array.from(matchesIn(text, digits), ({ 0: found, index }) => [index, found]);
+    expect(all('12 a 345')).toEqual([
+      [0, '12'],
+      [5, '345'],
+    ]);
+    expect(all('none')).toEqual([]);
+    expect(all('7')).toEqual([[0, '7']]);
   });
 });

@@ -7,6 +7,8 @@
  * Pure: a text in, where its coordinates stand out.
  */
 
+import { matchesIn } from './textReading.js';
+
 /** A fraction after its comma, of fewer digits than a phone's ten: "1,0612345678" is two cells. */
 const ONE = String.raw`-?\d{1,3},\d{2,9}`;
 /** Two of them side by side, or more. */
@@ -28,7 +30,7 @@ export function coordinatesIn(text: string): Array<[number, number]> {
   const found: Array<[number, number]> = [];
   const patterns = [...(text.includes(',') ? [SIDE_BY_SIDE, AFTER_ITS_WORD] : []), IN_DEGREES];
   for (const pattern of patterns) {
-    for (const { 0: written, index } of text.matchAll(pattern)) {
+    for (const { 0: written, index } of matchesIn(text, pattern)) {
       found.push([index + written.search(/\d/), index + written.length]);
     }
   }

@@ -21,6 +21,7 @@
 
 import { passesLuhn } from '../../core/precheck/paymentIdentifiers.js';
 import { besideItsCurrency } from './textRedaction.js';
+import { matchesIn } from './textReading.js';
 
 /** The codes of a currency, or of a tax, that are no word another way: "TRY AGAIN" is one. */
 const CURRENCY_CODES = String.raw`TRY(?!\s\p{Lu})|TL|RON|D[Hh][Ss]?|dhs?|F\.? ?CFA|HT|TTC|S?Fr\.|k\u20ac|\u20acuros?`;
@@ -212,7 +213,7 @@ const A_PHONES_DIGITS = /^0[1-9]\d{8}$/;
 /** The fractions a comma parts from their whole number, start and end of their digits, in order. */
 export function fractionsIn(text: string): Array<[number, number]> {
   const found: Array<[number, number]> = [];
-  for (const { 0: written, 1: whole, 2: fraction, index } of text.matchAll(FRACTION)) {
+  for (const { 0: written, 1: whole, 2: fraction, index } of matchesIn(text, FRACTION)) {
     if (fraction.length < FRACTION_LEAST && whole !== '0') continue;
     if (A_PHONES_DIGITS.test(fraction)) continue;
     if (fraction.length >= 13 && passesLuhn(fraction)) continue;

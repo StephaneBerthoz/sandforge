@@ -116,6 +116,7 @@ import { provenNumbersIn, type ProvenNumber } from './provenNumbers.js';
 import {
   changed,
   digitsRead,
+  matchesIn,
   overlapping,
   PiecesRead,
   readThrough,
@@ -1060,7 +1061,7 @@ export function namesCompany(
 
 /** Every match of a global pattern in a text, with where it starts. */
 function* matchesOf(pattern: RegExp, text: string): Generator<{ index: number; found: string }> {
-  for (const match of text.matchAll(pattern)) {
+  for (const match of matchesIn(text, pattern)) {
     yield { index: match.index, found: match[0] };
   }
 }
@@ -2057,6 +2058,12 @@ function behindEach(text: string, tags: readonly PageTag[], encoded: boolean): s
 /** How far before a part of a rich text the words that name a number are read, its tags among them. */
 const LABEL_REACH = 300;
 
+/** What is worked out where it is first asked for, and kept. */
+function once(what: () => string): () => string {
+  let said: string | undefined;
+  return () => (said ??= what());
+}
+
 /** The name of an element or of an attribute as a label in words of its own: "tax Id: ". */
 const labelOf = (name: string): string => `${apiNameWords(name.trim()).join(' ')}: `;
 
@@ -2592,7 +2599,7 @@ function changesInRich(
     ahead = aheadOf(ahead, part, known.encoded);
     known.ahead = before(ahead, part);
     known.behind = behinds[place] ?? '';
-    known.before = place > 0 ? () => beforeATag(text, tags[place - 1]) : NOTHING;
+    known.before = place > 0 ? once(() => beforeATag(text, tags[place - 1])) : NOTHING;
     for (const change of shifted(changesInPlain(part, known, digest), at)) changes.push(change);
     const parted = known.encoded ? readsAs({ index, found: tag }, text, 0) : '';
     ahead =
@@ -2607,7 +2614,7 @@ function changesInRich(
   const rest = text.slice(at);
   known.ahead = before(aheadOf(ahead, rest, known.encoded), rest);
   const last = tags.at(-1);
-  known.before = last ? () => beforeATag(text, last) : NOTHING;
+  known.before = last ? once(() => beforeATag(text, last)) : NOTHING;
   for (const change of shifted(changesInPlain(rest, known, digest), at)) {
     changes.push(change);
   }

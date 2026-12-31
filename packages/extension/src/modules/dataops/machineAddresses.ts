@@ -15,6 +15,7 @@
 
 import { isIPv6 } from 'node:net';
 
+import { matchesIn } from './textReading.js';
 /** Four numbers a dot apart, none of five: an address, a version, a phone. */
 const FOUR_NUMBERS = /(?<![\p{L}\p{N}+]|\d\.)\d{1,3}(?:\.\d{1,3}){3}(?![\p{L}\p{N}]|\.\d)/gu;
 
@@ -73,7 +74,7 @@ export interface MachineAddress {
 
 /** Those of four numbers with dots, but the ones that are a phone. */
 function* fourNumbersIn(text: string): Generator<MachineAddress> {
-  for (const { 0: found, index: start } of text.matchAll(FOUR_NUMBERS)) {
+  for (const { 0: found, index: start } of matchesIn(text, FOUR_NUMBERS)) {
     if (!FOUR_BYTES.test(found)) continue;
     const end = start + found.length;
     const isLong = found.replace(/\D/g, '').length >= AS_A_PHONE;
@@ -89,7 +90,7 @@ function* fourNumbersIn(text: string): Generator<MachineAddress> {
 
 /** The IPv6 addresses of a text: three groups or more, one of them of three digits at least. */
 function* sixteenBytesIn(text: string): Generator<MachineAddress> {
-  for (const { 0: found, index: start } of text.matchAll(HEX_GROUPS)) {
+  for (const { 0: found, index: start } of matchesIn(text, HEX_GROUPS)) {
     const groups = found.split(':').filter((group) => group !== '');
     if (groups.length < 3 || !groups.some((group) => group.length > 2)) continue;
     if (isIPv6(found)) yield { start, end: start + found.length, replaced: true };

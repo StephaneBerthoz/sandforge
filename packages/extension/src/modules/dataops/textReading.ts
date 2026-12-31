@@ -35,6 +35,14 @@ export interface Piece {
   reads: string;
 }
 
+/**
+ * Every match of a global pattern in a text, where a text holds none most of
+ * the time: `matchAll` makes the pattern anew at each call, which costs more
+ * than to read a short text by it.
+ */
+export const matchesIn = (text: string, pattern: RegExp): Iterable<RegExpExecArray> =>
+  text.search(pattern) === -1 ? [] : text.matchAll(pattern);
+
 /** How many of some in order come before the first one that is past a bound. */
 export function countUpTo<T>(all: readonly T[], isWithin: (value: T) => boolean): number {
   let low = 0;

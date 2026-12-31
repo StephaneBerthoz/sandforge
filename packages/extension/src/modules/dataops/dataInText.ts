@@ -17,7 +17,7 @@ import { apiNameWords } from '../../core/precheck/PIIDetector.js';
 import { cardNumbersIn } from './cardNumbersInText.js';
 import { namesACode } from './codeWords.js';
 import { nirsWithTheirKey } from './provenNumbers.js';
-import { countUpTo, type Change } from './textReading.js';
+import { countUpTo, matchesIn, type Change } from './textReading.js';
 
 /** A number as JSON writes one. */
 const NUMBER = String.raw`-?(?:0|[1-9]\d{0,40})(?:\.\d{1,40})?(?:[eE][+-]?\d{1,4})?`;
@@ -33,7 +33,7 @@ const BARE = new RegExp(
 export function bareNumbersIn(text: string): Array<[number, number]> {
   if (!/["']\s{0,4}:/.test(text)) return [];
   const found: Array<[number, number]> = [];
-  for (const { 0: written, 2: one, 3: several, index } of text.matchAll(BARE)) {
+  for (const { 0: written, 2: one, 3: several, index } of matchesIn(text, BARE)) {
     const values = one ?? several;
     const from = index + written.lastIndexOf(values);
     for (const { 0: value, index: at } of values.matchAll(/\d[\d.eE+-]*/g)) {

@@ -26,6 +26,7 @@ import { apiNameWords } from '../../core/precheck/PIIDetector.js';
 import { CODE_REACH, NUMBER_WORD, TO_THE_CODE, namesACode } from './codeWords.js';
 import { dateAt } from './datesInText.js';
 import { labelledIn } from './namedNumbers.js';
+import { matchesIn } from './textReading.js';
 import { EXTENSION_TAKEN, besideItsCurrency } from './textRedaction.js';
 
 /** A phone number of a text, its extension with it. */
@@ -364,7 +365,7 @@ function numberAt(text: string, at: number, word: string): NationalPhone | undef
 function phonesAfterWords(text: string): NationalPhone[] {
   const numbers: NationalPhone[] = [];
   if (!/\d{2}/.test(text)) return numbers;
-  for (const word of text.matchAll(PHONE_WORD)) {
+  for (const word of matchesIn(text, PHONE_WORD)) {
     let number = numberAt(text, word.index + word[0].length, word[0]);
     while (number !== undefined) {
       numbers.push(number);
@@ -406,7 +407,7 @@ export function phonesSaidIn(text: string, before: () => string = () => ''): Nat
     const number = phonesAfterWords(said).find(({ start }) => start === from);
     if (number) numbers.push({ ...number, start: at, end: at + number.end - from });
   }
-  for (const { 0: written, index } of text.matchAll(WITH_ITS_EXTENSION)) {
+  for (const { 0: written, index } of matchesIn(text, WITH_ITS_EXTENSION)) {
     const digits = written.replace(/\D/g, '');
     const end = index + written.length;
     const isSaid = SAYS_AN_EXTENSION.test(text.slice(end, end + 5));
@@ -433,13 +434,13 @@ export function nationalPhonesIn(text: string, field?: string): NationalPhone[] 
       : text.slice(Math.max(0, at - CODE_REACH), at);
   const numbers: NationalPhone[] = phonesSaidIn(text);
   let lastEnd = -1;
-  for (const run of text.matchAll(PAIRS)) {
+  for (const run of matchesIn(text, PAIRS)) {
     const french = frenchPhones(text, run, lastEnd, saidBefore);
     lastEnd = french.at(-1)?.end ?? lastEnd;
     numbers.push(...french);
   }
   for (const pattern of LAYOUT_PATTERNS) {
-    for (const { 0: written, index } of text.matchAll(pattern)) {
+    for (const { 0: written, index } of matchesIn(text, pattern)) {
       if (FOUR_PARTS.test(written)) continue;
       const said = saidBefore(index);
       if (namesACode(said) || isCompanyNumber(written, said)) continue;

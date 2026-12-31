@@ -16,6 +16,7 @@ import { bankAccountsIn } from './bankAccounts.js';
 import { cardNumbersIn } from './cardNumbersInText.js';
 import { namedNumbersIn } from './namedNumbers.js';
 import { nationalPhonesIn } from './nationalPhones.js';
+import { matchesIn } from './textReading.js';
 import { withPlainSeparators } from './textRedaction.js';
 
 /** A number of a text that proves what it is. */
@@ -57,7 +58,7 @@ function nirKeyHolds(written: string): boolean {
  * @param text - Its spaces and hyphens written as such (`withPlainSeparators`).
  */
 export const nirsWithTheirKey = (text: string): Array<[start: number, end: number]> =>
-  Array.from(text.matchAll(NIR_WITH_KEY))
+  Array.from(matchesIn(text, NIR_WITH_KEY))
     .filter(([nir]) => nirKeyHolds(nir))
     .map(({ 0: nir, index }) => [index, index + nir.length]);
 
@@ -85,7 +86,7 @@ export function provenNumbersIn(written: string): ProvenNumber[] {
   const nirs = nirsWithTheirKey(text);
   const named = namedNumbersIn(text);
   const of = (read: string, pattern: RegExp): Array<[number, number]> =>
-    Array.from(read.matchAll(pattern), ({ 0: found, index }) => [index, index + found.length]);
+    Array.from(matchesIn(read, pattern), ({ 0: found, index }) => [index, index + found.length]);
   const as =
     (kind: ProvenNumber['kind']) =>
     ([start, end]: readonly [number, number]): ProvenNumber => ({ start, end, kind });
