@@ -10340,7 +10340,9 @@
       "takeBackLeaving": "Delete the load's records but these…",
       "takeBack": "Delete the load's records with these…",
       "stay": "These stay in {{org}}, as the refused reload said, with what was changed and added since:",
-      "allStay": "Deletes nothing from {{org}} unless you include the records below: all that is left of this load stays."
+      "allStay": "Deletes nothing from {{org}} unless you include the records below: all that is left of this load stays.",
+      "noneGoes": "Deletes none of this load's records from {{org}}: all that is left of it stays.",
+      "stayAllTheSame": "These stay in {{org}} all the same, because your user may not delete or read them, or because a record that stays depends on them:"
     },
     "stoppedLeft": {
       "lookups": "Lookups left to set: {{fields}}.",

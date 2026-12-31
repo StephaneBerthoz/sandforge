@@ -1765,6 +1765,13 @@ export interface RunRemovalOutcome {
    * was one it "may" take, beside one it keeps. Absent when it keeps none so.
    */
   previewKept?: ReadonlySet<string>;
+  /**
+   * Set with {@link preview} when it reads what hangs from the records: the
+   * ids of what the target's automation likely made for the run that alone
+   * holds the records counted under `heldByAutomation`, which a sweep takes
+   * first. Absent when it holds none.
+   */
+  previewMadeByAutomation?: ReadonlySet<string>;
 }
 
 /** What a removal that took none of the run's records hands on: a sweep alone. */
@@ -3001,7 +3008,7 @@ async function recordsRemoved(
       for (const key of unlocked.keys) previewed.unlocking.add(key);
       for (const key of unlocked.withThem) previewed.withLocking.add(key);
       if (stopped()) return untouched();
-      held = { check, notSent, inPlace, along: previewed.along };
+      held = { check, notSent, inPlace, along: previewed.along, madeByAutomation: new Set() };
     }
     const preview = await previewOf(session, records, order, {
       snapshots,
@@ -3032,6 +3039,9 @@ async function recordsRemoved(
       ...(relations ? { relations: relations.said() } : {}),
       ...(duplicateSets.length > 0 ? { duplicateSets } : {}),
       ...(kept.size > 0 ? { previewKept: kept } : {}),
+      ...(held && held.madeByAutomation.size > 0
+        ? { previewMadeByAutomation: held.madeByAutomation }
+        : {}),
     };
   }
   // The run's other parts are read before the first write too, as their own
@@ -3564,13 +3574,15 @@ interface PreviewReading {
    * which it fills as it goes, as it does those of the records that stay in
    * place and hold nothing back (`RunRemovalOptions.keptInPlace`), and those
    * of what goes along with a record it would send: the delete of that one's
-   * object takes it, and the removal never reads it under a later one.
+   * object takes it, and the removal never reads it under a later one. And
+   * the ids of what the automation made that alone holds some of them.
    */
   held?: {
     check: DependentsCheck;
     notSent: Set<string>;
     inPlace: Set<string>;
     along: Set<string>;
+    madeByAutomation: Set<string>;
   };
   /** The keys of the run's records it keeps one by one, which it fills as it goes. */
   kept?: Set<string>;
@@ -3805,6 +3817,9 @@ async function previewOf(
         }
         const byAutomation = kept.filter((id) => verdict.byAutomation.has(recordKey(id)));
         if (byAutomation.length > 0) object.heldByAutomation = byAutomation.length;
+        for (const { id, parent } of verdict.mayBeAutomation) {
+          if (verdict.byAutomation.has(recordKey(parent))) reading.held.madeByAutomation.add(id);
+        }
         const heldKeys = kept.map(recordKey).filter((key) => !verdict.contactChanged.has(key));
         heldByRun.push([object, new Map(heldKeys.map((key) => [key, verdict.byRun.get(key)]))]);
       }

@@ -921,13 +921,27 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
       : [];
   /** Nothing of the load left: the sweep alone is what the confirmation is for. */
   const sweepAlone = created === 0 && sweep;
-  // What the refused reload read of this load would stay, as long as nothing
-  // ticked takes it: asked for "all but these", the question listed the very
-  // records it keeps among those it deletes, and counted them on its button.
-  const staying =
-    includeChanged || sweep
-      ? []
-      : (reloadRefusal?.leaves?.find((left) => left.loadedAt === records.loadedAt)?.objects ?? []);
+  // What the refused reload read of this load that stays, less what each tick
+  // takes of it: asked for "all but these", the question listed the very
+  // records it keeps among those it deletes, and counted them on its button;
+  // and the sweep ticked put back there those it does not take.
+  const left =
+    reloadRefusal?.leaves?.find(({ loadedAt }) => loadedAt === records.loadedAt)?.objects ?? [];
+  const staying = left
+    .map((object) => ({
+      objectApiName: object.objectApiName,
+      count: includeChanged
+        ? sweep
+          ? object.withBoth
+          : object.withChanged
+        : sweep
+          ? object.withSweep
+          : object.count,
+    }))
+    .filter(({ count }) => count > 0);
+  /** Whether what stays goes once included: the way named to who would delete it. */
+  const includable =
+    !includeChanged && !sweep && left.some((object) => object.withChanged < object.count);
   const going = records.created
     .map(({ objectApiName, count }) => ({
       objectApiName,
@@ -1204,9 +1218,11 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
               : words.sweepAloneLead
             : going.length > 0
               ? 'runRemoval.question.deletes'
-              : staying.length > 0
-                ? 'frozen.reloadRefused.allStay'
-                : words.deletesUncounted,
+              : staying.length === 0
+                ? words.deletesUncounted
+                : includable
+                  ? 'frozen.reloadRefused.allStay'
+                  : 'frozen.reloadRefused.noneGoes',
           { org: org ?? '' },
         )}
         details={(sweepAlone
@@ -1228,7 +1244,14 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
             stays={
               staying.length > 0 ? (
                 <>
-                  <p>{t('frozen.reloadRefused.stay', { org: org ?? '' })}</p>
+                  <p>
+                    {t(
+                      includeChanged
+                        ? 'frozen.reloadRefused.stayAllTheSame'
+                        : 'frozen.reloadRefused.stay',
+                      { org: org ?? '' },
+                    )}
+                  </p>
                   <RemovalCounts objects={staying} testId="frozen-removal-stays" />
                 </>
               ) : (

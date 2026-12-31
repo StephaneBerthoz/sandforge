@@ -1748,14 +1748,30 @@ export interface FrozenObjectVerdict {
 }
 
 /**
- * What a removal of one load would leave in the org, per object, with nothing
- * included of what changed since: carried by the refusal of a reload that
- * replaces the load (`REPLACE_LEAVES_RECORDS`).
+ * What a removal of one load would leave of an object's records, by what its
+ * question has ticked: each tick takes its own part of them, and none takes a
+ * record the user may not delete or see.
+ */
+export interface FrozenLeftObject {
+  objectApiName: string;
+  /** With nothing ticked, as the question opens. */
+  count: number;
+  /** With the sweep, which takes first what the target's automation made under them. */
+  withSweep: number;
+  /** With what changed since the load, and what was added under them, included. */
+  withChanged: number;
+  /** With both. */
+  withBoth: number;
+}
+
+/**
+ * What a removal of one load would leave in the org, per object: carried by
+ * the refusal of a reload that replaces the load (`REPLACE_LEAVES_RECORDS`).
  */
 export interface FrozenLoadLeaves {
   /** The load, by when it ended, as `FrozenLoadRecordsInfo` names it. */
   loadedAt: string;
-  objects: Array<{ objectApiName: string; count: number }>;
+  objects: FrozenLeftObject[];
 }
 
 /**

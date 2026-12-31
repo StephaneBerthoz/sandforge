@@ -10340,7 +10340,9 @@
       "takeBackLeaving": "Supprimer les enregistrements du chargement sauf ceux-ci…",
       "takeBack": "Supprimer les enregistrements du chargement avec ceux-ci…",
       "stay": "Ceux-ci restent dans {{org}}, comme l'a dit le rechargement refusé, avec ce qui a été modifié et ajouté depuis :",
-      "allStay": "Ne supprime rien de {{org}}, sauf si vous incluez les enregistrements ci-dessous : tout ce qui reste de ce chargement est conservé."
+      "allStay": "Ne supprime rien de {{org}}, sauf si vous incluez les enregistrements ci-dessous : tout ce qui reste de ce chargement est conservé.",
+      "noneGoes": "Ne supprime de {{org}} aucun enregistrement de ce chargement : tout ce qui en reste est conservé.",
+      "stayAllTheSame": "Ceux-ci restent quand même dans {{org}}, parce que votre utilisateur n'a pas le droit de les supprimer ou de les lire, ou qu'un enregistrement qui reste en dépend :"
     },
     "stoppedLeft": {
       "lookups": "Champs de référence restant à renseigner : {{fields}}.",

@@ -10340,7 +10340,9 @@
       "takeBackLeaving": "Excluir os registros da carga, menos estes…",
       "takeBack": "Excluir os registros da carga com estes…",
       "stay": "Estes ficam em {{org}}, como disse a recarga recusada, com o que foi alterado e adicionado desde então:",
-      "allStay": "Não exclui nada de {{org}}, a menos que você inclua os registros abaixo: tudo o que resta desta carga fica."
+      "allStay": "Não exclui nada de {{org}}, a menos que você inclua os registros abaixo: tudo o que resta desta carga fica.",
+      "noneGoes": "Não exclui de {{org}} nenhum registro desta carga: tudo o que resta dela fica.",
+      "stayAllTheSame": "Estes ficam em {{org}} mesmo assim, porque seu usuário não pode excluí-los ou lê-los, ou porque um registro que fica depende deles:"
     },
     "stoppedLeft": {
       "lookups": "Campos de pesquisa que falta preencher: {{fields}}.",

@@ -1916,7 +1916,15 @@ describe('FrozenLoadTab', () => {
                 leaves: [
                   {
                     loadedAt: '2026-09-24T10:05:00.000Z',
-                    objects: [{ objectApiName: 'Account', count: 1 }],
+                    objects: [
+                      {
+                        objectApiName: 'Account',
+                        count: 1,
+                        withSweep: 1,
+                        withChanged: 1,
+                        withBoth: 1,
+                      },
+                    ],
                   },
                 ],
               },

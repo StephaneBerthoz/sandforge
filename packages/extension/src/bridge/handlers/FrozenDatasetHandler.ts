@@ -75,6 +75,7 @@ import {
   setBackToDraftOf,
   type RemovalOrg,
   type RemovalPreviewObject,
+  type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../../modules/forge/ForgeRunRemoval.js';
 import { numberRoomOf } from '../../modules/forge/describeBounds.js';
@@ -87,10 +88,10 @@ import {
 import {
   deactivatedHoldReads,
   deactivatedInPlace,
-  leavesOfLoads,
   leavesRecordsRefusal,
   leftByReloadSweeps,
 } from '../../modules/frozendataset/undeletableHold.js';
+import { leavesOfLoads, type RemovalPreviewed } from '../../modules/frozendataset/loadLeaves.js';
 import {
   listSweeps,
   type SweepTake,
@@ -6365,9 +6366,9 @@ export class FrozenDatasetHandler implements DomainHandler {
           declared,
           gone,
         );
-        const previews: Array<{ objects: RemovalPreviewObject[] }> = [];
-        for (const load of replaced) {
-          const outcome = await removeRunRecords(
+        /** The preview of a removal of `load`, as `asked`. */
+        const previewOf = async (load: RecordedLoad, asked: Partial<RunRemovalOptions>) => {
+          const { preview, previewMadeByAutomation: madeByAutomation } = await removeRunRecords(
             this.removalReadsIn(datesIn(load.orgId), removalOrg(conn, 'frozen:load:replace')),
             loadRecordsLeft(load),
             {
@@ -6375,15 +6376,21 @@ export class FrozenDatasetHandler implements DomainHandler {
               includeChanged: false,
               previewOnly: true,
               previewHeld: true,
-              keptInPlace: inPlace,
-              goesWithParent: (row) =>
-                typeof row.Id === 'string' && goingKeys.has(row.Id.slice(0, 15)),
+              ...asked,
             },
           );
-          if (!outcome.preview)
-            throw new Error('The removal preview stopped before it was through.');
-          previews.push(outcome.preview);
-          for (const { objectApiName, cameAlong: came } of outcome.preview.objects) {
+          if (!preview) throw new Error('The removal preview stopped before it was through.');
+          return { objects: preview.objects, ...(madeByAutomation ? { madeByAutomation } : {}) };
+        };
+        const previews: Array<RemovalPreviewed & { objects: RemovalPreviewObject[] }> = [];
+        for (const load of replaced) {
+          const preview = await previewOf(load, {
+            keptInPlace: inPlace,
+            goesWithParent: (row) =>
+              typeof row.Id === 'string' && goingKeys.has(row.Id.slice(0, 15)),
+          });
+          previews.push(preview);
+          for (const { objectApiName, cameAlong: came } of preview.objects) {
             if (!came) continue;
             const was = cameAlong[objectApiName];
             cameAlong[objectApiName] = {
@@ -6393,7 +6400,19 @@ export class FrozenDatasetHandler implements DomainHandler {
           }
         }
         refusal = leavesRecordsRefusal(previews, request.sweep === true, declared, stillActive);
-        leaves = leavesOfLoads(replaced, previews);
+        if (refusal !== undefined) {
+          // The removal it sends to takes one load, and deactivates nothing.
+          const asRemoved = replaced.length === 1 && inPlace.size + gone.size === 0;
+          leaves = await leavesOfLoads(
+            replaced,
+            (load, { includeChanged, sweptFirst }) =>
+              previewOf(load, {
+                includeChanged,
+                ...(sweptFirst ? { automationMade: sweptFirst } : {}),
+              }),
+            asRemoved ? previews : [],
+          );
+        }
       }
     } catch (err: unknown) {
       return { error: err, code: this.errorCodeFor(err, 'LOAD_ERROR'), retryable: true };

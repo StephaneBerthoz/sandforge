@@ -10340,7 +10340,9 @@
       "takeBackLeaving": "Eliminar los registros de la carga salvo estos…",
       "takeBack": "Eliminar los registros de la carga con estos…",
       "stay": "Estos se quedan en {{org}}, como dijo la recarga rechazada, con lo que se modificó y se añadió desde entonces:",
-      "allStay": "No elimina nada de {{org}} salvo que incluya los registros de abajo: todo lo que queda de esta carga se conserva."
+      "allStay": "No elimina nada de {{org}} salvo que incluya los registros de abajo: todo lo que queda de esta carga se conserva.",
+      "noneGoes": "No elimina de {{org}} ningún registro de esta carga: todo lo que queda de ella se conserva.",
+      "stayAllTheSame": "Estos se quedan de todos modos en {{org}}, porque su usuario no puede eliminarlos o leerlos, o porque un registro que se queda depende de ellos:"
     },
     "stoppedLeft": {
       "lookups": "Campos de búsqueda que quedan por rellenar: {{fields}}.",

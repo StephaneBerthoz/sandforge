@@ -6,7 +6,6 @@ import {
   deactivatedInPlace,
   deleteTies,
   keptUnderDeactivated,
-  leavesOfLoads,
   leavesRecordsRefusal,
   leftByReloadSweeps,
   leftByRemovalOf,
@@ -176,49 +175,6 @@ describe('leftByRemovalOf', () => {
 
     expect(leftByRemovalOf(automation)[0].left).toBe(3);
     expect(leftByRemovalOf(automation, true)[0].left).toBe(1);
-  });
-});
-
-describe('leavesOfLoads', () => {
-  it('counts what the removal of each load would leave, apart, whatever a sweep would take first', () => {
-    expect(
-      leavesOfLoads(
-        [{ endedAt: '2026-09-24T10:05:00.000Z' }, { endedAt: '2026-09-25T10:05:00.000Z' }],
-        [
-          {
-            objects: [
-              previewed('Account', { keptDependents: 2, heldBy: ['Task'], heldByAutomation: 1 }),
-              previewed('Contact', { keptChanged: 1 }),
-              previewed('Case'),
-            ],
-          },
-          { objects: [previewed('Account')] },
-        ],
-      ),
-    ).toEqual([
-      {
-        loadedAt: '2026-09-24T10:05:00.000Z',
-        objects: [
-          { objectApiName: 'Account', count: 2 },
-          { objectApiName: 'Contact', count: 1 },
-        ],
-      },
-      { loadedAt: '2026-09-25T10:05:00.000Z', objects: [] },
-    ]);
-  });
-
-  it('counts what stays under a record the user may not delete, which the purge keeps in place', () => {
-    const inPlace = previewed('Account', { keptInPlace: 2 });
-    const load = [{ endedAt: '2026-09-24T10:05:00.000Z' }];
-
-    expect(leavesOfLoads(load, [{ objects: [inPlace] }])[0].objects).toEqual([]);
-    expect(
-      leavesOfLoads(load, [{ objects: [inPlace, previewed('Order', { undeletable: 3 })] }])[0]
-        .objects,
-    ).toEqual([
-      { objectApiName: 'Order', count: 3 },
-      { objectApiName: 'Account', count: 2 },
-    ]);
   });
 });
 

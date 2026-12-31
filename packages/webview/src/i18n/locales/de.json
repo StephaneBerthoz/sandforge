@@ -10340,7 +10340,9 @@
       "takeBackLeaving": "Datensätze des Ladevorgangs außer diesen löschen…",
       "takeBack": "Datensätze des Ladevorgangs mit diesen löschen…",
       "stay": "Diese bleiben in {{org}}, wie das abgelehnte Neuladen gemeldet hat, mit allem, was seitdem geändert und hinzugefügt wurde:",
-      "allStay": "Löscht nichts aus {{org}}, sofern Sie die folgenden Datensätze nicht einbeziehen: Alles, was von diesem Ladevorgang übrig ist, bleibt."
+      "allStay": "Löscht nichts aus {{org}}, sofern Sie die folgenden Datensätze nicht einbeziehen: Alles, was von diesem Ladevorgang übrig ist, bleibt.",
+      "noneGoes": "Löscht aus {{org}} keinen Datensatz dieses Ladevorgangs: Alles, was davon übrig ist, bleibt.",
+      "stayAllTheSame": "Diese bleiben trotzdem in {{org}}, weil Ihr Benutzer sie nicht löschen oder lesen darf oder weil ein verbleibender Datensatz von ihnen abhängt:"
     },
     "stoppedLeft": {
       "lookups": "Noch zu setzende Nachschlagefelder: {{fields}}.",

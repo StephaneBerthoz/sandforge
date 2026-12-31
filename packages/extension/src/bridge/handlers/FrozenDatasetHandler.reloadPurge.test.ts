@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import type {
   BaseMessage,
   ForgeTargetAutomation,
+  FrozenLoadLeaves,
   FrozenLoadReportInfo,
   FrozenProjectConfig,
 } from '@sandforge/shared';
@@ -151,6 +152,17 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
     posted<BaseMessage & { payload: { code: string; message: string; leaves?: unknown } }>(
       type,
     ).map((m) => m.payload);
+  /** What the refusal says a removal of the load would leave, per object. */
+  const leaves = () => {
+    const said = errors()[0]?.leaves as FrozenLoadLeaves[] | undefined;
+    expect(said?.map(({ loadedAt }) => loadedAt)).toEqual([LAST_WRITE]);
+    return said?.[0].objects;
+  };
+  /** `count` records that stay, whatever is ticked but for what `takes` says. */
+  const stays = (count: number, takes: { withSweep?: number; withChanged?: number } = {}) => {
+    const { withSweep = count, withChanged = count } = takes;
+    return { count, withSweep, withChanged, withBoth: Math.min(withSweep, withChanged) };
+  };
   /** The mapping file of the loads, as the loader opens it. */
   const loadStore = () =>
     new SasReferenceIdMappingStore(sasDir, {
@@ -313,10 +325,9 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
         'A removal of the loads this reload replaces would leave 1 of their records in the org — ' +
           'Account (1: 1 kept for records that stay under them (Contact))',
       );
-      // And by object, for the question of the removal it sends to.
-      expect(refusal?.leaves).toEqual([
-        { loadedAt: expect.any(String), objects: [{ objectApiName: 'Account', count: 1 }] },
-      ]);
+      // And by object, for the question of the removal it sends to: the sweep
+      // takes nothing someone made by hand, and including what was added does.
+      expect(leaves()).toEqual([{ objectApiName: 'Account', ...stays(1, { withChanged: 0 }) }]);
       expect(refusal?.message).toContain('Nothing was written.');
       expect(refusal?.message).toContain(
         'those changed since, and what was added under them since, are deleted too when the removal is told to include them, whoever changed or made them',
@@ -926,6 +937,55 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
 
       expect(loaderLoad).not.toHaveBeenCalled();
       expect(errors()[0]?.message).toContain('Contact (1: 1 the user may not delete)');
+      // No tick of the removal's question takes that contact, nor its account.
+      expect(leaves()).toEqual([
+        { objectApiName: 'Contact', ...stays(1) },
+        { objectApiName: 'Account', ...stays(1) },
+      ]);
+    });
+
+    it('says of an account someone changed, over a contact the user may not delete, that including the change does not take it', async () => {
+      store.set(
+        'frozen:config',
+        { rootObject: 'Account', axes: [], edgeCases: [], sasDir } satisfies FrozenProjectConfig,
+        'frozen',
+      );
+      Object.assign(tied.row('Account', ACCOUNT)!, {
+        LastModifiedDate: SINCE,
+        SystemModstamp: SINCE,
+      });
+
+      await reload();
+
+      expect(leaves()).toEqual([
+        { objectApiName: 'Contact', ...stays(1) },
+        { objectApiName: 'Account', ...stays(1) },
+      ]);
+    });
+
+    it('says of a contact its purge would deactivate, changed since, that a removal of the load leaves it unless told to include it', async () => {
+      // The refusal counts it as kept in place; the removal it sends to
+      // deactivates nothing, and keeps it for its change.
+      contactsDeletable = true;
+      tied.row('Contact', CONTACT)!.AccountId = null;
+      for (const [object, recordId] of [
+        ['Contact', CONTACT],
+        ['Account', ACCOUNT],
+      ] as const) {
+        Object.assign(tied.row(object, recordId)!, {
+          LastModifiedDate: SINCE,
+          SystemModstamp: SINCE,
+        });
+      }
+
+      await reload();
+
+      expect(errors()[0]?.message).toContain('Account (1: 1 changed since the load)');
+      expect(errors()[0]?.message).not.toContain('Contact (1');
+      expect(leaves()).toEqual([
+        { objectApiName: 'Contact', ...stays(1, { withChanged: 0 }) },
+        { objectApiName: 'Account', ...stays(1, { withChanged: 0 }) },
+      ]);
     });
   });
 
@@ -1049,6 +1109,9 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
       expect(refusal?.message).toContain(
         "Account (1: 1 kept for records that stay under them (Contact), 1 of them for what the target's automation likely made for the load, which a sweep deletes first)",
       );
+      expect(leaves()).toEqual([
+        { objectApiName: 'Account', ...stays(1, { withSweep: 0, withChanged: 0 }) },
+      ]);
       expect(tied.ids('Contact')).toEqual([CONTACT, BY_HAND]);
     });
 

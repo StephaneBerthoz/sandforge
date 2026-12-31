@@ -6,7 +6,6 @@
  */
 
 import { heldUnreadOf } from '@sandforge/shared';
-import type { FrozenLoadLeaves } from '@sandforge/shared';
 import {
   ACCOUNT_CONTACT_RELATION,
   CONTACT,
@@ -25,7 +24,7 @@ import type { DeclaredRecord } from './othersUnderKept.js';
 import type { DeactivatedByReloads } from './types.js';
 
 /** What a removal preview says of one object, as {@link leftByRemovalOf} reads it. */
-type PreviewedObject = Pick<
+export type PreviewedObject = Pick<
   RemovalPreviewObject,
   | 'objectApiName'
   | 'keptChanged'
@@ -37,7 +36,6 @@ type PreviewedObject = Pick<
   | 'heldBy'
   | 'heldUnread'
   | 'heldByAutomation'
-  | 'keptInPlace'
 >;
 
 /** Whether the configuration deactivates the records of `objectApiName`. */
@@ -203,34 +201,6 @@ export function leavesRecordsRefusal(
     `was written. ${RELOAD_WAYS_OUT.leaveThem}` +
     `${deactivateWhatHoldsThem(previews, declared, stillActive)} ${RELOAD_WAYS_OUT.takeThem}`
   );
-}
-
-/**
- * What a removal of each of `loads` would leave, from the preview of each: the
- * counts the panel lists apart from what the removal deletes, once the refusal
- * sends its reader there. Nothing swept, nothing changed since included, as
- * that removal opens. What the purge keeps in place under a record it
- * deactivates stays of the removal too while the user may not delete some.
- */
-export function leavesOfLoads(
-  loads: ReadonlyArray<{ endedAt: string }>,
-  previews: ReadonlyArray<{ objects: readonly PreviewedObject[] }>,
-): FrozenLoadLeaves[] {
-  return loads.map((load, index) => {
-    const objects = previews[index]?.objects ?? [];
-    const left = new Map(
-      leftByRemovalOf([{ objects }]).map((object) => [object.objectApiName, object.left]),
-    );
-    if (objects.some((object) => object.undeletable > 0)) {
-      for (const { objectApiName, keptInPlace = 0 } of objects) {
-        if (keptInPlace > 0) left.set(objectApiName, (left.get(objectApiName) ?? 0) + keptInPlace);
-      }
-    }
-    return {
-      loadedAt: load.endedAt,
-      objects: [...left].map(([objectApiName, count]) => ({ objectApiName, count })),
-    };
-  });
 }
 
 /** What {@link keptUnderDeactivated} and {@link deactivatedInPlace} read of the target. */

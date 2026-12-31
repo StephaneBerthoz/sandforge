@@ -1288,6 +1288,47 @@ describe('FrozenLoadRemoval', () => {
       onDismiss,
     });
 
+    /** What the refusal read that stays of an object: `count`, but for what a tick takes of it. */
+    const left = (
+      objectApiName: string,
+      count: number,
+      takes: { withSweep?: number; withChanged?: number; withBoth?: number } = {},
+    ) => {
+      const { withSweep = count, withChanged = count } = takes;
+      return {
+        objectApiName,
+        count,
+        withSweep,
+        withChanged,
+        withBoth: takes.withBoth ?? Math.min(withSweep, withChanged),
+      };
+    };
+    /** The question of the removal of the load but these, its answer to what stays being `objects`. */
+    const askLeaving = (objects: Array<ReturnType<typeof left>>) => {
+      const leaves = [{ loadedAt: LOADED.loadedAt, objects }];
+      render(
+        <FrozenLoadRemoval
+          records={LOADED}
+          onAnswered={vi.fn()}
+          reloadRefusal={{ ...refusal(), leaves }}
+        />,
+      );
+      fireEvent.click(screen.getByTestId('frozen-reload-take-back-leaving'));
+    };
+    /** What the question lists as deleted, what it lists as staying, and its button. */
+    const listed = () => {
+      const lines = (testId: string) =>
+        LOADED.created.flatMap(({ objectApiName }) => {
+          const line = screen.queryByTestId(`${testId}-${objectApiName}`)?.textContent;
+          return line ? [line] : [];
+        });
+      return {
+        goes: lines('forge-removal-plan'),
+        stays: lines('frozen-removal-stays'),
+        button: screen.getByTestId('danger-confirm-btn').textContent,
+      };
+    };
+
     it('says so above what the card offers, and opens the removal from it with the records changed since ticked', () => {
       const onDismiss = vi.fn();
       render(
@@ -1343,11 +1384,8 @@ describe('FrozenLoadRemoval', () => {
       // "Delete 3 records" over "Account: 1 record", the very one the refusal
       // said stays: nothing told the list of what goes from that of what stays.
       const leaves = [
-        { loadedAt: LOADED.loadedAt, objects: [{ objectApiName: 'Account', count: 1 }] },
-        {
-          loadedAt: '2026-09-23T10:05:00.000Z',
-          objects: [{ objectApiName: 'Contact', count: 2 }],
-        },
+        { loadedAt: LOADED.loadedAt, objects: [left('Account', 1, { withChanged: 0 })] },
+        { loadedAt: '2026-09-23T10:05:00.000Z', objects: [left('Contact', 2)] },
       ];
       render(
         <FrozenLoadRemoval
@@ -1385,7 +1423,14 @@ describe('FrozenLoadRemoval', () => {
           onAnswered={vi.fn()}
           reloadRefusal={{
             ...refusal(),
-            leaves: [{ loadedAt: LOADED.loadedAt, objects: LOADED.created }],
+            leaves: [
+              {
+                loadedAt: LOADED.loadedAt,
+                objects: LOADED.created.map(({ objectApiName, count }) =>
+                  left(objectApiName, count, { withChanged: 0 }),
+                ),
+              },
+            ],
           }}
         />,
       );
@@ -1395,6 +1440,73 @@ describe('FrozenLoadRemoval', () => {
         'Deletes nothing from DEV-SANDBOX unless you include the records below: all that is ' +
           'left of this load stays.',
       );
+      expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Confirm');
+    });
+
+    it('keeps among what stays, the sweep ticked alone, all that the sweep does not take', () => {
+      // Ticking the sweep put an account someone had changed back among what
+      // is deleted, and on the button: the sweep takes nothing of that.
+      askLeaving([left('Account', 1, { withChanged: 0 })]);
+      const asOpened = {
+        goes: ['Contact: 2 records'],
+        stays: ['Account: 1 record'],
+        button: 'Delete 2 records',
+      };
+      expect(listed()).toEqual(asOpened);
+
+      fireEvent.click(screen.getByTestId('frozen-removal-sweep-toggle'));
+      expect(listed()).toEqual({
+        ...asOpened,
+        button: 'Delete 2 records and those of the sweep',
+      });
+    });
+
+    it('takes off what stays the records the sweep frees, and no other', () => {
+      askLeaving([
+        left('Contact', 2, { withSweep: 1, withChanged: 1, withBoth: 0 }),
+        left('Account', 1, { withSweep: 0 }),
+      ]);
+      expect(listed()).toMatchObject({ goes: [], button: 'Confirm' });
+
+      fireEvent.click(screen.getByTestId('frozen-removal-sweep-toggle'));
+      expect(listed()).toEqual({
+        goes: ['Contact: 1 record', 'Account: 1 record'],
+        stays: ['Contact: 1 record'],
+        button: 'Delete 2 records and those of the sweep',
+      });
+
+      fireEvent.click(screen.getByTestId('frozen-removal-include-changed'));
+      expect(listed()).toMatchObject({
+        goes: ['Contact: 2 records', 'Account: 1 record'],
+        stays: [],
+      });
+    });
+
+    it('says of a record the user may not delete that it stays, whatever is ticked', () => {
+      askLeaving([left('Contact', 1), left('Account', 1)]);
+      const asOpened = {
+        goes: ['Contact: 1 record'],
+        stays: ['Contact: 1 record', 'Account: 1 record'],
+        button: 'Delete 1 record',
+      };
+      expect(listed()).toEqual(asOpened);
+
+      fireEvent.click(screen.getByTestId('frozen-removal-include-changed'));
+      expect(listed()).toEqual(asOpened);
+      expect(screen.getByTestId('forge-removal-stays').textContent).toContain(
+        'These stay in DEV-SANDBOX all the same, because your user may not delete or read them, ' +
+          'or because a record that stays depends on them:',
+      );
+    });
+
+    it('offers no tick as a way to delete what none takes, when all that is left stays', () => {
+      askLeaving(LOADED.created.map(({ objectApiName, count }) => left(objectApiName, count)));
+
+      const said = screen.getByRole('dialog').textContent;
+      expect(said).toContain(
+        "Deletes none of this load's records from DEV-SANDBOX: all that is left of it stays.",
+      );
+      expect(said).not.toContain('unless you include the records below');
       expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Confirm');
     });
 
