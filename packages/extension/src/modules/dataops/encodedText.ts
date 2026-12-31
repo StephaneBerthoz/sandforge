@@ -1,7 +1,8 @@
 /**
  * What a text says in another form than its letters: an address escaped in a
  * link, `?email=zq%40acme.example`, a name a rich text spells with an entity,
- * `Z&eacute;lie`, the encoded words of an email's headers (`encodedWords.ts`),
+ * `Z&eacute;lie`, the escapes of a payload pasted in it, `Hello,\nRobert`
+ * (`escapedStrings.ts`), the encoded words of an email's headers (`encodedWords.ts`),
  * what quoted-printable writes of a letter (`mimeBodies.ts`), a digit of
  * another script than 0 to 9 (`digitsRead`). Every engine
  * that takes the personal data out of a text reads it here, and so does what
@@ -21,6 +22,7 @@ import { plainDigits } from '@sandforge/shared';
 
 import { charsetOf, windows1252 } from './charsets.js';
 import { encodedWordsRead } from './encodedWords.js';
+import { stringEscapesRead } from './escapedStrings.js';
 import { quotedLettersRead } from './mimeBodies.js';
 import {
   digitsRead,
@@ -377,11 +379,13 @@ export const UNREADABLE_WORD = '[REDACTED]';
 /**
  * One after another, each of what the one before it reads. A page a page
  * quotes writes its entities over, `&amp;eacute;`, and a link a link holds its
- * escapes, `%2540`.
+ * escapes, `%2540`; a payload within a payload, `\\n`.
  */
 const READINGS: ReadonlyArray<(text: string) => Reading | undefined> = [
+  stringEscapesRead,
   entitiesRead,
   entitiesRead,
+  stringEscapesRead,
   (text) => encodedWordsRead(text, UNREADABLE_WORD),
   quotedLettersRead,
   escapesRead,
@@ -412,7 +416,7 @@ const written = (changes: readonly Change[]): Change[] =>
  * nothing so.
  */
 export function encodedRead(text: string): EncodedRead {
-  const mayHoldOne = text.includes('=') || text.includes('%') || text.includes('&');
+  const mayHoldOne = ['=', '%', '&', '\\'].some((sign) => text.includes(sign));
   const reading = readThrough(text, mayHoldOne ? READINGS : DIGITS_ALONE);
   if (!reading) return { text, back: written };
   return { text: reading.text, back: (changes) => written(reading.back(changes)) };

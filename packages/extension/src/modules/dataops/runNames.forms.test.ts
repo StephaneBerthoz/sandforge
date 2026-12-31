@@ -403,3 +403,93 @@ describe('what a record does not hold between the two names of someone', () => {
     expect(redactText('Владимир Иванович звонил', own)).toBe('Alex Иванович звонил');
   });
 });
+
+describe('a name in what a payload escapes', () => {
+  const { read, found } = running([
+    ['Robert', 'Kesselring'],
+    ['Éloïse', 'Vasseur'],
+    ['Nathan', 'Oakhurst'],
+  ]);
+
+  it.each([
+    [
+      String.raw`{"body":"Hello,\nRobert Kesselring called."}`,
+      String.raw`{"body":"Hello,\nAlex Ashbury called."}`,
+    ],
+    [String.raw`Hello,\nRobert Kesselring called.`, String.raw`Hello,\nAlex Ashbury called.`],
+    [String.raw`Note:\tRobert Kesselring\r\ncalled`, String.raw`Note:\tAlex Ashbury\r\ncalled`],
+    [String.raw`called\nRobert\nKesselring`, String.raw`called\nAlex\nAshbury`],
+    [
+      String.raw`{"log":"{\"body\":\"signed\\nrobert kesselring\"}"}`,
+      String.raw`{"log":"{\"body\":\"signed\\nAlex Ashbury\"}"}`,
+    ],
+    [String.raw`{"name":"\u00c9lo\u00efse Vasseur"}`, '{"name":"Blair Birchwood"}'],
+    [
+      String.raw`{"by":"Nathan Oakhurst","a":"\u00e9t\u00e9"}`,
+      String.raw`{"by":"Casey Cranmore","a":"\u00e9t\u00e9"}`,
+    ],
+  ])('is read as the letters it stands for: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  it('is read on their own records, where each half stayed by itself', () => {
+    expect(read(String.raw`{"body":"Hello,\nRobert called."}`, 0)).toBe(
+      String.raw`{"body":"Hello,\nAlex called."}`,
+    );
+  });
+
+  it.each([
+    [String.raw`ACME\nathan oakhurst`, String.raw`ACME\Casey Cranmore`],
+    [String.raw`C:\temp\robert kesselring\notes.txt`, String.raw`C:\temp\Alex Ashbury\notes.txt`],
+    [String.raw`\\nas\robert kesselring`, String.raw`\\nas\Alex Ashbury`],
+    [String.raw`C:\nathan oakhurst`, String.raw`C:\Casey Cranmore`],
+  ])('leaves a path and a login the backslash they are written with: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+  });
+});
+
+describe('a name a number or a word stands against', () => {
+  const { read, found } = running([
+    ['Robert', 'Kesselring'],
+    ['Paul', 'Martin'],
+    ['Donald', 'Duck'],
+    ['Rose', 'Garden'],
+  ]);
+
+  it.each([
+    ['Dossier n°12Robert Kesselring', 'Dossier n°12Alex Ashbury'],
+    ['Robert Kesselring12/04', 'Alex Ashbury12/04'],
+    ['ClientRobert Kesselring', 'ClientAlex Ashbury'],
+    ['Robert KesselringClient depuis 2020', 'Alex AshburyClient depuis 2020'],
+    ['ref12ROBERT KESSELRING', 'ref12Alex Ashbury'],
+    ['CLIENTRobert Kesselring', 'CLIENTAlex Ashbury'],
+  ])('is found there: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  it('is found by the number a phone ends on', () => {
+    expect(read('Tél0612345678Robert Kesselring')).toMatch(/^Tél.*Alex Ashbury$/);
+    expect(read('Robert12/04, vu', 0)).toBe('Alex12/04, vu');
+  });
+
+  it.each([
+    'JeanPaul Martin called',
+    'McDonald Duck',
+    'LeRobert Kesselring',
+    'Robert12 Kesselring',
+    'RobertHalf, KesselringGroup',
+    'A4Rose5 garden',
+  ])('is not, within the name of another: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(found(text)).toEqual([]);
+  });
+
+  it('is no name alone there, on their own records', () => {
+    expect(read('RobertHalf, MartinGroup', 0)).toBe('RobertHalf, MartinGroup');
+    expect(read('RobertKesselring12')).toBe('AlexAshbury12');
+  });
+});

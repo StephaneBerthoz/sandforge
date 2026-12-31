@@ -155,6 +155,15 @@ const PIECE_IN_ANY = new RegExp(
   'gu',
 );
 
+/** Where a number and a word stand with nothing between them, "12Robert"; and two words, by their capitals, "ClientRobert". */
+const NUMBERED = String.raw`(?<=[\p{L}\p{M}])(?=\p{N})|(?<=\p{N})(?=\p{L})`;
+const BY_CAPITALS = String.raw`(?<=\p{Ll}\p{M}*)(?=\p{Lu})|(?<=\p{Lu}\p{M}*)(?=\p{Lu}\p{M}*\p{Ll})`;
+const A_NUMBER_BESIDE = new RegExp(NUMBERED, 'u');
+const GLUED = new RegExp(`${NUMBERED}|${BY_CAPITALS}`, 'u');
+
+/** The fewest letters of a word another one follows so: "McDonald", "LeRoy" are one name. */
+const GLUED_FEWEST = 3;
+
 /** The most words a first name, and a last name, is looked for in: past it, a value is no name. */
 const FIRST_WORDS = 4;
 const LAST_WORDS = 6;
@@ -1203,13 +1212,8 @@ export class RunNames {
         }
         return last;
       },
-      isOfAName: (word) => {
-        if (this.kept === 0 && !own) return false;
-        const read = this.fold(word);
-        return this.lookedForIn(lookedNow()).some(
-          ({ begins, goesOn }) => begins.has(read) || goesOn.has(read),
-        );
-      },
+      isOfAName: (word) =>
+        (this.kept > 0 || own !== undefined) && this.isOfANameFor(lookedNow())(this.fold(word)),
       loginOf: (login, isSaid) =>
         own?.loginOf(login, lookedNow(), isSaid) ?? this.loginOf(login, lookedNow(), isSaid),
       isAName: (word) => {
@@ -1218,6 +1222,12 @@ export class RunNames {
         return isHeld && readsAs(read) === 'name';
       },
     };
+  }
+
+  /** Whether a word, folded, is one of a name the texts of a record are read for. */
+  private isOfANameFor(around: LookedAround): (word: string) => boolean {
+    const looked = this.lookedForIn(around);
+    return (word) => looked.some(({ begins, goesOn }) => begins.has(word) || goesOn.has(word));
   }
 
   /** Everyone the texts of a record are read for: the run's people, others beside them, whoever wrote in. */
@@ -1302,7 +1312,15 @@ export class RunNames {
     everyForm = true,
   ): NameFound[] {
     const found: NameFound[] = [];
-    const read = new WordsOfText(text, this.fold, ahead, apart, behind, everyForm);
+    const read = new WordsOfText(
+      text,
+      this.fold,
+      ahead,
+      apart,
+      behind,
+      everyForm,
+      this.isOfANameFor(around),
+    );
     const { about, own, held, wrote, called, looked: lasts } = around;
     const soFar = this.soFar(around, named);
     const take = (at: number, match: Match | undefined, isFree: IsFree): number => {
@@ -1362,7 +1380,7 @@ export class RunNames {
           (wrote && this.matchAt(wrote, read, at, about)) ??
           matchOf(firstOf(held, ({ lasts: of }) => of.afterACivility(read, at, lasts, SURELY))) ??
           read.calledAt(at, called, namesThemAlone) ??
-          matchOf(lastNameAloneAt(read, at, lasts, SURELY)),
+          (read.isStuck(at) ? undefined : matchOf(lastNameAloneAt(read, at, lasts, SURELY))),
         isFree,
       );
     }
@@ -1501,8 +1519,9 @@ export class RunNames {
     everyForm = true,
   ): NameFound[] {
     if (this.kept === 0) return [];
-    const read = new WordsOfText(text, this.fold, '', apart, '', everyForm);
     const around = this.lookedAround(this.aboutOf(record));
+    const isOfAName = this.isOfANameFor(around);
+    const read = new WordsOfText(text, this.fold, '', apart, '', everyForm, isOfAName);
     const { about, wrote, called, looked: lasts } = around;
     const wide: NameFound[] = [];
     for (let at = 0; at < read.count; at++) {
@@ -1511,7 +1530,7 @@ export class RunNames {
         (wrote && this.matchAt(wrote, read, at, about, { doubtful: true })) ??
         matchOf(this.lasts.afterACivility(read, at, lasts, MAYBE)) ??
         read.calledAt(at, called, mayNameThem) ??
-        matchOf(lastNameAloneAt(read, at, lasts, MAYBE));
+        (read.isStuck(at) ? undefined : matchOf(lastNameAloneAt(read, at, lasts, MAYBE)));
       if (!match) continue;
       const { end, replacement, alone, last, until, together } = match;
       const start = read.starts[at];
@@ -1724,7 +1743,7 @@ export class RunNames {
         at,
         read.calledAt(at, theirs, namesThemAgain) ??
           read.calledAt(at, others, namesNoOther) ??
-          matchOf(lastNameAgainAt(read, at, lasts)),
+          (read.isStuck(at) ? undefined : matchOf(lastNameAgainAt(read, at, lasts))),
         isFree,
       );
       if (found.length > held.length) past = found[found.length - 1].end;
@@ -2190,6 +2209,31 @@ function composed(
   return one || other || REDACTED_VALUE_TOKEN;
 }
 
+/**
+ * The words a piece of a text runs together, one of them of a name; itself
+ * where it is one word: a name the run holds, "Studio54", or the first name
+ * of someone else, "JeanPaul Martin".
+ */
+function wordsRunTogether(
+  piece: string,
+  fold: Fold,
+  isOfAName: (word: string) => boolean,
+): string[] {
+  const parts = piece.split(GLUED);
+  if (parts.length === 1 || isOfAName(fold(piece))) return [piece];
+  // "RobertKesselring12" is both of his names, and a number.
+  const apart = piece.split(A_NUMBER_BESIDE);
+  if (apart.length > 1 && apart.map(fold).some(isOfAName)) return apart;
+  const words = parts.map(fold);
+  const isAStart = (word: string, next: string | undefined): boolean =>
+    next !== undefined &&
+    /^\p{L}/u.test(word) &&
+    /^\p{L}/u.test(next) &&
+    (word.length < GLUED_FEWEST || isAParticle(word) || isAFirstName(word));
+  const isOne = words.some((word, at) => isAStart(word, words[at + 1]));
+  return !isOne && words.some(isOfAName) ? parts : [piece];
+}
+
 /** The words of a text, folded, where each stands and how two of them are joined. */
 class WordsOfText {
   readonly words: string[] = [];
@@ -2206,6 +2250,9 @@ class WordsOfText {
   /** The words an address or a link starts right after, or ends with: no name runs over its edge. */
   private readonly edges = new Set<number>();
 
+  /** The words another one stands against, "ClientRobert": none is a name alone. */
+  private readonly stuck = new Set<number>();
+
   /**
    * @param fold - How its words are compared to those of a name.
    * @param ahead - What stands right before the text on its line, of a part of a rich text.
@@ -2214,6 +2261,7 @@ class WordsOfText {
    * @param everyForm - Whether every form a name is written in is read: an
    *   apostrophe and a space close a quote or a plural, "'Invoice 45' Marie
    *   Dupont", which rules someone wrote read as within a name.
+   * @param isOfAName - Whether a word, folded, is of a name looked for, by which words run together are told apart.
    */
   constructor(
     private readonly text: string,
@@ -2222,17 +2270,31 @@ class WordsOfText {
     apart: ReadonlyArray<readonly [number, number]> = [],
     behind = '',
     readonly everyForm = true,
+    isOfAName?: (word: string) => boolean,
   ) {
     this.plain = withPlainSeparators(text);
     const upToItsEnd = joinedOnALine(ahead, this.plain);
     this.onItsLine = upToItsEnd.length - this.plain.length;
     this.line = joinedOnALine(upToItsEnd, behind);
     const isKorean = everyForm && isInKorean(this.plain);
-    for (const match of this.plain.matchAll(isKorean ? PIECE_IN_ANY : pieceOf(this.plain))) {
-      if (match[0].startsWith('&')) continue;
-      this.words.push(fold(match[0]));
-      this.starts.push(match.index);
-      this.ends.push(match.index + match[0].length);
+    // Most texts run no two words together.
+    const mayBeGlued = everyForm && isOfAName !== undefined && GLUED.test(this.plain);
+    for (const { 0: piece, index } of this.plain.matchAll(
+      isKorean ? PIECE_IN_ANY : pieceOf(this.plain),
+    )) {
+      if (piece.startsWith('&')) continue;
+      let start = index;
+      const parts = mayBeGlued ? wordsRunTogether(piece, fold, isOfAName) : [piece];
+      for (const part of parts) {
+        const isAWord = /^\p{L}/u.test(part);
+        if (isAWord && start > index && /\p{L}$/u.test(this.plain.slice(index, start))) {
+          this.stuck.add(this.count - 1).add(this.count);
+        }
+        this.words.push(fold(part));
+        this.starts.push(start);
+        start += part.length;
+        this.ends.push(start);
+      }
     }
     for (const edge of apart.flat()) this.edges.add(this.wordsBefore(edge) - 1);
   }
@@ -2251,6 +2313,11 @@ class WordsOfText {
 
   get count(): number {
     return this.words.length;
+  }
+
+  /** Whether another word stands against it, with nothing between the two. */
+  isStuck(at: number): boolean {
+    return this.stuck.has(at);
   }
 
   /** What the text holds between a word and the next one, an initial's dot left out. */
@@ -2330,6 +2397,7 @@ class WordsOfText {
     namesThem: (text: string, start: number, end: number) => boolean,
   ): Match | undefined {
     let best: Match | undefined;
+    if (this.stuck.has(at)) return best;
     for (const one of called.get(this.words[at]) ?? []) {
       const { words, written } = one;
       if (best && at + words.length <= best.end) continue;

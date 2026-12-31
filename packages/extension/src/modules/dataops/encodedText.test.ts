@@ -329,6 +329,30 @@ describe('redactText, what a rich text writes with an entity', () => {
   });
 });
 
+describe('redactText, what a payload pasted in a text escapes', () => {
+  it('replaces what stands right after an escape, or is written with one', () => {
+    const text = String.raw`{"from":"zq\u0040acme.example","by":"Z\u00e9lmirande Quorvath","body":"Hello,\nzq@acme.example,\nFR1420041010050500013M02606\n4111111111111111\n06 12 34 56 78"}`;
+    for (const written of [redacted(text), redactShortText(text, { known: KNOWN, digest })]) {
+      expect(written).toContain('"from":"grace@example.invalid","by":"Grace Ashfield"');
+      expect(written).toContain(String.raw`Hello,\ngrace@example.invalid,\n`);
+      expect(written).not.toMatch(/FR1420041010050500013M02606|4111111111111111|06 12 34 56 78/);
+      expect(written).toMatch(/\}$/);
+    }
+  });
+
+  it('writes the letters of what takes its place by their codes, where it did', () => {
+    const known = [{ original: 'Zélmirande', masked: 'Hélène', field: 'FirstName' }];
+    expect(
+      redactText(String.raw`{"by":"Z\u00e9lmirande"}`, { known, digest, machines: true }),
+    ).toBe(String.raw`{"by":"H\u00e9l\u00e8ne"}`);
+  });
+
+  it('leaves to the byte a payload that names no one', () => {
+    const text = String.raw`{"path":"C:\\temp\\new","body":"Total:\t12\r\n\u00e9t\u00e9 \"ok\""}`;
+    expect(redacted(text)).toBe(text);
+  });
+});
+
 describe('a name beside a quote', () => {
   /** A text about no one, long and of one line, where the run copies Astrid Lindqvist and Shane O'Brien. */
   function ofAnother(text: string): string {
