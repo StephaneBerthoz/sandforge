@@ -36,7 +36,7 @@ export function unreadObjectLines(unread: readonly UnreadClassification[]): stri
     const more = objects.length - LISTED;
     return more > 0
       ? vscode.l10n.t('• {0} and {1} more: {2}', named, more, message)
-      : `• ${named}: ${message}`;
+      : vscode.l10n.t('• {0}: {1}', named, message);
   });
 }
 

@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { AI_CONFIG, AI_PROVIDER, resolveAIModel } from '@sandforge/shared';
 import type { BaseMessage, TokenBudgetState } from '@sandforge/shared';
 import { aiErrorMessage } from './aiErrorMessage.js';
+import { figure } from './figures.js';
 import type { Services } from '../services.js';
 import type { SecretVault } from '../core/storage/SecretVault';
 import type { ExtensionHandlers } from '../bridge/ExtensionHandlers';
@@ -295,7 +296,7 @@ async function showBudgetNotice(
   state: TokenBudgetState,
 ): Promise<void> {
   const openSettings = vscode.l10n.t('Open Settings');
-  const used = `${state.used.total}/${state.budget}`;
+  const used = `${figure(state.used.total)}/${figure(state.budget)}`;
   const message =
     threshold === 'warn'
       ? vscode.l10n.t(
@@ -342,7 +343,7 @@ export function registerTokenBudgetReset(deps: TokenBudgetResetDeps): vscode.Dis
     void vscode.window.showInformationMessage(
       vscode.l10n.t(
         'SandForge: the AI token budget for this window is reset — {0} tokens available.',
-        budget,
+        figure(budget),
       ),
     );
   });

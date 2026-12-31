@@ -35,6 +35,7 @@ import {
   personalFieldsFirst,
 } from '@sandforge/shared';
 import { formatMB } from '../modules/forge/ForgeRunGate';
+import { FICTIONAL_NUMBERS } from '../modules/forge/stages/ContactPointNeutralizer';
 import { UNCOUNTED_WINDOW_MINUTES } from '../modules/forge/storageWritten';
 import { endRunBegun } from '../modules/audit/auditTrail';
 import {
@@ -45,6 +46,7 @@ import {
   recordsCounted,
 } from './countedWords';
 import { earlierCopiesQuestionLines } from './earlierCopiesLines';
+import { dayAndTime, figure } from './figures';
 import { unreadObjectLines } from './unreadClassificationQuestion';
 import type { ConfigStore } from '../core/storage/ConfigStore';
 import type { WebviewStateSync } from '../bridge/WebviewStateSync';
@@ -137,7 +139,7 @@ function objectLines(objects: ReadonlyArray<{ objectApiName: string; records: nu
       vscode.l10n.t('• {0}: {1}', objectApiName, recordsCounted(records)),
     );
   if (objects.length > LISTED_IN_A_QUESTION) {
-    lines.push(vscode.l10n.t('• and {0} more', objects.length - LISTED_IN_A_QUESTION));
+    lines.push(vscode.l10n.t('• and {0} more', figure(objects.length - LISTED_IN_A_QUESTION)));
   }
   return lines;
 }
@@ -286,7 +288,7 @@ function firedLines(fired: readonly FiredOnInsert[]): string[] {
             : vscode.l10n.t('• {0}: Apex trigger {1}', entry.objectApiName, entry.name),
     );
   if (fired.length > LISTED_IN_A_QUESTION) {
-    lines.push(vscode.l10n.t('• and {0} more', fired.length - LISTED_IN_A_QUESTION));
+    lines.push(vscode.l10n.t('• and {0} more', figure(fired.length - LISTED_IN_A_QUESTION)));
   }
   return lines;
 }
@@ -460,7 +462,7 @@ function deliverabilityLines(question: {
   ];
   lines.push(...said.senders.slice(0, LISTED_IN_A_QUESTION).map(senderLine));
   if (said.senders.length > LISTED_IN_A_QUESTION) {
-    lines.push(vscode.l10n.t('• and {0} more', said.senders.length - LISTED_IN_A_QUESTION));
+    lines.push(vscode.l10n.t('• and {0} more', figure(said.senders.length - LISTED_IN_A_QUESTION)));
   }
   // A part of the automation that sends emails refused whole lists nothing,
   // which is not the same as sending nothing.
@@ -605,7 +607,7 @@ function removalRiskLines(risks: readonly ForgeRemovalRisk[]): string[] {
     );
   }
   if (risks.length > LISTED_IN_A_QUESTION) {
-    lines.push(vscode.l10n.t('• and {0} more', risks.length - LISTED_IN_A_QUESTION));
+    lines.push(vscode.l10n.t('• and {0} more', figure(risks.length - LISTED_IN_A_QUESTION)));
   }
   return lines;
 }
@@ -620,12 +622,12 @@ function readQuestion(question: ReadConfirmation): string[] {
     vscode.l10n.t(
       'This clone reads these tables of {0} with no cap per object, and each holds more than {1} records:',
       question.source,
-      question.ceiling,
+      figure(question.ceiling),
     ),
   ];
   // Names and counts alone: nothing in them to translate.
   for (const { objectApiName, rows } of question.objects.slice(0, LISTED_IN_A_QUESTION)) {
-    lines.push(`• ${objectApiName}: ${rows}`);
+    lines.push(vscode.l10n.t('• {0}: {1}', objectApiName, figure(rows)));
   }
   const rest = question.objects.slice(LISTED_IN_A_QUESTION);
   if (rest.length > 0) {
@@ -640,7 +642,7 @@ function readQuestion(question: ReadConfirmation): string[] {
   lines.push(
     vscode.l10n.t(
       'A clone of whole tables reads and writes them page by page, holding one page at a time, and reads {0} records of one object at most, saying the rest was not read; a clone of one record holds every record it reads, and reads only what its record reaches of each table. To read fewer, set Records per object on the Forge page; to read more, raise sandforge.forge.maxRecordsPerObject.',
-      question.ceiling,
+      figure(question.ceiling),
     ),
     vscode.l10n.t('Nothing has been read or written yet.'),
   );
@@ -659,24 +661,24 @@ function leavesTheOrgLines(question: WriteConfirmation): string[] {
   // them would be refused one by one, as the flow that sends fails.
   for (const over of question.emails ?? []) {
     const perRecord = over.objects
-      .map(({ objectApiName, perRecord }) => `${objectApiName} ${perRecord}`)
+      .map(({ objectApiName, perRecord }) => `${objectApiName} ${figure(perRecord)}`)
       .join(', ');
     lines.push(
       over.limit === 'SingleEmail'
         ? vscode.l10n.t(
             'These records make the flows of {0} send single emails: about {1}, more than the {2} of {3} it has left today (emails per record: {4}). Past them, a record whose flow fails in the save is refused.',
             question.org,
-            over.emails,
-            over.remaining,
-            over.max,
+            figure(over.emails),
+            figure(over.remaining),
+            figure(over.max),
             perRecord,
           )
         : vscode.l10n.t(
             'These records make the flows of {0} send workflow emails: about {1}, more than the {2} of {3} it has left today (emails per record: {4}). Past them, a record whose flow fails in the save is refused.',
             question.org,
-            over.emails,
-            over.remaining,
-            over.max,
+            figure(over.emails),
+            figure(over.remaining),
+            figure(over.max),
             perRecord,
           ),
     );
@@ -699,13 +701,13 @@ function leavesTheOrgLines(question: WriteConfirmation): string[] {
         ? vscode.l10n.t(
             'These records make the flows of {0} send single emails: about {1}. What it has left today could not be read ({2}), so whether they fit is not known.',
             question.org,
-            unread.emails,
+            figure(unread.emails),
             unread.unread,
           )
         : vscode.l10n.t(
             'These records make the flows of {0} send workflow emails: about {1}. What it has left today could not be read ({2}), so whether they fit is not known.',
             question.org,
-            unread.emails,
+            figure(unread.emails),
             unread.unread,
           ),
     );
@@ -735,23 +737,23 @@ const HOST_CHECKPOINT_WORDS: CheckpointQuestionWords = {
           'Checkpoint first: about {0}, {1}, API requests: {2}, {3} s, {4} MB on this machine, unencrypted, and no storage in the org, kept until you delete it.',
           recordsCounted(records),
           objectsCounted(objects),
-          requests,
-          seconds,
-          megabytes,
+          figure(requests),
+          figure(seconds),
+          figure(Number(megabytes)),
         )
       : vscode.l10n.t(
           'Checkpoint first: about {0}, {1}, API requests: {2}, {3} s, {4} MB on this machine, unencrypted, and no storage in the org, kept {5}.',
           recordsCounted(records),
           objectsCounted(objects),
-          requests,
-          seconds,
-          megabytes,
+          figure(requests),
+          figure(seconds),
+          figure(Number(megabytes)),
           daysCounted(keepDays),
         ),
   added: (objectApiName, reason) => vscode.l10n.t('Added: {0} — {1}', objectApiName, reason),
   notHeld: (objectApiName, reason) =>
     vscode.l10n.t('Not in the checkpoint: {0} — {1}', objectApiName, reason),
-  more: (count) => vscode.l10n.t('• and {0} more', count),
+  more: (count) => vscode.l10n.t('• and {0} more', figure(count)),
   get unknown() {
     return vscode.l10n.t(
       'What an Apex trigger, or automation that could not be read, creates as the run writes is not known: a rewind leaves those records as they are.',
@@ -776,7 +778,7 @@ function limitsLines(question: WriteConfirmation): string[] {
     lines.push(
       vscode.l10n.t(
         'They take about {0} MB of data storage. {1} does not tell the user the run writes as what it has left, so whether they fit is not known.',
-        formatMB(storage.estimateMB),
+        megabytesFigure(storage.estimateMB),
         question.org,
       ),
     );
@@ -784,7 +786,7 @@ function limitsLines(question: WriteConfirmation): string[] {
     lines.push(
       vscode.l10n.t(
         'They take about {0} MB of data storage. What {1} has left could not be read ({2}), so whether they fit is not known.',
-        formatMB(storage.estimateMB),
+        megabytesFigure(storage.estimateMB),
         question.org,
         storage.unread,
       ),
@@ -793,10 +795,10 @@ function limitsLines(question: WriteConfirmation): string[] {
     lines.push(
       vscode.l10n.t(
         'They take about {0} MB of data storage; {1} has {2} MB left of {3} MB.',
-        formatMB(storage.estimateMB),
+        megabytesFigure(storage.estimateMB),
         question.org,
-        storage.remainingMB,
-        storage.maxMB,
+        figure(storage.remainingMB),
+        figure(storage.maxMB),
       ),
     );
     // What the gate took off what the org says before it judged the rows:
@@ -806,7 +808,7 @@ function limitsLines(question: WriteConfirmation): string[] {
         vscode.l10n.t(
           'Of what {0} says it has left, about {1} MB is taken by what runs from this machine wrote to it in the last {2} minutes, or are still writing, which Salesforce has not counted yet: it is taken off what is left.',
           question.org,
-          formatMB(storage.uncountedWrites.mb),
+          megabytesFigure(storage.uncountedWrites.mb),
           UNCOUNTED_WINDOW_MINUTES,
         ),
       );
@@ -819,7 +821,7 @@ function limitsLines(question: WriteConfirmation): string[] {
         vscode.l10n.t(
           '{0} says what it has left rounded to the MB: up to {1} MB of it may be taken already, and it is taken off what is left.',
           question.org,
-          formatMB(storage.roundingMB),
+          megabytesFigure(storage.roundingMB),
         ),
       );
     }
@@ -848,21 +850,23 @@ function limitsLines(question: WriteConfirmation): string[] {
     lines.push(
       vscode.l10n.t(
         'The run takes about {0} API requests, and {1} has {2} of its {3} daily requests left: it would leave the org with less than a tenth of them.',
-        api.estimate,
+        figure(api.estimate),
         question.org,
-        api.remaining,
-        api.max,
+        figure(api.remaining),
+        figure(api.max),
       ),
     );
     const { checkpoint = 0, mute = 0, readBack = 0, deliverability = 0, fit = 0 } = api.parts ?? {};
     if (checkpoint > 0) {
-      lines.push(vscode.l10n.t('{0} of them are for the checkpoint taken first.', checkpoint));
+      lines.push(
+        vscode.l10n.t('{0} of them are for the checkpoint taken first.', figure(checkpoint)),
+      );
     }
     if (mute > 0) {
       lines.push(
         vscode.l10n.t(
           '{0} of them assign and take back the permission sets that mute the automation of the target.',
-          mute,
+          figure(mute),
         ),
       );
     }
@@ -870,16 +874,19 @@ function limitsLines(question: WriteConfirmation): string[] {
       lines.push(
         vscode.l10n.t(
           '{0} of them read back the record type the target gave the records created without one.',
-          readBack,
+          figure(readBack),
         ),
       );
     }
     if (deliverability > 0) {
       lines.push(
-        vscode.l10n.t('{0} of them read whether the target delivers its emails.', deliverability),
+        vscode.l10n.t(
+          '{0} of them read whether the target delivers its emails.',
+          figure(deliverability),
+        ),
       );
     }
-    if (fit > 0) lines.push(vscode.l10n.t('{0} of them fit the run to the storage.', fit));
+    if (fit > 0) lines.push(vscode.l10n.t('{0} of them fit the run to the storage.', figure(fit)));
   }
   // The day's API requests an Autopilot run's reads would leave its source
   // short of: often a production org, whose integrations draw on them.
@@ -888,10 +895,10 @@ function limitsLines(question: WriteConfirmation): string[] {
     lines.push(
       vscode.l10n.t(
         'The run reads the source records in about {0} API requests, and {1} has {2} of its {3} daily requests left: it would leave that org with less than a tenth of them.',
-        source.estimate,
+        figure(source.estimate),
         source.org,
-        source.remaining,
-        source.max,
+        figure(source.remaining),
+        figure(source.max),
       ),
     );
     // And what the scan and the fit read of it to make the plan, spent
@@ -902,18 +909,18 @@ function limitsLines(question: WriteConfirmation): string[] {
         scan > 0 && fit > 0
           ? vscode.l10n.t(
               'Beside them, requests of {1} the scan and the fit took to make the plan: {0}.',
-              scan + fit,
+              figure(scan + fit),
               source.org,
             )
           : scan > 0
             ? vscode.l10n.t(
                 'Beside them, requests of {1} the scan took to make the plan: {0}.',
-                scan,
+                figure(scan),
                 source.org,
               )
             : vscode.l10n.t(
                 'Beside them, requests of {1} the fit took to make the plan: {0}.',
-                fit,
+                figure(fit),
                 source.org,
               ),
       );
@@ -946,7 +953,7 @@ function allowanceLines(
 
 /** A share of the roots of each object, as a percentage of two figures. */
 function percentOf(share: number): string {
-  return String(Number((share * 100).toPrecision(2)));
+  return figure(Number((share * 100).toPrecision(2)));
 }
 
 /** The bound that held a sample, as its question says it. */
@@ -1090,11 +1097,11 @@ function sampleLines(
   const lines = [
     vscode.l10n.t(
       'The sample keeps {0} out of {1} {2} holds of these objects: about {3} MB of the {4} MB it may take.',
-      sample.rows,
+      figure(sample.rows),
       recordsCounted(sample.sourceRows),
       wholeOrg.source,
-      formatMB(sample.storageMB),
-      formatMB(sample.budgetMB),
+      megabytesFigure(sample.storageMB),
+      megabytesFigure(sample.budgetMB),
     ),
     // What the target's automation creates under its records, said apart: a
     // sample took 1.65 MB of tasks a flow opens under its contacts, and only
@@ -1103,7 +1110,7 @@ function sampleLines(
       ? [
           vscode.l10n.t(
             'Of it, about {0} MB for what the automation of the target creates under its records.',
-            formatMB(sample.automationMB),
+            megabytesFigure(sample.automationMB),
           ),
         ]
       : []),
@@ -1195,14 +1202,14 @@ function sampleLines(
       ? vscode.l10n.t('A record brings every child it has.')
       : vscode.l10n.t(
           'A record brings at most {0} children per relation, the newest; a master record brings every detail.',
-          sample.children,
+          figure(sample.children),
         ),
   );
   if (sample.leftEmpty !== undefined && sample.leftEmpty > 0) {
     lines.push(
       vscode.l10n.t(
         'Lookups written empty, their record outside the sample: {0}.',
-        sample.leftEmpty,
+        figure(sample.leftEmpty),
       ),
     );
   }
@@ -1210,7 +1217,7 @@ function sampleLines(
     lines.push(
       vscode.l10n.t(
         'Records set aside, each of which would have brought in more than a tenth of the room {1} has: {0}. The simulation names them.',
-        sample.heavyRoots,
+        figure(sample.heavyRoots),
         question.org,
       ),
     );
@@ -1220,7 +1227,7 @@ function sampleLines(
       vscode.l10n.t(
         'Objects of {0} none of whose records the sample keeps: {1}.',
         wholeOrg.source,
-        sample.noRecordDrawn,
+        figure(sample.noRecordDrawn),
       ),
     );
   }
@@ -1295,9 +1302,9 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
         vscode.l10n.t(
           'API requests of {0}, to write: about {1}; it has {2} of its {3} daily requests left.',
           question.org,
-          estimate,
-          remaining,
-          max,
+          figure(estimate),
+          figure(remaining),
+          figure(max),
         ),
       unread: () =>
         vscode.l10n.t(
@@ -1317,9 +1324,9 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
         vscode.l10n.t(
           'API requests of {0}, to read: about {1}; it has {2} of its {3} daily requests left.',
           wholeOrg.source,
-          estimate,
-          remaining,
-          max,
+          figure(estimate),
+          figure(remaining),
+          figure(max),
         ),
       unread: (_estimate, unread) =>
         vscode.l10n.t(
@@ -1339,9 +1346,9 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
     lines.push(
       vscode.l10n.t(
         'The records go in {0} Bulk API 2.0 jobs carrying {1} of them, one at a time, parents first; {2} go by REST calls of 200.',
-        bulk.jobs,
-        bulk.jobRows,
-        bulk.restRows,
+        figure(bulk.jobs),
+        figure(bulk.jobRows),
+        figure(bulk.restRows),
       ),
     );
   }
@@ -1352,15 +1359,15 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
           vscode.l10n.t(
             'Bulk API batches of {0}: about {1}; it has {2} of its {3} daily batches left.',
             question.org,
-            estimate,
-            remaining,
-            max,
+            figure(estimate),
+            figure(remaining),
+            figure(max),
           ),
         unread: (estimate) =>
           vscode.l10n.t(
             'Bulk API batches of {0}: about {1}. It did not say how many it has left today, so whether they fit is not known.',
             question.org,
-            estimate,
+            figure(estimate),
           ),
         near: () =>
           vscode.l10n.t(
@@ -1378,13 +1385,8 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
     minutes === 1
       ? vscode.l10n.t('Duration: a minute or less.')
       : minutes < 120
-        ? vscode.l10n.t('Duration: about {0} minutes.', minutes)
-        : vscode.l10n.t(
-            'Duration: about {0} hours.',
-            (Math.ceil(minutes / 6) / 10).toLocaleString(vscode.env.language, {
-              maximumFractionDigits: 1,
-            }),
-          ),
+        ? vscode.l10n.t('Duration: about {0} minutes.', figure(minutes))
+        : vscode.l10n.t('Duration: about {0} hours.', figure(Math.ceil(minutes / 6) / 10)),
   );
   const rest = wholeOrg.restObjects;
   if (rest.length > 0) {
@@ -1394,7 +1396,7 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
         ? vscode.l10n.t(
             'Written by REST rather than in Bulk API jobs, for their size or what a job cannot do: {0}, and {1} more.',
             named,
-            rest.length - LISTED_IN_A_QUESTION,
+            figure(rest.length - LISTED_IN_A_QUESTION),
           )
         : vscode.l10n.t(
             'Written by REST rather than in Bulk API jobs, for their size or what a job cannot do: {0}.',
@@ -1408,11 +1410,11 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
     lines.push(
       vscode.l10n.t(
         'Files: {0}, taking about {1} MB; {2} has {3} MB of file storage left of {4} MB.',
-        fileStorage.files,
-        formatMB(fileStorage.estimateMB),
+        figure(fileStorage.files),
+        megabytesFigure(fileStorage.estimateMB),
         question.org,
-        fileStorage.remainingMB,
-        fileStorage.maxMB,
+        figure(fileStorage.remainingMB),
+        figure(fileStorage.maxMB),
       ),
     );
     if (fileStorage.near) {
@@ -1422,7 +1424,7 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
       lines.push(
         vscode.l10n.t(
           'Files not copied, larger than the largest file the clone copies: {0}.',
-          fileStorage.overCeiling,
+          figure(fileStorage.overCeiling),
         ),
       );
     }
@@ -1437,7 +1439,7 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
         ? vscode.l10n.t(
             'Objects of managed packages, copied as any other, whose package runs its own triggers and flows as they go in, muted or not: {0}, and {1} more.',
             named,
-            managed.length - LISTED_IN_A_QUESTION,
+            figure(managed.length - LISTED_IN_A_QUESTION),
           )
         : vscode.l10n.t(
             'Objects of managed packages, copied as any other, whose package runs its own triggers and flows as they go in, muted or not: {0}.',
@@ -1448,8 +1450,9 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
   if (wholeOrg.contactPointsBlanked !== undefined && wholeOrg.contactPointsBlanked > 0) {
     lines.push(
       vscode.l10n.t(
-        'Up to {0} phone numbers are written empty: past the 10000 fictional numbers the clone gives, none is left to replace them.',
-        wholeOrg.contactPointsBlanked,
+        'Up to {0} phone numbers are written empty: past the {1} fictional numbers the clone gives, none is left to replace them.',
+        figure(wholeOrg.contactPointsBlanked),
+        figure(FICTIONAL_NUMBERS),
       ),
     );
   }
@@ -1460,19 +1463,19 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
     const fields = asIs.reduce((sum, { fields: named }) => sum + named.length, 0);
     const objects = asIs
       .slice(0, LISTED_IN_A_QUESTION)
-      .map(({ objectApiName, fields: named }) => `${objectApiName} (${named.length})`)
+      .map(({ objectApiName, fields: named }) => `${objectApiName} (${figure(named.length)})`)
       .join(', ');
     lines.push(
       asIs.length > LISTED_IN_A_QUESTION
         ? vscode.l10n.t(
             'Personal fields copied as they are, not anonymized, {0} in all, per object: {1}, and more: {2}.',
-            fields,
+            figure(fields),
             objects,
             objectsCounted(asIs.length - LISTED_IN_A_QUESTION),
           )
         : vscode.l10n.t(
             'Personal fields copied as they are, not anonymized, {0} in all, per object: {1}.',
-            fields,
+            figure(fields),
             objects,
           ),
     );
@@ -1498,6 +1501,11 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
   return lines;
 }
 
+/** A size in megabytes, rounded as the storage gate rounds it, without its unit. */
+function megabytesFigure(megabytes: number): string {
+  return figure(Number(formatMB(megabytes)));
+}
+
 /**
  * When the roots of a clone were read, as its question says it: the time of
  * day, the date before it when that was not today. As kept when it reads as
@@ -1509,11 +1517,6 @@ function readAtWords(readAt: string, now: Date): string {
   return at.toDateString() === now.toDateString()
     ? at.toLocaleTimeString(vscode.env.language, { hour: '2-digit', minute: '2-digit' })
     : dayAndTime(at);
-}
-
-/** A date with its time of day, as the editor's language writes them. */
-function dayAndTime(at: Date): string {
-  return at.toLocaleString(vscode.env.language, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /**
@@ -1540,7 +1543,7 @@ function rootsLead(
             : vscode.l10n.t('roots the query chose at {0}', at);
   return vscode.l10n.t(
     'Clone {1} records ({0}) and what they reach, from {2} to {3}: {4}, {5} ({6}).',
-    roots.count,
+    figure(roots.count),
     roots.objectApiName,
     roots.source,
     question.org,
@@ -1579,8 +1582,8 @@ function copiedAsReadLines({
     }
     const line =
       more > 0
-        ? vscode.l10n.t('• {0}: {1} and {2} more', objectApiName, named, more)
-        : `• ${objectApiName}: ${named}`;
+        ? vscode.l10n.t('• {0}: {1} and {2} more', objectApiName, named, figure(more))
+        : vscode.l10n.t('• {0}: {1}', objectApiName, named);
     lines.push(
       notRead?.includes(objectApiName)
         ? vscode.l10n.t('{0}; its other fields could not be read', line)
@@ -1588,7 +1591,7 @@ function copiedAsReadLines({
     );
   }
   if (objects.length > LISTED_IN_A_QUESTION) {
-    lines.push(vscode.l10n.t('• and {0} more', objects.length - LISTED_IN_A_QUESTION));
+    lines.push(vscode.l10n.t('• and {0} more', figure(objects.length - LISTED_IN_A_QUESTION)));
   }
   if (mayBeUnticked) {
     lines.push(
@@ -1685,10 +1688,10 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
         ? vscode.l10n.t(
             '• {0}: {1} (simulated: {2})',
             objectApiName,
-            rows,
-            simulatedRows.get(objectApiName) ?? 0,
+            figure(rows),
+            figure(simulatedRows.get(objectApiName) ?? 0),
           )
-        : `• ${objectApiName}: ${rows}`,
+        : vscode.l10n.t('• {0}: {1}', objectApiName, figure(rows)),
     );
   }
   const rest = question.objects.slice(LISTED_IN_A_QUESTION);
@@ -1989,7 +1992,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       vscode.l10n.t(
         'Not counted, the contact roles the platform writes itself with the opportunities the sync creates, for their contact, which the sync links to and does not send: {0}.',
-        question.rolesLinked,
+        figure(question.rolesLinked),
       ),
     );
   }
@@ -1997,7 +2000,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       vscode.l10n.t(
         'Not counted, the relations the platform makes itself with the contacts the sync creates, for their account, which the sync links to and does not send: {0}.',
-        question.relationsLinked,
+        figure(question.relationsLinked),
       ),
     );
   }
@@ -2005,7 +2008,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       vscode.l10n.t(
         'Not counted, the prices of products the target org already prices in the same price book, which the sync links to the ones it holds and does not write: {0}.',
-        question.pricesLinked,
+        figure(question.pricesLinked),
       ),
     );
   }
@@ -2013,7 +2016,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       vscode.l10n.t(
         'Not counted, the contacts the platform writes itself with their person account, which the sync links to and does not send: {0}.',
-        question.personContactsLinked,
+        figure(question.personContactsLinked),
       ),
     );
   }
@@ -2021,7 +2024,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       vscode.l10n.t(
         'Of them, written by an update or an upsert over records {1} holds: up to {0}. The values those hold are read and kept on this machine first, and removing the run puts them back.',
-        question.overwrites,
+        figure(question.overwrites),
         question.org,
       ),
     );
@@ -2030,7 +2033,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       vscode.l10n.t(
         'Of them, lookups left by earlier runs, on records they created without one, which the sync updates to set it: up to {0}.',
-        question.owedLookups,
+        figure(question.owedLookups),
       ),
     );
   }
@@ -2041,7 +2044,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       lines.push(
         vscode.l10n.t(
           'It also deletes records of {1} that the source deleted, up to {0}. Removing the run brings them back from the recycle bin.',
-          records,
+          figure(records),
           question.org,
         ),
       );
@@ -2049,10 +2052,12 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       lines.push(
         vscode.l10n.t(
           'It also deletes records of {1} that the source deleted, up to {0}. Removing the run brings them back from the recycle bin, but up to {2} of them ({3}): Salesforce restores none that is deleted before a record it hangs from or names, deleted too. Export those first to keep them.',
-          records,
+          figure(records),
           question.org,
-          notComingBack.reduce((sum, { rows }) => sum + rows, 0),
-          notComingBack.map(({ objectApiName, rows }) => `${objectApiName}: ${rows}`).join(', '),
+          figure(notComingBack.reduce((sum, { rows }) => sum + rows, 0)),
+          notComingBack
+            .map(({ objectApiName, rows }) => `${objectApiName} ${figure(rows)}`)
+            .join(', '),
         ),
       );
     }
@@ -2077,7 +2082,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       lines.push(
         vscode.l10n.t(
           'Relations of contacts to other accounts go for good with them, up to {0}: Salesforce restores none of them from the recycle bin. Removing the run makes each again, with its role and its dates, under a new Id.',
-          relationsMadeAgain,
+          figure(relationsMadeAgain),
         ),
       );
     }
@@ -2100,7 +2105,10 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   }
   if (question.largeVolume !== undefined) {
     lines.push(
-      vscode.l10n.t('More than {0} records is a large volume for this org.', question.largeVolume),
+      vscode.l10n.t(
+        'More than {0} records is a large volume for this org.',
+        figure(question.largeVolume),
+      ),
     );
   }
   // Counted in, where the gate could not tell them: said, as the command
@@ -2111,11 +2119,11 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       before === true
         ? vscode.l10n.t(
             'Of them, the contact roles the platform may have written with their opportunity, for its contact, in the run this one takes up, which the clone links to and does not send: up to {0}.',
-            rows,
+            figure(rows),
           )
         : vscode.l10n.t(
             'Of them, the contact roles the platform may write itself with their opportunity, for its contact, which the clone links to and does not send: up to {0}.',
-            rows,
+            figure(rows),
           ),
     );
   }
@@ -2123,7 +2131,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       vscode.l10n.t(
         'Of the price book entries, up to {0} are counted that the clone may read as it writes them: a price in the currency of the record its lines belong to, which the source holds beside the one read.',
-        question.pricesForLines,
+        figure(question.pricesForLines),
       ),
     );
   }
@@ -2132,8 +2140,8 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       vscode.l10n.t(
         'Of them, up to {0} from outside the run, each brought along for a record that cannot be written without it: {1}.',
-        question.missingParents.reduce((sum, { rows }) => sum + rows, 0),
-        question.missingParents.map((o) => `${o.objectApiName} ${o.rows}`).join(', '),
+        figure(question.missingParents.reduce((sum, { rows }) => sum + rows, 0)),
+        question.missingParents.map((o) => `${o.objectApiName} (${figure(o.rows)})`).join(', '),
       ),
     );
   }
@@ -2170,7 +2178,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       vscode.l10n.t(
         '{1} records ({0}) may already be in {2}: the call that sent them was never answered, and nothing in {2} says for certain whether it took them. Execute writes them all the same, and each may then be there twice.',
-        rows,
+        figure(rows),
         objectApiName,
         question.org,
       ),
@@ -2202,7 +2210,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       vscode.l10n.t(
         'Stopped at the cap of Records per object ({0}) for {1}: the source holds more, which are not cloned. Raise it to clone them.',
-        question.capped.perObject,
+        figure(question.capped.perObject),
         question.capped.objects.join(', '),
       ),
     );
@@ -2229,22 +2237,21 @@ function jobUnderwayLine(
     if (job.minutesLeft === undefined) return undefined;
     return vscode.l10n.t(
       '{1} records ({0}) went in Bulk API job {2}, which {3} holds open with {4} of its rows processed: the run stopped before it closed it, and closed, it would still write them. Resume again in about {5}: the job is then aborted if it is still open, and the records written. Execute writes them now all the same, and each may then be there twice.',
-      job.rows,
+      figure(job.rows),
       job.objectApiName,
       job.jobId,
       org,
-      job.processed,
+      figure(job.processed),
       minutesCounted(job.minutesLeft),
     );
   }
   return vscode.l10n.t(
-    '{1} records ({0}) went in Bulk API job {2}, which {3} is still writing ({4}, {5} of its rows processed). Resume again once it has ended, in a minute or two: the resume then reads what the job wrote. Execute writes them now all the same, and each may then be there twice.',
-    job.rows,
+    '{1} records ({0}) went in Bulk API job {2}, which {3} is still writing ({4} of its rows processed). Resume again once it has ended, in a minute or two: the resume then reads what the job wrote. Execute writes them now all the same, and each may then be there twice.',
+    figure(job.rows),
     job.objectApiName,
     job.jobId,
     org,
-    job.state,
-    job.processed,
+    figure(job.processed),
   );
 }
 
@@ -2257,7 +2264,7 @@ function rehearsalQuestion(question: RehearsalConfirmation): string[] {
   const lines = [
     vscode.l10n.t(
       'This rehearsal creates {0} out of {1} this clone would create in {2}, and rolls each call back whole.',
-      question.sampled,
+      figure(question.sampled),
       recordsCounted(question.rows),
       question.org,
     ),
@@ -2266,15 +2273,15 @@ function rehearsalQuestion(question: RehearsalConfirmation): string[] {
     lines.push(
       vscode.l10n.t(
         'It also makes {0} of the updates the clone makes after its inserts, each in the call that creates its record.',
-        question.updates,
+        figure(question.updates),
       ),
     );
   }
   lines.push(
     vscode.l10n.t(
       'It costs {0} composite API calls, {1} at most if a call stops at a refused record.',
-      question.calls,
-      question.maxCalls,
+      figure(question.calls),
+      figure(question.maxCalls),
     ),
   );
   if (question.fired.length > 0) {

@@ -8,6 +8,7 @@
 
 import * as vscode from 'vscode';
 import type { WriteConfirmation } from '../core/precheck/ProductionGuard';
+import { figure } from './figures';
 
 /** Several files a run could not read, told as one: how many, the first, and why it could not. */
 const SEVERAL = /^(\d+) files, (.+?) the first: (.+)$/s;
@@ -47,7 +48,9 @@ export function earlierCopiesQuestionLines(
   const { startedAt, objects, takeBack, unread } = earlierCopies;
   const at = new Date(startedAt);
   const started = Number.isNaN(at.getTime()) ? startedAt : saidAt(at);
-  const left = objects.map(({ objectApiName, count }) => `${objectApiName} (${count})`).join(', ');
+  const left = objects
+    .map(({ objectApiName, count }) => `${objectApiName} (${figure(count)})`)
+    .join(', ');
   const lines = [
     module === 'autopilot'
       ? vscode.l10n.t(

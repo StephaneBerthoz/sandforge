@@ -84,7 +84,10 @@ function createMockContext(
 const configValues = vi.hoisted(() => ({ map: new Map<string, unknown>() }));
 
 /** The `l10n` bundle of the display language a test runs in; empty is English. */
-const displayLanguage = vi.hoisted(() => ({ bundle: {} as Record<string, string> }));
+const displayLanguage = vi.hoisted(() => ({
+  code: 'en',
+  bundle: {} as Record<string, string>,
+}));
 
 /**
  * `window.showInformationMessage`: its thenable settles only when the
@@ -93,7 +96,12 @@ const displayLanguage = vi.hoisted(() => ({ bundle: {} as Record<string, string>
 const showInformationMessage = vi.hoisted(() => vi.fn(() => new Promise<undefined>(() => {})));
 
 vi.mock('vscode', () => ({
-  env: { isTelemetryEnabled: false },
+  env: {
+    isTelemetryEnabled: false,
+    get language() {
+      return displayLanguage.code;
+    },
+  },
   workspace: {
     getConfiguration: () => ({
       get: (key: string, fallback: unknown) =>
@@ -403,6 +411,7 @@ describe('services', () => {
     afterEach(() => {
       configValues.map.clear();
       displayLanguage.bundle = {};
+      displayLanguage.code = 'en';
     });
 
     /** The default the manifest declares for sandforge.ai.tokenBudgetMaxPerSession. */
@@ -473,6 +482,7 @@ describe('services', () => {
         const readJson = (file: string): Record<string, string> =>
           JSON.parse(readFileSync(join(__dirname, '..', file), 'utf8')) as Record<string, string>;
         displayLanguage.bundle = readJson(`l10n/bundle.l10n${suffix}.json`);
+        displayLanguage.code = locale;
         const paletteTitle = readJson(`package.nls${suffix}.json`)['command.resetTokenBudget'];
         configValues.map.set('tokenBudgetMaxPerSession', 1_000);
         const services = createServices(createMockContext());
@@ -492,7 +502,16 @@ describe('services', () => {
         const message = await refused.catch((err: Error) => err.message);
         expect(paletteTitle).toMatch(/^SandForge/);
         expect(message).toContain(paletteTitle);
-        expect(message).toContain('1200/1000');
+        // Spanish alone writes four digits with nothing between them.
+        const figures = {
+          en: '1,200/1,000',
+          fr: '1\u202f200/1\u202f000',
+          de: '1.200/1.000',
+          es: '1200/1000',
+          ja: '1,200/1,000',
+          'pt-br': '1.200/1.000',
+        }[locale];
+        expect(message).toContain(figures);
       },
     );
 

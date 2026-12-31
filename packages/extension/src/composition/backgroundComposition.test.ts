@@ -7,7 +7,11 @@ import { join } from 'node:path';
 // string up in a bundle, fall back to it, then interpolate `{0}`. The bundle
 // carries a single entry so the action label of the production modal is
 // genuinely translated while the rest stays English and readable.
-const l10nBundle = vi.hoisted(() => ({ current: {} as Record<string, string> }));
+const l10nBundle = vi.hoisted(() => ({
+  current: {} as Record<string, string>,
+  /** What `vscode.env.language` says, which figures and dates are written in. */
+  language: undefined as string | undefined,
+}));
 
 /** The folders open in the window, which a test sets: none by default. */
 const openFolders = vi.hoisted(() => ({
@@ -30,7 +34,12 @@ vi.mock('vscode', () => ({
       return { scheme: base.scheme, fsPath, path: fsPath };
     },
   },
-  env: { clipboard: { writeText: vi.fn() } },
+  env: {
+    clipboard: { writeText: vi.fn() },
+    get language() {
+      return l10nBundle.language;
+    },
+  },
   l10n: {
     t: (message: string, ...args: unknown[]): string =>
       (l10nBundle.current[message] ?? message).replace(/\{(\d+)\}/g, (_m, i: string) =>
@@ -198,6 +207,7 @@ describe('production confirmation modal (localized)', () => {
   beforeEach(() => {
     vi.mocked(vscode.window.showWarningMessage).mockReset();
     l10nBundle.current = {};
+    l10nBundle.language = undefined;
   });
 
   it('ends, once its operation settles, a run noted as begun whose end its path never noted', async () => {
@@ -508,6 +518,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
   beforeEach(() => {
     vi.mocked(vscode.window.showWarningMessage).mockReset();
     l10nBundle.current = {};
+    l10nBundle.language = undefined;
   });
 
   it('names each flow and trigger that fires as the clone inserts, and what keeps flows quiet', () => {
@@ -731,10 +742,10 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       ceiling: 50_000,
     };
     expect(runQuestionDetail(read).split('\n')).toEqual([
-      'This clone reads these tables of UAT with no cap per object, and each holds more than 50000 records:',
-      '• Task: 2400000',
-      '• EmailMessage: 80000',
-      'A clone of whole tables reads and writes them page by page, holding one page at a time, and reads 50000 records of one object at most, saying the rest was not read; a clone of one record holds every record it reads, and reads only what its record reaches of each table. To read fewer, set Records per object on the Forge page; to read more, raise sandforge.forge.maxRecordsPerObject.',
+      'This clone reads these tables of UAT with no cap per object, and each holds more than 50,000 records:',
+      '• Task: 2,400,000',
+      '• EmailMessage: 80,000',
+      'A clone of whole tables reads and writes them page by page, holding one page at a time, and reads 50,000 records of one object at most, saying the rest was not read; a clone of one record holds every record it reads, and reads only what its record reaches of each table. To read fewer, set Records per object on the Forge page; to read more, raise sandforge.forge.maxRecordsPerObject.',
       'Nothing has been read or written yet.',
     ]);
 
@@ -751,10 +762,10 @@ describe("a run's questions, in the production confirmation's modal (localized)"
 
   it('lists the records per object, the setting the total is past, and the storage they take', () => {
     expect(runQuestionDetail(write).split('\n')).toEqual([
-      'This clone is about to write 2401 records to DEV:',
-      '• Contact: 2400',
+      'This clone is about to write 2,401 records to DEV:',
+      '• Contact: 2,400',
       '• Account: 1',
-      'That is more than 2000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
+      'That is more than 2,000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been read, and nothing has been written yet.',
     ]);
@@ -777,8 +788,8 @@ describe("a run's questions, in the production confirmation's modal (localized)"
         .split('\n')
         .slice(0, 3),
     ).toEqual([
-      `Clone Account records (37) and what they reach, from SRC to DEV: 2401 records, 2 objects (roots of the simulation of ${at}).`,
-      '• Contact: 2400',
+      `Clone Account records (37) and what they reach, from SRC to DEV: 2,401 records, 2 objects (roots of the simulation of ${at}).`,
+      '• Contact: 2,400',
       '• Account: 1',
     ]);
     expect(runQuestionDetail({ ...write, roots: { ...roots, from: 'retried' } })).toContain(
@@ -796,7 +807,25 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     );
   });
 
+  it('writes the figures of a question as its language does, a colon after each object too', () => {
+    l10nBundle.language = 'fr';
+    l10nBundle.current = JSON.parse(
+      readFileSync(join(__dirname, '..', '..', 'l10n', 'bundle.l10n.fr.json'), 'utf8'),
+    ) as Record<string, string>;
+    const lines = runQuestionDetail({
+      ...write,
+      storage: { estimateMB: 0.05, maxMB: 10_240, remainingMB: 4_321, near: false },
+    })
+      .replace(/[\u00a0\u202f]/gu, ' ')
+      .split('\n');
+    expect(lines).toContain('• Contact : 2 400');
+    expect(lines).toContain(
+      'Ils occupent environ 0,05 Mo de stockage de données ; il reste à DEV 4 321 Mo sur 10 240 Mo.',
+    );
+  });
+
   it('says the roots in the language of the question, from the shipped bundle', () => {
+    l10nBundle.language = 'fr';
     l10nBundle.current = JSON.parse(
       readFileSync(join(__dirname, '..', '..', 'l10n', 'bundle.l10n.fr.json'), 'utf8'),
     ) as Record<string, string>;
@@ -811,7 +840,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       },
     }).split('\n');
     expect(lines[0]).toBe(
-      'Cloner des enregistrements Account (37) et ce qu’ils atteignent, de SRC vers DEV : 2401 enregistrements, 2 objets (enregistrements nommés un à un).',
+      'Cloner des enregistrements Account (37) et ce qu’ils atteignent, de SRC vers DEV : 2\u202f401 enregistrements, 2 objets (enregistrements nommés un à un).',
     );
   });
 
@@ -845,10 +874,10 @@ describe("a run's questions, in the production confirmation's modal (localized)"
   it("asks an Autopilot run's question as its own, of records counted and not yet read", async () => {
     const autopilot: WriteConfirmation = { ...write, module: 'autopilot', counted: true };
     expect(runQuestionDetail(autopilot).split('\n')).toEqual([
-      'This Autopilot run is about to write 2401 records to DEV:',
-      '• Contact: 2400',
+      'This Autopilot run is about to write 2,401 records to DEV:',
+      '• Contact: 2,400',
       '• Account: 1',
-      'That is more than 2000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
+      'That is more than 2,000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been counted, and nothing has been read or written yet.',
     ]);
@@ -898,8 +927,8 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       owedLookups: 4,
     };
     expect(runQuestionDetail(sync).split('\n')).toEqual([
-      'This sync is about to write 2401 records to DEV:',
-      '• Contact: 2400',
+      'This sync is about to write 2,401 records to DEV:',
+      '• Contact: 2,400',
       '• Account: 1',
       'Not counted: 40 records copied by an earlier run of this configuration, still in the target, which the sync leaves as is.',
       'Not counted: 2 records linked by an earlier run of this configuration to what the target held, which the sync leaves as is.',
@@ -910,7 +939,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'Not counted, the prices of products the target org already prices in the same price book, which the sync links to the ones it holds and does not write: 6.',
       'Not counted, the contacts the platform writes itself with their person account, which the sync links to and does not send: 70.',
       'Of them, lookups left by earlier runs, on records they created without one, which the sync updates to set it: up to 4.',
-      'That is more than 2000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
+      'That is more than 2,000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been counted, and nothing has been read or written yet.',
     ]);
@@ -934,7 +963,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     };
     const LINE =
       'It also deletes records of DEV that the source deleted, up to 12. Removing the run brings ' +
-      'them back from the recycle bin, but up to 3 of them (Case: 2, Opportunity: 1): Salesforce ' +
+      'them back from the recycle bin, but up to 3 of them (Case 2, Opportunity 1): Salesforce ' +
       'restores none that is deleted before a record it hangs from or names, deleted too. Export ' +
       'those first to keep them.';
     const sync: WriteConfirmation = { ...write, module: 'sync', counted: true, deletions };
@@ -1050,23 +1079,23 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     };
 
     expect(runQuestionDetail(wholeOrg).split('\n')).toEqual([
-      'This clone copies all the data of PROD into DEV: 3 objects, 12330 records.',
-      '• Big__c: 12000',
+      'This clone copies all the data of PROD into DEV: 3 objects, 12,330 records.',
+      '• Big__c: 12,000',
       '• Contact: 300',
       '• ns__Widget__c: 30',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'Left out: 2 objects, empty or unreadable in PROD, missing from DEV, or that the API cannot create or a removal cannot delete there, setup, history, sharing and system objects among them. Review names them.',
-      'API requests of DEV, to write: about 40; it has 9000 of its 100000 daily requests left.',
+      'API requests of DEV, to write: about 40; it has 9,000 of its 100,000 daily requests left.',
       'That would leave DEV with less than a tenth of its daily requests.',
       'What PROD has left of its daily API requests could not be read (INSUFFICIENT_ACCESS), so whether the reads fit is not known.',
-      'The records go in 2 Bulk API 2.0 jobs carrying 12000 of them, one at a time, parents first; 330 go by REST calls of 200.',
-      'Bulk API batches of DEV: about 2; it has 14000 of its 15000 daily batches left.',
+      'The records go in 2 Bulk API 2.0 jobs carrying 12,000 of them, one at a time, parents first; 330 go by REST calls of 200.',
+      'Bulk API batches of DEV: about 2; it has 14,000 of its 15,000 daily batches left.',
       'Duration: about 2.5 hours.',
       'Written by REST rather than in Bulk API jobs, for their size or what a job cannot do: Contact, ns__Widget__c.',
-      'Files: 40, taking about 300 MB; DEV has 1900 MB of file storage left of 2000 MB.',
+      'Files: 40, taking about 300 MB; DEV has 1,900 MB of file storage left of 2,000 MB.',
       'Files not copied, larger than the largest file the clone copies: 2.',
       'Objects of managed packages, copied as any other, whose package runs its own triggers and flows as they go in, muted or not: ns__Widget__c.',
-      'Up to 4 phone numbers are written empty: past the 10000 fictional numbers the clone gives, none is left to replace them.',
+      'Up to 4 phone numbers are written empty: past the 10,000 fictional numbers the clone gives, none is left to replace them.',
       'Personal fields copied as they are, not anonymized, 3 in all, per object: Contact (3).',
       'Email addresses and phone numbers among them are neutralized all the same: they reach no one.',
       'Records whose owner is inactive in DEV are written with you as their owner, unless you hold Update Records with Inactive Owners; owners mapped under Review → Controls come first.',
@@ -1142,11 +1171,11 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     };
 
     expect(runQuestionDetail(sampled).split('\n')).toEqual([
-      'This clone copies a sample of PROD into DEV: 2 objects, 1812 records.',
-      '• Case: 1100',
+      'This clone copies a sample of PROD into DEV: 2 objects, 1,812 records.',
+      '• Case: 1,100',
       '• Account: 712',
       'They take about 3.5 MB of data storage; DEV has 5 MB left of 5 MB.',
-      'The sample keeps 1812 out of 1284330 records PROD holds of these objects: about 3.5 MB of the 3.6 MB it may take.',
+      'The sample keeps 1,812 out of 1,284,330 records PROD holds of these objects: about 3.5 MB of the 3.6 MB it may take.',
       'Drawn with seed 1, spread over the org: 0.41 % of the roots of each object, with the records they reach; held by the data storage DEV has left.',
       'Drawn by the simulation 8 minutes before; the run takes up its plan.',
       'A record outside the sample that an optional lookup names is copied, without its children.',
@@ -1155,8 +1184,8 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'Records set aside, each of which would have brought in more than a tenth of the room DEV has: 1. The simulation names them.',
       'Objects of PROD none of whose records the sample keeps: 1.',
       'Copied whole as asked: Region__c.',
-      'API requests of DEV, to write: about 40; it has 9000 of its 100000 daily requests left.',
-      'API requests of PROD, to read: about 12; it has 9000 of its 100000 daily requests left.',
+      'API requests of DEV, to write: about 40; it has 9,000 of its 100,000 daily requests left.',
+      'API requests of PROD, to read: about 12; it has 9,000 of its 100,000 daily requests left.',
       'Duration: a minute or less.',
       'Written by REST rather than in Bulk API jobs, for their size or what a job cannot do: Case, Account.',
       'Records whose owner is inactive in DEV are written with you as their owner, unless you hold Update Records with Inactive Owners; owners mapped under Review → Controls come first.',
@@ -1373,11 +1402,11 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     expect(
       runQuestionDetail({ ...write, module: 'sync', counted: true, overwrites: 2400 }).split('\n'),
     ).toEqual([
-      'This sync is about to write 2401 records to DEV:',
-      '• Contact: 2400',
+      'This sync is about to write 2,401 records to DEV:',
+      '• Contact: 2,400',
       '• Account: 1',
-      'Of them, written by an update or an upsert over records DEV holds: up to 2400. The values those hold are read and kept on this machine first, and removing the run puts them back.',
-      'That is more than 2000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
+      'Of them, written by an update or an upsert over records DEV holds: up to 2,400. The values those hold are read and kept on this machine first, and removing the run puts them back.',
+      'That is more than 2,000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been counted, and nothing has been read or written yet.',
     ]);
@@ -1398,15 +1427,15 @@ describe("a run's questions, in the production confirmation's modal (localized)"
         ],
       }).split('\n'),
     ).toEqual([
-      'This sync is about to write 2401 records to DEV:',
-      '• Contact: 2400',
+      'This sync is about to write 2,401 records to DEV:',
+      '• Contact: 2,400',
       '• Account: 1',
       'Left out: Case, 120 records: the user the sync writes as may not create its records in DEV.',
       'Left out: Invoice__c, 8 records: DEV has no such object, or the user the sync writes as cannot see it.',
       'Left out: Asset, 3 records: the user the sync writes as may not edit its records in DEV.',
       'Left out: Order, 2 records: DEV did not describe it, so what it takes could not be told.',
       'Left out: Lead, 4 records: its upsert matches on Company, neither an External ID nor an idLookup field in DEV.',
-      'That is more than 2000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
+      'That is more than 2,000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been counted, and nothing has been read or written yet.',
     ]);
@@ -1493,8 +1522,8 @@ describe("a run's questions, in the production confirmation's modal (localized)"
         counted: true,
       }).split('\n'),
     ).toEqual([
-      'This clone is about to write 2401 records to DEV:',
-      '• Contact: 2400',
+      'This clone is about to write 2,401 records to DEV:',
+      '• Contact: 2,400',
       '• Account: 1',
       'Not counted: 900 records written by the run it retries or resumes, which it links to and does not write again.',
       'Not counted: Opportunity, 75 records, held back for a record type closed to the user the run writes as.',
@@ -1507,7 +1536,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'Not counted: Event, 2 records, copies of an event in the calendars of the users it invites: Salesforce makes one for each user invited in the target.',
       'Not counted: Event, 5 records, copies of an event in the calendars of the users it invites. The run invites no user in the target: to invite them, clone EventRelation with the events, and keep the same owners.',
       'Not counted: Task, 1 record of a series, whose occurrences the run writes on their own: Salesforce would make them a second time.',
-      'That is more than 2000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
+      'That is more than 2,000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been counted, and nothing has been read or written yet.',
     ]);
@@ -1701,12 +1730,12 @@ describe("a run's questions, in the production confirmation's modal (localized)"
         },
       }).split('\n'),
     ).toEqual([
-      'This clone is about to write 2401 records to DEV:',
-      '• Contact: 2400 (simulated: 36)',
+      'This clone is about to write 2,401 records to DEV:',
+      '• Contact: 2,400 (simulated: 36)',
       '• Account: 1 (simulated: 1)',
       'The last simulation of this clone, 12 minutes ago, counted 37 records to write.',
       'This clone writes far more than that: what it reads may have widened since, by a deeper discovery, a parent added to its graph, a cap raised or a filter taken off. Simulate it again to see where the records come from.',
-      'That is more than 2000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
+      'That is more than 2,000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been read, and nothing has been written yet.',
     ]);
@@ -1721,7 +1750,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
     expect(near).toContain('• Account: 1 (simulated: 0)');
     expect(near).toContain(
-      'The last simulation of this clone, 3 minutes ago, counted 2400 records to write.',
+      'The last simulation of this clone, 3 minutes ago, counted 2,400 records to write.',
     );
     expect(near.join('\n')).not.toContain('far more');
     expect(runQuestionDetail(write)).not.toContain('simulat');
@@ -1792,7 +1821,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     ];
 
     expect(runQuestionDetail({ ...write, missingParents }).split('\n')).toContain(
-      'Of them, up to 3 from outside the run, each brought along for a record that cannot be written without it: Contact 2, Account 1.',
+      'Of them, up to 3 from outside the run, each brought along for a record that cannot be written without it: Contact (2), Account (1).',
     );
     expect(runQuestionDetail(write)).not.toContain('brought along');
   });
@@ -1887,7 +1916,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
 
     expect(lines.slice(-3)).toEqual([
-      'Case records (2522) went in Bulk API job 750000000000001AAA, which DEV holds open with 0 of its rows processed: the run stopped before it closed it, and closed, it would still write them. Resume again in about 47 minutes: the job is then aborted if it is still open, and the records written. Execute writes them now all the same, and each may then be there twice.',
+      'Case records (2,522) went in Bulk API job 750000000000001AAA, which DEV holds open with 0 of its rows processed: the run stopped before it closed it, and closed, it would still write them. Resume again in about 47 minutes: the job is then aborted if it is still open, and the records written. Execute writes them now all the same, and each may then be there twice.',
       'Contact records (1) may already be in DEV: the call that sent them was never answered, and nothing in DEV says for certain whether it took them. Execute writes them all the same, and each may then be there twice.',
       'The records have been read, and nothing has been written yet.',
     ]);
@@ -1910,7 +1939,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
 
     expect(lines.slice(-2)).toEqual([
-      'Case records (2520) went in Bulk API job 750000000000001AAA, which DEV is still writing (InProgress, 800 of its rows processed). Resume again once it has ended, in a minute or two: the resume then reads what the job wrote. Execute writes them now all the same, and each may then be there twice.',
+      'Case records (2,520) went in Bulk API job 750000000000001AAA, which DEV is still writing (800 of its rows processed). Resume again once it has ended, in a minute or two: the resume then reads what the job wrote. Execute writes them now all the same, and each may then be there twice.',
       'The records have been read, and nothing has been written yet.',
     ]);
   });
@@ -1934,7 +1963,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       largeVolume: 50_000,
       storage: { estimateMB: 9, maxMB: 200, remainingMB: 10, near: true },
     });
-    expect(near).toContain('More than 50000 records is a large volume for this org.');
+    expect(near).toContain('More than 50,000 records is a large volume for this org.');
     expect(near).toContain(
       'That is more than 80% of what is left. Salesforce counts storage a while after a load, so less may be left than it says.',
     );
@@ -2035,13 +2064,13 @@ describe("a run's questions, in the production confirmation's modal (localized)"
         apiRequests: { estimate: 20, remaining: 900, max: 15_000 },
       }).split('\n'),
     ).toEqual([
-      'This seed is about to write 2401 records to DEV:',
-      '• Contact: 2400',
+      'This seed is about to write 2,401 records to DEV:',
+      '• Contact: 2,400',
       '• Account: 1',
       'These records make the flows of DEV send single emails: about 40. What it has left today could not be read (INSUFFICIENT_ACCESS), so whether they fit is not known.',
       'They take about 4.69 MB of data storage. What DEV has left could not be read (INSUFFICIENT_ACCESS), so whether they fit is not known.',
       'DEV gives its limits only to a user with View Setup and Configuration: the user SandForge connects as may not have it.',
-      'The run takes about 20 API requests, and DEV has 900 of its 15000 daily requests left: it would leave the org with less than a tenth of them.',
+      'The run takes about 20 API requests, and DEV has 900 of its 15,000 daily requests left: it would leave the org with less than a tenth of them.',
       'The records have been counted, and nothing has been read or written yet.',
     ]);
   });
@@ -2058,7 +2087,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
 
     expect(lines).toContain(
-      'The run reads the source records in about 13 API requests, and PROD has 20 of its 15000 daily requests left: it would leave that org with less than a tenth of them.',
+      'The run reads the source records in about 13 API requests, and PROD has 20 of its 15,000 daily requests left: it would leave that org with less than a tenth of them.',
     );
   });
 
@@ -2073,7 +2102,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
         sourceApiRequests: { org: 'PROD', estimate: 13, remaining: 20, max: 15_000, readBefore },
       }).split('\n');
     const sourceLine =
-      'The run reads the source records in about 13 API requests, and PROD has 20 of its 15000 daily requests left: it would leave that org with less than a tenth of them.';
+      'The run reads the source records in about 13 API requests, and PROD has 20 of its 15,000 daily requests left: it would leave that org with less than a tenth of them.';
 
     for (const [readBefore, line] of [
       [{ scan: 13 }, 'Beside them, requests of PROD the scan took to make the plan: 13.'],
@@ -2140,14 +2169,14 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       const lines = runQuestionDetail(asked).split('\n');
 
       expect(lines.slice(3)).toEqual([
-        'That is more than 2000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
+        'That is more than 2,000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
         'These records make the flows of DEV send single emails: about 72, more than the 15 of 15 it has left today (emails per record: Contact 2). Past them, a record whose flow fails in the save is refused.',
         'Checkpoint first: about 38 records, 3 objects, API requests: 68, 44 s, 2.2 MB on this machine, unencrypted, and no storage in the org, kept 7 days.',
         "Added: Task — The target's flow 'Contact welcome' creates Task records as Contact records go in.",
         'Not in the checkpoint: FeedItem — Chatter posts are not held. A rewind leaves its records as they are.',
         'What an Apex trigger, or automation that could not be read, creates as the run writes is not known: a rewind leaves those records as they are.',
         'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
-        'The run takes about 1400 API requests, and DEV has 1500 of its 15000 daily requests left: it would leave the org with less than a tenth of them.',
+        'The run takes about 1,400 API requests, and DEV has 1,500 of its 15,000 daily requests left: it would leave the org with less than a tenth of them.',
         '68 of them are for the checkpoint taken first.',
         '2 of them read back the record type the target gave the records created without one.',
         'The records have been read, and nothing has been written yet.',
@@ -2327,6 +2356,7 @@ describe('restore confirmation for an org a refresh replaced (localized)', () =>
   beforeEach(() => {
     vi.mocked(vscode.window.showWarningMessage).mockReset();
     l10nBundle.current = {};
+    l10nBundle.language = undefined;
   });
 
   it('asks in a modal naming the org and both org ids, and restores on the translated label', async () => {
@@ -2407,6 +2437,7 @@ describe('the dialogs a checkpoint’s Export… and Import… pick their file i
     vi.mocked(vscode.window.showSaveDialog).mockReset();
     vi.mocked(vscode.window.showOpenDialog).mockReset();
     l10nBundle.current = {};
+    l10nBundle.language = undefined;
   });
 
   it('asks where to save in the home folder, the name suggested, offering checkpoint files, and gives the path picked', async () => {
@@ -2477,6 +2508,7 @@ describe('the dialog Browse… on the Migration page picks an export.json in (lo
     vi.mocked(vscode.window.showOpenDialog).mockReset();
     openFolders.workspaceFolders = undefined;
     l10nBundle.current = {};
+    l10nBundle.language = undefined;
   });
 
   it('asks for one file, export.json files first and every file offered, and gives its path', async () => {
@@ -2556,6 +2588,7 @@ describe('wireBackgroundNotifications', () => {
     vi.mocked(vscode.window.showInformationMessage).mockReset();
     vi.mocked(vscode.window.showInformationMessage).mockResolvedValue(undefined as never);
     l10nBundle.current = {};
+    l10nBundle.language = undefined;
   });
 
   it.each([
@@ -2679,6 +2712,7 @@ describe("a run's question on the emails the target delivers (localized)", () =>
   beforeEach(() => {
     vi.mocked(vscode.window.showWarningMessage).mockReset();
     l10nBundle.current = {};
+    l10nBundle.language = undefined;
   });
 
   it('says first what the org delivers, who sends it and where it goes, before the daily limits', () => {

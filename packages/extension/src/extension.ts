@@ -45,6 +45,7 @@ import {
   wireOfflineNotifications,
   wireOfflineReplay,
 } from './composition/backgroundComposition';
+import { dayAndTime, figure, figuresOf } from './composition/figures';
 import { confirmUnreadClassification } from './composition/unreadClassificationQuestion';
 import {
   initForgeComposition,
@@ -340,7 +341,7 @@ export function activate(context: vscode.ExtensionContext): void {
     // Settings' Diagnostics opens the log its errors are written to.
     showLog: () => outputChannel.show(true),
     localesDir,
-    say: (text, args = {}) => vscode.l10n.t(text, args),
+    say: (text, args = {}) => vscode.l10n.t(text, figuresOf(args)),
   });
   // The runs on a sandbox refreshed since it was registered, under the id the
   // command lines read of it.
@@ -364,9 +365,9 @@ export function activate(context: vscode.ExtensionContext): void {
         kind === 'Seed'
           ? vscode.l10n.t(
               'SandForge: the record of a Seed run started {0} in {1}, whose {2} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. What it left is kept without its ids: this line lists every record created there since that day, its own among them, and deletes nothing: {3}',
-              run.startedAt,
+              dayAndTime(run.startedAt),
               org,
-              records,
+              figure(records),
               panelCleanupLine(droppedOf(run, new Date().toISOString()), target),
             )
           : target && !isDevelopmentOrg(target)
@@ -374,16 +375,16 @@ export function activate(context: vscode.ExtensionContext): void {
               vscode.l10n.t(
                 'SandForge: the record of a {0} run started {1} in {2}, whose {3} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. Delete those records in the org itself: SandForge deletes nothing in a production org.',
                 kind,
-                run.startedAt,
+                dayAndTime(run.startedAt),
                 org,
-                records,
+                figure(records),
               )
             : vscode.l10n.t(
                 'SandForge: the record of a {0} run started {1} in {2}, whose {3} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. Delete those records with npx sandforge cleanup, or from the org.',
                 kind,
-                run.startedAt,
+                dayAndTime(run.startedAt),
                 org,
-                records,
+                figure(records),
               );
       logger.warn(message);
       void vscode.window.showWarningMessage(message);
@@ -393,9 +394,9 @@ export function activate(context: vscode.ExtensionContext): void {
     const target = orgManager.getOrg(dropped.targetOrgId);
     const message = vscode.l10n.t(
       'SandForge: the record of an Autopilot run started {0} in {1}, whose {2} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. What it left is kept without its ids: this line lists every record created there since that day, its own among them, and deletes nothing: {3}',
-      dropped.startedAt,
+      dayAndTime(dropped.startedAt),
       orgDisplayName(target, dropped.targetOrgId),
-      dropped.left.reduce((sum, { count }) => sum + count, 0),
+      figure(dropped.left.reduce((sum, { count }) => sum + count, 0)),
       panelCleanupLine(dropped, target),
     );
     logger.warn(message);

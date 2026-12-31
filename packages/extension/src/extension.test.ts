@@ -1472,7 +1472,7 @@ describe('what a Real-Time session says', () => {
           payload: expect.objectContaining({
             title: 'Sync temps réel',
             message:
-              "La décision sur Lead:00Q:1 n'a pas été appliquée : Aucune session temps réel n'est en cours : la modification qu'elle retenait a été abandonnée à son arrêt.",
+              "La décision sur Lead 00Q n'a pas été appliquée : Aucune session temps réel n'est en cours : la modification qu'elle retenait a été abandonnée à son arrêt.",
           }),
         }),
       );

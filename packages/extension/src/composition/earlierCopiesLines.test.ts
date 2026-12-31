@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const inFrench = vi.hoisted(() => ({ words: {} as Record<string, string> }));
 vi.mock('vscode', () => ({
+  env: { language: 'en' },
   l10n: {
     t: (text: string, ...args: unknown[]) =>
       (inFrench.words[text] ?? text).replace(/\{(\d+)\}/g, (_match, n: string) =>

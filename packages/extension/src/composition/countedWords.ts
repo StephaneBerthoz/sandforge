@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { uiLocaleOf } from '../core/i18n/catalogueText';
+import { figure } from './figures';
 
 /**
  * Whether `count` takes the singular, by the plural rule of the language whose
@@ -18,32 +19,34 @@ function takesSingular(count: number): boolean {
  */
 export function recordsCounted(count: number): string {
   return takesSingular(count)
-    ? vscode.l10n.t('{0} record', count)
-    : vscode.l10n.t('{0} records', count);
+    ? vscode.l10n.t('{0} record', figure(count))
+    : vscode.l10n.t('{0} records', figure(count));
 }
 
 /** "1 component", "4 components". */
 export function componentsCounted(count: number): string {
   return takesSingular(count)
-    ? vscode.l10n.t('{0} component', count)
-    : vscode.l10n.t('{0} components', count);
+    ? vscode.l10n.t('{0} component', figure(count))
+    : vscode.l10n.t('{0} components', figure(count));
 }
 
 /** "1 object", "9 objects". */
 export function objectsCounted(count: number): string {
   return takesSingular(count)
-    ? vscode.l10n.t('{0} object', count)
-    : vscode.l10n.t('{0} objects', count);
+    ? vscode.l10n.t('{0} object', figure(count))
+    : vscode.l10n.t('{0} objects', figure(count));
 }
 
 /** "1 minute", "8 minutes". */
 export function minutesCounted(count: number): string {
   return takesSingular(count)
-    ? vscode.l10n.t('{0} minute', count)
-    : vscode.l10n.t('{0} minutes', count);
+    ? vscode.l10n.t('{0} minute', figure(count))
+    : vscode.l10n.t('{0} minutes', figure(count));
 }
 
 /** "1 day", "30 days". */
 export function daysCounted(count: number): string {
-  return takesSingular(count) ? vscode.l10n.t('{0} day', count) : vscode.l10n.t('{0} days', count);
+  return takesSingular(count)
+    ? vscode.l10n.t('{0} day', figure(count))
+    : vscode.l10n.t('{0} days', figure(count));
 }

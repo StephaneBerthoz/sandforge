@@ -167,7 +167,11 @@ export class CdcSubscription {
             accepted();
             if (since === undefined || now - since > RETENTION_MS) {
               outcome.notes.push(
-                say(SESSION_TEXTS.replayedAllHeld, { object: objectApiName, replayId: stored }),
+                say(SESSION_TEXTS.replayedAllHeld, {
+                  object: objectApiName,
+                  // A position, not a count: written as the org gives it.
+                  replayId: String(stored),
+                }),
               );
             }
           } catch (retryErr: unknown) {

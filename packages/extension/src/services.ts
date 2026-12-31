@@ -9,6 +9,7 @@ import {
 import { SessionBudget } from './adapters/ai/tokenBudget/index.js';
 import type { AIMessageKind } from './adapters/ai/errorMessages.js';
 import { aiErrorMessage } from './composition/aiErrorMessage.js';
+import { figure } from './composition/figures.js';
 import type { ConfigStore } from './core/storage/ConfigStore.js';
 import type { TelemetryAdapterOptions } from './adapters/telemetry/TelemetryAdapter.js';
 
@@ -268,7 +269,7 @@ export function createServices(
     budgetRefusalMessage: (state) =>
       vscode.l10n.t(
         'AI token budget exceeded for this session ({0} tokens used). Raise sandforge.ai.tokenBudgetMaxPerSession in Settings, or run SandForge: Reset AI Token Budget, to continue.',
-        `${state.used.total}/${state.budget}`,
+        `${figure(state.used.total)}/${figure(state.budget)}`,
       ),
     errorMessage: aiErrorMessage,
     getProvider: () => {

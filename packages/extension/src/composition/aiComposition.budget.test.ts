@@ -131,7 +131,7 @@ describe('the AI token budget, as the user meets it', () => {
     budget.increment(usage(500));
 
     expect(host.showWarningMessage).toHaveBeenCalledTimes(1);
-    expect(String(host.showWarningMessage.mock.calls[0][0])).toContain('8000/10000');
+    expect(String(host.showWarningMessage.mock.calls[0][0])).toContain('8,000/10,000');
   });
 
   it('says once that AI requests are refused, however many are refused', () => {
@@ -143,7 +143,7 @@ describe('the AI token budget, as the user meets it', () => {
     budget.preflight(1);
 
     expect(host.showWarningMessage).toHaveBeenCalledTimes(2);
-    expect(String(host.showWarningMessage.mock.calls[1][0])).toContain('10000/10000');
+    expect(String(host.showWarningMessage.mock.calls[1][0])).toContain('10,000/10,000');
   });
 
   it('offers the reset only once AI requests are refused, not at 80%', () => {
@@ -270,7 +270,7 @@ describe('the AI token budget, as the user meets it', () => {
     ]);
     expect(host.showInformationMessage).toHaveBeenCalledTimes(1);
     const notice = String(host.showInformationMessage.mock.calls[0][0]);
-    expect(notice).toContain('10000 tokens available');
+    expect(notice).toContain('10,000 tokens available');
     expect(notice).not.toContain('12000');
     expect(log.mock.calls).toEqual([
       ['AI token budget reset: 12000 tokens used before, 10000 available.'],
