@@ -1162,9 +1162,16 @@ test('anchor: a masking, a restore and an erasure in place watch the duplicate r
     2,
     'the masking and the restore no longer both watch what the duplicate rules write',
   );
+  // A delete that writes over the texts of other records is watched for those.
+  const erasure = read(...EXT, 'src', 'bridge', 'handlers', 'DataOpsComplianceHandler.ts');
   assert.match(
-    read(...EXT, 'src', 'bridge', 'handlers', 'DataOpsComplianceHandler.ts'),
-    /mode === 'anonymize'\s*\?\s*watchDuplicates\(/,
+    erasure,
+    /writtenOver = written\.filter\(\(w\) => mode === 'anonymize' \|\| w\.writesOver === true\)/,
+    'an erasure in place no longer watches what the duplicate rules write',
+  );
+  assert.match(
+    erasure,
+    /writtenOver\.length > 0\s*\?\s*watchDuplicates\(/,
     'an erasure in place no longer watches what the duplicate rules write',
   );
   assert.match(

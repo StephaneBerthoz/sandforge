@@ -25,6 +25,7 @@ import type {
   RemovalOutcome,
   RemovalPlanObject,
   SubjectEraseMode,
+  SubjectTexts,
   SubjectIdentifiers,
   SubjectRequestLogEntry,
   SubjectSearchResult,
@@ -829,6 +830,8 @@ export interface DataOpsAskedFrom {
 export interface DataOpsAutomationObject {
   objectApiName: string;
   records: number;
+  /** Of a delete, whether these are written over instead: records whose texts name the person erased. */
+  writesOver?: boolean;
 }
 
 /**
@@ -1619,6 +1622,11 @@ export interface DataOpsSubjectEraseRequest extends BaseMessage {
     purgeHistory?: boolean;
     /** With `purgeHistory`, delete the posts people commented on too, their comments with them. */
     purgeCommentedPosts?: boolean;
+    /**
+     * Of a delete, take the person out of the texts of the records that stay,
+     * before theirs go: an erasure in place always does.
+     */
+    replaceTexts?: boolean;
   } & DataOpsWriteAccord;
 }
 
@@ -1637,7 +1645,13 @@ export interface DataOpsSubjectEraseResponse extends BaseMessage {
      * what fires on, as the erasure reads it before its first write.
      */
     written?: DataOpsAutomationObject[];
-    /** Absent on a dry run. */
+    /**
+     * What the texts of the person's records, and of those that hang from
+     * them, say of the person: what a dry run would take out and what it
+     * would leave; of a run, what it did. Absent when none names them.
+     */
+    texts?: SubjectTexts;
+    /** Absent on a dry run. Of the person's own records: those written for their texts alone are `texts.wrote`. */
     outcome?: RemovalOutcome;
     /** What the erasure's mute assigned, kept quiet and left running, when it was asked to mute. */
     mutedAutomation?: MutedAutomation;

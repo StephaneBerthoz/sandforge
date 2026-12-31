@@ -1153,7 +1153,14 @@ export const dataOpsAutomationPayloadSchema = z.object({
   orgId: orgIdSchema,
   act: z.enum(['masking', 'restore', 'cleanup']),
   objects: z
-    .array(z.object({ objectApiName: sfApiNameSchema, records: z.number().int().min(0) }))
+    .array(
+      z.object({
+        objectApiName: sfApiNameSchema,
+        records: z.number().int().min(0),
+        // Of a delete, the records whose texts are written over instead.
+        writesOver: z.boolean().optional(),
+      }),
+    )
     .max(MAX_OBJECTS_PER_REQUEST),
   erasure: z.boolean().optional(),
   ...dataOpsWriteAccordShape,
@@ -1430,6 +1437,8 @@ export const dataOpsSubjectErasePayloadSchema = dataOpsSubjectRequestPayloadSche
     purgeHistory: z.boolean().optional(),
     // With it, the feed posts people commented on too, their comments with them.
     purgeCommentedPosts: z.boolean().optional(),
+    // Of a delete, take the person out of the texts of the records that stay.
+    replaceTexts: z.boolean().optional(),
     ...dataOpsWriteAccordShape,
   })
   .refine((payload) => payload.purgeCommentedPosts !== true || payload.purgeHistory === true, {

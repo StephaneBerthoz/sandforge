@@ -474,4 +474,17 @@ describe('record removal', () => {
       errors: [{ objectApiName: 'Lead', message: 'X' }],
     });
   });
+
+  it('says once an object whose texts were written over before records of it were deleted', () => {
+    expect(
+      removalOutcome([
+        { objectApiName: 'Case', counts: { done: 2, failed: 1, errors: [], writesOver: true } },
+        { objectApiName: 'Contact', counts: { done: 1, failed: 0, errors: [] } },
+        { objectApiName: 'Case', counts: { done: 4, failed: 0, errors: [] } },
+      ]).objects,
+    ).toEqual([
+      { objectApiName: 'Case', done: 6, failed: 1 },
+      { objectApiName: 'Contact', done: 1, failed: 0 },
+    ]);
+  });
 });

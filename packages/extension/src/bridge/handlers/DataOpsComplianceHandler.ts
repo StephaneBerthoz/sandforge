@@ -59,11 +59,14 @@ import { describedObjectSchema } from '../../modules/dataops/DataQualityScanner.
 import { inventoryPersonalData } from '../../modules/dataops/PersonalDataInventory.js';
 import type { OrgSession } from '../../modules/dataops/RecordRemoval.js';
 import { orgSession, readRecordsById } from '../../modules/dataops/RecordRemoval.js';
+import { ErasedTexts, textsOfTheRequest } from '../../modules/dataops/erasedTexts.js';
 import { EMAIL_NEVER_CHANGED } from '../../modules/dataops/neverChanged.js';
 import {
   erasureWrittenOf,
+  peopleErased,
   prepareErasure,
   runErasure,
+  writtenWithTexts,
 } from '../../modules/dataops/SubjectErasure.js';
 import { SubjectRequestLog } from '../../modules/dataops/SubjectRequestLog.js';
 import {
@@ -84,6 +87,7 @@ import {
   readMaskingHistory,
   saidOfHistory,
   type HistoryOfObject,
+  type HistoryTarget,
 } from '../../modules/dataops/maskingHistory.js';
 import {
   describedOnce,
@@ -554,7 +558,8 @@ export class DataOpsComplianceHandler implements DomainHandler {
         );
       }
 
-      const { session, tooling } = await this.reads(orgId, 'dataops:dsr:erase');
+      const { session: org, tooling } = await this.reads(orgId, 'dataops:dsr:erase');
+      const session = { ...org, describe: describedOnce(org) };
       const readFrom = Date.now();
       // An erasure killed during a call the org ran: a rewind waits for it no more.
       await forgetCallsDone(session, {
@@ -563,33 +568,42 @@ export class DataOpsComplianceHandler implements DomainHandler {
       });
       const prepared = await prepareErasure(session, this.detector, mode, parsed.records, tooling);
       const plan = prepared.map((p) => p.plan);
+      // What the texts of these records, and of those that hang from them, say
+      // of the person: taken out in place, and where a delete is asked to.
+      const texts = await ErasedTexts.read(
+        session,
+        prepared,
+        peopleErased(prepared, this.maskingKey),
+        { replaces: mode === 'anonymize' || parsed.replaceTexts === true },
+      );
       // What the erasure writes itself — not what the org deletes along with
       // it, whose automation the platform does not run: what fires is read
       // on it, here and by the confirmation.
-      const written = erasureWrittenOf(plan);
+      const written = writtenWithTexts(erasureWrittenOf(plan), texts.written, mode);
       // What field history and the feed keep of the fields an erasure in place
       // overwrites for the person: said in its review, read again before a
       // delete of it; without one, the feeds whose posts are counted after.
       const purges = parsed.purgeHistory === true;
-      const history =
-        mode === 'anonymize'
-          ? await this.erasureHistory(orgId, prepared, {
-              count: dryRun,
-              feedsOnly: !dryRun && !purges,
-            })
-          : [];
+      const history = await this.erasureHistory(
+        orgId,
+        texts.withTheirHistory(erasureHistoryTargets(prepared), prepared),
+        erasureDefinitions(prepared),
+        { count: dryRun, feedsOnly: !dryRun && !purges },
+      );
       // And what the records that point, or pointed, at the person say of them,
       // which nothing of theirs leads to once erased: found while the org
       // still knows their name.
       const elsewhere = await this.namedElsewhere(orgId, prepared);
       if (dryRun) {
         holdBlockers(held, plan);
+        const said = texts.planned();
         const response = buildResponse(this.deps, msg, 'dataops:dsr:erase:response', {
           requestId,
           mode,
           dryRun,
           plan,
           written,
+          ...(said ? { texts: said } : {}),
           ...(history.length + elsewhere.said.length > 0
             ? { history: [...history.map(saidOfHistory), ...elsewhere.said] }
             : {}),
@@ -600,7 +614,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
       }
 
       const acting = plan.filter((p) => !p.refused && p.records > 0);
-      const recordCount = acting.reduce((sum, p) => sum + p.records, 0);
+      const recordCount = written.reduce((sum, { records }) => sum + records, 0);
       if (recordCount === 0) {
         const reasons = plan.flatMap((p) =>
           p.refused ? [p.refused] : p.neverChanged ? [EMAIL_NEVER_CHANGED] : [],
@@ -724,8 +738,9 @@ export class DataOpsComplianceHandler implements DomainHandler {
       // the records it overwrites, as a masking's are watched: an erasure in
       // place writes made-up names and addresses, its confirmation named the
       // rules, and nothing read what they wrote. A delete runs none.
+      const writtenOver = written.filter((w) => mode === 'anonymize' || w.writesOver === true);
       const watch =
-        mode === 'anonymize'
+        writtenOver.length > 0
           ? watchDuplicates(
               {
                 query: async (soql) => conn.query<Record<string, unknown>>(soql),
@@ -733,7 +748,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
               },
               duplicateRulesOn(
                 gated.answer.automation,
-                written.map((w) => w.objectApiName),
+                writtenOver.map((w) => w.objectApiName),
               ),
               { settleMs: this.duplicatesSettleMs },
             )
@@ -768,7 +783,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
       const describe = describedOnce(conn);
       const updates = updatesOutOfFeed(conn, describe, this.deps.log);
       const purge =
-        mode === 'anonymize' && history.length > 0
+        history.length > 0
           ? historyPurgeOf(historyOrgOf(conn, undefined, describe), history, {
               deletes: purges,
               commentedPosts: parsed.purgeCommentedPosts,
@@ -794,7 +809,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
           this.deps.log,
           `dataops:dsr:erase of request ${requestId}`,
         );
-      const actingObjects = acting.map((p) => p.objectApiName);
+      const actingObjects = [...new Set(written.map((w) => w.objectApiName))];
       /** The objects it sent records of: none of one cancelled before its first call. */
       const sent = new Set<string>();
       const result = await runGuardedRemoval(
@@ -826,12 +841,13 @@ export class DataOpsComplianceHandler implements DomainHandler {
               engine,
               prepared,
               (objectApiName, counts) => {
-                toGo.delete(objectApiName);
+                if (!counts.writesOver) toGo.delete(objectApiName);
                 onObject(objectApiName, counts);
               },
               signal,
               this.maskingKey,
               tooling,
+              texts,
             );
             const stop = (): boolean => signal?.aborted === true;
             await purge?.flushAll(stop);
@@ -878,6 +894,9 @@ export class DataOpsComplianceHandler implements DomainHandler {
         (sum, object) => sum + (object.hiddenClassified?.length ?? 0),
         0,
       );
+      const said = texts.outcome(result.error !== undefined);
+      // Those written for their texts alone are said by the texts.
+      const outcome = texts.ofThePerson(result.outcome);
       this.requestLog.record(requestId, orgId, {
         kind: 'erased',
         at,
@@ -888,8 +907,9 @@ export class DataOpsComplianceHandler implements DomainHandler {
           ? { outcome: 'partial', cancelled: true }
           : { outcome: result.outcome.status }),
         operationId: result.operationId,
-        objects: result.outcome.objects,
+        objects: outcome.objects,
         ...(classifiedHidden > 0 ? { classifiedHidden } : {}),
+        ...(said ? { texts: textsOfTheRequest(said) } : {}),
       });
       const { duplicates } = ruled;
       if (result.error !== undefined) {
@@ -921,7 +941,8 @@ export class DataOpsComplianceHandler implements DomainHandler {
         mode,
         dryRun,
         plan,
-        outcome: result.outcome,
+        outcome,
+        ...(said ? { texts: said } : {}),
         ...muteSaid(),
         ...(duplicates ? { duplicates } : {}),
         ...(historyRun ? { historyRun } : {}),
@@ -945,25 +966,26 @@ export class DataOpsComplianceHandler implements DomainHandler {
 
   /**
    * What field history keeps of the fields an erasure in place overwrites,
-   * for the person's records (`readMaskingHistory`). A read the org refuses
-   * is logged, and said as none.
+   * for the person's records (`readMaskingHistory`), and of the texts it
+   * takes the person out of. A read the org refuses is logged, and said as
+   * none.
    *
    * @param read - Whether to count the lines and the posts, as its review
    *   does, and whether the feeds are all it needs to know.
    */
   private async erasureHistory(
     orgId: string,
-    prepared: Parameters<typeof erasureHistoryTargets>[0],
+    targets: readonly HistoryTarget[],
+    definitions: ReturnType<typeof erasureDefinitions>,
     read: { count: boolean; feedsOnly: boolean },
   ): Promise<HistoryOfObject[]> {
-    const targets = erasureHistoryTargets(prepared);
     if (targets.length === 0) return [];
     try {
       const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
       // Read with the classification already: FieldDefinition is asked once per object.
       return await readMaskingHistory(historyOrgOf(conn), targets, {
         ...read,
-        definitions: erasureDefinitions(prepared),
+        definitions,
       });
     } catch (err: unknown) {
       this.deps.log(

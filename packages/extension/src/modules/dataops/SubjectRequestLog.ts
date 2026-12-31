@@ -50,6 +50,13 @@ const eventSchema = z.discriminatedUnion('kind', [
     code: z.string().optional(),
     operationId: z.string(),
     objects: z.array(objectCountsSchema),
+    classifiedHidden: z.number().int().nonnegative().optional(),
+    texts: z
+      .object({
+        replaced: z.number().int().nonnegative(),
+        left: z.number().int().nonnegative(),
+      })
+      .optional(),
   }),
 ]);
 

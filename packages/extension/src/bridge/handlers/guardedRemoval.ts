@@ -84,9 +84,33 @@ function auditCounts(
   objectApiName: string,
   counts: WriteCounts,
 ): AuditObjectCounts {
-  return operation === 'delete'
+  return operation === 'delete' && !counts.writesOver
     ? { ...emptyCounts(objectApiName), deleted: counts.done, failed: counts.failed }
     : { ...emptyCounts(objectApiName), updated: counts.done, failed: counts.failed };
+}
+
+/** Each object's counts, what it wrote and what it deleted of one said together. */
+function auditObjects(
+  operation: GuardedRemoval['operation'],
+  results: ReadonlyArray<{ objectApiName: string; counts: WriteCounts }>,
+): AuditObjectCounts[] {
+  const byObject = new Map<string, AuditObjectCounts>();
+  for (const { objectApiName, counts } of results) {
+    const one = auditCounts(operation, objectApiName, counts);
+    const known = byObject.get(objectApiName);
+    byObject.set(
+      objectApiName,
+      known
+        ? {
+            ...known,
+            updated: known.updated + one.updated,
+            deleted: known.deleted + one.deleted,
+            failed: known.failed + one.failed,
+          }
+        : one,
+    );
+  }
+  return [...byObject.values()];
 }
 
 /**
@@ -212,7 +236,7 @@ export async function runGuardedRemoval(
           : { outcome: 'stopped' as const, code: RUN_CANCELLED }
         : { outcome: outcome.status }),
       ...(guard ? { guard } : {}),
-      objects: results.map((r) => auditCounts(removal.operation, r.objectApiName, r.counts)),
+      objects: auditObjects(removal.operation, results),
     });
     if (cancelled) {
       // Aborted in the registry already when the cancel came through it.
@@ -261,7 +285,7 @@ export async function runGuardedRemoval(
       orgId: removal.orgId,
       outcome: 'failure',
       ...(guard ? { guard } : {}),
-      objects: done.map((r) => auditCounts(removal.operation, r.objectApiName, r.counts)),
+      objects: auditObjects(removal.operation, done),
     });
     sendOperationFailed(deps, operationId, error, true, {
       context: {

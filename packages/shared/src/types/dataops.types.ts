@@ -614,6 +614,60 @@ export interface RemovalOutcome {
   errors: Array<{ objectApiName: ApiName; message: string; recordId?: string }>;
 }
 
+/** A text of an object that names the person of an erasure, and how many of its records say it. */
+export interface SubjectTextField {
+  objectApiName: ApiName;
+  objectLabel: string;
+  fieldApiName: string;
+  fieldLabel: string;
+  records: number;
+}
+
+/**
+ * Why an erasure leaves a text that names the person. `readOnly`: the user may
+ * not write it. `sentEmail`: Salesforce lets no one change an email sent or
+ * received. `key`: records are found by it, an External ID or a field the org
+ * holds unique. `unsure`: written over, or with nothing to write over, it
+ * still holds a word that is also one of their names. `refused`: the org
+ * refused what was written. `notReached`: the erasure stopped before it.
+ */
+export type SubjectTextLeft =
+  | 'readOnly'
+  | 'sentEmail'
+  | 'key'
+  | 'unsure'
+  | 'refused'
+  | 'notReached';
+
+/**
+ * What the texts of an org say of the person of an erasure: those of the
+ * records it writes over, and those of the records that hang from them, their
+ * cases, comments, tasks, events, emails and posts. Counts and names of
+ * objects and fields, never a value or an Id.
+ */
+export interface SubjectTexts {
+  /** Whether they are replaced: always in place; of a delete, where it was asked. */
+  asked: boolean;
+  /** Those the person is taken out of, or would be were it asked; of a run, those it wrote. */
+  replaced: SubjectTextField[];
+  /** Those that still say something of them, and why. */
+  left: Array<SubjectTextField & { why: SubjectTextLeft }>;
+  /**
+   * The objects whose texts were not all read. `many`: more records hang from
+   * the person's than are read. `refused`: the org's own reason beside it.
+   */
+  unread: Array<{
+    objectApiName: ApiName;
+    objectLabel: string;
+    why: 'many' | 'refused';
+    reason?: string;
+  }>;
+  /** The records that hang from the person's written over for their texts, per object. */
+  writes: Array<{ objectApiName: ApiName; records: number }>;
+  /** Of a run asked to replace them, those records: written, and refused. */
+  wrote?: { done: number; failed: number };
+}
+
 /** One step of a subject request, as the local log keeps it: counts, never a value or an Id. */
 export type SubjectRequestEvent =
   | {
@@ -641,6 +695,12 @@ export type SubjectRequestEvent =
        * left because the user it ran as could not see them. Absent when none.
        */
       classifiedHidden?: number;
+      /**
+       * The texts that named the person, a text of a record counted once:
+       * those they were taken out of, and those that still say something of
+       * them, whatever the reason. Absent when none did.
+       */
+      texts?: { replaced: number; left: number };
     };
 
 /**

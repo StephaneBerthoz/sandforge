@@ -4618,7 +4618,31 @@
       "backupsBefore_one": "Este equipo guarda una copia de los registros de esta org hecha antes de este borrado: guarda en claro los registros de la persona, y restaurarla o retroceder a ella los trae de vuelta.",
       "backupsBefore_other": "Este equipo guarda {{count}} copias de los registros de esta org hechas antes de este borrado: guardan en claro los registros de la persona, y restaurar una o retroceder a ella los trae de vuelta.",
       "deleteBackupsBefore_one": "Eliminar esta copia",
-      "deleteBackupsBefore_other": "Eliminar estas {{count}} copias"
+      "deleteBackupsBefore_other": "Eliminar estas {{count}} copias",
+      "texts": {
+        "title": "Textos que nombran a la persona",
+        "field_one": "{{object}}, {{field}} ({{formatted}} registro)",
+        "field_other": "{{object}}, {{field}} ({{formatted}} registros)",
+        "replaces": "La persona se quita también de estos textos, igual que cualquier otra dirección o número escrito en ellos: {{fields}}.",
+        "stays": "Estos registros permanecen en la org y sus textos dicen quién es la persona: {{fields}}.",
+        "stayed": "Los textos de estos registros, que permanecen en la org, siguen diciendo quién es la persona: {{fields}}.",
+        "replacedDone": "La persona se quitó de estos textos: {{fields}}.",
+        "wrote_one": "Para ello se sobrescribió un texto de {{formatted}} registro más.",
+        "wrote_other": "Para ello se sobrescribieron textos de {{formatted}} registros más.",
+        "left": {
+          "readOnly": "Se dejan como están, porque no tiene permiso para editarlos: {{fields}}. Dé al usuario conectado acceso de edición a estos campos y revise de nuevo, o edítelos en Salesforce.",
+          "sentEmail": "Se dejan como están, porque Salesforce no permite a nadie modificar un correo enviado o recibido: {{fields}}. Solo eliminar esos correos quita a la persona de ellos.",
+          "key": "Se dejan como están, porque por estos valores se encuentran registros (un ID externo, o un valor que la org mantiene único): {{fields}}. Cámbielos a mano en Salesforce.",
+          "refused": "Se dejan como están, porque la org rechazó el nuevo texto: {{fields}}. Cámbielos a mano en Salesforce.",
+          "notReached": "No alcanzados antes de que se detuviera el borrado: {{fields}}. Ejecútelo de nuevo.",
+          "unsure": "Para que los lea usted: estos textos aún contienen una palabra que es uno de los nombres de la persona y puede querer decir otra cosa, una empresa o una flor: {{fields}}."
+        },
+        "many": "No se leyeron todos, porque demasiados registros dependen de los de la persona: {{objects}}.",
+        "unread": "No leídos, porque la org lo rechazó: {{objects}}.",
+        "scope": "Leídos aquí: los textos de estos registros y de los que apuntan a ellos, como casos, comentarios, tareas, eventos, correos y publicaciones. No leídos: los archivos, y los registros que no apuntan a ellos.",
+        "replace": "Quitar también a la persona de estos textos, antes de eliminar los registros",
+        "replaceHint": "Sus nombres, direcciones y números se sustituyen en ellos, igual que cualquier otra dirección o número. No se puede deshacer. Los registros que contienen estos textos permanecen."
+      }
     },
     "dsrLog": {
       "title": "Registro de solicitudes",
@@ -4648,7 +4672,8 @@
         "refused": "rechazado antes de la primera escritura"
       },
       "classifiedLeft_one": "{{formatted}} campo que la org clasifica se dejó como estaba: oculto para el usuario con el que se ejecutó.",
-      "classifiedLeft_other": "{{formatted}} campos que la org clasifica se dejaron como estaban: ocultos para el usuario con el que se ejecutó."
+      "classifiedLeft_other": "{{formatted}} campos que la org clasifica se dejaron como estaban: ocultos para el usuario con el que se ejecutó.",
+      "texts": "Textos que nombraban a la persona: {{replaced}} sustituidos, {{left}} dejados."
     },
     "removal": {
       "records_one": "{{formatted}} registro",
@@ -5198,7 +5223,8 @@
       "why": {
         "mask": "cuando el enmascaramiento lo sobrescribe",
         "restore": "cuando la restauración escribe encima los valores del respaldo",
-        "undelete": "tras recuperarlo, cuando la restauración lo saca de la papelera"
+        "undelete": "tras recuperarlo, cuando la restauración lo saca de la papelera",
+        "texts": "antes de eliminar, cuando el borrado quita a la persona de su texto"
       },
       "limit": {
         "single": "correos individuales",

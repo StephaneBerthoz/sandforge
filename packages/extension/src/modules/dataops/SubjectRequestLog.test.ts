@@ -40,6 +40,23 @@ describe('SubjectRequestLog', () => {
     expect(log.has('req-1', 'org-2')).toBe(false);
   });
 
+  it('keeps what an erasure left, and what the texts of the records said, once read back', () => {
+    const configStore = store();
+    const erased: SubjectRequestEvent = {
+      kind: 'erased',
+      at: '2026-09-23T10:10:00.000Z',
+      mode: 'anonymize',
+      outcome: 'success',
+      operationId: 'op-1',
+      objects: [{ objectApiName: 'Contact', done: 1, failed: 0 }],
+      classifiedHidden: 2,
+      texts: { replaced: 3, left: 1 },
+    };
+    new SubjectRequestLog(configStore).record('req-1', 'org-1', erased);
+
+    expect(new SubjectRequestLog(configStore).list()[0].events).toEqual([erased]);
+  });
+
   it('lists the newest request first, and keeps the log across a restart', () => {
     const configStore = store();
     new SubjectRequestLog(configStore).record(

@@ -788,6 +788,11 @@ describe('dataOpsSubjectErasePayloadSchema', () => {
     expect(erase({})).toBe(true);
   });
 
+  it('accepts that the texts of the records that stay be written over', () => {
+    expect(erase({ replaceTexts: true })).toBe(true);
+    expect(erase({ replaceTexts: 'yes' })).toBe(false);
+  });
+
   it('takes 200 records of an object and 10 objects, and no more: the page offers what fits', () => {
     const ids = (count: number): string[] =>
       Array.from({ length: count }, (_, at) => `003${String(at).padStart(12, '0')}AAA`);

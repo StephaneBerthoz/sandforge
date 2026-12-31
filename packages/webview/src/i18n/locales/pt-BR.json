@@ -4618,7 +4618,31 @@
       "backupsBefore_one": "Esta máquina guarda uma cópia dos registros desta org feita antes deste apagamento: ela guarda os registros da pessoa sem criptografia, e restaurá-la ou retroceder a ela os traz de volta.",
       "backupsBefore_other": "Esta máquina guarda {{count}} cópias dos registros desta org feitas antes deste apagamento: elas guardam os registros da pessoa sem criptografia, e restaurar uma ou retroceder a ela os traz de volta.",
       "deleteBackupsBefore_one": "Excluir esta cópia",
-      "deleteBackupsBefore_other": "Excluir estas {{count}} cópias"
+      "deleteBackupsBefore_other": "Excluir estas {{count}} cópias",
+      "texts": {
+        "title": "Textos que nomeiam a pessoa",
+        "field_one": "{{object}}, {{field}} ({{formatted}} registro)",
+        "field_other": "{{object}}, {{field}} ({{formatted}} registros)",
+        "replaces": "A pessoa também é retirada destes textos, assim como qualquer outro endereço ou número escrito neles: {{fields}}.",
+        "stays": "Estes registros permanecem na org, e seus textos dizem quem é a pessoa: {{fields}}.",
+        "stayed": "Os textos destes registros, que permanecem na org, ainda dizem quem é a pessoa: {{fields}}.",
+        "replacedDone": "A pessoa foi retirada destes textos: {{fields}}.",
+        "wrote_one": "Para isso, um texto de mais {{formatted}} registro foi sobrescrito.",
+        "wrote_other": "Para isso, textos de mais {{formatted}} registros foram sobrescritos.",
+        "left": {
+          "readOnly": "Deixados como estão, pois você não tem permissão para editá-los: {{fields}}. Dê ao usuário conectado acesso de edição a esses campos e revise de novo, ou edite-os no Salesforce.",
+          "sentEmail": "Deixados como estão, pois o Salesforce não deixa ninguém alterar um e-mail enviado ou recebido: {{fields}}. Só excluir esses e-mails retira a pessoa deles.",
+          "key": "Deixados como estão, pois registros são encontrados por esses valores (um ID externo, ou um valor que a org mantém único): {{fields}}. Altere-os à mão no Salesforce.",
+          "refused": "Deixados como estão, pois a org recusou o novo texto: {{fields}}. Altere-os à mão no Salesforce.",
+          "notReached": "Não alcançados antes de o apagamento parar: {{fields}}. Execute-o de novo.",
+          "unsure": "Para você mesmo ler: estes textos ainda contêm uma palavra que é um dos nomes da pessoa e pode querer dizer outra coisa, uma empresa ou uma flor: {{fields}}."
+        },
+        "many": "Nem todos lidos, pois registros demais dependem dos da pessoa: {{objects}}.",
+        "unread": "Não lidos, pois a org recusou: {{objects}}.",
+        "scope": "Lidos aqui: os textos destes registros e dos que apontam para eles, como casos, comentários, tarefas, eventos, e-mails e publicações. Não lidos: os arquivos, e os registros que não apontam para eles.",
+        "replace": "Retirar a pessoa também destes textos, antes de excluir os registros",
+        "replaceHint": "Os nomes, endereços e números dela são substituídos ali, assim como qualquer outro endereço ou número. Isso não pode ser desfeito. Os registros que contêm estes textos permanecem."
+      }
     },
     "dsrLog": {
       "title": "Log de solicitações",
@@ -4648,7 +4672,8 @@
         "refused": "recusado antes da primeira gravação"
       },
       "classifiedLeft_one": "{{formatted}} campo que a org classifica foi deixado: oculto para o usuário com o qual foi executado.",
-      "classifiedLeft_other": "{{formatted}} campos que a org classifica foram deixados: ocultos para o usuário com o qual foi executado."
+      "classifiedLeft_other": "{{formatted}} campos que a org classifica foram deixados: ocultos para o usuário com o qual foi executado.",
+      "texts": "Textos que nomeavam a pessoa: {{replaced}} substituídos, {{left}} deixados."
     },
     "removal": {
       "records_one": "{{formatted}} registro",
@@ -5198,7 +5223,8 @@
       "why": {
         "mask": "quando o mascaramento o sobrescreve",
         "restore": "quando a restauração grava sobre ele os valores do backup",
-        "undelete": "após a recuperação, quando a restauração o traz de volta da lixeira"
+        "undelete": "após a recuperação, quando a restauração o traz de volta da lixeira",
+        "texts": "antes da exclusão, quando o apagamento retira a pessoa do seu texto"
       },
       "limit": {
         "single": "e-mails individuais",

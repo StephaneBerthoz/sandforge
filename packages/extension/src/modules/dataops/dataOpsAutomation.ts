@@ -107,8 +107,18 @@ export const ORG_UNREACHABLE: OrgConnectionErrorCode = 'ORG_TEMPORARILY_UNREACHA
  * masking updates (`giveBack`), a restore brings back from the recycle bin
  * then updates, a cleanup deletes. What fires, its mute and its emails are
  * read on these, as they are of a removal.
+ *
+ * @param writtenOver - Of a delete, the objects it writes over the texts of
+ *   first, an update: those that name the person whose records it deletes.
  */
-export function dataOpsStepsOf(act: DataOpsAct, objects: readonly string[]): ForgeRemovalSteps {
+export function dataOpsStepsOf(
+  act: DataOpsAct,
+  objects: readonly string[],
+  writtenOver: readonly string[] = [],
+): ForgeRemovalSteps {
+  if (act === 'cleanup' && writtenOver.length > 0) {
+    return { delete: [...objects], giveBack: [...writtenOver] };
+  }
   if (act === 'cleanup' || act === 'empty') return { delete: [...objects] };
   if (act === 'restore') return { bringBack: [...objects], giveBack: [...objects] };
   if (act === 'emptyUndo') return { bringBack: [...objects] };
@@ -126,10 +136,14 @@ export function dataOpsWrittenOf(
   act: DataOpsAct,
   objects: readonly DataOpsAutomationObject[],
 ): WrittenRecords[] {
-  const write = act === 'cleanup' || act === 'empty' ? 'delete' : 'update';
+  const deletes = act === 'cleanup' || act === 'empty';
   return objects
     .filter((object) => object.records > 0)
-    .map((object) => ({ objectApiName: object.objectApiName, write, records: object.records }));
+    .map(({ objectApiName, records, writesOver }) => ({
+      objectApiName,
+      write: deletes && writesOver !== true ? 'delete' : 'update',
+      records,
+    }));
 }
 
 /** How each act is named, and what lifts its refusals. */
@@ -346,6 +360,7 @@ function firedWords({ kind, name }: Pick<ForgeFiredOnRemovalStep, 'kind' | 'name
 const UPDATE_WORDS: Readonly<Partial<Record<DataOpsAct, string>>> = {
   restore: 'as its values are put back',
   emptyUndo: 'as its status is given back',
+  cleanup: 'as a text of it that names the person is written over',
 };
 
 /** What the record a step writes goes through as it fires, and when. */
@@ -732,8 +747,19 @@ const NOTHING_READ: ForgeTargetAutomation = {
 export async function readDataOpsAct(input: DataOpsActInput): Promise<DataOpsActRead> {
   const { act, target, accord } = input;
   const objects = input.objects.filter((object) => object.records > 0);
-  const names = objects.map((object) => object.objectApiName);
-  const steps = input.writes?.steps ?? dataOpsStepsOf(act, names);
+  const namesOfThose = (over: boolean): string[] => [
+    ...new Set(
+      objects.flatMap(({ objectApiName, writesOver = false }) =>
+        writesOver === over ? [objectApiName] : [],
+      ),
+    ),
+  ];
+  const names = [...new Set(objects.map((object) => object.objectApiName))];
+  const steps =
+    input.writes?.steps ??
+    (act === 'cleanup'
+      ? dataOpsStepsOf(act, namesOfThose(false), namesOfThose(true))
+      : dataOpsStepsOf(act, names));
   const writes = removalStepsWrites(steps);
   const read: ForgeTargetAutomation | { unread: string } =
     names.length === 0

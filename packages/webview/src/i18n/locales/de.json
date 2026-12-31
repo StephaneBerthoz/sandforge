@@ -4618,7 +4618,31 @@
       "backupsBefore_one": "Dieser Rechner bewahrt eine Kopie der Datensätze dieser Org auf, die vor dieser Löschung erstellt wurde: Sie enthält die Datensätze der Person im Klartext, und eine Wiederherstellung oder ein Zurücksetzen darauf bringt sie zurück.",
       "backupsBefore_other": "Dieser Rechner bewahrt {{count}} Kopien der Datensätze dieser Org auf, die vor dieser Löschung erstellt wurden: Sie enthalten die Datensätze der Person im Klartext, und die Wiederherstellung einer davon oder ein Zurücksetzen darauf bringt sie zurück.",
       "deleteBackupsBefore_one": "Diese Kopie löschen",
-      "deleteBackupsBefore_other": "Diese {{count}} Kopien löschen"
+      "deleteBackupsBefore_other": "Diese {{count}} Kopien löschen",
+      "texts": {
+        "title": "Texte, die die Person nennen",
+        "field_one": "{{object}}, {{field}} ({{formatted}} Datensatz)",
+        "field_other": "{{object}}, {{field}} ({{formatted}} Datensätze)",
+        "replaces": "Die Person wird auch aus diesen Texten entfernt, ebenso jede andere Adresse oder Nummer, die dort steht: {{fields}}.",
+        "stays": "Diese Datensätze bleiben in der Org, und ihre Texte sagen, wer die Person ist: {{fields}}.",
+        "stayed": "Die Texte dieser Datensätze, die in der Org bleiben, sagen weiterhin, wer die Person ist: {{fields}}.",
+        "replacedDone": "Die Person wurde aus diesen Texten entfernt: {{fields}}.",
+        "wrote_one": "Dafür wurde ein Text in {{formatted}} weiteren Datensatz überschrieben.",
+        "wrote_other": "Dafür wurden Texte in {{formatted}} weiteren Datensätzen überschrieben.",
+        "left": {
+          "readOnly": "Unverändert gelassen, da Sie sie nicht bearbeiten dürfen: {{fields}}. Geben Sie dem verbundenen Benutzer Bearbeitungszugriff auf diese Felder und prüfen Sie erneut, oder ändern Sie sie in Salesforce.",
+          "sentEmail": "Unverändert gelassen, da Salesforce niemanden eine gesendete oder empfangene E-Mail ändern lässt: {{fields}}. Nur das Löschen dieser E-Mails entfernt die Person daraus.",
+          "key": "Unverändert gelassen, da über diese Werte Datensätze gefunden werden (eine externe ID oder ein Wert, den die Org eindeutig hält): {{fields}}. Ändern Sie sie von Hand in Salesforce.",
+          "refused": "Unverändert gelassen, da die Org den neuen Text abgelehnt hat: {{fields}}. Ändern Sie sie von Hand in Salesforce.",
+          "notReached": "Vor dem Abbruch der Löschung nicht erreicht: {{fields}}. Führen Sie sie erneut aus.",
+          "unsure": "Selbst zu lesen: Diese Texte enthalten noch ein Wort, das ein Name der Person ist und etwas anderes meinen kann, eine Firma oder eine Blume: {{fields}}."
+        },
+        "many": "Nicht alle gelesen, da zu viele Datensätze an denen der Person hängen: {{objects}}.",
+        "unread": "Nicht gelesen, da die Org es verweigert hat: {{objects}}.",
+        "scope": "Hier gelesen: die Texte dieser Datensätze und der Datensätze, die auf sie verweisen, etwa Kundenvorgänge, Kommentare, Aufgaben, Ereignisse, E-Mails und Beiträge. Nicht gelesen: Dateien und Datensätze, die nicht auf sie verweisen.",
+        "replace": "Die Person auch aus diesen Texten entfernen, bevor die Datensätze gelöscht werden",
+        "replaceHint": "Ihre Namen, Adressen und Nummern werden dort ersetzt, ebenso jede andere Adresse oder Nummer. Das lässt sich nicht rückgängig machen. Die Datensätze mit diesen Texten bleiben."
+      }
     },
     "dsrLog": {
       "title": "Anfrageprotokoll",
@@ -4648,7 +4672,8 @@
         "refused": "vor dem ersten Schreibvorgang abgelehnt"
       },
       "classifiedLeft_one": "{{formatted}} von der Org klassifiziertes Feld blieb: verborgen für den Benutzer, unter dem die Löschung lief.",
-      "classifiedLeft_other": "{{formatted}} von der Org klassifizierte Felder blieben: verborgen für den Benutzer, unter dem die Löschung lief."
+      "classifiedLeft_other": "{{formatted}} von der Org klassifizierte Felder blieben: verborgen für den Benutzer, unter dem die Löschung lief.",
+      "texts": "Texte, die die Person nannten: {{replaced}} ersetzt, {{left}} geblieben."
     },
     "removal": {
       "records_one": "{{formatted}} Datensatz",
@@ -5198,7 +5223,8 @@
       "why": {
         "mask": "wenn die Maskierung ihn überschreibt",
         "restore": "wenn die Wiederherstellung die Werte der Sicherung darüberschreibt",
-        "undelete": "nach dem Wiederherstellen, wenn die Wiederherstellung ihn aus dem Papierkorb zurückholt"
+        "undelete": "nach dem Wiederherstellen, wenn die Wiederherstellung ihn aus dem Papierkorb zurückholt",
+        "texts": "vor dem Löschen, wenn die Löschung die Person aus seinem Text entfernt"
       },
       "limit": {
         "single": "Einzel-E-Mails",

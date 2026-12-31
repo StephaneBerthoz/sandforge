@@ -23,6 +23,7 @@ import type {
   SubjectIdentifiers,
   SubjectSearchObject,
   SubjectSearchResult,
+  SubjectTexts,
 } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useLatestRef } from '../../hooks/useLatestRef';
@@ -37,6 +38,7 @@ import { formatNumber } from '../../utils/formatters';
 import { saveRefusedWords } from '../../utils/saveRefused';
 import { RemovalOutcomeView, RemovalPlanView, plannedRecords } from './RemovalPlanView';
 import { objectReasonWords } from './dataOpsRefusal';
+import { SubjectTextsNotice, SubjectTextsResult, withTheirTexts } from './SubjectTexts';
 import { LocalCopiesBefore } from './LocalCopiesBefore';
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
 import { historyAskedFor, NOTHING_DELETED, type FieldHistoryChoice } from './fieldHistoryChoice';
@@ -87,6 +89,8 @@ interface EraseAnswer {
    */
   written?: DataOpsAutomationObject[];
   outcome?: RemovalOutcome;
+  /** What the texts of these records, and of those that hang from them, say of the person. */
+  texts?: SubjectTexts;
   /** What the erasure's mute assigned, kept quiet and took back, when its box was ticked. */
   mutedAutomation?: MutedAutomation;
   /** Its review: what field history keeps of the fields it overwrites, and what other records say of the person. */
@@ -167,11 +171,11 @@ export function holdersFitting<T extends { objectApiName: string; ids: string[] 
 /**
  * What a copy of the org must hold to be named after an erasure: the records
  * it was sent of the objects it erased from, those the org deleted along with
- * them, and what the person was searched by, which a copy can hold on a
- * record of another Id.
+ * them or whose texts it took the person out of, and what the person was
+ * searched by, which a copy can hold on a record of another Id.
  */
 export function erasedHolding(
-  answer: Pick<EraseAnswer, 'plan' | 'outcome'>,
+  answer: Pick<EraseAnswer, 'plan' | 'outcome' | 'texts'>,
   records: ReadonlyArray<{ objectApiName: string; ids: string[] }>,
   searchedBy: SubjectIdentifiers,
 ): CopiesHolding {
@@ -182,6 +186,9 @@ export function erasedHolding(
   const along = answer.plan
     .filter((object) => erased.includes(object.objectApiName))
     .flatMap((object) => (object.related ?? []).map((related) => related.objectApiName));
+  if (answer.texts?.wrote?.done) {
+    along.push(...answer.texts.writes.map(({ objectApiName }) => objectApiName));
+  }
   return {
     objects: erased,
     ...(ids.length > 0 ? { ids } : {}),
@@ -253,6 +260,8 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
   const [automationHeld, setAutomationHeld] = useState<string | undefined>(undefined);
   /** What the erasure deletes of what keeps the values it overwrites: asked at each confirmation. */
   const [purgeHistory, setPurgeHistory] = useState<FieldHistoryChoice>(NOTHING_DELETED);
+  /** Of a delete, whether the person is taken out of the texts of the records that stay: asked at each confirmation. */
+  const [replaceTexts, setReplaceTexts] = useState(false);
   /** What the mute of an erasure that failed, or was cancelled, did, as its failure says it. */
   const [stoppedMute, setStoppedMute] = useState<
     { requestId: string; muted: MutedAutomation } | undefined
@@ -369,15 +378,20 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
   const plannedWritten = review.data?.dryRun ? review.data.written : undefined;
   /** What field history keeps of the fields an erasure in place overwrites, and what other records say of the person. */
   const plannedHistory = review.data?.dryRun ? review.data.history : undefined;
+  const plannedTexts = review.data?.dryRun ? review.data.texts : undefined;
   const written = useMemo(
     () =>
-      plannedWritten ??
-      (plan ?? []).flatMap((object) =>
-        object.refused || object.records === 0
-          ? []
-          : [{ objectApiName: object.objectApiName, records: object.records }],
+      withTheirTexts(
+        plannedWritten ??
+          (plan ?? []).flatMap((object) =>
+            object.refused || object.records === 0
+              ? []
+              : [{ objectApiName: object.objectApiName, records: object.records }],
+          ),
+        plannedTexts,
+        replaceTexts,
       ),
-    [plan, plannedWritten],
+    [plan, plannedWritten, plannedTexts, replaceTexts],
   );
 
   const toggle = (key: string): void => {
@@ -425,6 +439,8 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
     // Only where every line it would leave can be deleted: the box is offered then.
     const purge = historyAskedFor(purgeHistory, plannedHistory);
     setPurgeHistory(NOTHING_DELETED);
+    const texts = mode === 'delete' && replaceTexts ? { replaceTexts: true } : {};
+    setReplaceTexts(false);
     if (!result || targets.length === 0) return;
     setErasing(targets);
     // Confirmed once what the org runs as the records are written was
@@ -436,6 +452,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
       records: targets,
       dryRun: false,
       ...purge,
+      ...texts,
       ...accordPayloadOf(given),
     });
     review.reset();
@@ -650,6 +667,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
                 onTakeHolders={(more) => takeHolders([...more])}
                 holdersFitting={(all) => holdersFitting(targets, all)}
               />
+              <SubjectTextsNotice mode={mode} texts={plannedTexts} testId="dsr-texts" />
               <FieldHistoryNotice history={plannedHistory} act="erasure" testId="dsr-history" />
               <div>
                 <Button
@@ -692,6 +710,10 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
               plan={erase.data.plan}
             />
           )}
+          <SubjectTextsResult
+            texts={erase.data?.outcome && erase.data.texts}
+            testId="dsr-texts-result"
+          />
           <FieldHistoryResult run={erase.data?.historyRun} testId="dsr-history-result" />
           {/* The history of an activity is kept apart, and stays once it is erased. */}
           {activitiesErased.length > 0 && (
@@ -727,6 +749,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
               setConfirmOpen(false);
               setAccord(NO_ACCORD);
               setPurgeHistory(NOTHING_DELETED);
+              setReplaceTexts(false);
             }}
             onConfirm={confirmErase}
             title={t('dataops.dsr.confirmTitle', { count: toErase, formatted: number(toErase) })}
@@ -738,6 +761,17 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
             confirmText={orgName}
             {...(automationHeld !== undefined ? { held: automationHeld } : {})}
           >
+            {/* What the texts of the records that stay say of the person,
+                with the box that has them taken out before the delete. */}
+            {mode === 'delete' && (
+              <SubjectTextsNotice
+                mode={mode}
+                texts={plannedTexts}
+                replaces={replaceTexts}
+                onReplacesChange={setReplaceTexts}
+                testId="dsr-confirm-texts"
+              />
+            )}
             {/* What field history keeps of what it overwrites, and what other
                 records say of the person, with the box that deletes it once
                 written. */}

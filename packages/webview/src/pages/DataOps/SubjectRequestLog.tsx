@@ -94,9 +94,20 @@ export const SubjectRequestLog: React.FC<SubjectRequestLogProps> = ({ orgId, ver
         );
         // What it left of the fields the org classifies, hidden from the user it ran as.
         const hidden = event.classifiedHidden ?? 0;
-        return hidden > 0
-          ? `${said} ${t('dataops.dsrLog.classifiedLeft', { count: hidden, formatted: number(hidden) })}`
-          : said;
+        return [
+          said,
+          ...(hidden > 0
+            ? [t('dataops.dsrLog.classifiedLeft', { count: hidden, formatted: number(hidden) })]
+            : []),
+          ...(event.texts
+            ? [
+                t('dataops.dsrLog.texts', {
+                  replaced: number(event.texts.replaced),
+                  left: number(event.texts.left),
+                }),
+              ]
+            : []),
+        ].join(' ');
       }
     }
   };

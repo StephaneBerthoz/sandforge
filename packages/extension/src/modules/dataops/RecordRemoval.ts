@@ -350,6 +350,8 @@ export interface WriteCounts {
   done: number;
   failed: number;
   errors: Array<{ objectApiName: string; message: string; recordId?: string }>;
+  /** Of a run that deletes, whether these were written over instead: a text that names the person. */
+  writesOver?: true;
 }
 
 /**
@@ -524,21 +526,26 @@ export function writeStatus(done: number, failed: number): RemovalOutcome['statu
   return 'partial';
 }
 
-/** The outcome of writes to several objects, summed. */
+/** The outcome of writes to several objects, summed; an object written twice is counted once. */
 export function removalOutcome(
   perObject: ReadonlyArray<{ objectApiName: string; counts: WriteCounts }>,
 ): RemovalOutcome {
   const done = perObject.reduce((sum, o) => sum + o.counts.done, 0);
   const failed = perObject.reduce((sum, o) => sum + o.counts.failed, 0);
+  const objects = new Map<string, RemovalOutcome['objects'][number]>();
+  for (const { objectApiName, counts } of perObject) {
+    const known = objects.get(objectApiName);
+    objects.set(objectApiName, {
+      objectApiName,
+      done: (known?.done ?? 0) + counts.done,
+      failed: (known?.failed ?? 0) + counts.failed,
+    });
+  }
   return {
     status: writeStatus(done, failed),
     done,
     failed,
-    objects: perObject.map((o) => ({
-      objectApiName: o.objectApiName,
-      done: o.counts.done,
-      failed: o.counts.failed,
-    })),
+    objects: [...objects.values()],
     errors: perObject.flatMap((o) => o.counts.errors).slice(0, ERROR_SAMPLE_LIMIT),
   };
 }

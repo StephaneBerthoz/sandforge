@@ -4618,7 +4618,31 @@
       "backupsBefore_one": "This machine keeps a copy of this org's records taken before this erasure: it holds the person's records unencrypted, and restoring or rewinding to it brings them back.",
       "backupsBefore_other": "This machine keeps {{count}} copies of this org's records taken before this erasure: they hold the person's records unencrypted, and restoring or rewinding to one brings them back.",
       "deleteBackupsBefore_one": "Delete this copy",
-      "deleteBackupsBefore_other": "Delete these {{count}} copies"
+      "deleteBackupsBefore_other": "Delete these {{count}} copies",
+      "texts": {
+        "title": "Texts that name the person",
+        "field_one": "{{object}}, {{field}} ({{formatted}} record)",
+        "field_other": "{{object}}, {{field}} ({{formatted}} records)",
+        "replaces": "The person is taken out of these texts too, and so is any other address or number written there: {{fields}}.",
+        "stays": "These records stay in the org, and their texts say who the person is: {{fields}}.",
+        "stayed": "The texts of these records, which stay in the org, still say who the person is: {{fields}}.",
+        "replacedDone": "The person was taken out of these texts: {{fields}}.",
+        "wrote_one": "{{formatted}} other record had a text written over for it.",
+        "wrote_other": "{{formatted}} other records had a text written over for it.",
+        "left": {
+          "readOnly": "Left as they are, since you may not edit them: {{fields}}. Give the connected user Edit access to these fields, then review again, or edit them in Salesforce.",
+          "sentEmail": "Left as they are, since Salesforce lets no one change an email sent or received: {{fields}}. Only deleting those emails takes the person out of them.",
+          "key": "Left as they are, since records are found by these values (an External ID, or a value the org keeps unique): {{fields}}. Change them by hand in Salesforce.",
+          "refused": "Left as they are, since the org refused the new text: {{fields}}. Change them by hand in Salesforce.",
+          "notReached": "Not reached before the erasure stopped: {{fields}}. Run it again.",
+          "unsure": "To read yourself: these texts still hold a word that is one of the person's names and may mean something else, a company or a flower: {{fields}}."
+        },
+        "many": "Not all read, since too many records hang from the person's: {{objects}}.",
+        "unread": "Not read, since the org refused: {{objects}}.",
+        "scope": "Read here: the texts of these records, and of the records that point at them, such as cases, comments, tasks, events, emails and posts. Not read: files, and records that do not point at them.",
+        "replace": "Take the person out of these texts too, before the records are deleted",
+        "replaceHint": "Their names, addresses and numbers are replaced there, and so is any other address or number. This cannot be undone. The records that hold these texts stay."
+      }
     },
     "dsrLog": {
       "title": "Request log",
@@ -4648,7 +4672,8 @@
         "refused": "refused before its first write"
       },
       "classifiedLeft_one": "{{formatted}} field the org classifies was left: hidden from the user it ran as.",
-      "classifiedLeft_other": "{{formatted}} fields the org classifies were left: hidden from the user it ran as."
+      "classifiedLeft_other": "{{formatted}} fields the org classifies were left: hidden from the user it ran as.",
+      "texts": "Texts that named the person: {{replaced}} replaced, {{left}} left."
     },
     "removal": {
       "records_one": "{{formatted}} record",
@@ -5198,7 +5223,8 @@
       "why": {
         "mask": "as the masking writes over it",
         "restore": "as the restore writes the backup's values over it",
-        "undelete": "after undelete, as the restore brings it back from the recycle bin"
+        "undelete": "after undelete, as the restore brings it back from the recycle bin",
+        "texts": "before the delete, as the erasure takes the person out of a text of it"
       },
       "limit": {
         "single": "single emails",

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
-import type { MutedAutomation, SubjectSearchResult } from '@sandforge/shared';
+import type { MutedAutomation, SubjectSearchResult, SubjectTexts } from '@sandforge/shared';
 import {
   SubjectRequestSection,
   erasedHolding,
@@ -689,6 +689,136 @@ describe('SubjectRequestSection', () => {
     rerender(panel());
     expect(screen.queryByTestId('dsr-erasing')).toBeNull();
     expect(keyboardOn()).toBe('removal-outcome');
+  });
+
+  describe('the texts that name the person', () => {
+    const CASES: SubjectTexts['replaced'][number] = {
+      objectApiName: 'Case',
+      objectLabel: 'Case',
+      fieldApiName: 'Subject',
+      fieldLabel: 'Subject',
+      records: 3,
+    };
+    const texts = (more: Partial<SubjectTexts> = {}): SubjectTexts => ({
+      asked: false,
+      replaced: [CASES],
+      left: [{ ...CASES, fieldApiName: 'Description', fieldLabel: 'Description', why: 'readOnly' }],
+      unread: [],
+      writes: [{ objectApiName: 'Case', records: 3 }],
+      ...more,
+    });
+    const reviewed = (mode: 'anonymize' | 'delete', said: SubjectTexts) => {
+      states['dataops:dsr:search'].data = found;
+      states.review.data = {
+        requestId: REQUEST,
+        mode,
+        dryRun: true,
+        plan: [{ objectApiName: 'Contact', label: 'Contact', records: 2 }],
+        written: [{ objectApiName: 'Contact', records: 2 }],
+        texts: said,
+      };
+      section();
+      fireEvent.click(screen.getByTestId(`dsr-mode-${mode}`));
+    };
+
+    it('names those an erasure in place replaces and those it leaves, before anything is written', () => {
+      reviewed('anonymize', texts({ asked: true }));
+      expect(screen.getByTestId('dsr-texts-replaced').textContent).toContain(
+        'Case, Subject (3 records)',
+      );
+      expect(screen.getByTestId('dsr-texts-left-readOnly').textContent).toContain(
+        'since you may not edit them: Case, Description (3 records)',
+      );
+      fireEvent.click(screen.getByTestId('dsr-erase-btn'));
+      // In place they always go: nothing to ask.
+      expect(screen.queryByTestId('dsr-confirm-texts')).toBeNull();
+    });
+
+    it('says what a delete leaves in the records that stay, and takes them out once asked', () => {
+      reviewed('delete', texts());
+      expect(screen.getByTestId('dsr-texts-replaced').textContent).toContain(
+        'These records stay in the org, and their texts say who the person is: Case, Subject (3 records).',
+      );
+      fireEvent.click(screen.getByTestId('dsr-erase-btn'));
+      const box = screen.getByRole('checkbox', {
+        name: 'Take the person out of these texts too, before the records are deleted',
+      }) as HTMLInputElement;
+      expect(box.checked).toBe(false);
+      fireEvent.click(box);
+      // What the org runs is read again, on the cases too.
+      expect(states['dataops:automation'].mutate).toHaveBeenLastCalledWith({
+        orgId: 'org-1',
+        act: 'cleanup',
+        objects: [
+          { objectApiName: 'Contact', records: 2 },
+          { objectApiName: 'Case', records: 3, writesOver: true },
+        ],
+        erasure: true,
+      });
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev1' } });
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+      expect(states.erase.mutate).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: 'delete', dryRun: false, replaceTexts: true }),
+      );
+    });
+
+    it('asks for nothing of them when the box is left as it is', () => {
+      reviewed('delete', texts());
+      fireEvent.click(screen.getByTestId('dsr-erase-btn'));
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev1' } });
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+      expect(states.erase.mutate.mock.calls[0][0]).not.toHaveProperty('replaceTexts');
+    });
+
+    it('says what became of them, apart from the records of the person', () => {
+      states['dataops:dsr:search'].data = found;
+      states.erase.data = {
+        requestId: REQUEST,
+        mode: 'anonymize',
+        dryRun: false,
+        plan: [],
+        outcome: {
+          status: 'success',
+          done: 2,
+          failed: 0,
+          objects: [{ objectApiName: 'Contact', done: 2, failed: 0 }],
+          errors: [],
+        },
+        texts: texts({
+          asked: true,
+          wrote: { done: 3, failed: 0 },
+          unread: [
+            { objectApiName: 'Task', objectLabel: 'Task', why: 'many' },
+            { objectApiName: 'Note', objectLabel: 'Note', why: 'refused', reason: 'NO_ACCESS' },
+          ],
+        }),
+      };
+      section();
+      expect(screen.getByTestId('removal-outcome').textContent).toBe('2 records overwritten.');
+      const said = screen.getByTestId('dsr-texts-result').textContent ?? '';
+      expect(said).toContain('The person was taken out of these texts: Case, Subject (3 records).');
+      expect(said).toContain('3 other records had a text written over for it.');
+      expect(said).toContain('since you may not edit them: Case, Description (3 records)');
+      expect(said).toContain("too many records hang from the person's: Task.");
+      expect(said).toContain('Not read, since the org refused: Note (NO_ACCESS).');
+    });
+
+    it('names among the copies to look in those of the records whose texts were written over', () => {
+      const answer = {
+        plan: [],
+        outcome: {
+          status: 'success' as const,
+          done: 1,
+          failed: 0,
+          objects: [{ objectApiName: 'Contact', done: 1, failed: 0 }],
+          errors: [],
+        },
+      };
+      expect(
+        erasedHolding({ ...answer, texts: texts({ wrote: { done: 3, failed: 0 } }) }, [], {}).along,
+      ).toEqual(['Case']);
+      expect(erasedHolding({ ...answer, texts: texts() }, [], {}).along).toBeUndefined();
+    });
   });
 
   it('shows what the erasure did', () => {

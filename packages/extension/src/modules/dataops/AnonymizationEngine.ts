@@ -79,7 +79,7 @@ function personaPartIn(
  * @param everything - Whether the run masks everything: a custom address of
  *   the person is then one of these values.
  */
-function knownValuesOf(
+export function knownValuesOf(
   original: Record<string, unknown>,
   masked: Record<string, unknown>,
   rules: readonly RuleOnItsField[],

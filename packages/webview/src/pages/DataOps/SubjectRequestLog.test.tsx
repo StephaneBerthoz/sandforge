@@ -119,6 +119,31 @@ describe('SubjectRequestLog', () => {
     );
   });
 
+  it('says how many texts that named the person an erasure replaced, and left', () => {
+    logState.data = {
+      entries: [
+        {
+          ...entry('bbbbbbbb-0000-4000-8000-000000000000'),
+          events: [
+            {
+              kind: 'erased',
+              at: '2026-09-23T10:10:00.000Z',
+              mode: 'delete',
+              outcome: 'success',
+              operationId: 'op-2',
+              objects: [{ objectApiName: 'Contact', done: 1, failed: 0 }],
+              texts: { replaced: 0, left: 3 },
+            },
+          ],
+        },
+      ],
+    };
+    render(<SubjectRequestLog orgId="org-1" version={0} />);
+    expect(screen.getByTestId('dsr-log-bbbbbbbb').textContent).toContain(
+      '1 record deleted, 0 refused Texts that named the person: 0 replaced, 3 left.',
+    );
+  });
+
   it('shows only the requests of the org on screen', () => {
     logState.data = {
       entries: [

@@ -4618,7 +4618,31 @@
       "backupsBefore_one": "Cette machine conserve une copie des enregistrements de cette org prise avant cet effacement : elle contient en clair les enregistrements de la personne, et la restaurer ou y revenir les fait revenir.",
       "backupsBefore_other": "Cette machine conserve {{count}} copies des enregistrements de cette org prises avant cet effacement : elles contiennent en clair les enregistrements de la personne, et en restaurer une ou y revenir les fait revenir.",
       "deleteBackupsBefore_one": "Supprimer cette copie",
-      "deleteBackupsBefore_other": "Supprimer ces {{count}} copies"
+      "deleteBackupsBefore_other": "Supprimer ces {{count}} copies",
+      "texts": {
+        "title": "Textes qui nomment la personne",
+        "field_one": "{{object}}, {{field}} ({{formatted}} enregistrement)",
+        "field_other": "{{object}}, {{field}} ({{formatted}} enregistrements)",
+        "replaces": "La personne est aussi retirée de ces textes, ainsi que toute autre adresse ou tout autre numéro qui y est écrit : {{fields}}.",
+        "stays": "Ces enregistrements restent dans l'org, et leurs textes disent qui est la personne : {{fields}}.",
+        "stayed": "Les textes de ces enregistrements, qui restent dans l'org, disent encore qui est la personne : {{fields}}.",
+        "replacedDone": "La personne a été retirée de ces textes : {{fields}}.",
+        "wrote_one": "Pour cela, un texte de {{formatted}} autre enregistrement a été remplacé.",
+        "wrote_other": "Pour cela, un texte de {{formatted}} autres enregistrements a été remplacé.",
+        "left": {
+          "readOnly": "Laissés tels quels, car vous n'avez pas le droit de les modifier : {{fields}}. Donnez à l'utilisateur connecté l'accès en modification à ces champs, puis examinez de nouveau, ou modifiez-les dans Salesforce.",
+          "sentEmail": "Laissés tels quels, car Salesforce ne laisse personne modifier un e-mail envoyé ou reçu : {{fields}}. Seule la suppression de ces e-mails en retire la personne.",
+          "key": "Laissés tels quels, car ces valeurs servent à retrouver des enregistrements (un ID externe, ou une valeur que l'org garde unique) : {{fields}}. Modifiez-les à la main dans Salesforce.",
+          "refused": "Laissés tels quels, car l'org a refusé le nouveau texte : {{fields}}. Modifiez-les à la main dans Salesforce.",
+          "notReached": "Pas atteints avant l'arrêt de l'effacement : {{fields}}. Relancez-le.",
+          "unsure": "À lire vous-même : ces textes contiennent encore un mot qui est un des noms de la personne et peut vouloir dire autre chose, une société ou une fleur : {{fields}}."
+        },
+        "many": "Pas tous lus, car trop d'enregistrements dépendent de ceux de la personne : {{objects}}.",
+        "unread": "Non lus, car l'org a refusé : {{objects}}.",
+        "scope": "Lus ici : les textes de ces enregistrements et de ceux qui pointent vers eux, comme les requêtes, commentaires, tâches, événements, e-mails et publications. Non lus : les fichiers, et les enregistrements qui ne pointent pas vers eux.",
+        "replace": "Retirer aussi la personne de ces textes, avant la suppression des enregistrements",
+        "replaceHint": "Ses noms, ses adresses et ses numéros y sont remplacés, ainsi que toute autre adresse ou tout autre numéro. C'est irréversible. Les enregistrements qui contiennent ces textes restent."
+      }
     },
     "dsrLog": {
       "title": "Journal des demandes",
@@ -4648,7 +4672,8 @@
         "refused": "refusée avant la première écriture"
       },
       "classifiedLeft_one": "{{formatted}} champ classé par l'org laissé tel quel : caché à l'utilisateur sous lequel l'effacement s'est exécuté.",
-      "classifiedLeft_other": "{{formatted}} champs classés par l'org laissés tels quels : cachés à l'utilisateur sous lequel l'effacement s'est exécuté."
+      "classifiedLeft_other": "{{formatted}} champs classés par l'org laissés tels quels : cachés à l'utilisateur sous lequel l'effacement s'est exécuté.",
+      "texts": "Textes qui nommaient la personne : {{replaced}} remplacés, {{left}} laissés."
     },
     "removal": {
       "records_one": "{{formatted}} enregistrement",
@@ -5198,7 +5223,8 @@
       "why": {
         "mask": "quand le masquage écrit par-dessus",
         "restore": "quand la restauration y réécrit les valeurs de la sauvegarde",
-        "undelete": "après restauration de la corbeille, quand la restauration le ramène"
+        "undelete": "après restauration de la corbeille, quand la restauration le ramène",
+        "texts": "avant la suppression, quand l'effacement retire la personne de son texte"
       },
       "limit": {
         "single": "e-mails individuels",

@@ -44,6 +44,7 @@ import { SampleSourceOrg } from './sampleSourceOrg.js';
 import { idOf as sharedId, SharedOrg } from './sharedOrg.js';
 import { SlicedOrg } from './slicedOrg.js';
 import { TeamSellingOrg } from './teamSellingOrg.js';
+import { lookupField, textField as textOf, textsOrg } from './textsOrg.js';
 import { tiedTargetOrg } from './tiedTargetOrg.js';
 import { ValidationRulesOrg } from './validationRulesOrg.js';
 import { contactId, writtenOverOrgs } from './writtenOverOrgs.js';
@@ -726,6 +727,7 @@ const READS_OF_NO_COLUMN: Readonly<Record<string, () => Promise<unknown>>> = {
     slicedFeedItems().query(`SELECT COUNT() FROM FeedItem WHERE LastModifiedById = '${USER}'`),
   'teamSellingOrg.ts': async () =>
     teamOrg().query(`SELECT Id, LastModifiedBy FROM Opportunity WHERE Id IN ('${ACCOUNT}')`),
+  'textsOrg.ts': () => textsHeld().query('SELECT Id, LastName FROM Case'),
   'tiedTargetOrg.ts': () => {
     const org = tiedTargetOrg(USER);
     org.shape('FeedItem', { fields: ['Id', 'LastModifiedById'] });
@@ -1003,6 +1005,13 @@ const WRITES_NOBODY_MAY: Readonly<Record<string, () => SentWrite>> = {
     const org = teamOrg();
     return { send: async () => org.insert('Account', [DATED]), kept: () => org.tables['Account'] };
   },
+  'textsOrg.ts: update': () => {
+    const org = textsHeld();
+    return {
+      send: () => org.update('Account', [{ Id: ACCOUNT, ...DATED }]),
+      kept: () => org.rowsOf('Account'),
+    };
+  },
   'tiedTargetOrg.ts: update': () => {
     const org = tiedTargetOrg(USER);
     org.shape('Account', {});
@@ -1035,6 +1044,17 @@ const UNLOCKED = { parent: OTHER_ACCOUNT, heldFor: 0 };
 /** An org that sells in teams, with no split type. */
 function teamOrg(): TeamSellingOrg {
   return new TeamSellingOrg({ runningUser: USER, splitTypes: [] });
+}
+
+/** An org of texts whose case has a last name, which none has, and whose account a date anyone writes. */
+function textsHeld() {
+  return textsOrg({
+    Account: {
+      fields: [lookupField('Id'), textOf('Name'), textOf('CreatedDate')],
+      rows: [{ Id: ACCOUNT }],
+    },
+    Case: { fields: [lookupField('Id'), textOf('LastName')], rows: [] },
+  });
 }
 
 /** The reads of an org of one feed item, which holds the last modifier no feed item keeps. */

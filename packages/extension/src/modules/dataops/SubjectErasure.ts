@@ -20,6 +20,8 @@ import { describedObjectSchema } from './DataQualityScanner.js';
 import type { DescribedObject } from './DataQualityScanner.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import { copiesErased } from './erasedCopies.js';
+import { ErasedPeople } from './erasedPeople.js';
+import type { ErasedTexts } from './erasedTexts.js';
 import { erasingAnotherWay } from './erasureRefused.js';
 import { addressPartsOf } from './everyPersonalField.js';
 import { takesOf, type RuleOnItsField } from './fieldTakes.js';
@@ -66,6 +68,12 @@ export interface PreparedErasure {
   described?: DescribedObject['fields'];
   /** Delete: the records to delete. */
   ids?: string[];
+  /**
+   * Delete: what the records hold of the person, as an erasure in place would
+   * write over it, which the texts of the records that stay are read for.
+   * Absent where they could not be read.
+   */
+  ofThePerson?: Pick<PreparedErasure, 'records' | 'erased' | 'described'>;
   /** Anonymize: the records found that no one may change, which keep what they hold. */
   neverChanged?: string[];
   /**
@@ -280,9 +288,15 @@ export async function prepareErasure(
     }
     worked ??= await workedObjects(conn);
     const planned = await planDelete(conn, object, target.ids, worked, before);
+    const ofThePerson = await prepareAnonymization(conn, detector, object, target.ids).then(
+      ({ records, erased, described: fields }) => ({ records, erased, described: fields }),
+      // What the user may delete they may not all read: the delete goes all the same.
+      () => undefined,
+    );
     prepared.push({
       objectApiName: object.name,
       ids: [...target.ids],
+      ...(ofThePerson ? { ofThePerson } : {}),
       plan: {
         objectApiName: object.name,
         label: object.label,
@@ -314,6 +328,27 @@ export function erasureWrittenOf(plan: readonly RemovalPlanObject[]): DataOpsAut
 }
 
 /**
+ * What an erasure writes, per object, the texts it takes the person out of on
+ * other records among them: said with the records it writes over in place,
+ * and apart from those it deletes, which are no update.
+ */
+export function writtenWithTexts(
+  written: readonly DataOpsAutomationObject[],
+  texts: readonly DataOpsAutomationObject[],
+  mode: SubjectEraseMode,
+): DataOpsAutomationObject[] {
+  if (mode === 'delete') return [...written, ...texts.map((one) => ({ ...one, writesOver: true }))];
+  const all = new Map(written.map((one) => [one.objectApiName, one]));
+  for (const { objectApiName, records } of texts) {
+    all.set(objectApiName, {
+      objectApiName,
+      records: (all.get(objectApiName)?.records ?? 0) + records,
+    });
+  }
+  return [...all.values()];
+}
+
+/**
  * The anonymizer's rules for one object's erasure. Each carries no salt, so
  * the engine draws its made-up values from the key it was built with, and what
  * its field takes, so that a value made up fits it and is no other record's
@@ -324,7 +359,7 @@ function erasureRules({
   objectApiName,
   erased = [],
   described,
-}: PreparedErasure): RuleOnItsField[] {
+}: Pick<PreparedErasure, 'objectApiName' | 'erased' | 'described'>): RuleOnItsField[] {
   const parts = personNamePartsOf(objectApiName, described ?? erased.map(({ field }) => field));
   return erased.map(({ field, method }) => {
     const namePart = parts.get(field.name);
@@ -337,6 +372,35 @@ function erasureRules({
       ...(namePart ? { namePart } : {}),
     };
   });
+}
+
+/**
+ * The people of an erasure, as the texts that name them are read.
+ *
+ * @param prepared - Their records.
+ * @param key - What an address or a number none of them holds is made up with.
+ * @param written - What the erasure writes over each record, in the order
+ *   they were read; absent, before it made any of it up, or for a delete.
+ */
+export function peopleErased(
+  prepared: readonly PreparedErasure[],
+  key: string,
+  written?: ReadonlyMap<PreparedErasure, ReadonlyArray<Record<string, unknown>>>,
+): ErasedPeople {
+  return new ErasedPeople(
+    prepared.flatMap((object) => {
+      if (object.plan.refused) return [];
+      const { records = [], erased, described } = object.ofThePerson ?? object;
+      const rules = erasureRules({ objectApiName: object.objectApiName, erased, described });
+      const masked = written?.get(object);
+      return records.map((record, at) => ({
+        record,
+        rules,
+        ...(masked?.[at] ? { masked: masked[at] } : {}),
+      }));
+    }),
+    key,
+  );
 }
 
 /** Delete `ids`, but what a record left as someone changed it hangs from: counted refused, with why. */
@@ -397,6 +461,8 @@ function neverChangedCounts({
  * @param key - What a number or an address made up for a refused record is drawn with.
  * @param tooling - The org's Tooling reads: the validation rule that refuses a
  *   record without naming one of its fields is read there.
+ * @param texts - The texts that name the person: those of the records that
+ *   hang from theirs are written first.
  */
 export async function runErasure(
   conn: Pick<OrgSession, 'update' | 'destroy'> & AboveOrg,
@@ -406,8 +472,18 @@ export async function runErasure(
   signal?: AbortSignal,
   key: string = randomUUID(),
   tooling?: Pick<ToolingRead, 'query'>,
+  texts?: ErasedTexts,
 ): Promise<Array<{ objectApiName: string; counts: WriteCounts }>> {
-  const done: Array<{ objectApiName: string; counts: WriteCounts }> = [];
+  // Each record's made-up values first: the texts of every other take them.
+  const madeUp = new Map(
+    prepared.flatMap((object) =>
+      object.records && !object.plan.refused
+        ? [[object, engine.anonymize(object.records, erasureRules(object))] as const]
+        : [],
+    ),
+  );
+  const people = texts && peopleErased(prepared, key, madeUp);
+  const done = texts && people ? await texts.writeHanging(conn, people, onObject, signal) : [];
   const refusing =
     tooling &&
     new RefusingRules({
@@ -427,12 +503,13 @@ export async function runErasure(
       const erased = object.erased ?? [];
       const records = object.records ?? [];
       const never = neverChangedCounts(object);
-      if (erased.length === 0 || records.length === 0) {
+      const own = people && (await texts?.ownWritten(conn, object, people));
+      if ((erased.length === 0 && !own?.size) || records.length === 0) {
         if (never) done.push({ objectApiName: object.objectApiName, counts: never });
         continue;
       }
       const rules = erasureRules(object);
-      const masked = engine.anonymize(records, rules);
+      const masked = madeUp.get(object) ?? [];
       // Only the Id and the fields that held something are sent: an empty
       // field holds no one's data, and a made-up value written into it would
       // be data the record never had. The rest of what was read stays as the
@@ -448,13 +525,15 @@ export async function runErasure(
         const payload: Record<string, unknown> = { Id: original.Id };
         for (const e of erased) {
           if (isFilledValue(original[e.field.name]))
-            payload[e.field.name] = masked[index][e.field.name] ?? null;
+            payload[e.field.name] = masked[index]?.[e.field.name] ?? null;
         }
+        Object.assign(payload, own?.get(String(original.Id)));
         if (Object.keys(payload).length > 1) payloads.push(payload);
         else untouched++;
       });
+      const apart = texts?.apartFromTheirTexts(conn, object);
       const again = erasingAnotherWay(
-        conn,
+        apart?.conn ?? conn,
         engine,
         {
           fields: object.described ?? erased.map((e) => e.field),
@@ -468,6 +547,7 @@ export async function runErasure(
         () => signal?.aborted === true,
       );
       counts = await updateRecords(again, object.objectApiName, payloads, signal);
+      apart?.end();
       // A record with none of those fields filled has nothing left to erase.
       counts.done += untouched;
       // Stopped, it did not write every event, and says nothing of their copies.

@@ -181,6 +181,27 @@ describe('runGuardedRemoval', () => {
     ]);
   });
 
+  it('records apart the records a delete wrote over and those it deleted, each object once', async () => {
+    const d = deps('Sandbox', new ProductionGuard());
+    const over = { done: 3, failed: 1, errors: [], writesOver: true as const };
+    const gone = { done: 2, failed: 0, errors: [] };
+
+    await runGuardedRemoval(
+      d,
+      removal({
+        action: 'subject_erase',
+        run: async () => [
+          { objectApiName: 'Case', counts: over },
+          { objectApiName: 'Case', counts: gone },
+        ],
+      }),
+    );
+
+    expect(new AuditTrailStore(d.configStore).list().entries[0].objects).toEqual([
+      { objectApiName: 'Case', created: 0, updated: 3, deleted: 2, failed: 1 },
+    ]);
+  });
+
   it('records a run that stopped half way as failed, with what it had written', async () => {
     const d = deps('Sandbox', new ProductionGuard());
     const run = removal({

@@ -102,6 +102,22 @@ describe('the steps and the records a DataOps act writes', () => {
     expect(dataOpsStepsOf('cleanup', ['Case'])).toEqual({ delete: ['Case'] });
   });
 
+  it('reads a delete that writes over the texts of others first as their update too', () => {
+    expect(dataOpsStepsOf('cleanup', ['Contact'], ['Case'])).toEqual({
+      delete: ['Contact'],
+      giveBack: ['Case'],
+    });
+    expect(
+      dataOpsWrittenOf('cleanup', [
+        { objectApiName: 'Contact', records: 1 },
+        { objectApiName: 'Case', records: 3, writesOver: true },
+      ]),
+    ).toEqual([
+      { objectApiName: 'Contact', write: 'delete', records: 1 },
+      { objectApiName: 'Case', write: 'update', records: 3 },
+    ]);
+  });
+
   it('counts the emails on every record a masking updates and a cleanup deletes, none of an object it does not write', () => {
     expect(
       dataOpsWrittenOf('masking', [
@@ -383,6 +399,27 @@ describe('readDataOpsAct', () => {
     });
 
     expect(read.muteWay).toBe('none');
+  });
+
+  it('says what fires on the records a delete writes over, beside those it deletes', async () => {
+    const read = await readDataOpsAct({
+      act: 'cleanup',
+      target: 'TGT',
+      objects: [...contacts, { objectApiName: 'Case', records: 2, writesOver: true }],
+      org: orgOf(
+        automationOf({
+          Contact: { flows: [flow('On Contact Update', 'update')] },
+          Case: { flows: [flow('On Case Update', 'update'), flow('On Case Delete', 'delete')] },
+        }),
+      ),
+      accord: {},
+      mayMute: false,
+    });
+
+    const said = read.answer.lines.join('\n');
+    expect(said).toContain('On Case Update');
+    expect(said).toContain('as a text of it that names the person is written over');
+    expect(said).not.toMatch(/On Case Delete|On Contact Update/);
   });
 
   it('refuses a masking whose update flow fires without --accept-automation, and its emails without --accept-emails', async () => {

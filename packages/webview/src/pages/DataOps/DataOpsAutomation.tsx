@@ -212,7 +212,9 @@ export const DataOpsAutomation: React.FC<DataOpsAutomationProps> = ({
                     ? 'dataops.automation.why.undelete'
                     : act === 'restore'
                       ? 'dataops.automation.why.restore'
-                      : 'dataops.automation.why.mask',
+                      : act === 'cleanup'
+                        ? 'dataops.automation.why.texts'
+                        : 'dataops.automation.why.mask',
             })),
             bypasses: removalStepsBypassesOf(automation, answer.steps),
           }

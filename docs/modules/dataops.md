@@ -3203,6 +3203,46 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   confirmation offers to delete them once it has written, where the user may
   (see [Field history](#field-history)). Its own writes make no post in the
   feed. Left there, those posts are counted at its end
+- **The texts that name the person**, since 1.96.0. The fields go, and up to
+  1.95.1 the sentences beside them stayed as they were: a description still
+  said "called from (212) 555-0199" under a made-up name. The names, email
+  addresses, numbers, street and birth date the erasure writes over, and the
+  number of an identity or a contract among them, are now looked for by what a
+  masking of everything reads a text with, in two places: the texts of the
+  records erased, and those of the records that point at them -- cases, tasks,
+  events, emails, comments, posts, notes, and any object people work with whose
+  lookup names the person -- with the comments and emails under those.
+  - **In place** they always go. A name becomes the one made up for the person,
+    a number or an address an invalid one, and what has nothing made up becomes
+    `[REDACTED]`. Any other email address, phone or account number written in
+    such a text goes with them. A town or a postal code goes from the text of
+    another record only beside the person's street: "Reading" alone says
+    nothing of them. The texts of other records are written first: once the
+    person's own are, nothing would say whose they were
+  - **A delete** leaves the records that stay as they are, and its review says
+    which of their texts still say who the person was. A box of the
+    confirmation, **Take the person out of these texts too, before the records
+    are deleted**, has them replaced first. What the org runs on these records
+    as they are written over is then listed with the rest
+  - The review and the result name each text by its object, its field and how
+    many records hold it, those left with why: a field the user may not edit,
+    an email sent or received, which Salesforce lets no one change, a value
+    records are found by (an External ID, a unique field), a text the org
+    refused. A record the org refuses for its text is sent again without it, so
+    that its other fields are erased all the same
+  - A word that is one of the person's names and may be something else, "rose"
+    in "three dozen rose bushes" for a Rose, stays: the review and the result
+    name the text to read yourself
+  - Of one object, 10,000 records that point at the person are read, the newest
+    first, and an object past 30 relationships is not: both are named. Each
+    text is read again right before it is written, so what someone added since
+    the review stays
+  - A request from a person is handled on this page alone: no command and no
+    MCP tool erases one. What the review and the result say here, **Save the
+    log** gives in counts
+  - Not read: the files and the notes kept as files (`ContentNote`), a record
+    that names the person and points at none of their records, and the user of
+    a portal, who signs in under those names
 - **What other records say of the person.** A record that pointed at the
   person, and points at someone else since, still names them: the case whose
   contact they were, the account they worked for, in its field history and in
@@ -3266,7 +3306,8 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   value nor an Id, beside the org's checkpoints
 
 **Request log.** Each request is logged on this machine: when it was opened,
-what its searches found, when it was exported and how it was erased. Counts
+what its searches found, when it was exported, how it was erased, and of the
+texts that named the person how many were replaced and how many left. Counts
 and object names only — never an identifier, a record Id or a value — so the
 log can be saved as a file and handed on. It keeps the last 500 requests.
 
