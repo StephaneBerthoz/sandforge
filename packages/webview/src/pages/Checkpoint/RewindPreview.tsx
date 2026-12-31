@@ -1045,12 +1045,15 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
             </p>
           )}
           <People diff={counted} checkpoint={checkpoint} org={org} />
-          <ObjectTable
-            diff={diff}
-            counted={counted}
-            settings={settings}
-            {...(onRewind && rowNames.length > 1 ? { unticked, onPick: pickRow } : {})}
-          />
+          {/* The words of its columns are wider than a narrow panel, which scrolls to them. */}
+          <div className="overflow-x-auto">
+            <ObjectTable
+              diff={diff}
+              counted={counted}
+              settings={settings}
+              {...(onRewind && rowNames.length > 1 ? { unticked, onPick: pickRow } : {})}
+            />
+          </div>
           {selecting && (
             <Selection
               picks={picks}

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { CheckpointListEntry, OrgCheckpoint } from '@sandforge/shared';
@@ -1722,3 +1725,39 @@ for (const theme of THEMES) {
     });
   });
 }
+
+test.describe('A checkpoint on a narrow panel, in the interface language', () => {
+  test.use({ locale: 'fr-FR', viewport: { width: 400, height: 900 } });
+
+  test('reaches the last column of the objects of a rewind by scrolling them, where it was cut off by their card', async ({
+    page,
+  }) => {
+    const fr: unknown = JSON.parse(
+      readFileSync(
+        path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/i18n/locales/fr.json'),
+        'utf8',
+      ),
+    );
+    const checkpoint = readyCheckpoint({ checkpointId: 'ck-narrow' });
+    const host = await openPanel(page, 'Dark 2026', 'checkpoint');
+    await host.answer('i18n:locale', { lng: 'fr', bundle: fr });
+    await host.answer('checkpoint:list', { checkpoints: [listEntry(checkpoint)] });
+    await page.getByTestId('checkpoint-rewind-ck-narrow').click();
+    await host.answer('checkpoint:preview', previewOfEverything('ck-narrow'));
+
+    const table = page.getByTestId('checkpoint-preview-table');
+    await expect(table.getByRole('columnheader').first()).toHaveText('Objet');
+    // How far the last column ends past what holds the table, before and after it is scrolled to.
+    const past = await table.evaluate((drawn) => {
+      const last = drawn.querySelector('thead th:last-child') as HTMLElement;
+      const holder = drawn.parentElement as HTMLElement;
+      const over = (): number =>
+        Math.round(last.getBoundingClientRect().right - holder.getBoundingClientRect().right);
+      const before = over();
+      last.scrollIntoView({ block: 'nearest', inline: 'end' });
+      return { before, after: over() };
+    });
+    expect(past.before, 'the words of the columns are wider than the panel').toBeGreaterThan(0);
+    expect(past.after).toBeLessThanOrEqual(0);
+  });
+});
