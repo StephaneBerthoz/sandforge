@@ -3373,8 +3373,13 @@
       "whoseNotKnown_other": "{{count}} registros escritos sin {{fields}}: el campo indica otro registro, y la org de destino no dijo si ya lo hacía antes de la ejecución. Se dejó como está: la próxima ejecución lo rellena.",
       "notReached_one": "{{count}} registro escrito sin {{fields}}: la ejecución se detuvo antes de rellenarlo.",
       "notReached_other": "{{count}} registros escritos sin {{fields}}: la ejecución se detuvo antes de rellenarlo.",
-      "notSentAgain_one": "{{count}} registro no reenviado: la org de destino lo rechazó en el primer envío, y la ejecución se detuvo antes de reenviarlo sin lo rechazado. Vuelva a ejecutarla: no hay que cambiar nada antes.",
-      "notSentAgain_other": "{{count}} registros no reenviados: la org de destino los rechazó en el primer envío, y la ejecución se detuvo antes de reenviarlos sin lo rechazado. Vuelva a ejecutarla: no hay que cambiar nada antes.",
+      "notSentAgain_one": "{{count}} registro no reenviado: la org de destino lo rechazó en el primer envío, y la ejecución se detuvo antes de reenviarlo sin lo rechazado.",
+      "notSentAgain_other": "{{count}} registros no reenviados: la org de destino los rechazó en el primer envío, y la ejecución se detuvo antes de reenviarlos sin lo rechazado.",
+      "notSentAgainThen": {
+        "sets": "Vuelva a ejecutarla: no hay que cambiar nada antes.",
+        "setsOnceSettled": "Vuelva a ejecutarla una vez resuelta la llamada que quedó sin respuesta. Hasta entonces se rechaza, y el rechazo dice qué la resuelve.",
+        "copiesAgain": "Ejecutada de nuevo, la misma sincronización copiaría por segunda vez lo que creó esta: elimínelo primero y vuelva a ejecutarla."
+      },
       "runAgain": {
         "sets": "La misma sincronización, ejecutada de nuevo, lo rellena.",
         "setsOnceSettled": "La misma sincronización, ejecutada de nuevo, lo rellena una vez resuelta la llamada que quedó sin respuesta. Hasta entonces se rechaza, y el rechazo dice qué la resuelve.",
@@ -3490,8 +3495,13 @@
       "leftOut": "Se dejó fuera, como se confirmó antes de escribir: {{objects}}. Las notas de cada objeto explican por qué.",
       "failed_one": "{{formatted}} registro fallido.",
       "failed_other": "{{formatted}} registros fallidos.",
-      "notSentAgain_one": "{{formatted}} registro no se reenvió: vuelva a ejecutarla para escribirlo.",
-      "notSentAgain_other": "{{formatted}} registros no se reenviaron: vuelva a ejecutarla para escribirlos.",
+      "notSentAgain_one": "{{formatted}} registro no se reenvió.",
+      "notSentAgain_other": "{{formatted}} registros no se reenviaron.",
+      "notSentAgainThen": {
+        "sets": "Vuelva a ejecutarla para escribir lo que queda.",
+        "setsOnceSettled": "Vuelva a ejecutarla para escribir lo que queda, una vez resuelta la llamada que quedó sin respuesta.",
+        "copiesAgain": "Elimine primero lo que creó esta ejecución y vuelva a ejecutarla: tal como está, copiaría esos registros por segunda vez."
+      },
       "short_one": "{{formatted}} objeto no está completo en el destino: se dejó fuera un campo de búsqueda, otro campo, un archivo o parte de sus registros. Sus líneas de abajo dicen qué.",
       "short_other": "{{formatted}} objetos no están completos en el destino: se dejó fuera un campo de búsqueda, otro campo, un archivo o parte de sus registros. Sus líneas de abajo dicen qué."
     },

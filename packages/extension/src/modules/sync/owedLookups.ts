@@ -136,24 +136,40 @@ export class LookupsOwedByRun {
 }
 
 /**
- * `results`, each lookup a stop left unset with what the same run made again
- * does of it (`SyncLookupsLeftOut.runAgain`): `keptPairs` when the run's
- * configuration keeps which record became which, so that its insert copies
- * none a second time and sets what it owes. An insert of that configuration no
- * answer came for refuses its next run until it is settled (`earlierRunsOpen`).
+ * `results`, with what the same run made again does of what a stop left:
+ * of each lookup unset (`SyncLookupsLeftOut.runAgain`), and of the records it
+ * kept from their second try (`SyncNotSentAgain.runAgain`). `keptPairs` when
+ * the run's configuration keeps which record became which, so that its insert
+ * copies none a second time and sets what it owes. An insert of that
+ * configuration no answer came for refuses its next run until it is settled
+ * (`earlierRunsOpen`).
+ *
+ * A lookup is said of the records of its own object, a record not sent again of
+ * the whole run: with no pair kept, the same run inserts again whatever any
+ * object of it created, or may have, no answer having come for it.
+ *
+ * @param createdOfNoRow - Of a Bulk API job, the records it created that no
+ *   row was matched to, by object: no pair names one, a configuration's
+ *   included.
  */
 export function withWhatRunAgainDoes(
   results: readonly SyncObjectResult[],
   keptPairs: boolean,
+  createdOfNoRow: ReadonlyMap<string, number> = new Map(),
 ): SyncObjectResult[] {
-  const refused =
-    keptPairs &&
-    results.some(({ operation, errors }) => operation === 'insert' && errors.some(neverAnswered));
-  const sets = refused ? 'setsOnceSettled' : 'sets';
-  return results.map((result) =>
-    result.lookupsLeftOut?.some(({ reason }) => reason === 'notReached')
+  const inserts = results.filter(({ operation }) => operation === 'insert');
+  const lost = inserts.some(({ errors }) => errors.some(neverAnswered));
+  const sets = keptPairs && lost ? 'setsOnceSettled' : 'sets';
+  const inserted = lost || inserts.some(({ success }) => success > 0);
+  const ofTheRun =
+    createdOfNoRow.size > 0 || (!keptPairs && inserted) ? ('copiesAgain' as const) : sets;
+  return results.map((result) => ({
+    ...result,
+    ...(result.notSentAgain
+      ? { notSentAgain: { ...result.notSentAgain, runAgain: ofTheRun } }
+      : {}),
+    ...(result.lookupsLeftOut?.some(({ reason }) => reason === 'notReached')
       ? {
-          ...result,
           lookupsLeftOut: result.lookupsLeftOut.map((left) =>
             left.reason === 'notReached'
               ? {
@@ -164,8 +180,8 @@ export function withWhatRunAgainDoes(
               : left,
           ),
         }
-      : result,
-  );
+      : {}),
+  }));
 }
 
 /** What reads the owed lookups of an object's records in the target. */

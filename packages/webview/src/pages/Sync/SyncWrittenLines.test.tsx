@@ -546,6 +546,36 @@ describe('SyncWrittenLines', () => {
     },
   );
 
+  it.each([
+    ['sets', ' Run it again: there is nothing to change first.'],
+    [
+      'setsOnceSettled',
+      ' Run it again once the call that was never answered is settled. Until then it is refused, ' +
+        'and the refusal says what settles it.',
+    ],
+    [
+      'copiesAgain',
+      ' Run again, the same sync would copy a second time what this one created: delete that ' +
+        'first, then run it again.',
+    ],
+    [undefined, ''],
+  ] as const)(
+    'says what the same run made again does of the records a stop left before their second try: %s',
+    (runAgain, said) => {
+      const refusal = 'INVALID_CROSS_REFERENCE_KEY: invalid cross reference id';
+      render(
+        <SyncWrittenLines
+          result={{ notSentAgain: { records: 2, refusal, ...(runAgain ? { runAgain } : {}) } }}
+          testId="lines"
+        />,
+      );
+      expect(screen.getByTestId('lines-notSentAgain').textContent).toBe(
+        '2 records not sent again: the target refused them as first sent, and the run was stopped ' +
+          `before it sent them again without what was refused.${said} The target's words: ${refusal}`,
+      );
+    },
+  );
+
   it('says the record type the target gave the records created without one, as read back, and names what still ran where it set another', () => {
     const result = {
       recordTypeGiven: {

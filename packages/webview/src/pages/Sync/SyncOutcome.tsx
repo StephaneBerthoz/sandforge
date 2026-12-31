@@ -152,6 +152,10 @@ export function syncOutcomeSentence(
         formatted: formatNumber(notSentAgain),
       }),
     );
+    // The same for every object of the run: what the whole of it does, made again.
+    const runAgain = result.objectResults.find((object) => object.notSentAgain?.runAgain)
+      ?.notSentAgain?.runAgain;
+    if (runAgain) said.push(t(`syncParts.outcome.notSentAgainThen.${runAgain}`));
   }
   return said.join(' ');
 }

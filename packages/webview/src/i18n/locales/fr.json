@@ -3373,8 +3373,13 @@
       "whoseNotKnown_other": "{{count}} enregistrements écrits sans {{fields}} : ce champ désigne un autre enregistrement, et l'org cible n'a pas dit s'il le faisait avant l'exécution. Laissé tel quel : la prochaine exécution le renseigne.",
       "notReached_one": "{{count}} enregistrement écrit sans {{fields}} : l'exécution a été arrêtée avant de le renseigner.",
       "notReached_other": "{{count}} enregistrements écrits sans {{fields}} : l'exécution a été arrêtée avant de le renseigner.",
-      "notSentAgain_one": "{{count}} enregistrement non renvoyé : l'org cible l'a refusé au premier envoi, et l'exécution a été arrêtée avant de le renvoyer sans ce qui était refusé. Relancez-la : il n'y a rien à changer avant.",
-      "notSentAgain_other": "{{count}} enregistrements non renvoyés : l'org cible les a refusés au premier envoi, et l'exécution a été arrêtée avant de les renvoyer sans ce qui était refusé. Relancez-la : il n'y a rien à changer avant.",
+      "notSentAgain_one": "{{count}} enregistrement non renvoyé : l'org cible l'a refusé au premier envoi, et l'exécution a été arrêtée avant de le renvoyer sans ce qui était refusé.",
+      "notSentAgain_other": "{{count}} enregistrements non renvoyés : l'org cible les a refusés au premier envoi, et l'exécution a été arrêtée avant de les renvoyer sans ce qui était refusé.",
+      "notSentAgainThen": {
+        "sets": "Relancez-la : il n'y a rien à changer avant.",
+        "setsOnceSettled": "Relancez-la une fois réglé l'appel resté sans réponse. D'ici là, elle est refusée, et le refus dit ce qui le règle.",
+        "copiesAgain": "Relancée, la même synchronisation copierait une seconde fois ce que celle-ci a créé : supprimez-le d'abord, puis relancez-la."
+      },
       "runAgain": {
         "sets": "La même synchronisation, relancée, le renseigne.",
         "setsOnceSettled": "La même synchronisation, relancée, le renseigne une fois réglé l'appel resté sans réponse. D'ici là, elle est refusée, et le refus dit ce qui le règle.",
@@ -3490,8 +3495,13 @@
       "leftOut": "Laissé de côté, comme confirmé avant l'écriture : {{objects}}. Les notes de chaque objet disent pourquoi.",
       "failed_one": "{{formatted}} enregistrement en échec.",
       "failed_other": "{{formatted}} enregistrements en échec.",
-      "notSentAgain_one": "{{formatted}} enregistrement n'a pas été renvoyé : relancez l'exécution pour l'écrire.",
-      "notSentAgain_other": "{{formatted}} enregistrements n'ont pas été renvoyés : relancez l'exécution pour les écrire.",
+      "notSentAgain_one": "{{formatted}} enregistrement n'a pas été renvoyé.",
+      "notSentAgain_other": "{{formatted}} enregistrements n'ont pas été renvoyés.",
+      "notSentAgainThen": {
+        "sets": "Relancez l'exécution pour écrire ce qui reste.",
+        "setsOnceSettled": "Relancez l'exécution pour écrire ce qui reste, une fois réglé l'appel resté sans réponse.",
+        "copiesAgain": "Supprimez d'abord ce que cette exécution a créé, puis relancez-la : en l'état, elle copierait ces enregistrements une seconde fois."
+      },
       "short_one": "{{formatted}} objet n'est pas complet dans la cible : une référence, un champ, un fichier ou une partie de ses enregistrements a été laissé de côté. Ses lignes ci-dessous disent quoi.",
       "short_other": "{{formatted}} objets ne sont pas complets dans la cible : une référence, un champ, un fichier ou une partie de leurs enregistrements a été laissé de côté. Leurs lignes ci-dessous disent quoi."
     },

@@ -513,13 +513,21 @@ describe('SyncHistoryDetail', () => {
     entry.result.objectResults[1] = {
       ...entry.result.objectResults[1],
       failed: 3,
-      notSentAgain: { records: 2, refusal: 'INVALID_CROSS_REFERENCE_KEY: invalid' },
+      notSentAgain: {
+        records: 2,
+        refusal: 'INVALID_CROSS_REFERENCE_KEY: invalid',
+        runAgain: 'copiesAgain',
+      },
     };
     useSyncHistoryStore.setState({ selectedEntry: { ...entry } });
     render(<SyncHistoryDetail />);
     expect(screen.getByTestId('history-counts-OpportunityContactRole').textContent).toBe(
       'Processed: 3Succeeded: 2Failed: 1Skipped: 1Not sent again: 2Linked: 2',
     );
+    // The two it wrote would be inserted again: never "nothing to change first".
+    const written = screen.getByTestId('history-written-OpportunityContactRole').textContent;
+    expect(written).toContain('delete that first, then run it again');
+    expect(written).not.toContain('nothing to change first');
     // Nothing linked, and no linked count.
     expect(screen.getByTestId('history-counts-Account').textContent).toBe(
       'Processed: 100Succeeded: 90Failed: 8Skipped: 2',

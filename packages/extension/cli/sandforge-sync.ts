@@ -3421,6 +3421,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   const wayOn = (wrote: boolean): Promise<string[]> =>
     syncWayOnLines(runs, runId, {
       created: kept.created(),
+      unmatched: kept.createdOfNoRow?.(),
       wrote,
       objects: config.objects,
       keepsPairs: !!pairs,

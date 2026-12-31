@@ -140,13 +140,52 @@ describe('syncOutcomeSentence', () => {
             success: 0,
             failed: 7,
             processed: 7,
-            notSentAgain: { records: 6, refusal: 'INVALID_CROSS_REFERENCE_KEY: invalid' },
+            notSentAgain: {
+              records: 6,
+              refusal: 'INVALID_CROSS_REFERENCE_KEY: invalid',
+              runAgain: 'sets',
+            },
           },
         ],
         { status: 'failure', cancelled: true },
       ),
-      'Stopped: nothing was written to UAT. 1 record failed. 6 records were not sent again: ' +
-        'run it again to write them.',
+      'Stopped: nothing was written to UAT. 1 record failed. 6 records were not sent again. ' +
+        'Run it again to write what is left.',
+    ],
+    [
+      'one stopped during its first try, a call of it never answered',
+      runOf(
+        [
+          {
+            ...ACCOUNT,
+            success: 1,
+            failed: 1,
+            processed: 2,
+            notSentAgain: { records: 1, refusal: 'INVALID', runAgain: 'setsOnceSettled' },
+          },
+        ],
+        { status: 'partial', cancelled: true },
+      ),
+      'Stopped after syncing 1 record into UAT. 1 record was not sent again. Run it again to ' +
+        'write what is left, once the call that was never answered is settled.',
+    ],
+    [
+      // Run again as it is, it inserts a second time the record it wrote.
+      'one stopped during its first try, that the same run would copy again',
+      runOf(
+        [
+          {
+            ...ACCOUNT,
+            success: 1,
+            failed: 1,
+            processed: 2,
+            notSentAgain: { records: 1, refusal: 'INVALID', runAgain: 'copiesAgain' },
+          },
+        ],
+        { status: 'partial', cancelled: true },
+      ),
+      'Stopped after syncing 1 record into UAT. 1 record was not sent again. Delete what this ' +
+        'run created first, then run it again: as it is, it would copy those records a second time.',
     ],
     [
       'one with nothing to write',
@@ -598,7 +637,7 @@ describe('SyncRunOutcome', () => {
       success: 0,
       failed: 6,
       processed: 6,
-      notSentAgain: { records: 6, refusal },
+      notSentAgain: { records: 6, refusal, runAgain: 'sets' as const },
     };
     render(
       <SyncRunOutcome
@@ -615,8 +654,8 @@ describe('SyncRunOutcome', () => {
     );
     expect(screen.getByTestId('lines-notSentAgain').textContent).toBe(
       '6 records not sent again: the target refused them as first sent, and the run was stopped ' +
-        'before it sent them again without what was refused. Run it again: nothing is to change ' +
-        `first. The target's words: ${refusal}`,
+        'before it sent them again without what was refused. Run it again: there is nothing to ' +
+        `change first. The target's words: ${refusal}`,
     );
   });
 });

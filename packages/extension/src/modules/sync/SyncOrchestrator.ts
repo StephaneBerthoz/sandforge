@@ -2892,7 +2892,11 @@ export class SyncOrchestrator {
       );
       const withFiles = {
         ...result,
-        objectResults: withWhatRunAgainDoes(result.objectResults, earlier.links !== undefined),
+        objectResults: withWhatRunAgainDoes(
+          result.objectResults,
+          earlier.links !== undefined,
+          recorder?.createdOfNoRow?.(),
+        ),
         ...(filePlan ? { files: filePlan.storage } : {}),
         ...(said ? { contactPoints: said } : {}),
         ...(anonymizer

@@ -59,6 +59,17 @@ describe('the way on of a Sync run stopped before its end', () => {
     );
   });
 
+  it('says of a configuration that keeps its pairs which records the same run would insert again: a job made them, matched to no row', () => {
+    const unmatched = new Map([
+      ['Account', 1],
+      ['Contact', 1],
+    ]);
+    expect(syncWayOnLine({ ...stop, keepsPairs: true, unmatched })).toBe(
+      'stopped before its end: the same run made again would copy a second time the 1 record(s) ' +
+        'it inserted, unless they are deleted first',
+    );
+  });
+
   it('says how many records the same run would insert a second time, once nothing keeps them', () => {
     expect(syncWayOnLine(stop)).toBe(
       'stopped before its end: the same run made again would copy a second time the 2 record(s) ' +

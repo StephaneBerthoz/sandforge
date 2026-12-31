@@ -47,6 +47,11 @@ export function syncEndLines(end: SyncEnd): string[] {
 export interface StoppedSync {
   /** What the run created, by object. */
   created: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>;
+  /**
+   * Of that, what a Bulk API job created and no row was matched to, counted by
+   * object: no pair names it, a saved configuration's included.
+   */
+  unmatched?: ReadonlyMap<string, number>;
   /** Whether it wrote in the target, for certain: a record created, written over or deleted. */
   wrote: boolean;
   /** What the configuration does of each object. */
@@ -86,7 +91,9 @@ export function syncWayOnLine(stop: StoppedSync): string | undefined {
   const isInserted = ({ objectApiName }: { objectApiName: string }): boolean =>
     inserted.has(objectApiName);
   const twice = stop.keepsPairs
-    ? 0
+    ? [...(stop.unmatched ?? [])]
+        .filter(([objectApiName]) => inserted.has(objectApiName))
+        .reduce((sum, [, count]) => sum + count, 0)
     : stop.created.filter(isInserted).reduce((sum, { ids }) => sum + ids.length, 0);
   const unanswered = rowsUnansweredOf(stop.run).filter(isInserted);
   if (unanswered.length > 0) {

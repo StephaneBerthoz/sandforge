@@ -202,7 +202,7 @@ describe('leftOutOfTheSync', () => {
       skipped: 0,
       conflictCount: 0,
       errors: [],
-      notSentAgain: { records: 6, refusal },
+      notSentAgain: { records: 6, refusal, runAgain: 'sets' },
     };
     expect(leftOutOfTheSync([stopped])).toEqual([
       {
@@ -212,7 +212,7 @@ describe('leftOutOfTheSync', () => {
           '  Account: 6 processed, 0 succeeded, 0 failed, 0 skipped, 6 not sent again',
           `      6 record(s) not sent again: the target refused them as first sent (${refusal}), ` +
             'and the run was stopped before it sent them again without what was refused. Run it ' +
-            'again: nothing is to change first.',
+            'again: there is nothing to change first.',
         ],
       },
     ]);

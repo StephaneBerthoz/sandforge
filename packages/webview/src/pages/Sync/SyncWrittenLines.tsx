@@ -182,6 +182,8 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
       {result.notSentAgain && (
         <li className="text-status-warning" data-testid={`${testId}-notSentAgain`}>
           {t('sync.written.notSentAgain', { count: result.notSentAgain.records })}
+          {result.notSentAgain.runAgain &&
+            ` ${t(`sync.written.notSentAgainThen.${result.notSentAgain.runAgain}`)}`}
           {words(result.notSentAgain.refusal)}
         </li>
       )}

@@ -17,7 +17,7 @@ import { PauseGate } from './PauseGate';
 import { countSyncRowsWritten, neutralizeSyncRows } from './syncContactPoints';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer';
 import type { SyncGrappeEvent, SyncOrchestratorDeps } from './SyncOrchestrator';
-import { DEFAULT_GRAPPE_CONFIG } from '@sandforge/shared';
+import { DEFAULT_GRAPPE_CONFIG, syncNotSentAgainLine } from '@sandforge/shared';
 import type { SyncConfig, SyncObjectConfig, SyncObjectResult } from '@sandforge/shared';
 
 function createObjectConfig(overrides?: Partial<SyncObjectConfig>): SyncObjectConfig {
@@ -961,13 +961,16 @@ describe('a cancel that comes while the run waits on the target, before a write,
       totalFailed: 1,
     });
     expect(result.objectResults).toEqual([
-      // Refused as it was first sent, and not sent again: the next run writes it.
+      // Refused as it was first sent, and not sent again. The same run made again
+      // would write it, and insert a second time the one this run inserted.
       expect.objectContaining({
         objectApiName: 'Account',
         errors: [],
-        notSentAgain: { records: 1, refusal: CROSS_REFERENCE },
+        notSentAgain: { records: 1, refusal: CROSS_REFERENCE, runAgain: 'copiesAgain' },
       }),
     ]);
+    const { notSentAgain } = result.objectResults[0];
+    expect(notSentAgain && syncNotSentAgainLine(notSentAgain)).not.toContain('nothing to change');
   });
 });
 

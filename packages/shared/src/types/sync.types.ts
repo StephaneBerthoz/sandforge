@@ -1492,8 +1492,8 @@ export interface SyncObjectResult {
    * Of the records failed, those the target refused as they were first sent
    * and that a stop of the run left before they went again without what was
    * refused — an owner it does not have, a field a rule named —: counted among
-   * `failed`, their refusals left out of `errors`, as running it again is
-   * enough. Absent when none.
+   * `failed`, their refusals left out of `errors`, as no record is to change
+   * for them. Absent when none.
    */
   notSentAgain?: SyncNotSentAgain;
   /**
@@ -1705,6 +1705,14 @@ export interface SyncNotSentAgain {
   records: number;
   /** The target's refusal of the first of them, in its words. */
   refusal: string;
+  /**
+   * What the same run, made again, does: writes them and copies nothing twice
+   * — `sets`, once the insert no answer came for is settled for
+   * `setsOnceSettled`, that run being refused until then —, or copies a second
+   * time what this one created, `copiesAgain`: the run keeps no record of
+   * which became which. Absent of an object read before its run ended.
+   */
+  runAgain?: SyncLookupsLeftOut['runAgain'];
 }
 
 /** See {@link SyncObjectResult.conflictsSettled}. */

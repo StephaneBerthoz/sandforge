@@ -747,4 +747,60 @@ describe('withWhatRunAgainDoes', () => {
     // A run no configuration keeps is refused for no earlier one.
     expect(saidOf([account, objectOf('Contact', 'insert', broke)], false)).toBe('copiesAgain');
   });
+
+  describe('of the records a stop left before they went again', () => {
+    const refusal = 'INVALID_CROSS_REFERENCE_KEY: invalid cross reference id';
+    const stopped = { success: 0, failed: 1, notSentAgain: { records: 1, refusal } };
+    const againOf = (
+      results: SyncObjectResult[],
+      keptPairs: boolean,
+      createdOfNoRow?: ReadonlyMap<string, number>,
+    ) => withWhatRunAgainDoes(results, keptPairs, createdOfNoRow)[0].notSentAgain;
+
+    it('writes them, for a configuration that keeps its pairs, an update or an upsert', () => {
+      const wrote = objectOf('Account', 'insert');
+      expect(againOf([objectOf('Contact', 'insert', stopped), wrote], true)).toEqual({
+        records: 1,
+        refusal,
+        runAgain: 'sets',
+      });
+      for (const operation of ['update', 'upsert'] as const) {
+        const those = objectOf('Contact', operation, { ...stopped, success: 1 });
+        expect(againOf([those, objectOf('Account', operation)], false)?.runAgain).toBe('sets');
+      }
+    });
+
+    it('writes them once the insert no answer came for is settled', () => {
+      const results = [
+        objectOf('Contact', 'insert', stopped),
+        objectOf('Account', 'insert', broke),
+      ];
+      expect(againOf(results, true)?.runAgain).toBe('setsOnceSettled');
+    });
+
+    it('copies again what the run created, whichever object holds them, with no pair kept', () => {
+      const inserted = objectOf('Account', 'insert');
+      expect(
+        againOf([objectOf('Contact', 'insert', { ...stopped, success: 1 })], false)?.runAgain,
+      ).toBe('copiesAgain');
+      expect(againOf([objectOf('Contact', 'update', stopped), inserted], false)?.runAgain).toBe(
+        'copiesAgain',
+      );
+      // No answer came for it: the target may hold those records.
+      const lost = objectOf('Account', 'insert', { ...broke, success: 0, failed: 1 });
+      expect(againOf([objectOf('Contact', 'insert', stopped), lost], false)?.runAgain).toBe(
+        'copiesAgain',
+      );
+    });
+
+    it('copies again what a job created and no row was matched to, whose pair nothing keeps', () => {
+      const results = [objectOf('Contact', 'insert', stopped)];
+      expect(againOf(results, true, new Map([['Account', 1]]))?.runAgain).toBe('copiesAgain');
+      expect(againOf(results, true, new Map())?.runAgain).toBe('sets');
+    });
+
+    it('copies nothing twice where the run created nothing', () => {
+      expect(againOf([objectOf('Contact', 'insert', stopped)], false)?.runAgain).toBe('sets');
+    });
+  });
 });
