@@ -47,7 +47,7 @@
  * values already neutralized.
  */
 
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 
 import type {
   ForgeContactPointField,
@@ -55,7 +55,12 @@ import type {
   ForgeContactPointRefusal,
   ForgeContactPointsReport,
 } from '@sandforge/shared';
-import { PHONE_IN_TEXT, digitsOf, numbersOf } from '../../../core/common/contactPointLists.js';
+import {
+  PHONE_IN_TEXT,
+  digitsOf,
+  numbersOf,
+  type AddressKept,
+} from '../../../core/common/contactPointLists.js';
 import {
   inLayoutOf,
   isFictionalNumber,
@@ -392,6 +397,14 @@ export class ContactPointNeutralizer {
    */
   private readonly drawnFor = new Map<string, Given[]>();
 
+  /** What the parts of the run before this one gave, by the digest it is kept under: see {@link goOnFrom}. */
+  private readonly earlier = new Map<string, Given[]>();
+
+  /** Told of each number given: see {@link tell}. */
+  private told?: (kept: AddressKept) => void;
+
+  private readonly salt: string;
+
   /** The fictional numbers written in texts alone so far: a field takes one of them once no other is left. */
   private readonly lent = new Set<string>();
 
@@ -436,6 +449,7 @@ export class ContactPointNeutralizer {
    * @param options - Whether the run upserts by external id.
    */
   constructor(salt: string = randomBytes(32).toString('hex'), options: ContactPointOptions = {}) {
+    this.salt = salt;
     this.pseudonymizer = new DeterministicPseudonymizer(salt);
     this.upsertKeys = options.upsertKeys === true;
     this.anyWriting = options.anyWriting === true;
@@ -597,7 +611,7 @@ export class ContactPointNeutralizer {
     if (this.taken.size + this.lent.size >= FICTIONAL_NUMBERS) return null;
     const made = this.unlike(key, (drawn) => this.taken.has(drawn) || this.lent.has(drawn));
     this.lent.add(made);
-    this.drawnFor.set(key, [...(this.drawnFor.get(key) ?? []), { made, country, lent: true }]);
+    this.note(key, { made, country, lent: true });
     return made;
   }
 
@@ -810,13 +824,76 @@ export class ContactPointNeutralizer {
    * then told to be of that country; one written without is the first met.
    */
   private givenTo(key: string, country: string | undefined): Given | undefined {
-    const given = this.drawnFor.get(key);
+    const given = this.givenFor(key);
     if (country === undefined) return given?.[0];
     const its = given?.find((each) => each.country === country);
     if (its) return its;
     const open = given?.find((each) => each.country === undefined);
-    if (open) open.country = country;
+    if (open) {
+      open.country = country;
+      this.say(key, open);
+    }
     return open;
+  }
+
+  /** What a number was given in this part of the run, or in one before it. */
+  private givenFor(key: string): Given[] | undefined {
+    const given = this.drawnFor.get(key);
+    if (given !== undefined || this.earlier.size === 0) return given;
+    const before = this.earlier.get(this.keptUnder(key));
+    if (before !== undefined) this.drawnFor.set(key, before);
+    return before;
+  }
+
+  /** What a number is kept under for the part that takes the run up: nothing of the number. */
+  private keptUnder(key: string): string {
+    return createHmac('sha256', this.salt).update(`number:${key}`).digest('hex').slice(0, 16);
+  }
+
+  private say(key: string, { made, country, lent }: Given): void {
+    this.told?.({
+      at: this.keptUnder(key),
+      made,
+      ...(country !== undefined ? { of: country } : {}),
+      ...(lent ? { ahead: true } : {}),
+    });
+  }
+
+  /** Note a number given for the first time to one of the source. */
+  private note(key: string, given: Given): void {
+    this.drawnFor.set(key, [...(this.givenFor(key) ?? []), given]);
+    this.say(key, given);
+  }
+
+  /**
+   * Tell each number given from here on, as the part that takes the run up
+   * reads it ({@link goOnFrom}): a number drawn again since another has its
+   * first draw came out as that one, in a part that had met none of the others.
+   */
+  tell(listener: (kept: AddressKept) => void): void {
+    this.told = listener;
+  }
+
+  /**
+   * Go on from the numbers the parts before this one gave, drawn with the same
+   * key: each is given again wherever its own is met, and to no other. What
+   * was kept of an address, in the same file, is passed over.
+   */
+  goOnFrom(kept: Iterable<AddressKept>): void {
+    for (const { at, made, of: country, ahead } of kept) {
+      if (!isFictionalNumber(made)) continue;
+      const given = this.earlier.get(at) ?? [];
+      // The last word on one stands: its country said since, or the number of a field.
+      const known =
+        given.find((each) => each.made === made) ??
+        given.find((each) => each.lent === true && each.country === country);
+      if (known) Object.assign(known, { made, country, lent: ahead === true });
+      else given.push({ made, country, lent: ahead === true });
+      this.earlier.set(at, given);
+    }
+    const given = [...this.earlier.values()].flat();
+    for (const { made, lent } of given) if (!lent) this.taken.add(made);
+    for (const { made, lent } of given) if (lent && !this.taken.has(made)) this.lent.add(made);
   }
 
   /** Note the number a field of the run takes for one of the source, in place of the one lent to a text. */
@@ -825,8 +902,10 @@ export class ContactPointNeutralizer {
     // One lent to a text that names another number, no other being left.
     this.lent.delete(given.made);
     this.taken.add(given.made);
-    if (lent) Object.assign(lent, { ...given, lent: false });
-    else this.drawnFor.set(key, [...(this.drawnFor.get(key) ?? []), given]);
+    if (lent) {
+      Object.assign(lent, { ...given, lent: false });
+      this.say(key, lent);
+    } else this.note(key, given);
     return given.made;
   }
 

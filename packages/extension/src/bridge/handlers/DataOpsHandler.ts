@@ -6220,10 +6220,10 @@ export class DataOpsHandler implements DomainHandler {
         );
       }
       const id = sliceSet?.setId ?? carriesOn ?? operationId;
-      const { addresses } = engine;
+      const { given } = engine;
       drawn = await this.draws.begin(
         { id, orgId, templateId },
-        addresses,
+        given,
         sliceSet ? undefined : runKey,
       );
       copies = this.copiesOf(snapshot?.operationId, carriesOn);

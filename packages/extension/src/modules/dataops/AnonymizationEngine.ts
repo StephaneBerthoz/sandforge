@@ -7,7 +7,6 @@ import type {
 } from '@sandforge/shared';
 
 import {
-  type AddressBook,
   NOWHERE,
   addressWithin,
   addressesOf,
@@ -15,6 +14,7 @@ import {
   digitsOf,
   eachNumber,
 } from '../../core/common/contactPointLists.js';
+import { together, type GivenBook } from '../../core/common/keptAddresses.js';
 import { halfOfAName } from '../../core/precheck/fieldsReadTogether.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import {
@@ -351,9 +351,9 @@ export class AnonymizationEngine {
     for (const registry of this.saltedRegistries.values()) registry.forgetRecords();
   }
 
-  /** The addresses it gives, but those a rule draws with a salt of its own. */
-  get addresses(): AddressBook {
-    return this.personaRegistry.addresses;
+  /** The addresses and the numbers it gives, but those a rule draws with a salt of its own. */
+  get given(): GivenBook {
+    return together(this.personaRegistry.addresses, this.personaRegistry.numbers);
   }
 
   /** The people held now, every registry's: one per record masked since they were last forgotten. */

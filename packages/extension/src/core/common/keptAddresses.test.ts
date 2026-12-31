@@ -9,6 +9,7 @@ import {
   addressesFile,
   addressesInMemory,
   keepAddresses,
+  together,
   type AddressesPlace,
 } from './keptAddresses.js';
 
@@ -79,6 +80,25 @@ describe('the addresses a run keeps for the part that takes it up', () => {
     const text = readFileSync(file, 'utf8');
     expect(text).toContain('emery@example.invalid');
     expect(text).not.toMatch(/ottoline|acme|003000000000001/i);
+  });
+
+  it('keeps in one file what several books give, each finding its own there', () => {
+    const books = (): [AddressBook, AddressBook] => [
+      new AddressBook(KEY),
+      new AddressBook('other'),
+    ];
+    const [one, other] = books();
+    const keep = keepAddresses(together(one, other), addressesFile(file), () =>
+      expect.unreachable(),
+    );
+    one.of(HELD, 'one@example.invalid');
+    other.of(HELD, 'other@example.invalid');
+    keep();
+
+    const [again, otherAgain] = books();
+    keepAddresses(together(again, otherAgain), addressesFile(file), () => expect.unreachable());
+    expect(again.known(HELD)).toBe('one@example.invalid');
+    expect(otherAgain.known(HELD)).toBe('other@example.invalid');
   });
 
   it('passes over a line that reads as no address', () => {

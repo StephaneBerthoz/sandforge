@@ -1,6 +1,6 @@
 /**
  * What a masking makes names, addresses and numbers up with, kept until
- * nothing of it is left to resume: its key, and the addresses it gave.
+ * nothing of it is left to resume: its key, and the addresses and numbers it gave.
  *
  * A masking of whole objects drew both anew each time a window or a command
  * line took it up. Stopped between the cases and their contacts, the address
@@ -8,9 +8,10 @@
  * the case that names it, and a number was another on each side of the stop.
  *
  * The key goes where that of a set of slices does (`runKeyStore.ts`): the
- * editor's secret storage, or a file its owner alone reads. The addresses go
- * in a file beside the journals of the maskings, each made-up one under a
- * digest drawn with the key: no address of the org, and no record's id. Both
+ * editor's secret storage, or a file its owner alone reads. The addresses and
+ * the numbers go in a file beside the journals of the maskings, each made-up
+ * one under a digest drawn with the key: no address nor number of the org, and
+ * no record's id. Both
  * go once the masking ended with nothing left, is given up, or can be resumed
  * no more; one whose values were kept first is gone with its snapshot.
  */
@@ -18,9 +19,8 @@
 import { rmSync } from 'node:fs';
 import * as path from 'node:path';
 
-import type { AddressBook } from '../../core/common/contactPointLists.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { addressesFile, keepAddresses } from '../../core/common/keptAddresses.js';
+import { addressesFile, keepAddresses, type GivenBook } from '../../core/common/keptAddresses.js';
 import type { RunKeyStore } from './slices/runKeyStore.js';
 
 /** What the file of a masking's addresses ends with. */
@@ -87,15 +87,15 @@ export class MaskingDraws {
   }
 
   /**
-   * Begin a run: the addresses the parts before it gave are given again, and
-   * those it gives are kept.
+   * Begin a run: the addresses and the numbers the parts before it gave are
+   * given again, and those it gives are kept.
    *
    * @param key - The key it masks with, to keep; absent for a set of slices,
    *   which keeps its own and lets it go as the set ends.
    */
   async begin(
     { id, orgId, templateId }: MaskingDrawn,
-    book: AddressBook,
+    book: GivenBook,
     key?: string,
   ): Promise<DrawsOfARun> {
     const file = this.fileOf(id);

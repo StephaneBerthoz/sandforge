@@ -2077,8 +2077,9 @@ mask:
   window generates when it starts, so two runs in one window mask a record
   identically and the next window masks it differently. A run keeps that key
   while it can be resumed, in the editor's secret storage or in the store of
-  the command line, and with it the addresses it gave, each under a digest
-  from which no address of the org reads, in a file only its owner reads.
+  the command line, and with it the addresses and the numbers it gave, each
+  under a digest from which none of the org's reads, in a file only its owner
+  reads.
   Since 1.96.0 its resume, in any window or command line on the same store,
   gives the same address the same address, the same number the same number
   and the same value the same digest. Both are deleted once the run ends with

@@ -33,6 +33,9 @@ const caseId = (n: number): string => `500${String(n).padStart(12, '0')}AAA`;
 const contactId = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
 const accountId = (n: number): string => `001${String(n).padStart(12, '0')}AAA`;
 
+/** The template whose rules a run draws from the org: it anonymizes everything it recognizes. */
+const AUTOMATIC = 'tpl-auto-personal';
+
 /** `count` contacts, each of a name no other holds. */
 const contactsOf = (count: number): SlicedRow[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -467,6 +470,45 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
         expect(drawnKept()).toEqual([]);
       },
     );
+
+    it('anonymizing everything: a resume in another window gives each contact the number their case was given, met in another order', async () => {
+      // Enough of them for some to be drawn again, another having their first draw.
+      const contacts = contactsOf(400).map((contact, i) => ({
+        ...contact,
+        Work_Phone__c: `01 42 68 ${twoPairs(1000 + i)}`,
+      }));
+      const callers = [...contacts].reverse();
+      const cases = casesOf(callers).map((row, i) => ({
+        ...row,
+        SuppliedPhone: callers[i]!.Work_Phone__c.replace(/^0/, '+33 '),
+        ContactId: null,
+      }));
+      const org = new CasesAndContacts(contacts, cases);
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      stopBeforeTheContacts(org);
+      const what = { templateId: AUTOMATIC };
+      expect(await mask(what)).toMatchObject({ cancelled: true });
+      expect(org.contacts.rows[0]!.Work_Phone__c).toBe(contacts[0]!.Work_Phone__c);
+
+      org.before = () => undefined;
+      handler = newHandler(config, keys);
+      const { checkpoint: kept } =
+        (await send('dataops:anonymize:coverage', {
+          orgId: 'org-1',
+          templateId: AUTOMATIC,
+          objects: OBJECTS,
+        }),
+        last('dataops:anonymize:coverage:response')) ?? {};
+      const resumeFrom = (kept as { id: string }).id;
+      expect(await mask({ ...what, resumeFrom }, 'run-2')).toMatchObject({ status: 'success' });
+
+      const numbers = org.contacts.rows.map((row) => String(row.Work_Phone__c));
+      expect(new Set(numbers).size).toBe(contacts.length);
+      expect(numbers[0]).toMatch(/^06 39 98 \d\d \d\d$/);
+      expect(
+        [...org.cases.rows].reverse().map((row) => String(row.SuppliedPhone).replace('+33 ', '0')),
+      ).toEqual(numbers);
+    });
 
     it('keeps no key of a masking that ends, and drops that of one another run takes the place of', async () => {
       const org = orgOfForms(20);

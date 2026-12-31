@@ -9,7 +9,7 @@
 
 import { createHmac } from 'node:crypto';
 
-import { eachNumber, numbersOf } from '../../core/common/contactPointLists.js';
+import { eachNumber, numbersOf, type AddressKept } from '../../core/common/contactPointLists.js';
 import {
   inTheRangeOfFiction,
   isNumberOfNoOne,
@@ -38,6 +38,16 @@ export class FictionalNumbers {
   constructor(key: string, anyWriting = false) {
     this.key = createHmac('sha256', key).update('fictional numbers').digest('hex');
     this.inTheRange = new ContactPointNeutralizer(this.key, { anyWriting, textsKeepTheirs: true });
+  }
+
+  /** Tell each number of the range given from here on ({@link ContactPointNeutralizer.tell}); past it, the key alone draws them. */
+  tell(listener: (kept: AddressKept) => void): void {
+    this.inTheRange.tell(listener);
+  }
+
+  /** Go on from those the parts of the run before this one gave ({@link ContactPointNeutralizer.goOnFrom}). */
+  goOnFrom(kept: Iterable<AddressKept>): void {
+    this.inTheRange.goOnFrom(kept);
   }
 
   /**

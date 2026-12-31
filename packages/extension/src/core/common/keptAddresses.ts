@@ -1,13 +1,16 @@
 /**
- * The addresses a run gave, kept beside its journal for the part that takes it
- * up: that one gives each of them again wherever its own is met.
+ * The addresses and the phone numbers a run gave, kept beside its journal for
+ * the part that takes it up: that one gives each of them again wherever its
+ * own is met.
  *
  * A run stopped between a record and the texts that write to it gave the two
  * another address: what names someone draws one, and the record they are takes
- * it, when both are written by one part of the run alone (`AddressBook`).
+ * it, when both are written by one part of the run alone (`AddressBook`). A
+ * number is drawn from a range so short that two of a run often meet, and the
+ * second is drawn again (`ContactPointNeutralizer`).
  *
- * Each made-up address is kept under a digest drawn with the run's key: no
- * address of the org is in the file, nor the id of a record. Its owner alone
+ * Each made-up one is kept under a digest drawn with the run's key: no
+ * address nor number of the org is in the file, nor the id of a record. Its owner alone
  * reads it, and it goes with the key.
  */
 
@@ -18,6 +21,22 @@ import * as z from 'zod';
 
 import { makeOwnerOnlyDirSync, OWNER_ONLY_FILE_MODE } from '../storage/ownerOnlyFiles.js';
 import type { AddressBook, AddressKept } from './contactPointLists.js';
+
+/** What gives those of a run, and goes on from those the parts before it gave. */
+export type GivenBook = Pick<AddressBook, 'goOnFrom' | 'tell'>;
+
+/** Several as one: what each gives goes in one file, where each finds its own. */
+export function together(...books: readonly GivenBook[]): GivenBook {
+  return {
+    goOnFrom: (kept) => {
+      const all = [...kept];
+      for (const book of books) book.goOnFrom(all);
+    },
+    tell: (listener) => {
+      for (const book of books) book.tell(listener);
+    },
+  };
+}
 
 /** Where the addresses of a run are kept. */
 export interface AddressesPlace {
@@ -93,7 +112,7 @@ export function addressesInMemory(): AddressesPlace {
  * @returns What keeps those given since: called before each call that writes them.
  */
 export function keepAddresses(
-  book: AddressBook,
+  book: GivenBook,
   place: AddressesPlace,
   onRefused: (why: unknown) => void,
 ): () => void {

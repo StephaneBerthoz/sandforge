@@ -5,11 +5,11 @@ import type { CallNoted, CallsOut } from '../sync/callsOut.js';
 import type { ReadClock } from '../sync/clockReadings.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { tellingSendsAgain } from '../../core/engine/sameSentTwice.js';
-import type { AddressBook } from '../../core/common/contactPointLists.js';
 import {
   addressesInMemory,
   keepAddresses,
   type AddressesPlace,
+  type GivenBook,
 } from '../../core/common/keptAddresses.js';
 import { logger } from '../../logger.js';
 import { ForgeJournalRefusedError } from './forgeAborted.js';
@@ -1962,10 +1962,11 @@ export class ForgeRunStore {
   private keepGiven: () => void = () => undefined;
 
   /**
-   * Have `book` give again the addresses the parts before this one gave, and
-   * keep beside its key those it gives, before each call that writes them.
+   * Have `book` give again the addresses, and the numbers of a run that
+   * anonymizes everything, that the parts before this one gave, and keep
+   * beside its key those it gives, before each call that writes them.
    */
-  keepAddresses(book: AddressBook): void {
+  keepAddresses(book: GivenBook): void {
     const place = this.file.addresses();
     if (!place) return;
     this.keepGiven = keepAddresses(book, place, (why) => {

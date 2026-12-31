@@ -34,6 +34,7 @@ import {
   digitsOf,
   eachNumber,
 } from '../../core/common/contactPointLists.js';
+import { together } from '../../core/common/keptAddresses.js';
 import {
   SmartAnonymizer,
   PersonaRegistry,
@@ -1311,7 +1312,8 @@ function anonymizerOf(
 ): AnonymizerOfARun {
   if (injected) return { anonymize: injected, rows: async (request) => injected(request) };
   const anonymizer = new ForgeAnonymizer(undefined, key, contactPoints);
-  journal?.keepAddresses(anonymizer.addresses);
+  const { addresses } = anonymizer;
+  journal?.keepAddresses(contactPoints ? together(addresses, contactPoints) : addresses);
   return {
     anonymize: (request) => anonymizer.anonymize(request),
     rows: (request, between) => lettingOthersAnswer(anonymizer.anonymizing(request), between),
