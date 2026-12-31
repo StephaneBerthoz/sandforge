@@ -10,10 +10,7 @@ export function actsToConfirm(
   pipeline: Pick<PipelineDefinition, 'steps'>,
   syncConfigs: readonly PipelineSyncConfigInfo[] | undefined,
 ): PipelineAct[] {
-  return pipelineActs(pipeline.steps, (configId) => {
-    const config = syncConfigs?.find((each) => each.id === configId);
-    return config?.deletes === true
-      ? { targetOrgId: config.targetOrgId, mode: 'delta', propagateDeletes: true }
-      : undefined;
-  });
+  return pipelineActs(pipeline.steps, (configId) =>
+    syncConfigs?.find((each) => each.id === configId),
+  );
 }

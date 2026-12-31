@@ -13,8 +13,8 @@
  * who turned its trigger on agreed to it then.
  */
 
-import type { PipelineAct, PipelineActSync } from '@sandforge/shared';
-import { pipelineActs } from '@sandforge/shared';
+import type { PipelineAct } from '@sandforge/shared';
+import { pipelineActs, syncActOf } from '@sandforge/shared';
 
 /** The code of a run refused because nobody agreed to what its steps write over or delete. */
 export const RUN_NOT_CONFIRMED = 'RUN_NOT_CONFIRMED';
@@ -32,7 +32,7 @@ export function actsNotConfirmed(
   syncOf: (configId: string) => unknown,
 ): PipelineAct[] {
   const agreed = new Set(confirmed ?? []);
-  return pipelineActs(steps, (id) => syncOf(id) as PipelineActSync | null | undefined).filter(
+  return pipelineActs(steps, (id) => syncActOf(syncOf(id))).filter(
     (each) => !agreed.has(each.stepId),
   );
 }

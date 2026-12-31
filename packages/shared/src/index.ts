@@ -565,7 +565,9 @@ export {
 } from './utils/pipelineStepRules.js';
 export {
   pipelineActs,
+  syncActOf,
   syncDeletesInTarget,
+  syncDeletesOf,
   type PipelineAct,
   type PipelineActKind,
   type PipelineActSync,

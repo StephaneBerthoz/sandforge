@@ -1161,7 +1161,7 @@ test.describe('Automation page — canvas editing', () => {
           sourceOrgId: source.id,
           targetOrgId: target.id,
           guard: 'allowed',
-          deletes: true,
+          deletes: { carried: true },
         },
       ],
     });

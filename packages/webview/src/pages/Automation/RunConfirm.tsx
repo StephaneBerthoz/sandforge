@@ -38,7 +38,13 @@ function actWords(
   if (act.act === 'rewind') return t('automation.runConfirm.rewind', { org });
   if (act.act === 'sync') {
     const saved = syncConfigs?.find((each) => each.id === config['configId']);
-    return t('automation.runConfirm.sync', { org, name: saved?.name ?? '' });
+    const { carried, byId } = act.deletes ?? {};
+    const words = { org, name: saved?.name ?? '', objects: (byId ?? []).join(', ') };
+    if (!carried) return t('automation.runConfirm.syncById', words);
+    return [
+      t('automation.runConfirm.sync', words),
+      ...(byId ? [t('automation.runConfirm.syncAlsoById', words)] : []),
+    ].join(' ');
   }
   const template = maskingTemplates?.find((each) => each.id === config['templateId']);
   const one = config['object'];

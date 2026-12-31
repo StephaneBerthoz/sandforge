@@ -3,7 +3,14 @@ import type { PipelineDefinition, PipelineSyncConfigInfo } from '@sandforge/shar
 import { actsToConfirm } from './runActs';
 
 const SYNCS: PipelineSyncConfigInfo[] = [
-  { id: 'carries', name: 'Accounts', valid: true, targetOrgId: 'org-dev', deletes: true },
+  {
+    id: 'carries',
+    name: 'Accounts',
+    valid: true,
+    targetOrgId: 'org-dev',
+    deletes: { carried: true },
+  },
+  { id: 'byId', name: 'Old', valid: true, targetOrgId: 'org-dev', deletes: { byId: ['Case'] } },
   { id: 'copies', name: 'Leads', valid: true, targetOrgId: 'org-dev' },
 ];
 
@@ -19,8 +26,10 @@ const pipelineOf = (...configIds: string[]): Pick<PipelineDefinition, 'steps'> =
 
 describe('the steps a click on Run asks about', () => {
   it('holds the Sync that deletes, as the extension describes it, and no other', () => {
-    expect(actsToConfirm(pipelineOf('copies', 'carries'), SYNCS)).toEqual([
-      { stepId: 's1', step: 'carries', act: 'sync', orgId: 'org-dev' },
+    const told = { act: 'sync', orgId: 'org-dev' };
+    expect(actsToConfirm(pipelineOf('copies', 'carries', 'byId'), SYNCS)).toEqual([
+      { ...told, stepId: 's1', step: 'carries', deletes: { carried: true } },
+      { ...told, stepId: 's2', step: 'byId', deletes: { byId: ['Case'] } },
     ]);
   });
 

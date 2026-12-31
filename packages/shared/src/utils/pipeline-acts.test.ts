@@ -1,13 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { pipelineActs, syncDeletesInTarget } from './pipeline-acts.js';
+import { pipelineActs, syncActOf, syncDeletesInTarget, syncDeletesOf } from './pipeline-acts.js';
 
 const SYNCS: Record<string, unknown> = {
   carries: { targetOrgId: 'org-uat', mode: 'delta', propagateDeletes: true },
-  copies: { targetOrgId: 'org-uat', mode: 'delta' },
+  copies: {
+    targetOrgId: 'org-uat',
+    mode: 'delta',
+    objects: [{ objectApiName: 'Account', operation: 'upsert' }],
+  },
+  byId: {
+    targetOrgId: 'org-uat',
+    mode: 'full',
+    objects: [
+      { objectApiName: 'Contact', operation: 'insert' },
+      { objectApiName: 'Account', operation: 'delete' },
+    ],
+  },
 };
 
 const actsOf = (steps: Parameters<typeof pipelineActs>[0]): ReturnType<typeof pipelineActs> =>
-  pipelineActs(steps, (id) => SYNCS[id] as never);
+  pipelineActs(steps, (id) => syncActOf(SYNCS[id]));
 
 describe('the steps of a pipeline a person agrees to before it runs', () => {
   it('names the masking, the rewind and the sync that deletes, in the order they run', () => {
@@ -20,8 +32,28 @@ describe('the steps of a pipeline a person agrees to before it runs', () => {
       ]),
     ).toEqual([
       { stepId: 's2', step: 'Back to baseline', act: 'rewind', orgId: 'org-uat' },
-      { stepId: 's3', step: 'Nightly copy', act: 'sync', orgId: 'org-uat' },
+      {
+        stepId: 's3',
+        step: 'Nightly copy',
+        act: 'sync',
+        orgId: 'org-uat',
+        deletes: { carried: true },
+      },
       { stepId: 's4', step: 'Mask', act: 'anonymize', orgId: 'org-dev' },
+    ]);
+  });
+
+  it('names the sync that deletes the records holding the ids of its source, with their objects', () => {
+    expect(
+      actsOf([{ id: 's1', name: 'Clean', type: 'sync', config: { configId: 'byId' } }]),
+    ).toEqual([
+      {
+        stepId: 's1',
+        step: 'Clean',
+        act: 'sync',
+        orgId: 'org-uat',
+        deletes: { byId: ['Account'] },
+      },
     ]);
   });
 
@@ -49,5 +81,30 @@ describe('a Sync configuration that deletes in its target', () => {
     expect(syncDeletesInTarget({ mode: 'full', propagateDeletes: true })).toBe(false);
     expect(syncDeletesInTarget({ mode: 'delta' })).toBe(false);
     expect(syncDeletesInTarget(null)).toBe(false);
+  });
+});
+
+describe('what a Sync configuration deletes in its target', () => {
+  it('is what its source deleted, the records of the objects it deletes by id, or both', () => {
+    const objects = [
+      { objectApiName: 'Account', operation: 'delete' },
+      { objectApiName: 'Contact', operation: 'upsert' },
+      { objectApiName: 'Case', operation: 'delete' },
+      { objectApiName: 'Account', operation: 'delete' },
+    ];
+    expect(syncDeletesOf({ mode: 'delta', propagateDeletes: true, objects })).toEqual({
+      carried: true,
+      byId: ['Account', 'Case'],
+    });
+    expect(syncDeletesOf({ mode: 'full', objects })).toEqual({ byId: ['Account', 'Case'] });
+    expect(syncDeletesOf({ mode: 'delta', propagateDeletes: true })).toEqual({ carried: true });
+    expect(syncDeletesOf({ mode: 'full', objects: [objects[1]] })).toBeUndefined();
+  });
+
+  it('is nothing for one that does not read, as a file written by hand can hold', () => {
+    expect(syncDeletesOf(undefined)).toBeUndefined();
+    expect(syncDeletesOf({ objects: 'Account' })).toBeUndefined();
+    expect(syncDeletesOf({ objects: [null, 'Account', { operation: 'delete' }] })).toBeUndefined();
+    expect(syncActOf(undefined)).toBeUndefined();
   });
 });

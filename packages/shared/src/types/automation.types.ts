@@ -90,8 +90,16 @@ export interface PipelineSyncConfigInfo {
    * whatever anyone answers. Absent for a configuration that does not read.
    */
   guard?: 'allowed' | 'asks' | 'refused';
-  /** Set when a run of it deletes in its target what its source deleted. */
-  deletes?: true;
+  /** What a run of it deletes in its target; absent when it deletes nothing. */
+  deletes?: PipelineSyncDeletes;
+}
+
+/** What a run of a Sync configuration deletes in its target, by either way it has, or both. */
+export interface PipelineSyncDeletes {
+  /** What was deleted in its source: a delta run that carries the deletions over. */
+  carried?: true;
+  /** The objects of which it deletes the records that hold the ids read in the source. */
+  byId?: string[];
 }
 
 /**

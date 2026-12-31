@@ -1063,6 +1063,14 @@ describe('registerPipelineSteps', () => {
           listSyncConfigs: () => [
             savedConfig(),
             savedConfig({ id: 'cfg-old', name: 'Old', dryRun: true }),
+            savedConfig({
+              id: 'cfg-ids',
+              name: 'Deletes by id',
+              objects: (savedConfig()['objects'] as object[]).map((each) => ({
+                ...each,
+                operation: 'delete',
+              })),
+            }),
             'not a configuration',
           ],
         },
@@ -1078,6 +1086,15 @@ describe('registerPipelineSteps', () => {
           guard: 'asks',
         },
         { id: 'cfg-old', name: 'Old', valid: false },
+        {
+          id: 'cfg-ids',
+          name: 'Deletes by id',
+          valid: true,
+          sourceOrgId: 'org-a',
+          targetOrgId: 'org-b',
+          guard: 'asks',
+          deletes: { byId: ['Account'] },
+        },
       ]);
     });
   });

@@ -5994,6 +5994,8 @@
       "maskFiltered": "Only the records its condition keeps.",
       "maskHistory": "Then deletes, for good, the field history of what it masks and the posts of its feed.",
       "sync": "Runs “{{name}}” into {{org}} and deletes there what was deleted in its source.",
+      "syncById": "Runs “{{name}}” into {{org}} and deletes there the records of {{objects}} that hold the ids it reads in its source.",
+      "syncAlsoById": "It also deletes there the records of {{objects}} that hold the ids it reads in its source.",
       "rewind": "Puts {{org}} back to its checkpoint, reverting or deleting every change anyone made since.",
       "changed": "Nothing ran: a step that writes over or deletes was added or changed since you confirmed. Run it again and read what each step will do."
     },

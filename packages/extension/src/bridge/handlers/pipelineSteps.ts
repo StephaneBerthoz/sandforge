@@ -38,7 +38,7 @@ import {
   pipelineSeedStepConfigSchema,
   pipelineWriteVerdict,
   filterInWords,
-  syncDeletesInTarget,
+  syncDeletesOf,
 } from '@sandforge/shared';
 import * as z from 'zod';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -984,6 +984,7 @@ export function describeSyncConfigs(runners: PipelineStepRunners): PipelineSyncC
       return [{ id, name: label, valid: false }];
     }
     const config = raw as SyncConfig;
+    const deletes = syncDeletesOf(config);
     return [
       {
         id,
@@ -992,7 +993,7 @@ export function describeSyncConfigs(runners: PipelineStepRunners): PipelineSyncC
         sourceOrgId: config.sourceOrgId,
         targetOrgId: config.targetOrgId,
         ...(runners.syncGuard ? { guard: runners.syncGuard(config).decision } : {}),
-        ...(syncDeletesInTarget(config) ? { deletes: true as const } : {}),
+        ...(deletes ? { deletes } : {}),
       },
     ];
   });

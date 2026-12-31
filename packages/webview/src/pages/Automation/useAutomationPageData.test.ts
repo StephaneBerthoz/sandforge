@@ -575,7 +575,7 @@ describe('useAutomationPageData — a run that writes over or deletes', () => {
           sourceOrgId: 'org-a',
           targetOrgId: 'org-b',
           guard: 'allowed',
-          deletes: true,
+          deletes: { carried: true },
         },
       ],
     });

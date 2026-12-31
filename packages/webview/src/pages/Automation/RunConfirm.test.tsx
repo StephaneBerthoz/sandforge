@@ -11,7 +11,27 @@ const ORGS = [
   { id: 'org-dev', alias: 'DEV', username: 'dev@example.com' },
 ] as unknown as SalesforceOrg[];
 const SYNCS: PipelineSyncConfigInfo[] = [
-  { id: 'carries', name: 'Accounts', valid: true, targetOrgId: 'org-dev', deletes: true },
+  {
+    id: 'carries',
+    name: 'Accounts',
+    valid: true,
+    targetOrgId: 'org-dev',
+    deletes: { carried: true },
+  },
+  {
+    id: 'byId',
+    name: 'Cleanup',
+    valid: true,
+    targetOrgId: 'org-dev',
+    deletes: { byId: ['Account', 'Contact'] },
+  },
+  {
+    id: 'both',
+    name: 'All',
+    valid: true,
+    targetOrgId: 'org-dev',
+    deletes: { carried: true, byId: ['Lead'] },
+  },
 ];
 const TEMPLATES = [
   { id: 'tpl', name: 'GDPR', builtIn: false, objects: ['Contact', 'Lead'] },
@@ -88,6 +108,16 @@ describe('the question a click on Run asks', () => {
     expect(screen.getByRole('listitem').textContent).toContain(
       'Masks the records of UAT with “Recognized”',
     );
+  });
+
+  it('says a Sync that deletes the records holding the ids of its source, beside what it carries over', () => {
+    open(pipelineOf(copy('byId'), { ...(copy('both') as object), id: 's4' }));
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'CopyRuns “Cleanup” into DEV and deletes there the records of Account, Contact that hold ' +
+        'the ids it reads in its source.',
+      'CopyRuns “All” into DEV and deletes there what was deleted in its source. It also deletes ' +
+        'there the records of Lead that hold the ids it reads in its source.',
+    ]);
   });
 
   it('is asked in the language of the page', async () => {

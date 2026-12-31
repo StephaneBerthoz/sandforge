@@ -7,12 +7,12 @@
  * nobody had read again. A run that masks now asks at a terminal, takes
  * `--yes`, and is refused before its first step with neither. A Rewind step
  * keeps its own word (`--confirm-rewind`, `pipeline confirm`), and a Sync that
- * carries deletions over asks for none on its own command: the question names
+ * deletes in its target asks for none on its own command: the question names
  * them, and they alone do not raise it.
  */
 
-import type { PipelineAct, SandforgePipelineFile } from '@sandforge/shared';
-import { filterInWords, pipelineActs } from '@sandforge/shared';
+import type { PipelineAct, PipelineSyncDeletes, SandforgePipelineFile } from '@sandforge/shared';
+import { filterInWords, pipelineActs, syncActOf } from '@sandforge/shared';
 import { RUN_NOT_CONFIRMED } from '../src/modules/automation/runConfirmation.js';
 
 /** The flag that agrees to it on the line, as `sandforge dataops anonymize` takes it. */
@@ -29,13 +29,21 @@ interface AliasedOrg {
 
 /** The steps of the file that write over or delete, each with its org's key in the file. */
 export function actsOfFile(file: FileOfActs): PipelineAct[] {
-  return pipelineActs(file.pipeline.steps, (configId) => file.syncConfigs[configId]);
+  return pipelineActs(file.pipeline.steps, (configId) => syncActOf(file.syncConfigs[configId]));
 }
 
 /** A name kept in the file, else the id it is kept under. */
 function nameIn(kept: Record<string, unknown>, id: unknown): string {
   const stored = kept[String(id)] as { name?: unknown } | undefined;
   return typeof stored?.name === 'string' && stored.name !== '' ? stored.name : String(id);
+}
+
+/** What a Sync step will do, by either way it deletes in its target, or both. */
+function syncLine(run: string, { carried, byId }: PipelineSyncDeletes): string {
+  const ofIds = `deletes there the records of ${(byId ?? []).join(', ')} that hold the ids it reads in its source.`;
+  if (!carried) return `${run} and ${ofIds}`;
+  const alone = `${run} and deletes there what was deleted in its source.`;
+  return byId ? `${alone} It also ${ofIds}` : alone;
 }
 
 /** What one of those steps will do, in a line that names the step and its org. */
@@ -45,9 +53,9 @@ function actLine(file: FileOfActs, act: PipelineAct, orgs: readonly AliasedOrg[]
     {};
   const org = orgs.find((each) => each.key === act.orgId)?.alias ?? act.orgId ?? 'its org';
   if (act.act === 'sync') {
-    return (
-      `Sync step "${act.step}" runs "${nameIn(file.syncConfigs, config['configId'])}" into ${org} ` +
-      'and deletes there what was deleted in its source.'
+    return syncLine(
+      `Sync step "${act.step}" runs "${nameIn(file.syncConfigs, config['configId'])}" into ${org}`,
+      act.deletes ?? {},
     );
   }
   if (act.act === 'rewind') {

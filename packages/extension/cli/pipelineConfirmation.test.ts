@@ -10,6 +10,8 @@ import {
 const ORGS = [{ key: 'reg-uat', alias: 'UAT' }];
 const REWIND = { id: 'r', name: 'Back', type: 'rewind', config: { orgId: 'reg-uat' } };
 const COPY = { id: 'c', name: 'Copy', type: 'sync', config: { configId: 'cfg' } };
+const CLEAN = { id: 'd', name: 'Clean', type: 'sync', config: { configId: 'byId' } };
+const BOTH = { id: 'e', name: 'Reset', type: 'sync', config: { configId: 'both' } };
 const MASK = {
   id: 'm',
   name: 'Mask',
@@ -28,6 +30,22 @@ const fileOf = (...steps: unknown[]): SandforgePipelineFile =>
     pipeline: { id: 'p', name: 'Nightly', steps },
     syncConfigs: {
       cfg: { name: 'Accounts', targetOrgId: 'reg-uat', mode: 'delta', propagateDeletes: true },
+      byId: {
+        name: 'Cleanup',
+        targetOrgId: 'reg-uat',
+        mode: 'full',
+        objects: [
+          { objectApiName: 'Account', operation: 'delete' },
+          { objectApiName: 'Contact', operation: 'delete' },
+        ],
+      },
+      both: {
+        name: 'All',
+        targetOrgId: 'reg-uat',
+        mode: 'delta',
+        propagateDeletes: true,
+        objects: [{ objectApiName: 'Lead', operation: 'delete' }],
+      },
     },
     maskingTemplates: { tpl: { name: 'Leads by hand' } },
   }) as unknown as SandforgePipelineFile;
@@ -45,6 +63,16 @@ describe('what a run of a pipeline asks before its first step', () => {
     expect(runQuestion(fileOf(MASK), ORGS)).toMatch(
       /^Before its first step, what "Nightly" writes over or deletes:\n {2}Anonymize step .*\nRun it\?$/,
     );
+  });
+
+  it('says a Sync that deletes the records holding the ids of its source, beside what it carries over', () => {
+    expect(actLines(fileOf(CLEAN, BOTH), ORGS)).toEqual([
+      'Sync step "Clean" runs "Cleanup" into UAT and deletes there the records of Account, ' +
+        'Contact that hold the ids it reads in its source.',
+      'Sync step "Reset" runs "All" into UAT and deletes there what was deleted in its source. ' +
+        'It also deletes there the records of Lead that hold the ids it reads in its source.',
+    ]);
+    expect(asksBeforeRun(fileOf(CLEAN))).toBe(false);
   });
 
   it('names a template SandForge ships by its id, and every record when the step names no object', () => {

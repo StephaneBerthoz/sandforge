@@ -5994,6 +5994,8 @@
       "maskFiltered": "Só os registros que atendem à condição.",
       "maskHistory": "Depois exclui de vez o histórico de campos do que ela mascara e as publicações do feed.",
       "sync": "Executa “{{name}}” para {{org}} e exclui ali o que foi excluído na origem.",
+      "syncById": "Executa “{{name}}” para {{org}} e exclui ali os registros de {{objects}} que têm os ids lidos na origem.",
+      "syncAlsoById": "Também exclui ali os registros de {{objects}} que têm os ids lidos na origem.",
       "rewind": "Retrocede {{org}} para o ponto de verificação, revertendo ou excluindo toda alteração feita por qualquer pessoa desde então.",
       "changed": "Nada foi executado: uma etapa que sobrescreve ou exclui foi adicionada ou alterada desde a sua confirmação. Execute o pipeline de novo e leia o que cada etapa fará."
     },

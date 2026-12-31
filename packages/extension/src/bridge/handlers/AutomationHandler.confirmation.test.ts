@@ -109,4 +109,18 @@ describe('a run of a pipeline that writes over or deletes', () => {
     const [refused] = posted().filter((message) => message.type === 'pipeline:error');
     expect(refused?.payload['message']).toContain('its step "Copy accounts"');
   });
+
+  it('is refused for a Sync that carries no deletion over and deletes an object by its ids', async () => {
+    const { handler, executed, posted } = handlerOver({
+      ...SAVED,
+      mode: 'full',
+      objects: [{ objectApiName: 'Account', operation: 'delete' }],
+    });
+
+    await handler.handle(request({ confirmed: ['s1'] }));
+
+    expect(executed).not.toHaveBeenCalled();
+    const [refused] = posted().filter((message) => message.type === 'pipeline:error');
+    expect(refused?.payload['message']).toContain('its step "Copy accounts"');
+  });
 });
