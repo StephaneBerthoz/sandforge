@@ -11,10 +11,15 @@ import type { BaseMessage, CloneExecutionResult } from '@sandforge/shared';
 import { SeedCloneHandler } from './SeedCloneHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { EmailTarget } from '../../test/emailTarget.js';
+import { served } from '../../test/emailTargetServed.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import {
+  REFUSES_THE_FIRST,
   TASK_OF_KIM,
+  emailsOfTheirTasks,
   tasksHeld,
+  tasksNamed,
+  theirTasks,
   tiedEmail,
   withoutItsRecipients,
   KIM,
@@ -213,6 +218,24 @@ describe('SeedCloneHandler — the tasks of an email tied to its contacts', () =
   }
   const tasksOf = (result: CloneExecutionResult) =>
     result.objectResults.find((o) => o.objectApiName === 'Task');
+
+  it('keeps the tasks of the emails tied to nobody the target takes, when it refuses another of their call', async () => {
+    rows = emailsOfTheirTasks(6);
+    target.rule = REFUSES_THE_FIRST;
+    const org = await served(target);
+    onTestFinished(() => org.close());
+    writer.insert.mockImplementation(async (name: string, records: Record<string, unknown>[]) =>
+      org.insert(name, records),
+    );
+
+    const result = await clone();
+
+    expect(tasksNamed(target)).toEqual(theirTasks(6));
+    expect(target.deleted).toEqual([]);
+    expect(
+      result.objectResults.find(({ objectApiName }) => objectApiName === 'EmailMessage'),
+    ).toMatchObject({ insertedCount: 5, failedCount: 1 });
+  });
 
   const KIMS_OWN = 'Kim: In Progress, Called her back on Monday';
   const LEES_OWN = 'Lee: Completed, To: kim@example.com\nCC: lee@example.com';

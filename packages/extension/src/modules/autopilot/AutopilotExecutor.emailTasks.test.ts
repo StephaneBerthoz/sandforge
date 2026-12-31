@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, onTestFinished, vi } from 'vitest';
 import type { ApiName, AutopilotEdge, ExecutionPlan } from '@sandforge/shared';
 import {
   AutopilotExecutor,
@@ -11,9 +11,14 @@ import type { SmartAnonymizer } from './SmartAnonymizer.js';
 import { autopilotRunStatus, recordsOfRun } from './autopilotRunStatus.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { EmailTarget } from '../../test/emailTarget.js';
+import { served, type Served } from '../../test/emailTargetServed.js';
 import {
+  REFUSES_THE_FIRST,
   TASK_OF_KIM,
+  emailsOfTheirTasks,
   tasksHeld,
+  tasksNamed,
+  theirTasks,
   tiedEmail,
   withoutItsRecipients,
   KIM,
@@ -83,6 +88,8 @@ async function copy(
     rows?: Record<string, FakeRow[]>;
     objects?: string[];
     target?: EmailTarget;
+    /** The target reached through a connection of the product. */
+    org?: Served;
     deps?: Partial<AutopilotExecutorDeps>;
   } = {},
 ) {
@@ -93,7 +100,7 @@ async function copy(
     return list.slice(start, start + limit).map((row) => ({ ...row }));
   };
   const insert: InsertFn = async (objectApiName, records) =>
-    target.insert(
+    (given.org ?? target).insert(
       objectApiName,
       records.map((record) =>
         Object.fromEntries(
@@ -334,5 +341,18 @@ describe('AutopilotExecutor — the tasks of an email tied to its contacts', () 
 
     expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
     expect(target.deleted).toEqual([]);
+  });
+
+  it('keeps the tasks of the emails tied to nobody the target takes, when it refuses another of their call', async () => {
+    const target = new EmailTarget();
+    target.rule = REFUSES_THE_FIRST;
+    const org = await served(target);
+    onTestFinished(() => org.close());
+
+    const { result } = await copy({ rows: emailsOfTheirTasks(6), target, org });
+
+    expect(tasksNamed(target)).toEqual(theirTasks(6));
+    expect(target.deleted).toEqual([]);
+    expect(result.objectOutcomes?.['EmailMessage']).toMatchObject({ written: 5, failed: 1 });
   });
 });

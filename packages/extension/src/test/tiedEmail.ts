@@ -185,3 +185,15 @@ export function emailOfAPerson(
   );
   return tasks.map((task) => ({ ...task }));
 }
+
+/** The rule of a target that refuses the first of {@link emailsOfTheirTasks}. */
+export const REFUSES_THE_FIRST = ({
+  Subject,
+}: Readonly<Record<string, unknown>>): { message: string } | undefined =>
+  Subject === 'Email 1' ? { message: 'No copy here' } : undefined;
+
+/** The tasks of {@link emailsOfTheirTasks} as {@link tasksNamed} says them, less the first email's. */
+export const theirTasks = (count: number): string[] =>
+  Array.from({ length: count - 1 }, (_, at) => at + 2).map(
+    (n) => `Email ${n}: ${TYPED.Status}, ${TYPED.Description}, ${n}`,
+  );

@@ -4,20 +4,25 @@
  * names and makes one a contact.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { EmailTarget } from '../../test/emailTarget.js';
+import { served } from '../../test/emailTargetServed.js';
 import type { FakeRow } from '../../test/fakeSoql.js';
 import {
   CASE,
   EMAIL,
+  REFUSES_THE_FIRST,
   TASK_OF_KIM,
   TASK_OF_LEE,
   TYPED,
+  emailsOfTheirTasks,
   tasksHeld,
+  tasksNamed,
+  theirTasks,
   tiedEmail,
   withoutItsRecipients,
 } from '../../test/tiedEmail.js';
@@ -462,5 +467,28 @@ describe('FrozenDatasetLoader — the tasks of an email tied to its contacts', (
     await expect(loader.load(options())).rejects.toThrow(
       'Production guard refused update on Task: no update of tasks',
     );
+  });
+});
+
+describe('FrozenDatasetLoader — the tasks of emails tied to nobody, of which the target refuses one', () => {
+  it('stay those the load wrote, each named by its email, for its removal to delete', async () => {
+    const target = new EmailTarget();
+    target.rule = REFUSES_THE_FIRST;
+    const org = await served(target);
+    onTestFinished(() => org.close());
+    const { loader, options, deps, mappingStore } = setup(datasetOf(emailsOfTheirTasks(6)), target);
+    deps.writer.insert = (_org, objectApiName, records) => org.insert(objectApiName, records);
+
+    const report = await loader.load(options());
+
+    expect(tasksNamed(target)).toEqual(theirTasks(6));
+    expect(target.deleted).toEqual([]);
+    expect(ofObject(report.perObject, 'EmailMessage')).toMatchObject({
+      inserted: 5,
+      failed: [expect.objectContaining({ errors: [expect.stringContaining('No copy here')] })],
+    });
+    const [kept] = await mappingStore.recordedLoads();
+    const left = loadRecordsLeft(kept).find(({ objectApiName }) => objectApiName === 'Task');
+    expect([...(left?.ids ?? [])].sort()).toEqual(target.tables['Task'].map(({ Id }) => Id).sort());
   });
 });

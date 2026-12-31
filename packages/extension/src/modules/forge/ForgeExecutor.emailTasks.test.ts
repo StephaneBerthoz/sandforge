@@ -18,17 +18,22 @@ import { workedIn } from '../../test/datedTargetOrg.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { EmailTarget } from '../../test/emailTarget.js';
+import { served, type Served } from '../../test/emailTargetServed.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import {
   CASE,
   KIM,
   LEE,
+  REFUSES_THE_FIRST,
   TASK_OF_KIM,
   TASK_OF_LEE,
   TYPED,
   TYPED_HERE,
   emailOfAPerson,
+  emailsOfTheirTasks,
   tasksHeld,
+  tasksNamed,
+  theirTasks,
   tiedEmail,
 } from '../../test/tiedEmail.js';
 
@@ -171,6 +176,8 @@ interface Over {
   stopsAfter?: string;
   /** Whether the run is given nothing to delete with. */
   keeps?: boolean;
+  /** The target reached through a connection of the product. */
+  org?: Served;
   /** What someone types on a task of the target once the run has looked at it. */
   typed?: Record<string, unknown>;
 }
@@ -207,7 +214,7 @@ async function run(over: Over = {}) {
     },
     countRecords: vi.fn(async (_org: string, soql: string) => read(soql).length),
     insertRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) => {
-      const answers = target.insert(object, rows);
+      const answers = await (over.org ?? target).insert(object, rows);
       if (object === over.stopsAfter) executor.abort();
       return answers;
     }),
@@ -762,5 +769,26 @@ describe('the tasks of an email a clone ties to its contacts', () => {
       expect(tasksHeld(target)).toContain(`Kim: ${TYPED.Status}, ${TYPED.Description}`);
       expect(theirs.map(({ Id }) => Id)).not.toContain(summary.remapTable[TASK_OF_KIM]);
     });
+  });
+});
+
+describe('the tasks of emails tied to nobody, of which the target refuses one', () => {
+  let org: Served | undefined;
+  afterEach(() => org?.close());
+
+  it('are those the clone wrote still, each named by its email', async () => {
+    const target = new EmailTarget();
+    target.rule = REFUSES_THE_FIRST;
+    org = await served(target);
+
+    const { summary } = await run({ tables: emailsOfTheirTasks(6), target, org });
+
+    expect(tasksNamed(target)).toEqual(theirTasks(6));
+    expect(target.deleted).toEqual([]);
+    // Every task the run holds as its own is in the target, the refused email's too.
+    const theirs = Object.values(summary.remapTable).filter((id) => id.startsWith('00T'));
+    expect(theirs.sort()).toEqual(target.tables['Task'].map(({ Id }) => Id).sort());
+    expect(summary.failedCount).toBe(1);
+    expect(saidOf(summary)).toContain('No copy here');
   });
 });

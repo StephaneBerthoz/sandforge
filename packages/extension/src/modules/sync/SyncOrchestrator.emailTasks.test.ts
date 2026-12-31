@@ -18,18 +18,23 @@ import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
 import { lateTieRequests } from '../forge/emailTasksAtTheGate.js';
 import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
 import { EmailTarget, type Inserted } from '../../test/emailTarget.js';
+import { served, type Served } from '../../test/emailTargetServed.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import {
   CASE,
   EMAIL,
   KIM,
   LEE,
+  REFUSES_THE_FIRST,
   TASK_OF_KIM,
   TASK_OF_LEE,
   TYPED,
   TYPED_HERE,
   emailOfAPerson,
+  emailsOfTheirTasks,
   tasksHeld,
+  tasksNamed,
+  theirTasks,
   tiedEmail,
 } from '../../test/tiedEmail.js';
 
@@ -153,11 +158,13 @@ function orchestrator(
   target: EmailTarget,
   rows: Record<string, FakeRow[]> = tiedEmail(),
   extra: Partial<SyncOrchestratorDeps> = {},
+  /** Where it inserts: a connection of the product to the target, when a test has one. */
+  org: Pick<Served, 'insert'> | EmailTarget = target,
 ): SyncOrchestrator {
   const describeTargetFields = async (object: string) => DESCRIBES[object];
   return new SyncOrchestrator({
     dataSync: new DataSync({
-      insert: async (object, records) => target.insert(object, records),
+      insert: async (object, records) => org.insert(object, records),
       update: async (object, records) => target.update(object, records),
       upsert: async () => [],
       delete: async (_object, ids) => target.remove(ids),
@@ -875,5 +882,28 @@ describe('SyncOrchestrator — the tasks of an email an earlier pass copied, tie
 
     expect(held[0].emailsTiedLate).toBe(1);
     expect(asked).toBeLessThanOrEqual(lateTieRequests(1, 3));
+  });
+});
+
+describe('SyncOrchestrator — the tasks of emails tied to nobody, of which the target refuses one', () => {
+  let org: Served | undefined;
+  afterEach(() => org?.close());
+
+  it('stay those the sync wrote, each named by its email', async () => {
+    const target = new EmailTarget();
+    target.rule = REFUSES_THE_FIRST;
+    org = await served(target);
+    const { created, creations } = recorder();
+
+    const result = await orchestrator(target, emailsOfTheirTasks(6), { creations }, org).execute(
+      config(),
+    );
+
+    expect(tasksNamed(target)).toEqual(theirTasks(6));
+    expect(target.deleted).toEqual([]);
+    expect(created['Task'].sort()).toEqual(target.tables['Task'].map((row) => row['Id']).sort());
+    expect(
+      result.objectResults.find(({ objectApiName }) => objectApiName === 'EmailMessage'),
+    ).toMatchObject({ success: 5, failed: 1, errors: [expect.stringContaining('No copy here')] });
   });
 });
