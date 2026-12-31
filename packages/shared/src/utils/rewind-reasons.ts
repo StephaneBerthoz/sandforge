@@ -85,6 +85,11 @@ export const REWIND_REASONS: readonly SaidReason[] = [
     'removalReasons.rewind.emailTaskWithout',
     '{{count}} written by Salesforce with an email went without {{name}}: {{why}}',
   ],
+  [
+    'removalReasons.rewind.emailTasksUnread',
+    'Which tasks Salesforce wrote again as the rewind tied emails to their contacts could not be ' +
+      'read ({{why}}): an undo may bring them back beside the others.',
+  ],
   ['removalReasons.rewind.fieldFixed', 'the org lets no one update it'],
 
   // Of records given back once what held their values was deleted.

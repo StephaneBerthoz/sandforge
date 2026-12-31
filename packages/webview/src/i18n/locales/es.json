@@ -16531,6 +16531,7 @@
       "emailWithoutAddress": "El correo de la org no contiene la dirección de esta relación, y Salesforce no admite una nueva en un correo ya guardado. Un retroceso volvió a crear ese correo sin ella. Para recuperarla, dé al usuario que retrocede lectura y escritura de las direcciones de los correos (FromAddress, ToAddress, CcAddress, BccAddress), elimine ese correo, elimínelo también de la papelera de reciclaje y luego retroceda de nuevo: se crea con las direcciones que guarda el punto de control. El contenido de sus archivos adjuntos se pierde, ya que ningún punto de control lo guarda.",
       "emailTaskWithout_one": "{{formatted}} tarea escrita por Salesforce con un correo quedó sin {{name}}: {{why}}",
       "emailTaskWithout_other": "{{formatted}} tareas escritas por Salesforce con un correo quedaron sin {{name}}: {{why}}",
+      "emailTasksUnread": "No se pudo leer qué tareas volvió a escribir Salesforce cuando el retroceso vinculó correos con sus contactos ({{why}}): Deshacer puede recuperarlas junto a las otras.",
       "fieldFixed": "la org no permite a nadie modificarlo",
       "waited": "{{object}}: sus valores se devolvieron una vez que el retroceso eliminó los registros de {{names}} que dependían de él, pues fijaban algunos de ellos",
       "waitedAny": "{{object}}: sus valores se devolvieron una vez que el retroceso eliminó los registros que dependían de él, pues fijaban algunos de ellos",

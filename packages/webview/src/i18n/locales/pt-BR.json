@@ -16531,6 +16531,7 @@
       "emailWithoutAddress": "O e-mail na org não contém o endereço desta relação, e o Salesforce não aceita um novo em um e-mail já salvo. Um retrocesso recriou esse e-mail sem ele. Para tê-lo de volta, dê ao usuário que retrocede leitura e gravação dos endereços de e-mails (FromAddress, ToAddress, CcAddress, BccAddress), exclua esse e-mail e expurgue-o da lixeira, e depois retroceda de novo: ele é criado com os endereços que o ponto de verificação guarda. O conteúdo dos anexos dele se perde, pois nenhum ponto de verificação o guarda.",
       "emailTaskWithout_one": "{{formatted}} tarefa gravada pelo Salesforce com um e-mail ficou sem {{name}}: {{why}}",
       "emailTaskWithout_other": "{{formatted}} tarefas gravadas pelo Salesforce com um e-mail ficaram sem {{name}}: {{why}}",
+      "emailTasksUnread": "Não foi possível ler quais tarefas o Salesforce gravou de novo quando o retrocesso ligou e-mails aos seus contatos ({{why}}): Desfazer pode trazê-las de volta ao lado das outras.",
       "fieldFixed": "a org não deixa ninguém alterá-lo",
       "waited": "{{object}}: valores devolvidos depois que foram excluídos os registros de {{names}} que dependiam dele e que o retrocesso exclui, pois eles fixavam alguns desses valores",
       "waitedAny": "{{object}}: valores devolvidos depois que foram excluídos os registros que dependiam dele e que o retrocesso exclui, pois eles fixavam alguns desses valores",

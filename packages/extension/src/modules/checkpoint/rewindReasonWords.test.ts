@@ -136,6 +136,17 @@ const IN_PLACE: ReadonlyArray<
     EMAILS,
     [' written by Salesforce with an email went without ', ': '],
   ],
+  [
+    'Which tasks Salesforce wrote again as the rewind tied emails to their contacts could not be ' +
+      'read (reset): an undo may bring them back beside the others.',
+    'emailTasksUnread',
+    'modules/checkpoint/emailTasksTwice.ts',
+    [
+      'Which tasks Salesforce wrote again as the rewind tied emails to their contacts could not ' +
+        'be read (',
+      '): an undo may bring them back beside the others.',
+    ],
+  ],
   ['the org lets no one update it', 'fieldFixed', EMAILS, []],
   [
     'user@example.com may not delete DuplicateRecordSet records',
