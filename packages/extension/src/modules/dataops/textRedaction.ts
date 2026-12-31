@@ -2836,6 +2836,16 @@ export function withNamesApart(
   return besides(changes, back(names.foundApart(page, linksOf(page), named)));
 }
 
+/**
+ * A page with a sign for each character of its tags, as the names it writes
+ * in two cells are read; undefined for a text with no tag.
+ */
+export function pageByItsCells(text: string): string | undefined {
+  if (!text.includes('<')) return undefined;
+  const tags = tagsOf(text, true);
+  return tags.length === 0 ? undefined : readable(withTagsAsSigns(text, tags), true).text;
+}
+
 /** The names {@link NamesAround.foundApart} finds in a page, for a verification that reads it by its lines. */
 export function namesApartIn(text: string, names: NamesAround): NameFound[] {
   const found: NameFound[] = [];

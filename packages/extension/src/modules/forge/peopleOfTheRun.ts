@@ -55,6 +55,7 @@ import { readingsOf, wordsJoined } from '../dataops/textAsRead.js';
 import {
   linesReadIn,
   namesApartIn,
+  pageByItsCells,
   type NameFound,
   type NamesAround,
 } from '../dataops/textRedaction.js';
@@ -380,7 +381,9 @@ export class PeopleOfTheRun {
   /**
    * The names a text may hold, by their keys, where the words say something
    * else as well and the run leaves them (`RunNames.doubtsIn`), and those its
-   * links hold, a last name alone among them. None of a run that read no text for the names of its other
+   * links hold, a last name alone among them; with someone's two names each in
+   * its cell or on its line of a page, "<td>Robert</td><td>Kesselring</td>",
+   * two people as often. None of a run that read no text for the names of its other
    * records: each full name is looked for there as it is written, whatever its
    * words say.
    *
@@ -389,7 +392,9 @@ export class PeopleOfTheRun {
   doubtsIn(text: string, record: Row = {}): Set<string> {
     if (!this.everything) return new Set();
     const around = this.index.around(record);
-    const doubts = this.readingsOf(text, around).flatMap((lines) =>
+    const cells = this.everyForm ? pageByItsCells(text) : undefined;
+    const readings = [...this.readingsOf(text, around), ...(cells === undefined ? [] : [cells])];
+    const doubts = readings.flatMap((lines) =>
       keysOf(this.index.doubtsIn(lines, record, this.apart(lines), this.everyForm), lines),
     );
     const links = linksOf(text).map(([start, end]) => text.slice(start, end));

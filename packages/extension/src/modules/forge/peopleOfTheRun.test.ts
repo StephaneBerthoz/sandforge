@@ -77,6 +77,31 @@ describe('PeopleOfTheRun', () => {
     expect(run.foundIn('<td>Rose</td><td>Waters</td>').size).toBe(0);
   });
 
+  it('gives apart someone whose two names stand each in its cell or on its line of a page, which the run leaves', () => {
+    const run = new PeopleOfTheRun(true);
+    run.addPerson(CONTACT, 'Rose', 'Waters');
+    run.addPerson(OTHER, 'Astrid', 'Lindqvist');
+    for (const text of [
+      '<table><tr><td>Astrid</td><td>Lindqvist</td><td>Lyon</td></tr></table>',
+      '<p>Lindqvist</p>\n<p>Astrid</p>',
+      '<p>Vu avec Astrid<br>Lindqvist</p>',
+    ]) {
+      expect(run.foundIn(text).size, text).toBe(0);
+      expect([...run.doubtsIn(text)], text).toEqual([key('Astrid Lindqvist')]);
+    }
+    for (const text of [
+      '<td>Astrid</td><td>Lyon</td><td>Lindqvist</td>',
+      '<td>Astrid</td><td>06 00 00 00 00</td>',
+      '<p>Rose</p><p>The garden waters</p>',
+    ]) {
+      expect(run.doubtsIn(text).size, text).toBe(0);
+    }
+    // By the rules someone wrote, a text is read by its lines alone.
+    const byRules = new PeopleOfTheRun(true, Infinity, { everyForm: false });
+    byRules.addPerson(OTHER, 'Astrid', 'Lindqvist');
+    expect(byRules.doubtsIn('<td>Astrid</td><td>Lindqvist</td>').size).toBe(0);
+  });
+
   it('finds the two names of someone in a link, and gives apart a last name alone, which the run leaves', () => {
     const run = new PeopleOfTheRun(true);
     run.addPerson(CONTACT, 'Jörg', 'Lindqvist');
