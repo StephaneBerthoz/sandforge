@@ -38,6 +38,8 @@ function reading(
   return { read, query };
 }
 
+const idKey = ({ Id }: Row): string => String(Id).slice(0, 15);
+
 const namesOf = ({ named }: Awaited<ReturnType<typeof peopleOfAReplay>>): string[] =>
   named.flatMap(({ objectApiName, rows }) =>
     rows.map((row) => `${objectApiName} ${String(row.Id)} ${String(row.FirstName ?? row.Name)}`),
@@ -192,6 +194,80 @@ describe('peopleOfAReplay', () => {
     query.mockClear();
     await peopleOfAReplay({ ...read, users: false });
     expect(query.mock.calls.filter(([soql]) => / FROM User /.test(soql))).toEqual([]);
+  });
+
+  describe('someone who is a record of an object an admin added', () => {
+    const text = (name: string) => ({ name, type: 'string' });
+    const FIELDS: Record<string, Array<{ name: string; type?: string; referenceTo?: string[] }>> = {
+      Case: [{ name: 'Patient__c', referenceTo: ['Patient__c'] }],
+      Task: [{ name: 'WhatId', referenceTo: ['Case', 'Visit__c', 'Tenant__c', 'Patient__c'] }],
+      Patient__c: [text('Name'), text('First_Name__c'), text('Last_Name__c')],
+      Tenant__c: [text('Name'), { name: 'Birthdate__c', type: 'date' }],
+    };
+    const patient = (n: number): Row => ({
+      Id: id('a0P', n),
+      Name: `P-${n}`,
+      First_Name__c: ['Octavia', 'Ottilie', 'Orla'][n - 1],
+      Last_Name__c: 'Pemberwick',
+    });
+    const about = (n: number): Row => ({ Id: id('500', n), Patient__c: id('a0P', n) });
+    const describe = async (name: string) => {
+      if (!FIELDS[name]) throw new Error('NOT_FOUND');
+      return FIELDS[name];
+    };
+
+    it('is named by the checkpoint, then by the other org, in the object the lookup names', async () => {
+      const { read, query } = reading(
+        { Case: [about(1), about(2)], Patient__c: [patient(1), patient(3)] },
+        { Patient__c: [patient(2)] },
+        { describe },
+      );
+      const people = await peopleOfAReplay(read);
+
+      expect(namesOf(people)).toEqual([
+        `Patient__c ${id('a0P', 1)} Octavia`,
+        `Patient__c ${id('a0P', 2)} Ottilie`,
+      ]);
+      expect(people.pointedAtBy.get(idKey(about(1)))).toEqual([id('a0P', 1)]);
+      expect(query.mock.calls.map(([soql]) => soql)).toEqual([
+        'SELECT Id, First_Name__c, Last_Name__c, Name FROM Patient__c ' +
+          `WHERE Id IN ('${id('a0P', 2)}')`,
+      ]);
+      expect(people).toMatchObject({
+        notRead: [],
+        namedThere: [{ object: 'Patient__c', people: 1 }],
+      });
+    });
+
+    it('is named by what the checkpoint holds where the other org has no such object', async () => {
+      const { read, query } = reading(
+        { Case: [about(1)], Patient__c: [patient(1)] },
+        {},
+        {
+          describe: async (name) => {
+            if (name === 'Patient__c') throw new Error('NOT_FOUND');
+            return describe(name);
+          },
+        },
+      );
+      const people = await peopleOfAReplay(read);
+      expect(namesOf(people)).toEqual([`Patient__c ${id('a0P', 1)} Octavia`]);
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    it('is looked for in every object called a person that a lookup may name', async () => {
+      const task = (n: number, WhatId: string): Row => ({ Id: id('00T', n), WhatId });
+      const { read, query } = reading(
+        { Task: [task(1, id('a0T', 1)), task(2, id('a0V', 1))] },
+        { Tenant__c: [{ Id: id('a0T', 1), Name: 'Ottoline Fairweather', Birthdate__c: null }] },
+        { replayed: ['Task'], describe },
+      );
+      const people = await peopleOfAReplay(read);
+      expect(namesOf(people)).toEqual([`Tenant__c ${id('a0T', 1)} Ottoline`]);
+      // No visit is asked for, and whose the other id is nothing says.
+      expect(query.mock.calls.some(([soql]) => soql.includes('Visit__c'))).toBe(false);
+      expect(people.notRead).toEqual([]);
+    });
   });
 
   it('counts those past the most it names', async () => {

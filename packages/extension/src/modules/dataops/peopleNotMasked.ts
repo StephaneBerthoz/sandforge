@@ -27,7 +27,7 @@ import {
   lookupsAtPeople,
   lookupsBetween,
   namedBetween,
-  PEOPLE_OBJECTS,
+  peopleNamedBy,
   PeoplePointedAt,
   peopleReachedFrom,
   peopleThrough,
@@ -124,17 +124,13 @@ export class PeopleNotMasked {
   }
 
   /**
-   * Read the people of ids, of those not known: whom the records that rows
-   * hang on point at.
+   * Read whom the records that rows hang on point at, of those not known.
    *
+   * @param by - Their lookups, as their objects describe them.
    * @throws As {@link readFor} does.
    */
-  async readNamed(ids: readonly unknown[]): Promise<void> {
-    await this.people.readNamedBy(
-      '',
-      [{ name: 'who', referenceTo: PEOPLE_OBJECTS }],
-      ids.map((who) => ({ who })),
-    );
+  async readNamed(by: readonly PointingField[], rows: readonly Row[]): Promise<void> {
+    await this.people.readNamedBy('', by, rows);
     this.throwPassing();
   }
 
@@ -233,7 +229,7 @@ export function readsOfPeopleNotMasked(
       relations.some(({ people }) => people.includes(name)) ? 1 : 0,
       masked.has(name)
         ? 0
-        : lookups.filter(({ referenceTo }) => referenceTo?.includes(name)).length,
+        : lookups.filter((lookup) => peopleNamedBy(lookup).includes(name)).length,
     ),
   );
   return lists.reduce((sum, each) => sum + each, relations.length);

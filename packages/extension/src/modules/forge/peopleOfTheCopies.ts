@@ -25,7 +25,7 @@ import { RECORDS_PER_CALL, readRecordsById, type OrgSession } from '../dataops/R
 import { isOtherFirstNameField } from '../dataops/firstNameFields.js';
 import {
   PeoplePointedAt,
-  PEOPLE_OBJECTS,
+  holdsPeopleOrMay,
   lookupsAtPeople,
   peopleReachedFrom,
   type PointingField,
@@ -139,7 +139,7 @@ export class PeopleOfTheCopies {
     named: boolean,
     companies: boolean = named,
   ): void {
-    if (!PEOPLE_OBJECTS.includes(objectApiName)) return;
+    if (!holdsPeopleOrMay(objectApiName)) return;
     const rows = ids.map((Id) => ({ Id }));
     if (named) this.people.hold(objectApiName, rows);
     else this.people.holdWhole(objectApiName);

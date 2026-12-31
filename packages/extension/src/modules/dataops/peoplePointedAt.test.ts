@@ -6,6 +6,7 @@ import {
   countedOnce,
   countsOfPeople,
   isNoOne,
+  nobodysOf,
   PeoplePointedAt,
   peopleReachedFrom,
   requestsForTheCompaniesOf,
@@ -486,6 +487,126 @@ describe('the companies of the records others point at', () => {
     expect(requestsForTheCompaniesOf(COMMENT, 100_000, 1, 200, few)).toBe(3);
     // Read two thousand at a time, those of one lookup are shared out over its objects.
     expect(requestsForTheCompaniesOf(TASK, 2_000, 0, 2_000, between)).toBe(11);
+  });
+});
+
+describe('someone who is a record of an object an admin added', () => {
+  const text = (name: string): PointingField => ({ name, type: 'string' });
+  const WITH_THEIRS: typeof FIELDS = {
+    ...FIELDS,
+    Patient__c: [field('Id'), text('Name'), text('First_Name__c'), text('Last_Name__c')],
+    Tenant__c: [field('Id'), text('Name'), { name: 'Birthdate__c', type: 'date' }],
+    Widget__c: [field('Id'), text('Name'), text('Code__c')],
+    Nurse__c: [field('Id'), text('Name'), { name: 'Birthdate__c', type: 'date' }],
+  };
+  const PATIENTS = [
+    { Id: id('a0P', 1), Name: 'P-1', First_Name__c: 'Octavia', Last_Name__c: 'Pemberwick' },
+    { Id: id('a0P', 2), Name: 'P-2', First_Name__c: 'Ottilie', Last_Name__c: 'Fenwarrick' },
+  ];
+  const TENANTS = [{ Id: id('a0T', 1), Name: 'Ottoline Fairweather', Birthdate__c: null }];
+  const WHAT = field('WhatId', 'Account', 'Widget__c', 'Visit__c', 'Tenant__c', 'Patient__c');
+
+  it('is read by the lookup that names them, and one whose records are nobody is not', async () => {
+    const { people, taken, asked, told } = org(
+      { Patient__c: PATIENTS, Widget__c: [], Tenant__c: TENANTS },
+      { fields: WITH_THEIRS },
+    );
+    const fields = [
+      field('Patient__c', 'Patient__c'),
+      field('Widget__c', 'Widget__c'),
+      field('Visit__c', 'Visit__c'),
+    ];
+    await people.readFor('Bed__c', fields, [
+      { Id: 'x', Patient__c: id('a0P', 1), Widget__c: id('a0W', 1), Visit__c: id('a0V', 1) },
+      { Id: 'y', Patient__c: id('a0P', 1) },
+    ]);
+    expect(taken).toEqual([['Patient__c', `${id('a0P', 1)}: Pemberwick`]]);
+    expect(asked).toEqual([
+      'SELECT Id, First_Name__c, Last_Name__c, Name FROM Patient__c ' +
+        `WHERE Id IN ('${id('a0P', 1)}')`,
+    ]);
+    // A visit is nobody by what it is called: it is not described.
+    expect(told).toEqual([]);
+  });
+
+  it('is read by a lookup that may name any object, in those called as a person is', async () => {
+    const { people, taken, asked, told } = org(
+      { Patient__c: PATIENTS, Tenant__c: TENANTS },
+      { fields: WITH_THEIRS },
+    );
+    const about = (WhatId: string): Row => ({ Id: id('00T', 1), WhatId });
+    await people.readFor(
+      'Note',
+      [WHAT],
+      [about(id('a0P', 1)), about(id('a0T', 1)), about(id('a0W', 1))],
+    );
+    expect(taken).toEqual([
+      ['Tenant__c', `${id('a0T', 1)}: Fairweather`],
+      ['Patient__c', `${id('a0P', 1)}: Pemberwick`],
+    ]);
+    // What each gave says whose the next ids are: a widget is asked for no more.
+    asked.length = 0;
+    await people.readFor('Note', [WHAT], [about(id('a0P', 2)), about(id('a0W', 1))]);
+    expect(asked).toEqual([
+      expect.stringMatching(/ FROM Patient__c WHERE Id IN \('a0PS0+2AAA'\)$/),
+    ]);
+    // Whose an id no object gave is, nothing says: nobody is told as not read.
+    expect(told).toEqual([]);
+  });
+
+  it('is not read where the run holds them, nor in an object it writes as read', async () => {
+    const { people, asked } = org({ Patient__c: PATIENTS }, { fields: WITH_THEIRS });
+    const fields = [field('Patient__c', 'Patient__c'), field('Tenant__c', 'Tenant__c')];
+    people.hold('Patient__c', PATIENTS);
+    people.holdWhole('Tenant__c');
+    await people.readFor('Bed__c', fields, [
+      { Id: 'x', Patient__c: id('a0P', 1), Tenant__c: id('a0T', 1) },
+    ]);
+    expect(asked).toEqual([]);
+  });
+
+  it('is told where the org does not give them, how many where it is called a person', async () => {
+    const { people, told } = org(
+      { Patient__c: [PATIENTS[0]!] },
+      { fields: { ...WITH_THEIRS, Widget__c: undefined!, Nurse__c: undefined! } },
+    );
+    const fields = ['Patient__c', 'Widget__c', 'Nurse__c'].map((name) => field(name, name));
+    const row = {
+      Id: 'x',
+      Patient__c: id('a0P', 2),
+      Widget__c: id('a0W', 1),
+      Nurse__c: id('a0N', 1),
+    };
+    await people.readFor('Bed__c', fields, [row]);
+    expect(told).toEqual([
+      ['Patient__c', 'RECORD_NOT_VISIBLE', 1],
+      ['Widget__c', 'NOT_FOUND', 0],
+      ['Nurse__c', 'NOT_FOUND', 1],
+    ]);
+    expect(people.lacks(fields, row)).toBe(true);
+  });
+
+  it('is read in the whole table of their object, and counted, where the run reads ahead', async () => {
+    const { people, taken } = org({ Patient__c: PATIENTS }, { fields: WITH_THEIRS });
+    people.meet([field('Patient__c', 'Patient__c'), field('Widget__c', 'Widget__c')]);
+    expect([...people.stillAsked]).toEqual(expect.arrayContaining(['Patient__c', 'Widget__c']));
+    await people.readWhole('Patient__c');
+    await people.readWhole('Widget__c');
+    expect(taken).toHaveLength(2);
+    expect([...people.stillAsked]).not.toContain('Patient__c');
+    expect([...people.stillAsked]).not.toContain('Widget__c');
+
+    const describe = async (name: string): Promise<PointingField[]> => {
+      if (!WITH_THEIRS[name]) throw refused('NOT_FOUND');
+      return WITH_THEIRS[name];
+    };
+    const named = ['Contact', 'Patient__c', 'Widget__c', 'Gizmo__c'];
+    expect(await nobodysOf(named, describe)).toEqual(['Widget__c']);
+    const fields = [field('Patient__c', 'Patient__c'), field('Widget__c', 'Widget__c')];
+    const count = (known: string[]) =>
+      requestsForThePeopleOf('Bed__c', fields, 400, { users: true }, new Set(known));
+    expect(count(['Widget__c'])).toBe(2);
+    expect(count(['Widget__c', 'Patient__c'])).toBe(0);
   });
 });
 

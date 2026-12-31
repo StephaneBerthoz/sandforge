@@ -32,13 +32,18 @@ export function pointingFieldsOf(described: unknown): PointingField[] {
   const fields = (described as { fields?: unknown } | null)?.fields;
   if (!Array.isArray(fields)) return [];
   return fields.flatMap((field: unknown) => {
-    const { name, referenceTo, queryable } = (field ?? {}) as Record<string, unknown>;
+    const { name, type, referenceTo, ...said } = (field ?? {}) as Record<string, unknown>;
     if (typeof name !== 'string') return [];
     return [
       {
         name,
+        ...(typeof type === 'string' ? { type } : {}),
         ...(Array.isArray(referenceTo) ? { referenceTo: referenceTo.map(String) } : {}),
-        ...(queryable === false ? { queryable } : {}),
+        ...(said['queryable'] === false ? { queryable: false } : {}),
+        // A field the org computes, or numbers a record in, is nobody's own.
+        ...(said['createable'] === false ? { createable: false } : {}),
+        ...(said['updateable'] === false ? { updateable: false } : {}),
+        ...(said['calculated'] === true ? { calculated: true } : {}),
       },
     ];
   });
@@ -74,8 +79,9 @@ export class PeopleAMaskingLeft {
   }
 
   /**
-   * Note an object whose `Name` was replaced as its person's, where the fields
-   * its describe gives say its records are people, those left as read among them.
+   * Note an object an admin added whose people were given another name, where
+   * the fields its describe gives say its records are people, those left as
+   * read among them.
    */
   namedByTheirName(objectApiName: string, described: unknown): void {
     const fields = (described as { fields?: unknown } | null)?.fields;

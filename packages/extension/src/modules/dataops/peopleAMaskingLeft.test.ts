@@ -123,6 +123,57 @@ describe('PeopleAMaskingLeft', () => {
     expect(people.goneFrom('Mme Hale', about(ASTRID), undefined)).toBe(0);
   });
 
+  it('finds the name of whom a record names in an object an admin added, by its fields', async () => {
+    const PATIENT = 'a0P000000000001AAA';
+    const soql: string[] = [];
+    const ofPatient = {
+      fields: [
+        { name: 'Name', type: 'string' },
+        { name: 'First_Name__c', type: 'string' },
+        { name: 'Last_Name__c', type: 'string' },
+      ],
+    };
+    const ofCase = { fields: [{ name: 'Patient__c', referenceTo: ['Patient__c'] }] };
+    const query = async (statement: string) => {
+      soql.push(statement);
+      const patient = {
+        Id: PATIENT,
+        Name: 'P-0001',
+        First_Name__c: 'Octavia',
+        Last_Name__c: 'Pemberwick',
+      };
+      const records = selectFrom([patient], parseSoql(statement));
+      return { totalSize: records.length, records };
+    };
+    const org = {
+      describe: async (name: string) => (name === 'Patient__c' ? ofPatient : { fields: [] }),
+      query,
+      byId: () => ({ query }) as never,
+      hasRoom: () => true,
+      onBound: vi.fn(),
+      stopped: () => false,
+    };
+    const people = new PeopleAMaskingLeft(org);
+    const record = { Id: CASE, Patient__c: PATIENT };
+    expect(people.lookupsOf(ofCase)).toEqual(['Patient__c']);
+    await people.readFor('Case', ofCase, [record]);
+
+    const text = 'Octavia Pemberwick called';
+    expect(people.leftIn(text, record, text)).toBe('name');
+    expect(people.heldIn('Pemberwick called, Octavia too', record)).toBe('name');
+    expect(people.heldIn('Noor Vance called', record)).toBeUndefined();
+    const ofPatients = () => soql.filter((statement) => statement.includes('FROM Patient__c'));
+    expect(ofPatients()).toEqual([
+      `SELECT Id, First_Name__c, Last_Name__c, Name FROM Patient__c WHERE Id IN ('${PATIENT}')`,
+    ]);
+
+    // One the masking named anew is not asked for: the values it kept say who she was.
+    const masked = new PeopleAMaskingLeft(org);
+    masked.masked('Patient__c', PATIENT);
+    await masked.readFor('Case', ofCase, [record]);
+    expect(ofPatients()).toHaveLength(1);
+  });
+
   it('asks nothing of someone the masking masked', async () => {
     const { people, soql, about } = reading();
     people.masked('Contact', ASTRID);

@@ -34,13 +34,17 @@ import { REPLAY_MAX_RECORDS } from '@sandforge/shared';
 import {
   PEOPLE_OBJECTS,
   PeoplePointedAt,
+  Wanted,
   lookupsBetween,
+  othersNamedBy,
   peopleObjectOf,
   tiesOf,
   type PeopleRead,
 } from '../../dataops/peoplePointedAt.js';
 import { isPersonAccountRow } from '../../../core/common/platformRecords.js';
 import { isOtherFirstNameField } from '../../dataops/firstNameFields.js';
+import { isCalledAPerson } from '../../dataops/personObjects.js';
+import { fieldsOfAPerson, namedAsAContact } from '../../dataops/personRecords.js';
 import { idLists, RECORDS_PER_CALL } from '../../dataops/RecordRemoval.js';
 import {
   AccountsOfRecords,
@@ -116,6 +120,8 @@ export async function peopleOfAReplay(
 ): Promise<ReplayPeople> {
   /** Those whose name is still to read, by the key of their Id. */
   const wanted = new Map<string, string>();
+  /** Those of them that are a record of an object an admin added, by the lookups that name them. */
+  const others = new Wanted();
   const pointedAtBy = new Map<string, readonly string[]>();
   const want = (id: unknown): void => {
     if (mayBeAnId(id) && peopleObjectOf(id) !== undefined) wanted.set(idKey(id), id);
@@ -129,6 +135,7 @@ export async function peopleOfAReplay(
     replayedIds.set(objectApiName, ids);
     const fields = await read.describe(objectApiName).catch(() => []);
     const lookups = objectsBetween(fields).length > 0 ? lookupsThrough(fields) : [];
+    const atOthers = othersNamedBy(fields);
     const rows: Row[] = [];
     if (lookups.length > 0) leading.push({ fields, rows });
     for await (const row of read.records(objectApiName)) {
@@ -140,11 +147,11 @@ export async function peopleOfAReplay(
       );
       if (leads.length > 0) rows.push(Object.fromEntries(leads));
       const through = new Set(leads.map(([field]) => field));
-      const at = Object.entries(row).flatMap(([field, value]) =>
-        field !== 'Id' && mayBeAnId(value) && (through.has(field) || isSought(value, read.users))
-          ? [value]
-          : [],
-      );
+      const at = Object.entries(row).flatMap(([field, value]) => {
+        if (field === 'Id' || !mayBeAnId(value)) return [];
+        const isOther = wantAnother(others, atOthers.get(field), value);
+        return isOther || through.has(field) || isSought(value, read.users) ? [value] : [];
+      });
       if (at.length === 0) continue;
       pointedAtBy.set(idKey(id), at);
       at.forEach(want);
@@ -165,15 +172,22 @@ export async function peopleOfAReplay(
     }
   }
 
-  const { between, unseen, requests } = await accountsBetween(read, leading, replayedIds);
+  const { between, by, unseen, requests } = await accountsBetween(read, leading, replayedIds);
+  const atOthers = othersNamedBy(by);
   // The accounts they are on and whom they point at, not the records themselves.
   for (const row of between) {
-    for (const [field, value] of Object.entries(row)) if (field !== 'Id') want(value);
+    for (const [field, value] of Object.entries(row)) {
+      if (field === 'Id') continue;
+      want(value);
+      wantAnother(others, atOthers.get(field), value);
+    }
   }
 
   const named = await namesHeld(read, wanted, most);
-  const room = most - named.reduce((sum, { rows }) => sum + rows.length, 0);
-  const there = await namesThere(read, [...wanted.values()], room);
+  const roomOf = (taken: readonly ReplayPeopleNamed[]): number =>
+    most - taken.reduce((sum, { rows }) => sum + rows.length, 0);
+  named.push(...(await othersHeld(read, others, roomOf(named))));
+  const there = await namesThere(read, [...wanted.values()], others, roomOf(named));
   return {
     named: [...named, ...there.named],
     pointedAtBy,
@@ -196,8 +210,15 @@ async function accountsBetween(
   read: ReplayPeopleRead,
   leading: ReadonlyArray<{ fields: readonly PointingField[]; rows: readonly Row[] }>,
   replayed: ReadonlyMap<string, ReadonlySet<string>>,
-): Promise<{ between: Row[]; unseen: AccountsUnseen[]; requests: number }> {
+): Promise<{
+  between: Row[];
+  by: PointingField[];
+  unseen: AccountsUnseen[];
+  requests: number;
+}> {
   const between: Row[] = [];
+  /** The lookups of those, as their objects describe them. */
+  const by: PointingField[] = [];
   const unseen: AccountsUnseen[] = [];
   const described = new Map<string, readonly PointingField[]>();
   let requests = 0;
@@ -239,9 +260,10 @@ async function accountsBetween(
   for (const { fields, rows } of leading) {
     const found = await accounts.readFor(fields, rows);
     for (const row of found.read) between.push(row);
+    by.push(...found.by);
     unseen.push(...found.unseen);
   }
-  return { between, unseen, requests };
+  return { between, by, unseen, requests };
 }
 
 /** How many people are named, by object. */
@@ -257,6 +279,52 @@ function peopleOfEach(named: readonly ReplayPeopleNamed[]): ReplayPeople['namedT
 function isSought(id: unknown, users: boolean): boolean {
   const objectApiName = mayBeAnId(id) ? peopleObjectOf(id) : undefined;
   return objectApiName !== undefined && (users || objectApiName !== USER);
+}
+
+/**
+ * Note someone a lookup names who is a record of an object an admin added.
+ *
+ * @param objects - The objects the lookup may name them in; undefined for one at none.
+ * @returns Whether the id may be one of theirs.
+ */
+function wantAnother(others: Wanted, objects: readonly string[] | undefined, id: unknown): boolean {
+  if (!objects || !mayBeAnId(id) || peopleObjectOf(id) !== undefined) return false;
+  others.addOneOf(objects, idKey(id), id);
+  return true;
+}
+
+/** The names the checkpoint holds of those, each taken off as it is found, and those of an object whose records are nobody. */
+async function othersHeld(
+  { records, held, describe }: Pick<ReplayPeopleRead, 'records' | 'held' | 'describe'>,
+  others: Wanted,
+  most: number,
+): Promise<ReplayPeopleNamed[]> {
+  const named: ReplayPeopleNamed[] = [];
+  let taken = 0;
+  for (const objectApiName of others.objects) {
+    if (!held.includes(objectApiName)) continue;
+    const described = await describe(objectApiName).catch(() => undefined);
+    let own = described && fieldsOfAPerson(objectApiName, described);
+    if (described && !own) continue;
+    const rows: Row[] = [];
+    for await (const row of records(objectApiName)) {
+      const id = row['Id'];
+      if (!mayBeAnId(id) || !others.oneOf.has(idKey(id))) continue;
+      // The other org may not have the object: what its records hold says what they are.
+      own ??= fieldsOfAPerson(
+        objectApiName,
+        Object.keys(row).map((name) => ({ name })),
+      );
+      if (!own) break;
+      const someone = namedAsAContact(row, own);
+      if (taken >= most || !isName(someone['LastName'])) continue;
+      taken += 1;
+      others.oneOf.delete(idKey(id));
+      rows.push({ Id: id, FirstName: someone['FirstName'], LastName: someone['LastName'] });
+    }
+    if (rows.length > 0) named.push({ objectApiName, selected: ['FirstName', 'LastName'], rows });
+  }
+  return named;
 }
 
 /** Companies, by the accounts they are. */
@@ -319,6 +387,7 @@ async function namesHeld(
 async function namesThere(
   read: ReplayPeopleRead,
   wanted: readonly string[],
+  others: Wanted,
   room: number,
 ): Promise<Omit<ReplayPeople, 'pointedAtBy' | 'namedThere'>> {
   const named: ReplayPeopleNamed[] = [];
@@ -370,11 +439,14 @@ async function namesThere(
     },
     Infinity,
   );
-  const ask = (ids: readonly string[]): Promise<void> =>
+  const ask = (
+    ids: readonly string[],
+    objects: readonly string[] = PEOPLE_OBJECTS,
+  ): Promise<void> =>
     // Asked for as one record's lookups would be: `PeoplePointedAt` tells an id's object.
     people.readFor(
       '',
-      [{ name: 'who', referenceTo: PEOPLE_OBJECTS }],
+      [{ name: 'who', referenceTo: objects }],
       ids.map((who) => ({ who })),
     );
   let left = room;
@@ -394,9 +466,29 @@ async function namesThere(
     }
     taken = 0;
     await ask(ids.slice(0, RECORDS_PER_CALL));
-    const others = ids.slice(RECORDS_PER_CALL);
-    if (taken > 0) await ask(others);
-    else miss(objectApiName, others.length);
+    const rest = ids.slice(RECORDS_PER_CALL);
+    if (taken > 0) await ask(rest);
+    else miss(objectApiName, rest.length);
+  }
+  // Those of an object an admin added, by the objects their lookups name.
+  const byLookup = new Map<string, { objects: readonly string[]; ids: string[] }>();
+  for (const { id, objects } of others.oneOf.values()) {
+    const held = byLookup.get(objects.join());
+    if (held) held.ids.push(id);
+    else byLookup.set(objects.join(), { objects, ids: [id] });
+  }
+  for (const { objects, ids } of byLookup.values()) {
+    const asked = ids.slice(0, left);
+    const rest = asked.slice(RECORDS_PER_CALL);
+    const [object] = objects;
+    /** Told of an object called a person's alone: of any other, whether they are people is not known. */
+    const missOf = (count: number): void => miss(object, isCalledAPerson(object) ? count : 0);
+    missOf(ids.length - asked.length);
+    left -= asked.length;
+    taken = 0;
+    await ask(asked.slice(0, RECORDS_PER_CALL), objects);
+    if (taken > 0) await ask(rest, objects);
+    else missOf(rest.length);
   }
   return { named, notRead: [...notRead].map(([object, n]) => ({ object, people: n })), requests };
 }

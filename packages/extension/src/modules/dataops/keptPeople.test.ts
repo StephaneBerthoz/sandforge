@@ -379,6 +379,39 @@ describe('the Name of an object whose own fields say its records are people', ()
   });
 });
 
+describe('the first and the last name an admin’s object holds in its own fields', () => {
+  const PATIENT = 'a0P000000000001AAA';
+  const BEFORE = { Name: 'P-0001', First_Name__c: 'Octavia', Last_Name__c: 'Pemberwick' };
+  const NAMES = ['First_Name__c', 'Last_Name__c'];
+  const about = { Id: CASE, Patient__c: PATIENT };
+
+  it('are a person’s, on the records that name that person alone where one stands by itself', () => {
+    const held = new KeptPeople(undefined, true);
+    held.takeFrom('Patient__c', { Id: PATIENT, ...BEFORE }, NAMES);
+    expect(held.heldIn('Octavia Pemberwick called', { Id: CASE })).toBe(true);
+    expect(held.heldIn('Rappeler Pemberwick', about)).toBe(true);
+    // The number of the record is nobody's name.
+    expect(held.heldIn('File P-0001 closed', about)).toBe(false);
+
+    const other = new KeptPeople(undefined, false);
+    other.takeFrom('Patient__c', { Id: PATIENT, ...BEFORE }, NAMES);
+    expect(other.heldIn('Octavia Pemberwick called', about)).toBe(false);
+  });
+
+  it('are set aside as the masking wrote them', () => {
+    const held = new KeptPeople(undefined, true);
+    held.takeFrom('Patient__c', { Id: PATIENT, ...BEFORE }, NAMES);
+    held.readBack(
+      'Patient__c',
+      { Id: PATIENT, First_Name__c: 'Robin', Last_Name__c: 'Hale' },
+      NAMES,
+      BEFORE,
+    );
+    expect(held.heldIn('Hale called', about, { before: 'Pemberwick called' })).toBe(false);
+    expect(held.heldIn('Pemberwick called', about, { before: 'Pemberwick called' })).toBe(true);
+  });
+});
+
 describe('a masking of rules someone wrote', () => {
   it('is read as those rules read a text: two names run together are one word, and what a hyphen joins to them a name', () => {
     const held = people([CONTACT, 'Zelmirande', 'Quorvath']);

@@ -89,7 +89,7 @@ export class NamesASyncLeft {
   ): Promise<NamesInItsTexts> {
     if (texts.length === 0 || records.length === 0) return {};
     const isNamed = isNamedAnew(objectApiName, anonymized);
-    if (anonymized.includes('Name')) this.people.namedByTheirName(objectApiName, described);
+    this.people.namedByTheirName(objectApiName, described);
     for (const { read, sent, now } of records) {
       if (isNamed) this.people.took(objectApiName, { ...sent, Id: read.Id }, now, anonymized);
     }

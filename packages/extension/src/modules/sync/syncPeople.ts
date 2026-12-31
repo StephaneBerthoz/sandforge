@@ -20,6 +20,7 @@ import type { SyncObjectConfig } from '@sandforge/shared';
 
 import type { LookupOfTexts } from '../dataops/parentsOfTexts.js';
 import {
+  inTheOrderRead,
   PeoplePointedAt,
   peopleReachedFrom,
   type PersonFields,
@@ -147,7 +148,7 @@ export class SyncPeople {
         }),
       ]),
     );
-    for (const objectApiName of reached) await this.people.readWhole(objectApiName);
+    for (const objectApiName of inTheOrderRead(reached)) await this.people.readWhole(objectApiName);
   }
 
   /**

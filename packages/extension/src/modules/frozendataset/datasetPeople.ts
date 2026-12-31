@@ -42,7 +42,9 @@ import {
 } from '../dataops/runNames.js';
 import { atOnce, type RecordByRecord } from '../../core/common/recordByRecord.js';
 import { linksAndAddressesOf, namesCompany, type KnownValue } from '../dataops/textRedaction.js';
+import { fieldNamesOf } from '../dataops/fieldNamesOf.js';
 import { halvesOfEach, type HalvesOfRow } from '../dataops/personNameParts.js';
+import { fieldsOfAPerson, type FieldsOfAPerson } from '../dataops/personRecords.js';
 import { halvesOf, type DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import type { ExtractedDataset, PeopleOfADataset } from './types.js';
@@ -278,9 +280,15 @@ export class DatasetNames {
         objectApiName,
         records.map(({ fields }) => fields),
       );
+      const own = this.pairOf(
+        objectApiName,
+        records.map(({ fields }) => fields),
+      );
       for (const { fields } of records) {
         if (PEOPLE_OBJECTS.includes(objectApiName)) this.take(objectApiName, fields, true);
-        else this.takeWhole(objectApiName, fields, halvesOfRow);
+        else if (own && !this.isWhole(objectApiName, fields)) {
+          this.takePair(objectApiName, fields, own);
+        } else this.takeWhole(objectApiName, fields, halvesOfRow);
         this.takeCompany(objectApiName, fields, true);
         yield undefined;
       }
@@ -334,11 +342,51 @@ export class DatasetNames {
     }
   }
 
+  /** The two fields that name whoever the records of an admin's object are, where the rules write a name over the last one. */
+  private pairOf(objectApiName: string, rows: readonly Row[]): FieldsOfAPerson | undefined {
+    const own = fieldsOfAPerson(
+      objectApiName,
+      fieldNamesOf(rows).map((name) => ({ name })),
+    );
+    const isPair = own?.first !== undefined && own.last !== undefined;
+    return isPair && resolveGenerator(this.rules, objectApiName, own.last!) !== 'keep'
+      ? own
+      : undefined;
+  }
+
+  /** Whoever a record of an admin's object is, by the fields of their two names, as the rules write each. */
+  private takePair(objectApiName: string, row: Row, own: FieldsOfAPerson): void {
+    const { first = '', last = '', others } = own;
+    const { Id: id } = row;
+    if (typeof id !== 'string') return;
+    for (const field of [first, ...others]) {
+      const written = (): MadeUp => ({
+        first: this.written(objectApiName, field, row[field], true),
+        last: this.written(objectApiName, last, row[last], true),
+      });
+      const person = { id, first: row[field], last: row[last] };
+      this.taken.push({ ...person, written });
+      this.names.addPerson({ ...person, ...(field === first ? {} : { other: true }) }, () => {
+        const made = written();
+        this.drawn.add(asOneName(`${made.first ?? ''} ${made.last ?? ''}`));
+        return made;
+      });
+    }
+  }
+
+  /** Whether the rules write a name whole over the `Name` of a record. */
+  private isWhole(objectApiName: string, row: Row): boolean {
+    return (
+      typeof row['Name'] === 'string' &&
+      resolveGenerator(this.rules, objectApiName, 'Name') === 'fullName'
+    );
+  }
+
   /** Whoever a record of an admin's object is, by its `Name`, under a rule that writes a name whole. */
   private takeWhole(objectApiName: string, row: Row, halvesOfRow: HalvesOfRow): void {
     const { Id: id, Name: name } = row;
     if (typeof id !== 'string' || typeof name !== 'string') return;
-    if (resolveGenerator(this.rules, objectApiName, 'Name') !== 'fullName') return;
+    if (!this.isWhole(objectApiName, row)) return;
     const { first, last } = halvesOf(name, halvesOfRow(row));
     // One word alone names no one in the text of another record.
     if (first === last) return;

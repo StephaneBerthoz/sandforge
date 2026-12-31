@@ -15,6 +15,8 @@ import { mayHoldAValueKept, readGroups, VERIFIED_TEXT_TYPES } from './maskingVer
 import { readsOfPeopleNotMasked, readsOfPeopleThrough } from './peopleNotMasked.js';
 import { fieldsSomeoneWrites } from './runFullNames.js';
 import { lookupsAtPeople } from './peoplePointedAt.js';
+import { mayBePeople } from './personObjects.js';
+import { fieldsOfAPerson } from './personRecords.js';
 import { RECORDS_PER_CALL } from './RecordRemoval.js';
 import { tiedRequests } from './tiedRecordsHeld.js';
 
@@ -90,6 +92,10 @@ export function verificationRequests(
       (described as { fields?: readonly DescribedField[] } | undefined)?.fields ?? [],
     ]),
   );
+  for (const [name, fields] of describedAs) {
+    // Of an object whose records are nobody, no one is read.
+    if (mayBePeople(name) && !fieldsOfAPerson(name, fields)) whole.add(name);
+  }
   let sent = 0;
   let encrypted = false;
   for (const { objectApiName, described, masked, slices } of objects) {

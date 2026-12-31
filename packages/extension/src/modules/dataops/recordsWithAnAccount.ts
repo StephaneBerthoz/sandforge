@@ -43,6 +43,11 @@ export interface PointingField {
   name: string;
   queryable?: boolean;
   referenceTo?: readonly string[] | null;
+  /** What tells of a field whether its object's records are people (`isPersonObject`), where the describe is at hand. */
+  type?: string;
+  createable?: boolean;
+  updateable?: boolean;
+  calculated?: boolean;
 }
 
 /** A lookup that says which company a record is tied to: at an account, or at a record that has one. */
@@ -168,12 +173,13 @@ export class AccountsOfRecords {
    * @param fields - The object's fields.
    * @param rows - Its records, with the lookups that lead to them.
    * @returns The records read, each with its `Id` and its lookups at accounts,
-   *   or those asked for, and those whose accounts are not known.
+   *   or those asked for, those lookups as their objects describe them, and the
+   *   records whose accounts are not known.
    */
   async readFor(
     fields: readonly PointingField[],
     rows: readonly Row[],
-  ): Promise<{ read: Row[]; unseen: AccountsUnseen[] }> {
+  ): Promise<{ read: Row[]; by: PointingField[]; unseen: AccountsUnseen[] }> {
     if (this.through.size > HELD_MOST) this.through.clear();
     const wanted = new Map<string, Map<string, string>>();
     for (const { field, objects } of this.what.leads(fields)) {
@@ -192,10 +198,12 @@ export class AccountsOfRecords {
       }
     }
     const given: Row[] = [];
+    const by: PointingField[] = [];
     const unseen: AccountsUnseen[] = [];
     for (const [objectApiName, ids] of wanted) {
       const described = await this.reads.describe(objectApiName);
       const lookups = this.what.lookups(objectApiName, described?.fields ?? []);
+      by.push(...(described?.fields ?? []).filter(({ name }) => lookups.includes(name)));
       for (const key of ids.keys()) this.through.set(key, []);
       // A custom object the org describes without one is on no account.
       const isUnknown =
@@ -224,7 +232,7 @@ export class AccountsOfRecords {
         unseen.push({ objectApiName, ids: [...ids.values()], lookupShown: true });
       }
     }
-    return { read: given, unseen };
+    return { read: given, by, unseen };
   }
 
   /** The ids of the accounts a record is tied to, itself among them where it is one. */

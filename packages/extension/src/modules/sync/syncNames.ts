@@ -49,7 +49,7 @@ import {
   type ParentObject,
 } from '../dataops/parentsOfTexts.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
-import { PEOPLE_OBJECTS } from '../dataops/peoplePointedAt.js';
+import { peopleNamedBy } from '../dataops/peoplePointedAt.js';
 import { mayBeAnId, RunNames } from '../dataops/runNames.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
 import {
@@ -602,8 +602,8 @@ export class SyncNames {
     const links = lookups.filter(({ objects }) =>
       objects.some((name) => this.objects.get(name)?.named.company !== undefined),
     );
-    const atPeople = lookups.filter(({ objects }) =>
-      objects.some((name) => PEOPLE_OBJECTS.includes(name)),
+    const atPeople = lookups.filter(
+      ({ field, objects }) => peopleNamedBy({ name: field, referenceTo: objects }).length > 0,
     );
     const ahead =
       named.person !== undefined || named.own !== undefined || objectApiName === 'Account';

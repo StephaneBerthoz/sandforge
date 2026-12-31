@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { ANYTHING_ELSE, NAME, PEOPLE_BY_THEIR_FIELDS } from '../../test/personObjects.js';
 import { fieldsBeside } from './everyPersonalField.js';
-import { isPersonObject, namesOfThePerson, wholeNamesOfThePerson } from './personObjects.js';
+import {
+  isCalledAPerson,
+  isPersonObject,
+  mayBePeople,
+  namesOfThePerson,
+  wholeNamesOfThePerson,
+} from './personObjects.js';
 
 describe('isPersonObject', () => {
   it.each(PEOPLE_BY_THEIR_FIELDS.map((o) => [o.object, o.fields] as const))(
@@ -80,5 +86,18 @@ describe('the names of the person a record is', () => {
 
   it('are those of the spouse too on the object of a spouse', () => {
     expect(namesOfThePerson('Spouse__c', fields)).toContain('Spouse_First_Name__c');
+  });
+});
+
+describe('what an object is called', () => {
+  it('says its records may be people, are called so, or are something else', () => {
+    const says = (object: string) => [mayBePeople(object), isCalledAPerson(object)];
+    expect(says('Patient__c')).toEqual([true, true]);
+    expect(says('acme__Tenant__c')).toEqual([true, true]);
+    expect(says('Widget__c')).toEqual([true, false]);
+    // No visit, no invoice and no setting is anyone, nor is what the platform ships.
+    for (const no of ['Visit__c', 'Invoice__c', 'Patient_Settings__c', 'Contact', 'Asset']) {
+      expect(says(no), no).toEqual([false, false]);
+    }
   });
 });

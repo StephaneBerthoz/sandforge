@@ -16,6 +16,13 @@
  * of a person account is read as that account, the person themselves. A user
  * no one is, "Integration User", is no name to look for.
  *
+ * Someone who is a record of an object an admin added too, the patient of a
+ * case: an object whose own fields say its records are people
+ * (`personRecords.ts`), by a lookup at that object alone. A lookup that may
+ * name any object, a task's `WhatId`, is read for the ones called as a person
+ * is, `Patient__c`: describing every object of an org to find them would cost
+ * a request each.
+ *
  * And, for a run that looks for them ({@link PeopleRead.companies}), the
  * companies a lookup names, the accounts that are no one: an opportunity kept
  * the name of its account in its own where the accounts were left out. And of
@@ -39,6 +46,13 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
 import { NAME_HIDDEN } from './hiddenNames.js';
 import { LOOKUP_NOT_VISIBLE, RECORD_NOT_VISIBLE } from './parentsOfTexts.js';
+import { isCalledAPerson, mayBePeople } from './personObjects.js';
+import {
+  columnsOfAPerson,
+  fieldsOfAPerson,
+  namedAsAContact,
+  type FieldsOfAPerson,
+} from './personRecords.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from './RecordRemoval.js';
 import {
   AccountsOfRecords,
@@ -65,8 +79,32 @@ const PEOPLE_BY_PREFIX: ReadonlyMap<string, string> = new Map([
   ['005', USER],
 ]);
 
-/** The objects whose records are people, or may be: an account is one in an org of person accounts. */
+/** The objects of the platform whose records are people, or may be: an account is one in an org of person accounts. */
 export const PEOPLE_OBJECTS: readonly string[] = [ACCOUNT, CONTACT, LEAD, USER];
+
+/** Whether the records of an object are people, or may be: of one an admin added, its fields say (`isPersonObject`). */
+export const holdsPeopleOrMay = (objectApiName: string): boolean =>
+  PEOPLE_OBJECTS.includes(objectApiName) || mayBePeople(objectApiName);
+
+/**
+ * The objects a lookup names whose records are people, or may be. Of one that
+ * names many, what a task is about, those an admin added are read where they
+ * are called as a person is: the others would each be described for nothing.
+ */
+export const peopleNamedBy = ({ referenceTo }: PointingField, users = true): string[] =>
+  (referenceTo ?? []).filter((name) =>
+    PEOPLE_OBJECTS.includes(name)
+      ? users || name !== USER
+      : referenceTo?.length === 1
+        ? mayBePeople(name)
+        : isCalledAPerson(name),
+  );
+
+/** Objects with those of the platform first, in the order they are read. */
+export const inTheOrderRead = (objects: ReadonlySet<string>): string[] => [
+  ...PEOPLE_OBJECTS.filter((name) => objects.has(name)),
+  ...[...objects].filter((name) => !PEOPLE_OBJECTS.includes(name)),
+];
 
 /** How many rows a page of a table read whole holds: what one request answers. */
 export const PEOPLE_PER_PAGE = 2_000;
@@ -187,6 +225,12 @@ export interface PersonFields<F extends PointingField = PointingField> {
   described: readonly F[];
   /** The user does not see their first or their last name. */
   hidden?: true;
+  /**
+   * The fields an object an admin added names its people by: its rows are
+   * given with those, and with the name they say under `FirstName` and
+   * `LastName`.
+   */
+  own?: FieldsOfAPerson;
 }
 
 /** How the companies the records point at are read, beside their people. */
@@ -277,11 +321,12 @@ const accountsNamedBy = (rows: readonly Row[], fields: readonly PointingField[])
   lookupsAtAccounts(fields).flatMap((lookup) => rows.map((row) => row[lookup]));
 
 /** The lookups of an object's records at people, by name. */
-export function lookupsAtPeople(fields: readonly PointingField[], users: boolean): PointingField[] {
+export function lookupsAtPeople<F extends PointingField>(
+  fields: readonly F[],
+  users: boolean,
+): F[] {
   return fields.filter(
-    ({ queryable, referenceTo }) =>
-      queryable !== false &&
-      referenceTo?.some((name) => PEOPLE_OBJECTS.includes(name) && (users || name !== USER)),
+    (field) => field.queryable !== false && peopleNamedBy(field, users).length > 0,
   );
 }
 
@@ -297,8 +342,8 @@ export function peopleReachedFrom(
   { users, held }: Pick<PeopleRead, 'users' | 'held'>,
 ): Set<string> {
   const reached = new Set<string>();
-  for (const { referenceTo } of lookupsAtPeople(fields, users)) {
-    for (const name of referenceTo ?? []) if (PEOPLE_OBJECTS.includes(name)) reached.add(name);
+  for (const field of lookupsAtPeople(fields, users)) {
+    for (const name of peopleNamedBy(field, users)) reached.add(name);
   }
   for (const relation of RELATIONS) {
     if (relation.of !== objectApiName || held?.(relation.objectApiName) === true) continue;
@@ -405,7 +450,7 @@ export function requestsForThePeopleOf(
   }
   const lookups = lookupsAtPeople(fields, read.users);
   for (const name of countedForThePeopleOf(objectApiName, fields, read, known, through).people) {
-    const its = lookups.filter(({ referenceTo }) => referenceTo?.includes(name)).length;
+    const its = lookups.filter((lookup) => peopleNamedBy(lookup).includes(name)).length;
     const named = listsOf(its + (through.get(name) ?? 0));
     const by = relations.filter(({ at, people }) => at.length > 0 && people.includes(name));
     const ties = by.map((relation) => counted.get(relation.objectApiName));
@@ -454,11 +499,9 @@ export function namedBetween(
 ): { accounts: number; people: ReadonlyMap<string, number> } {
   const lookups = new Set(lookupsBetween(objectApiName, fields, read));
   const people = new Map<string, number>();
-  for (const { name, referenceTo } of lookupsAtPeople(fields, read.users)) {
-    if (!lookups.has(name)) continue;
-    for (const to of referenceTo ?? []) {
-      if (PEOPLE_OBJECTS.includes(to)) people.set(to, (people.get(to) ?? 0) + 1);
-    }
+  for (const field of lookupsAtPeople(fields, read.users)) {
+    if (!lookups.has(field.name)) continue;
+    for (const to of peopleNamedBy(field)) people.set(to, (people.get(to) ?? 0) + 1);
   }
   return { accounts: read.companies === false ? 0 : lookupsAtAccounts(fields).length, people };
 }
@@ -470,7 +513,8 @@ export function peopleThrough(
 ): Map<string, number> {
   const through = new Map<string, number>();
   for (const { objects } of lookupsThrough(fields)) {
-    for (const people of PEOPLE_OBJECTS) {
+    const named = objects.flatMap((to) => [...(between.get(to)?.people?.keys() ?? [])]);
+    for (const people of new Set(named)) {
       const most = Math.max(0, ...objects.map((to) => between.get(to)?.people?.get(people) ?? 0));
       if (most > 0) through.set(people, (through.get(people) ?? 0) + most);
     }
@@ -564,6 +608,51 @@ export async function countsOfPeople(
   return counted;
 }
 
+/** The objects an admin added that each lookup names, where their records may be people: by its field, of every object that has one so called. */
+export function othersNamedBy(fields: readonly PointingField[]): Map<string, string[]> {
+  const others = new Map<string, string[]>();
+  for (const field of fields) {
+    const named = peopleNamedBy(field).filter((name) => !PEOPLE_OBJECTS.includes(name));
+    if (named.length === 0) continue;
+    others.set(field.name, [...new Set([...(others.get(field.name) ?? []), ...named])]);
+  }
+  return others;
+}
+
+/** The people some records name, those to read, by the first fifteen characters of their ids. */
+export class Wanted {
+  /** Those of an object of the platform, which their ids tell. */
+  readonly byObject = new Map<string, Map<string, string>>();
+
+  /** Those of an object an admin added, each with the ones its lookup names. */
+  readonly oneOf = new Map<string, { id: string; objects: readonly string[] }>();
+
+  add(objectApiName: string, key: string, id: string): void {
+    const ids = this.byObject.get(objectApiName);
+    if (ids) ids.set(key, id);
+    else this.byObject.set(objectApiName, new Map([[key, id]]));
+  }
+
+  addOneOf(objects: readonly string[], key: string, id: string): void {
+    const held = this.oneOf.get(key);
+    // Named by two lookups: the one that names the fewest objects says most.
+    if (held && held.objects.length <= objects.length) return;
+    this.oneOf.set(key, { id, objects });
+  }
+
+  /** The objects of those, one a lookup names alone before the others: what it reads tells whose the next ids are. */
+  get objects(): string[] {
+    const lists = [...this.oneOf.values()].map(({ objects }) => objects);
+    return [...new Set(lists.sort((a, b) => a.length - b.length).flat())];
+  }
+
+  get size(): number {
+    let size = this.oneOf.size;
+    for (const ids of this.byObject.values()) size += ids.size;
+    return size;
+  }
+}
+
 /** The people of one run: see the module's comment. */
 export class PeoplePointedAt<F extends PointingField = PointingField> {
   /** The records whose names were asked for, or are those of the run. */
@@ -586,6 +675,12 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
 
   /** How the people of each object are read, once asked; undefined where none of its records is one. */
   private readonly objects = new Map<string, PersonFields<F> | undefined>();
+
+  /** The objects an admin added that lookups named, whose records may be people. */
+  private readonly met = new Set<string>();
+
+  /** The object of the ids that begin so, for those an admin added, once a record of it was read. */
+  private readonly prefixes = new Map<string, string>();
 
   /** How many people were asked for. */
   private asked = 0;
@@ -656,7 +751,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
 
   /** Note the records the run holds of an object: their names are its own to take. */
   hold(objectApiName: string, rows: readonly Row[]): void {
-    if (!PEOPLE_OBJECTS.includes(objectApiName)) return;
+    if (!holdsPeopleOrMay(objectApiName)) return;
     for (const { Id } of rows) if (typeof Id === 'string') this.known.add(idKey(Id));
     if (objectApiName === ACCOUNT) this.holdCompanies(rows);
   }
@@ -704,6 +799,14 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     return this.org.companies !== undefined && !this.companiesOver && !this.refusals.has(ACCOUNT);
   }
 
+  /** Note the objects an admin added that the lookups of an object name, for {@link stillAsked} to tell. */
+  meet(fields: readonly PointingField[]): void {
+    for (const field of lookupsAtPeople(fields, true)) {
+      for (const name of peopleNamedBy(field))
+        if (!PEOPLE_OBJECTS.includes(name)) this.met.add(name);
+    }
+  }
+
   /** The objects every one of whose people is known. */
   get knownWhole(): ReadonlySet<string> {
     return new Set([...this.whole, ...this.tables]);
@@ -715,7 +818,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
    */
   get stillAsked(): ReadonlySet<string> {
     return new Set(
-      PEOPLE_OBJECTS.filter(
+      [...PEOPLE_OBJECTS, ...this.met].filter(
         (name) =>
           (name !== USER || this.org.users) &&
           !this.isOver(name) &&
@@ -744,21 +847,18 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     rows: readonly Row[],
   ): Promise<void> {
     if (rows.length === 0 || this.org.stopped()) return;
-    const wanted = new Map<string, Map<string, string>>();
-    const lookups = lookupsAtPeople(fields, this.org.users).map(({ name }) => name);
-    this.collect(rows, lookups, wanted);
+    const wanted = new Wanted();
+    this.collect(rows, lookupsAtPeople(fields, this.org.users), wanted);
     for (const relation of RELATIONS) {
       if (relation.of === objectApiName) await this.throughARelation(relation, rows, wanted);
     }
     this.remember(objectApiName, rows);
-    for (const [people, ids] of wanted) await this.readByIds(people, [...ids.values()]);
+    await this.readWanted(wanted);
     this.pass(fields, rows);
-    const between = await this.readBetween(fields, rows);
-    const further = new Map<string, Map<string, string>>();
-    const theirs = new Set(between.flatMap((row) => Object.keys(row)));
-    theirs.delete('Id');
-    this.collect(between, [...theirs], further);
-    for (const [people, ids] of further) await this.readByIds(people, [...ids.values()]);
+    const { between, by } = await this.readBetween(fields, rows);
+    const further = new Wanted();
+    this.collect(between, by, further);
+    await this.readWanted(further);
     const accounts = this.noneThrough ? [] : between.flatMap((row) => Object.values(row));
     await this.readCompanies([...accountsNamedBy(rows, fields), ...accounts]);
     if (between.length === 0) return;
@@ -803,16 +903,22 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
         ...lookupsAtAccounts(fields),
       ]),
     ];
-    const isKnown = (id: unknown): boolean => {
-      const people = mayBeAnId(id) ? peopleObjectOf(id) : undefined;
-      if (people === undefined || (people === USER && !this.org.users)) return true;
-      const key = idKey(String(id));
+    const others = othersNamedBy(fields);
+    const isKnown = (lookup: string, id: unknown): boolean => {
+      if (!mayBeAnId(id)) return true;
+      const people = peopleObjectOf(id);
+      const key = idKey(id);
+      if (people === undefined) {
+        const objects = others.get(lookup) ?? [];
+        return this.known.has(key) || objects.every((name) => this.isOver(name));
+      }
+      if (people === USER && !this.org.users) return true;
       if (people === ACCOUNT && !this.companiesOver && !this.companiesKnown.has(key)) return false;
       return this.isOver(people) || this.known.has(key);
     };
     this.pass(
       fields,
-      rows.filter((row) => lookups.every((name) => isKnown(row[name]))),
+      rows.filter((row) => lookups.every((name) => isKnown(name, row[name]))),
     );
   }
 
@@ -820,10 +926,10 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
   private async readBetween(
     fields: readonly PointingField[],
     rows: readonly Row[],
-  ): Promise<readonly Row[]> {
-    if (!this.looksBetween || this.org.stopped()) return [];
-    const { read, unseen } = await this.between.readFor(fields, rows);
-    if (this.org.stopped()) return read;
+  ): Promise<{ between: readonly Row[]; by: readonly PointingField[] }> {
+    if (!this.looksBetween || this.org.stopped()) return { between: [], by: [] };
+    const { read, by, unseen } = await this.between.readFor(fields, rows);
+    if (this.org.stopped()) return { between: read, by };
     for (const { objectApiName, ids, lookupShown } of unseen) {
       // Of which company they are is nothing to a run that looks for none.
       const isDescribed = !lookupShown && !this.betweenRefused.has(objectApiName);
@@ -832,7 +938,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
       const why = lookupShown ? RECORD_NOT_VISIBLE : LOOKUP_NOT_VISIBLE;
       this.org.refused(objectApiName, this.betweenRefused.get(objectApiName) ?? why, 0);
     }
-    return read;
+    return { between: read, by };
   }
 
   /** What a read of an object between answers; undefined once the org refused one. */
@@ -887,15 +993,10 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     fields: readonly PointingField[],
     rows: readonly Row[],
   ): Promise<void> {
-    const wanted = new Map<string, Map<string, string>>();
+    const wanted = new Wanted();
     const isSomeone = PEOPLE_OBJECTS.includes(objectApiName) && objectApiName !== ACCOUNT;
-    const lookups = isSomeone ? [] : lookupsAtPeople(fields, this.org.users);
-    this.collect(
-      rows,
-      lookups.map(({ name }) => name),
-      wanted,
-    );
-    for (const [people, ids] of wanted) await this.readByIds(people, [...ids.values()]);
+    if (!isSomeone) this.collect(rows, lookupsAtPeople(fields, this.org.users), wanted);
+    await this.readWanted(wanted);
     await this.readCompanies(accountsNamedBy(rows, fields));
   }
 
@@ -975,33 +1076,54 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
   }
 
   /** The people `rows` name by `lookups`, by the object each is a record of. */
-  private collect(
-    rows: readonly Row[],
-    lookups: readonly string[],
-    wanted: Map<string, Map<string, string>>,
-  ): void {
+  private collect(rows: readonly Row[], lookups: readonly PointingField[], wanted: Wanted): void {
+    const others = othersNamedBy(lookups);
     for (const row of rows) {
-      for (const lookup of lookups) {
+      for (const { name: lookup } of lookups) {
         const id = row[lookup];
         if (!mayBeAnId(id)) continue;
+        const key = idKey(id);
+        if (this.known.has(key)) continue;
         const people = PEOPLE_BY_PREFIX.get(id.slice(0, 3));
-        if (people === undefined || this.whole.has(people)) continue;
+        if (people === undefined) {
+          const objects = others.get(lookup)?.filter((name) => !this.whole.has(name)) ?? [];
+          if (objects.length > 0) wanted.addOneOf(objects, key, id);
+          continue;
+        }
+        if (this.whole.has(people)) continue;
         if (people === USER && !this.org.users) continue;
         // Which of the accounts not taken is a person, or is none, a read of each would say.
         if (people === ACCOUNT && this.tables.has(people)) continue;
-        const key = idKey(id);
-        if (this.known.has(key)) continue;
-        const ids = wanted.get(people);
-        if (ids) ids.set(key, id);
-        else wanted.set(people, new Map([[key, id]]));
+        wanted.add(people, key, id);
       }
     }
+  }
+
+  /** Read the people collected, an object at a time. */
+  private async readWanted(wanted: Wanted): Promise<void> {
+    for (const [people, ids] of wanted.byObject) await this.readByIds(people, [...ids.values()]);
+    // Of a lookup that names one object, its records; of any other, those of
+    // each it may name, until one gives them: an id does not say its object.
+    for (const objectApiName of wanted.objects) {
+      const ids = [...wanted.oneOf.values()].flatMap(({ id, objects }) => {
+        const object = this.prefixes.get(id.slice(0, 3));
+        const may =
+          object === undefined ? objects.includes(objectApiName) : object === objectApiName;
+        return may ? [{ id, isSure: objects.length === 1 }] : [];
+      });
+      await this.readByIds(
+        objectApiName,
+        ids.map(({ id }) => id),
+        new Set(ids.flatMap(({ id, isSure }) => (isSure ? [] : [idKey(id)]))),
+      );
+    }
+    for (const key of wanted.oneOf.keys()) this.known.add(key);
   }
 
   private async throughARelation(
     relation: Relation,
     rows: readonly Row[],
-    wanted: Map<string, Map<string, string>>,
+    wanted: Wanted,
   ): Promise<void> {
     const { objectApiName, by, at, people, mayBeAbsent } = relation;
     if (this.org.held?.(objectApiName) === true) return;
@@ -1038,14 +1160,17 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
       columns,
       take: (page) => {
         if (person && !person.hidden) this.give(person, this.unknownOf(page));
-        else this.collect(page, person ? ['Id'] : at, wanted);
+        else {
+          const lookups = person ? ['Id'] : at;
+          this.collect(
+            page,
+            lookups.map((name) => ({ name, referenceTo: people })),
+            wanted,
+          );
+        }
       },
       // Someone more than would be taken is held already: the others would be for nothing.
-      full: () => {
-        let held = 0;
-        for (const ids of wanted.values()) held += ids.size;
-        return held > Math.min(this.org.room(), this.most - this.asked);
-      },
+      full: () => wanted.size > Math.min(this.org.room(), this.most - this.asked),
     };
     for (const list of idLists(parents)) {
       const end = await this.inPages(read, [`${by} IN (${list})`]);
@@ -1175,12 +1300,19 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     return person;
   }
 
-  private async readByIds(objectApiName: string, wanted: readonly string[]): Promise<void> {
+  /** @param unsure - Of `wanted`, those that may be records of another object, by their keys: one not given is not told. */
+  private async readByIds(
+    objectApiName: string,
+    wanted: readonly string[],
+    unsure: ReadonlySet<string> = new Set(),
+  ): Promise<void> {
     const ids = wanted.filter((id) => !this.known.has(idKey(id)));
     if (ids.length === 0) return;
     const person = await this.open(objectApiName);
+    const isSure = (id: string): boolean =>
+      !unsure.has(idKey(id)) || this.prefixes.get(id.slice(0, 3)) === objectApiName;
     if (!person || this.refusals.has(objectApiName)) {
-      this.tellRefused(objectApiName, ids);
+      this.tellRefused(objectApiName, ids.filter(isSure));
       return;
     }
     // Any contact is someone; of accounts, which ones are is read.
@@ -1212,13 +1344,14 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
         );
       } catch (err: unknown) {
         this.refusals.set(objectApiName, err);
-        this.tellRefused(objectApiName, ids.slice(at));
+        this.tellRefused(objectApiName, ids.slice(at).filter(isSure));
         return;
       }
-      this.asked += asked.length;
       const given = new Set(read.flatMap(({ Id }) => (typeof Id === 'string' ? [idKey(Id)] : [])));
-      const missed = asked.filter((id) => !given.has(idKey(id)));
-      for (const id of asked) this.known.add(idKey(id));
+      if (person.own) for (const key of given) this.prefixes.set(key.slice(0, 3), objectApiName);
+      const missed = asked.filter((id) => !given.has(idKey(id)) && isSure(id));
+      this.asked += given.size + missed.length;
+      for (const id of asked) if (isSure(id)) this.known.add(idKey(id));
       if (companies) {
         this.holdCompanies(asked.map((Id) => ({ Id })));
         this.takeCompanies(read);
@@ -1237,9 +1370,12 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
   /** Tell people of an object the org refused, each once. */
   private tellRefused(objectApiName: string, ids: readonly string[]): void {
     if (!this.refusals.has(objectApiName)) return;
+    if (ids.length === 0) return;
     for (const id of ids) this.known.add(idKey(id));
     this.missing(ids);
-    this.org.refused(objectApiName, this.refusals.get(objectApiName), ids.length);
+    // Whether those of an object that is not called a person's are people is not known either.
+    const are = PEOPLE_OBJECTS.includes(objectApiName) || isCalledAPerson(objectApiName);
+    this.org.refused(objectApiName, this.refusals.get(objectApiName), are ? ids.length : 0);
   }
 
   /** Those of records read whose names were not asked for yet, nor are the run's own to take. */
@@ -1270,8 +1406,11 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
       if (objectApiName === USER && isNoOnesUser(row)) continue;
       people.push(row);
     }
+    const { own } = person;
     if (accounts.length > 0) this.org.take({ ...person, objectApiName: ACCOUNT }, accounts);
-    if (people.length > 0) this.org.take(person, people);
+    if (people.length > 0) {
+      this.org.take(person, own ? people.map((row) => namedAsAContact(row, own)) : people);
+    }
     return people.length + accounts.length > 0;
   }
 
@@ -1350,7 +1489,14 @@ function isNoOnesUser(row: Row): boolean {
 }
 
 /** The columns the people of an object are read by. */
-function columnsOf({ objectApiName, selected, unselected, described }: PersonFields): string[] {
+function columnsOf({
+  objectApiName,
+  selected,
+  unselected,
+  described,
+  own,
+}: PersonFields): string[] {
+  if (own) return ['Id', ...columnsOfAPerson(own)];
   const shown = new Set(
     described.flatMap(({ name, queryable }) => (queryable === false ? [] : [name])),
   );
@@ -1367,13 +1513,26 @@ function columnsOf({ objectApiName, selected, unselected, described }: PersonFie
   ];
 }
 
-/** The fields an object's people are named by; undefined for an account of an org without person accounts. */
+/**
+ * The fields an object's people are named by; undefined for an account of an
+ * org without person accounts, and for an object of an admin whose records are
+ * nobody.
+ */
 function personFieldsOf<F extends PointingField>(
   objectApiName: string,
   described: readonly F[],
 ): PersonFields<F> | undefined {
   const shown = described.flatMap(({ name, queryable }) => (queryable === false ? [] : [name]));
   if (objectApiName === ACCOUNT && !shown.includes('IsPersonAccount')) return undefined;
+  if (!PEOPLE_OBJECTS.includes(objectApiName)) {
+    const own = fieldsOfAPerson(
+      objectApiName,
+      described.filter(({ queryable }) => queryable !== false),
+    );
+    return (
+      own && { objectApiName, selected: ['FirstName', 'LastName'], unselected: [], described, own }
+    );
+  }
   const hidden = !shown.includes('FirstName') || !shown.includes('LastName');
   return {
     objectApiName,
@@ -1386,6 +1545,24 @@ function personFieldsOf<F extends PointingField>(
     described,
     ...(hidden ? { hidden } : {}),
   };
+}
+
+/**
+ * Of the objects an admin added among `objects`, those whose records are
+ * nobody, by their fields: nothing of them is read, nor counted. One that is
+ * not described is left out, of which that is not known.
+ */
+export async function nobodysOf(
+  objects: Iterable<string>,
+  describe: PeopleRead['describe'],
+): Promise<string[]> {
+  const nobodys: string[] = [];
+  for (const name of new Set(objects)) {
+    if (PEOPLE_OBJECTS.includes(name)) continue;
+    const described = await describe(name).catch(() => undefined);
+    if (described && personFieldsOf(name, described) === undefined) nobodys.push(name);
+  }
+  return nobodys;
 }
 
 /** What counts the rows of a statement in an org, each statement asked once while it answers. */

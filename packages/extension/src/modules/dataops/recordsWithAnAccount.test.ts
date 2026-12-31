@@ -95,9 +95,11 @@ describe('AccountsOfRecords', () => {
 
     expect(await accounts.readFor(FIELDS['Photo__c']!, [photo])).toEqual({
       read: [{ Id: VISIT, Shop__c: QUORVATH }],
+      by: [expect.objectContaining({ name: 'Shop__c', referenceTo: ['Account'] })],
       unseen: [],
     });
-    expect(await accounts.readFor(FIELDS['Photo__c']!, [photo])).toEqual({ read: [], unseen: [] });
+    const nothing = { read: [], by: [], unseen: [] };
+    expect(await accounts.readFor(FIELDS['Photo__c']!, [photo])).toEqual(nothing);
 
     expect(asked).toHaveBeenCalledTimes(1);
     expect(accounts.of(photo)).toEqual([QUORVATH]);
@@ -117,13 +119,15 @@ describe('AccountsOfRecords', () => {
 
     expect(await accounts.readFor(FIELDS['EmailMessage']!, emails)).toEqual({
       read: [{ Id: DEAL, AccountId: NORTHWIND }],
+      by: [expect.objectContaining({ name: 'AccountId' })],
       unseen: [],
     });
     expect(held).toHaveBeenCalledWith('Case', CASE.slice(0, 15));
     expect(asked.mock.calls.map(([name, ids]) => [name, ids])).toEqual([['Opportunity', [DEAL]]]);
 
     const note = { Campaign__c: id('701', 1), Topic__c: id('a03', 1) };
-    expect(await accounts.readFor(FIELDS['Note__c']!, [note])).toEqual({ read: [], unseen: [] });
+    const nothing = { read: [], by: [], unseen: [] };
+    expect(await accounts.readFor(FIELDS['Note__c']!, [note])).toEqual(nothing);
     expect(asked).toHaveBeenCalledTimes(1);
   });
 
@@ -133,6 +137,7 @@ describe('AccountsOfRecords', () => {
     const notGiven = { objectApiName: 'Case', ids: [CASE] };
     expect(await accounts.readFor(FIELDS['CaseComment']!, [{ ParentId: CASE }])).toEqual({
       read: [],
+      by: [expect.objectContaining({ name: 'AccountId' })],
       unseen: [{ ...notGiven, lookupShown: true }],
     });
 

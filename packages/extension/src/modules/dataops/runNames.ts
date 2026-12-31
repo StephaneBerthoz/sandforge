@@ -488,17 +488,25 @@ const LAST_NAME_FIRST = /^[\p{Script=Han}\p{Script=Hangul}]/u;
  * title, "Mme Dupont" ({@link otherLastsOf}).
  */
 function wholeName(name: unknown, fold?: Fold): Whole | undefined {
+  const written = namesInAWhole(name);
+  const firsts = written && firstNameWords(written.first, fold);
+  const lasts = written && lastNameWords(written.last, fold);
+  return firsts && lasts ? { firsts, lasts, last: written.last } : undefined;
+}
+
+/** The two names of such a value as it writes them, whatever words they are; undefined for one word, or a title and a name. */
+export function namesInAWhole(name: unknown): { first: string; last: string } | undefined {
   if (typeof name !== 'string' || isPlaceholder(name)) return undefined;
   const parts = withPlainSeparators(name).trim().split(/\s+/);
   while (parts.length > 2 && isATitle(parts[0])) parts.shift();
   if (parts.length === 2 && parts.some(isATitle)) return undefined;
   const [last, first] = parts.join(' ').split(/\s*,\s*/);
   const rest = parts.slice(1).join(' ');
-  const isLastFirst = first === undefined && LAST_NAME_FIRST.test(last);
-  const firsts = firstNameWords(first ?? (isLastFirst ? rest : parts[0]), fold);
-  const written = first !== undefined ? last : isLastFirst ? parts[0] : rest;
-  const lasts = lastNameWords(written, fold);
-  return firsts && lasts ? { firsts, lasts, last: written } : undefined;
+  if (first !== undefined) return first && last ? { first, last } : undefined;
+  if (rest === '') return undefined;
+  return LAST_NAME_FIRST.test(last)
+    ? { first: rest, last: parts[0] }
+    : { first: parts[0], last: rest };
 }
 
 /** The two names of someone whose last name field holds their whole name, "Edgar Quillon"; undefined for any other. */

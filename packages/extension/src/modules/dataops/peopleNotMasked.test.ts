@@ -97,8 +97,10 @@ describe('PeopleNotMasked', () => {
 
   it('takes the people of ids, each once, and asks nothing of what is no one', async () => {
     const { people, soql } = reading();
-    await people.readNamed([ASTRID, CASE, null]);
-    await people.readNamed([ASTRID, MARC]);
+    const by = [{ name: 'Who__c', referenceTo: ['Contact'] }];
+    const naming = (...ids: Array<string | null>) => ids.map((Who__c) => ({ Who__c }));
+    await people.readNamed(by, naming(ASTRID, CASE, null));
+    await people.readNamed(by, naming(ASTRID, MARC));
     expect(soql.map((each) => /FROM (\w+)/.exec(each)?.[1])).toEqual(['Contact', 'Contact']);
     expect(soql[1]).not.toContain(ASTRID);
   });

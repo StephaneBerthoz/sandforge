@@ -49,7 +49,9 @@ import {
   PeoplePointedAt,
   countedForThePeopleOf,
   countsOfPeople,
+  inTheOrderRead,
   namedBetween,
+  nobodysOf,
   peopleReachedFrom,
   peopleThrough,
   requestsForTheCompaniesOf,
@@ -880,7 +882,9 @@ export class NamesOfTheRun {
   /** Take an object of the run: of one whose people it writes as read, nobody is to look for. */
   private know(objectApiName: string, object: Known): void {
     this.objects.set(objectApiName, object);
-    if (!object.names.person) this.people?.holdWhole(objectApiName);
+    const { person, own } = object.names;
+    if (!person && own === undefined) this.people?.holdWhole(objectApiName);
+    this.people?.meet(object.fields);
     if (objectApiName === ACCOUNT && !object.names.company) this.people?.lookForNoCompany();
   }
 
@@ -1034,6 +1038,8 @@ export class NamesOfTheRun {
   private async readPeopleAhead(run: NamesRead): Promise<void> {
     const { people } = this;
     if (!people || !run.people) return;
+    const reached = reachedFrom(this.objects, run.people);
+    for (const nobodys of await nobodysOf(reached, run.describe)) people.holdWhole(nobodys);
     const sampled = sampledAtPeople(this.objects, run.people, soughtBy(people));
     if (sampled) {
       for (const { objectApiName, fields, select } of sampled) {
@@ -1058,10 +1064,7 @@ export class NamesOfTheRun {
       }
       return;
     }
-    const reached = reachedFrom(this.objects, run.people);
-    for (const objectApiName of PEOPLE_OBJECTS) {
-      if (reached.has(objectApiName)) await people.readWhole(objectApiName);
-    }
+    for (const objectApiName of inTheOrderRead(reached)) await people.readWhole(objectApiName);
     this.wholeTables ||= people.beyond;
   }
 
@@ -1241,8 +1244,13 @@ class CountedTies {
       if (!lookups) {
         // One the source does not describe is not asked for a record.
         lookups = Promise.resolve(this.run.describe(name)).then(
-          (described) =>
-            namedBetween(name, described, { users: people?.users === true, companies }),
+          async (described) => {
+            const read = { users: people?.users === true, companies };
+            const { accounts, people: whom } = namedBetween(name, described, read);
+            const nobodys = await nobodysOf(whom.keys(), this.run.describe);
+            const theirs = [...whom].filter(([to]) => !nobodys.includes(to));
+            return { accounts, people: new Map(theirs) };
+          },
           () => ({ accounts: 0, people: new Map() }),
         );
         this.lookups.set(name, lookups);
@@ -1343,10 +1351,14 @@ async function peopleAhead(
   const none = { companies: false, accounts: false, between: () => false };
   if (!people) return { requests: 0, sought: NOBODY, companies: none };
   const known = new Set(
-    [...objects].flatMap(([objectApiName, { names }]) =>
-      !names.person || (people.whole(objectApiName) && !kept.past.people) ? [objectApiName] : [],
-    ),
+    [...objects].flatMap(([objectApiName, { names }]) => {
+      const areNamed = names.person !== undefined || names.own !== undefined;
+      const areRead = people.whole(objectApiName) && !kept.past.people;
+      return !areNamed || areRead ? [objectApiName] : [];
+    }),
   );
+  const reached = reachedFrom(objects, people);
+  for (const nobodys of await nobodysOf(reached, run.describe)) known.add(nobodys);
   const accounts = objects.get(ACCOUNT);
   const looked =
     !kept.past.companies && (accounts === undefined || accounts.names.company !== undefined);
@@ -1376,7 +1388,11 @@ async function peopleAhead(
   const sampled = sampledAtPeople(
     objects,
     people,
-    new Set(PEOPLE_OBJECTS.filter((name) => !known.has(name) || (name === ACCOUNT && companies))),
+    new Set(
+      [...PEOPLE_OBJECTS, ...reached].filter(
+        (name) => !known.has(name) || (name === ACCOUNT && companies),
+      ),
+    ),
   );
   if (sampled) {
     let requests = 0;
@@ -1411,11 +1427,10 @@ async function peopleAhead(
     refused: () => undefined,
   });
   for (const objectApiName of known) tables.holdWhole(objectApiName);
-  const reached = reachedFrom(objects, people);
+  for (const { fields } of objects.values()) tables.meet(fields);
   let requests = 0;
   let tooMany = false;
-  for (const objectApiName of PEOPLE_OBJECTS) {
-    if (!reached.has(objectApiName)) continue;
+  for (const objectApiName of inTheOrderRead(reached)) {
     const table = await tables.wholeTableOf(objectApiName);
     if (!table) continue;
     if (table.people === undefined) {
@@ -1542,7 +1557,8 @@ export async function namesAheadRequests(
   let requests = ahead;
   const { writtenBefore, people } = run;
   if (!writtenBefore) return requests;
-  const known = new Set(PEOPLE_OBJECTS.filter((name) => !sought.has(name)));
+  const named = people ? reachedFrom(objects, people) : NOBODY;
+  const known = new Set([...PEOPLE_OBJECTS, ...named].filter((name) => !sought.has(name)));
   const asked = companies.accounts ? new Set([...sought, ACCOUNT]) : sought;
   for (const [objectApiName, { fields }] of objects) {
     const parents = new Set(

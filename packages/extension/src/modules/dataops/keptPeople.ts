@@ -17,6 +17,8 @@
  *   that point at it, the case of a contact, "Lindqvist a rappelé"; and a last
  *   name after a civility, "Mme Lindqvist", in every text. Anywhere else,
  *   anyone named so is nobody of the masking's.
+ * A record of an object an admin added is someone where its own fields say so,
+ * by its `Name` or by the fields of a first and of a last name.
  * The words that may be one of their names or a sentence's are said apart, for
  * someone to read ({@link KeptPeople.doubtsIn}). And a text the masking wrote
  * is read beside what it kept of it for the half of a name: a real first name
@@ -45,7 +47,8 @@ import { fullNameOf, nameKeyOf } from './runFullNames.js';
 import { lookupsThrough, type PointingField } from './recordsWithAnAccount.js';
 import { idKey, nameWordsOf, RUN_NAMES_MOST } from './runNames.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
-import { isPersonObject, type PersonObjectField } from './personObjects.js';
+import { mayBePeople, type PersonObjectField } from './personObjects.js';
+import { fieldsOfAPerson, type FieldsOfAPerson } from './personRecords.js';
 import type { HalfName } from './halfNames.js';
 import { LastNamesGiven } from './lastNamesGiven.js';
 import { linksAndAddressesOf } from './textRedaction.js';
@@ -100,10 +103,14 @@ export interface NamesFound {
 const keysOfAPerson = (first: unknown, last: unknown): string[] =>
   [fullNameOf(first, last), aloneKeyOf(first), lastKeyOf(last)].filter((key) => key !== undefined);
 
-/** The keys a person of a record is looked for by, of each first name the record holds. */
-function namesOf(row: Row): Set<string> {
-  const last = valueOf(row, 'LastName');
-  const firsts = ['FirstName', ...Object.keys(row).filter(isOtherFirstNameField)];
+/**
+ * The keys a person of a record is looked for by, of each first name the record holds.
+ *
+ * @param own - The fields that name them, on an object an admin added.
+ */
+function namesOf(row: Row, own?: FieldsOfAPerson): Set<string> {
+  const last = valueOf(row, own?.last ?? 'LastName');
+  const firsts = [own?.first ?? 'FirstName', ...Object.keys(row).filter(isOtherFirstNameField)];
   return new Set(firsts.flatMap((field) => keysOfAPerson(valueOf(row, field), last)));
 }
 
@@ -130,8 +137,8 @@ export class KeptPeople {
   /** The objects whose records are people it holds the names of, in lower case. */
   private readonly persons = new Set<string>();
 
-  /** Those of an admin whose records' `Name` is their person's, which a masking of everything writes over. */
-  private readonly named = new Set<string>();
+  /** Those of an admin whose records are people, which a masking of everything names anew, each with the fields that name them. */
+  private readonly named = new Map<string, FieldsOfAPerson>();
 
   /**
    * @param most - The most people looked for so; those past it, by their first and last name in that order.
@@ -158,24 +165,29 @@ export class KeptPeople {
    * (`namesSomeoneWhole`).
    *
    * @param fields - The fields the masking anonymized on the record, by API name.
-   * @returns Whether it anonymized the record's first and last name.
+   * @returns Whether it anonymized the record's first and last name, or the
+   *   fields that name whoever a record of an admin's object is.
    */
   takeFrom(objectApiName: string, row: Row, fields: readonly string[]): boolean {
     const id = String(valueOf(row, 'Id') ?? '');
     const names = [...new Set(fields)];
     const has = (field: string): boolean => names.some((name) => name.toLowerCase() === field);
-    const isNamed = has('firstname') && has('lastname');
+    let isNamed = has('firstname') && has('lastname');
     if (has('lastname')) {
       const last = valueOf(row, 'LastName');
       const firsts = ['FirstName', ...names.filter(isOtherFirstNameField)];
       for (const first of firsts) this.people.addPerson(id, valueOf(row, first), last);
       if (lastKeyOf(last) !== undefined) this.persons.add(objectApiName.toLowerCase());
     }
-    if (this.everyForm && names.includes('Name')) {
-      this.noteTheirName(
-        objectApiName,
-        names.map((name) => ({ name })),
-      );
+    if (this.everyForm && mayBePeople(objectApiName)) this.noteByTheMasked(objectApiName, names);
+    const own = this.named.get(objectApiName.toLowerCase());
+    const { first, last, others = [], whole = [] } = own ?? {};
+    isNamed ||= [last, ...whole].some((field) => field !== undefined && names.includes(field));
+    if (last !== undefined && names.includes(last)) {
+      for (const field of [first, ...others]) {
+        const theirs = field === undefined ? undefined : valueOf(row, field);
+        this.people.addPerson(id, theirs, valueOf(row, last));
+      }
     }
     for (const field of names) {
       if (this.isWhole(objectApiName, field)) this.people.addWhole(id, valueOf(row, field));
@@ -183,15 +195,29 @@ export class KeptPeople {
     return isNamed;
   }
 
+  /** Note an object by the fields masked on its records, the same for one after another. */
+  private noteByTheMasked(objectApiName: string, names: readonly string[]): void {
+    const read = `${objectApiName} ${names.join(' ')}`;
+    if (this.lastNoted === read) return;
+    this.lastNoted = read;
+    this.noteTheirName(
+      objectApiName,
+      names.map((name) => ({ name })),
+    );
+  }
+
+  private lastNoted: string | undefined;
+
   /**
-   * Note an object whose fields say its records are people named by their
-   * `Name`: those masked, or all of them where a describe is at hand, since a
-   * birthdate left as it was says so too.
+   * Note an object an admin added whose fields say its records are people,
+   * named by two fields or by their `Name`: those masked, or all of them where
+   * a describe is at hand, since a birthdate left as it was says so too.
    */
   noteTheirName(objectApiName: string, fields: readonly PersonObjectField[]): void {
     const object = objectApiName.toLowerCase();
-    if (this.named.has(object) || !isPersonObject(objectApiName, fields)) return;
-    this.named.add(object);
+    const own = this.named.has(object) ? undefined : fieldsOfAPerson(objectApiName, fields);
+    if (!own) return;
+    this.named.set(object, own);
     this.persons.add(object);
   }
 
@@ -247,16 +273,21 @@ export class KeptPeople {
    */
   readBack(objectApiName: string, row: Row, written: readonly string[], before: Row = {}): void {
     const wrote = new Set(written.map((field) => field.toLowerCase()));
-    if (this.holds(objectApiName) && (wrote.has('firstname') || wrote.has('lastname'))) {
-      const names = namesOf(row);
-      this.now.set(idKey(String(valueOf(row, 'Id') ?? '')), names);
-      const last = lastKeyOf(valueOf(row, 'LastName'));
-      this.give(fullNameOf(valueOf(row, 'FirstName'), valueOf(row, 'LastName')), last);
-      if (last !== undefined && this.people.has(last)) this.lasts.note(namesOf(before), last);
+    const own = this.named.get(objectApiName.toLowerCase());
+    const id = idKey(String(valueOf(row, 'Id') ?? ''));
+    const wroteOne = (...fields: ReadonlyArray<string | undefined>): boolean =>
+      fields.some((field) => field !== undefined && wrote.has(field.toLowerCase()));
+    if (this.holds(objectApiName) && wroteOne('FirstName', 'LastName', own?.first, own?.last)) {
+      const names = namesOf(row, own);
+      this.now.set(id, names);
+      const { first: firstField = 'FirstName', last: lastField = 'LastName' } = own ?? {};
+      const last = lastKeyOf(valueOf(row, lastField));
+      this.give(fullNameOf(valueOf(row, firstField), valueOf(row, lastField)), last);
+      if (last !== undefined && this.people.has(last)) this.lasts.note(namesOf(before, own), last);
     }
-    if (wrote.has('name') && this.named.has(objectApiName.toLowerCase())) {
-      const names = new Set(keysOfAWhole(valueOf(row, 'Name')));
-      this.now.set(idKey(String(valueOf(row, 'Id') ?? '')), names);
+    if (wrote.has('name') && own) {
+      const names = keysOfAWhole(valueOf(row, 'Name'));
+      this.now.set(id, new Set([...(this.now.get(id) ?? []), ...names]));
     }
     for (const field of written) {
       if (!this.isWhole(objectApiName, field)) continue;

@@ -96,7 +96,9 @@ export class Org {
         errorCode: 'INVALID_TYPE',
       });
     }
-    return selectFrom(rows, statement).map((row) => ({
+    // A task is asked for among the archived ones, those the org deleted left out.
+    const live = rows.map((row): CompanyRow => ({ IsDeleted: false, ...row }));
+    return selectFrom(live, statement).map((row) => ({
       ...Object.fromEntries((statement.columns ?? []).map((name) => [name, row[name] ?? null])),
       Id: row.Id,
     }));

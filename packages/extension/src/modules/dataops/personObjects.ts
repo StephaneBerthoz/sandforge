@@ -233,6 +233,31 @@ function calledOf(objectApiName: string, words: readonly string[]): Called {
   return isOfThingsOrOfAProgram(objectApiName) ? 'other' : 'neither';
 }
 
+/** What each object asked about is called: the lookups of a run name the same few. */
+const names = new Map<string, Called>();
+
+function calledByItsName(objectApiName: string): Called {
+  if (!CUSTOM_OBJECT.test(objectApiName)) return 'other';
+  let called = names.get(objectApiName);
+  if (called === undefined) {
+    called = calledOf(objectApiName, apiNameWords(objectApiName));
+    names.set(objectApiName, called);
+  }
+  return called;
+}
+
+/**
+ * Whether the records of an object an admin added may be people, by what it is
+ * called alone: no visit and no invoice is. Its fields say the rest
+ * ({@link isPersonObject}).
+ */
+export const mayBePeople = (objectApiName: string): boolean =>
+  calledByItsName(objectApiName) !== 'other';
+
+/** Whether an object an admin added is called as a person is, `Patient__c`. */
+export const isCalledAPerson = (objectApiName: string): boolean =>
+  calledByItsName(objectApiName) === 'person';
+
 /** Whether people write a field: what the org computes, a contact's birthdate shown beside it, is not the record's own. */
 const isItsOwn = ({ calculated, createable, updateable }: PersonObjectField): boolean =>
   calculated !== true && (createable !== false || updateable !== false);

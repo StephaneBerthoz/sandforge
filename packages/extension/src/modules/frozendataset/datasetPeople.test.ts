@@ -288,6 +288,48 @@ describe('DatasetNames', () => {
     expect(report.passed).toBe(true);
   });
 
+  it('writes for one whose object has a field for each name the ones those fields get, held or not', () => {
+    const PATIENT = idOf('a0P', 1);
+    const rules = rulesOf({
+      'Patient__c.First_Name__c': { generator: 'firstName' },
+      'Patient__c.Last_Name__c': { generator: 'lastName' },
+    });
+    const row = {
+      Id: PATIENT,
+      Name: 'P-0001',
+      First_Name__c: 'Octavia',
+      Last_Name__c: 'Pemberwick',
+    };
+    const about = aCase('Octavia Pemberwick called about P-0001.', {
+      ContactId: null,
+      Patient__c: PATIENT,
+    });
+    const { text, report, frozen } = descriptionOf(
+      datasetOf({ Case: [about], Patient__c: [row] }),
+      rules,
+    );
+    const patient = frozen.objects.find(({ objectApiName }) => objectApiName === 'Patient__c');
+    const { First_Name__c: first, Last_Name__c: last } = patient?.records[0].fields ?? {};
+    expect(first).not.toBe('Octavia');
+    expect(text).toBe(`${String(first)} ${String(last)} called about P-0001.`);
+    expect(report.passed).toBe(true);
+
+    // Left out of the dataset, the names its source gave: one made up for each.
+    const left = {
+      named: [
+        {
+          objectApiName: 'Patient__c',
+          rows: [{ Id: PATIENT, FirstName: 'Octavia', LastName: 'Pemberwick' }],
+        },
+      ],
+      notRead: [],
+    };
+    const without = descriptionOf(datasetOf({ Case: [about] }, left), rules);
+    expect(without.text).toMatch(/ called about P-0001\.$/);
+    expect(without.text).not.toMatch(/Octavia|Pemberwick/);
+    expect(without.report.passed).toBe(true);
+  });
+
   it('writes over two words that are a name as often, and leaves them where the sentence says the words', () => {
     const naming = (FirstName: string, LastName: string): PeopleOfADataset => ({
       named: [{ objectApiName: 'Contact', rows: [{ Id: ROSE, FirstName, LastName }] }],

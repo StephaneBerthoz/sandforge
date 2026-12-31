@@ -56,6 +56,7 @@ import {
   ForgeAnonymizer,
   type ForgeAnonymizeRequest,
   type ForgeRunAnonymization,
+  type PIIFieldInfo,
 } from '../forge/ForgeAnonymizer.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import {
@@ -339,23 +340,21 @@ export class OneLineTexts {
     sourceIds,
     fields,
   }: ForgeAnonymizeRequest): Record<string, unknown>[] {
-    const names = new Set(fields.map((field) => field.name));
+    const ruled = this.rules.get(objectApiName) ?? [];
     // Of someone the run does not copy, no rule says anything: made up as a copy's name is.
-    const rules =
-      this.rules.get(objectApiName) ??
-      fields.map(({ name, length }): AutopilotAnonymizationRule => ({
-        objectApiName: objectApiName as AutopilotAnonymizationRule['objectApiName'],
-        fieldApiName: name,
-        method: 'fake',
-        piiCategory: 'PII',
-        aiConfidence: 1,
-        userOverridden: false,
-        fieldType: 'string',
-        ...(length !== undefined ? { fieldLength: length } : {}),
-      }));
+    const made = ({ name, length }: PIIFieldInfo): AutopilotAnonymizationRule => ({
+      objectApiName: objectApiName as AutopilotAnonymizationRule['objectApiName'],
+      fieldApiName: name,
+      method: 'fake',
+      piiCategory: 'PII',
+      aiConfidence: 1,
+      userOverridden: false,
+      fieldType: 'string',
+      ...(length !== undefined ? { fieldLength: length } : {}),
+    });
     return this.run.anonymizer.anonymize(
       records.map((record, at) => ({ ...record, Id: sourceIds[at] })),
-      rules.filter((rule) => names.has(rule.fieldApiName)),
+      fields.map((field) => ruled.find((rule) => rule.fieldApiName === field.name) ?? made(field)),
       objectApiName as AutopilotAnonymizationRule['objectApiName'],
     );
   }
