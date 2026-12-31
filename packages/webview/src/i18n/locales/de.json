@@ -4635,6 +4635,7 @@
           "readOnly": "Unverändert gelassen, da Sie sie nicht bearbeiten dürfen: {{fields}}. Geben Sie dem verbundenen Benutzer Bearbeitungszugriff auf diese Felder und prüfen Sie erneut, oder ändern Sie sie in Salesforce.",
           "sentEmail": "Unverändert gelassen, da Salesforce niemanden eine gesendete oder empfangene E-Mail ändern lässt: {{fields}}. Nur das Löschen dieser E-Mails entfernt die Person daraus.",
           "key": "Unverändert gelassen, da über diese Werte Datensätze gefunden werden (eine externe ID oder ein Wert, den die Org eindeutig hält): {{fields}}. Ändern Sie sie von Hand in Salesforce.",
+          "anotherPerson": "Unverändert gelassen, da diese Felder sagen, wer ein anderer Datensatz ist, und denselben Namen, dieselbe Adresse oder dieselbe Nummer wie die Person enthalten: {{fields}}. Gehört einer dieser Datensätze auch der Person, nehmen Sie ihn in die Löschung auf.",
           "refused": "Unverändert gelassen, da die Org den neuen Text abgelehnt hat: {{fields}}. Ändern Sie sie von Hand in Salesforce.",
           "notReached": "Vor dem Abbruch der Löschung nicht erreicht: {{fields}}. Führen Sie sie erneut aus.",
           "unsure": "Selbst zu lesen: Diese Texte enthalten noch ein Wort, das ein Name der Person ist und etwas anderes meinen kann, eine Firma oder eine Blume: {{fields}}."

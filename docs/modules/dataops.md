@@ -3353,6 +3353,16 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     records are found by (an External ID, a unique field), a text the org
     refused. A record the org refuses for its text is sent again without it, so
     that its other fields are erased all the same
+  - **Another person keeps who they are.** Whoever reports to the person, is
+    married to them or works for them points at them too, and may share a first
+    name, a last name, a phone or a street with them. On a contact, a lead, an
+    account, or a record of a custom object of people that points at the
+    person, the name, address, phone and email fields are never written, nor is
+    the name of an account; what is written about someone there, a title or a
+    description, is read as any text is. Where such a field holds the same
+    value as the person's, the review and the result name it as left: if the
+    record is the person's too, a second contact of theirs, include it in the
+    erasure
   - A word that is one of the person's names and may be something else, "rose"
     in "three dozen rose bushes" for a Rose, stays: the review and the result
     name the text to read yourself

@@ -4635,6 +4635,7 @@
           "readOnly": "Left as they are, since you may not edit them: {{fields}}. Give the connected user Edit access to these fields, then review again, or edit them in Salesforce.",
           "sentEmail": "Left as they are, since Salesforce lets no one change an email sent or received: {{fields}}. Only deleting those emails takes the person out of them.",
           "key": "Left as they are, since records are found by these values (an External ID, or a value the org keeps unique): {{fields}}. Change them by hand in Salesforce.",
+          "anotherPerson": "Left as they are, since these fields say who another record is, and hold the same name, address or number as the person: {{fields}}. If one of those records is the person's too, include it in the erasure.",
           "refused": "Left as they are, since the org refused the new text: {{fields}}. Change them by hand in Salesforce.",
           "notReached": "Not reached before the erasure stopped: {{fields}}. Run it again.",
           "unsure": "To read yourself: these texts still hold a word that is one of the person's names and may mean something else, a company or a flower: {{fields}}."

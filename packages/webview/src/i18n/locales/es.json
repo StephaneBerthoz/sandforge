@@ -4635,6 +4635,7 @@
           "readOnly": "Se dejan como están, porque no tiene permiso para editarlos: {{fields}}. Dé al usuario conectado acceso de edición a estos campos y revise de nuevo, o edítelos en Salesforce.",
           "sentEmail": "Se dejan como están, porque Salesforce no permite a nadie modificar un correo enviado o recibido: {{fields}}. Solo eliminar esos correos quita a la persona de ellos.",
           "key": "Se dejan como están, porque por estos valores se encuentran registros (un ID externo, o un valor que la org mantiene único): {{fields}}. Cámbielos a mano en Salesforce.",
+          "anotherPerson": "Se dejan como están, porque estos campos dicen quién es otro registro y contienen el mismo nombre, dirección o número que la persona: {{fields}}. Si uno de esos registros también es de la persona, inclúyalo en el borrado.",
           "refused": "Se dejan como están, porque la org rechazó el nuevo texto: {{fields}}. Cámbielos a mano en Salesforce.",
           "notReached": "No alcanzados antes de que se detuviera el borrado: {{fields}}. Ejecútelo de nuevo.",
           "unsure": "Para que los lea usted: estos textos aún contienen una palabra que es uno de los nombres de la persona y puede querer decir otra cosa, una empresa o una flor: {{fields}}."

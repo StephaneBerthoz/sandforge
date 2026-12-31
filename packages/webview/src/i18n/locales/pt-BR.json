@@ -4635,6 +4635,7 @@
           "readOnly": "Deixados como estão, pois você não tem permissão para editá-los: {{fields}}. Dê ao usuário conectado acesso de edição a esses campos e revise de novo, ou edite-os no Salesforce.",
           "sentEmail": "Deixados como estão, pois o Salesforce não deixa ninguém alterar um e-mail enviado ou recebido: {{fields}}. Só excluir esses e-mails retira a pessoa deles.",
           "key": "Deixados como estão, pois registros são encontrados por esses valores (um ID externo, ou um valor que a org mantém único): {{fields}}. Altere-os à mão no Salesforce.",
+          "anotherPerson": "Deixados como estão, pois estes campos dizem quem é outro registro e contêm o mesmo nome, endereço ou número da pessoa: {{fields}}. Se um desses registros também for da pessoa, inclua-o no apagamento.",
           "refused": "Deixados como estão, pois a org recusou o novo texto: {{fields}}. Altere-os à mão no Salesforce.",
           "notReached": "Não alcançados antes de o apagamento parar: {{fields}}. Execute-o de novo.",
           "unsure": "Para você mesmo ler: estes textos ainda contêm uma palavra que é um dos nomes da pessoa e pode querer dizer outra coisa, uma empresa ou uma flor: {{fields}}."

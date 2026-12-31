@@ -469,6 +469,141 @@ describe('ErasedTexts, on the records that hang from the person', () => {
   });
 });
 
+describe('ErasedTexts, on the records of other people', () => {
+  const REPORT = id('003', 2);
+  const SPOUSE = id('003', 3);
+  const COMPANY = id('001', 1);
+  const PATIENT = id('a01', 1);
+
+  /** Those who point at the person: who reports to them, whom they married, a company and a patient. */
+  const report = {
+    Id: REPORT,
+    ReportsToId: CONTACT,
+    FirstName: 'Robert',
+    LastName: 'Martin',
+    Email: 'rmartin@web.example',
+    MailingCity: 'Dunmere',
+    Title: 'Assistant to Robert Kessler',
+    Description: 'Hired by Robert Kessler, now with the Leeds office.',
+  };
+  const spouse = {
+    Id: SPOUSE,
+    Spouse__c: CONTACT,
+    FirstName: 'Anna',
+    LastName: 'Kessler',
+    Email: 'anna@web.example',
+    Phone: '(212) 555-0147',
+    MailingStreet: '14 Hollow Lane',
+    MailingCity: 'Dunmere',
+    Title: 'Dentist',
+  };
+  const company = {
+    Id: COMPANY,
+    Main_Contact__c: CONTACT,
+    Name: 'Kessler Plumbing Ltd',
+    Phone: '(212) 555-0147',
+    BillingStreet: '14 Hollow Lane',
+    Description: 'Founded by Robert Kessler.',
+  };
+  const patient = {
+    Id: PATIENT,
+    Contact__c: CONTACT,
+    Name: 'Robert Kessler',
+    First_Name__c: 'Robert',
+    Last_Name__c: 'Kessler',
+    Home_Phone__c: '(212) 555-0147',
+    Notes__c: 'Sent by Robert Kessler.',
+  };
+  const org = () =>
+    textsOrg(
+      objectsWith({
+        Contact: {
+          ...contact,
+          fields: [...contact.fields, lookupField('Spouse__c')],
+          rows: [...contact.rows, report, spouse],
+          children: [
+            { childSObject: 'Contact', field: 'ReportsToId' },
+            { childSObject: 'Contact', field: 'Spouse__c' },
+            { childSObject: 'Account', field: 'Main_Contact__c' },
+            { childSObject: 'Patient__c', field: 'Contact__c' },
+          ],
+        },
+        Account: holding(
+          [
+            lookupField('Main_Contact__c'),
+            textField('Name', 'string', { nameField: true, nillable: false }),
+            textField('Phone', 'phone'),
+            textField('BillingStreet'),
+            textField('Description', 'textarea', { length: 32_000 }),
+          ],
+          [company],
+        ),
+        Patient__c: holding(
+          [
+            lookupField('Contact__c'),
+            textField('Name', 'string', { nameField: true }),
+            textField('First_Name__c', 'string'),
+            textField('Last_Name__c', 'string'),
+            textField('Home_Phone__c', 'phone'),
+            textField('Notes__c', 'textarea', { length: 32_000 }),
+          ],
+          [patient],
+        ),
+      }),
+    );
+
+  it.each([
+    { how: 'in place', mode: 'anonymize' as const },
+    { how: 'before a delete', mode: 'delete' as const },
+  ])('keeps who they are letter for letter, and names it as left, $how', async ({ mode }) => {
+    const held = org();
+    const { planned, outcome } = await erase(held, {
+      mode,
+      targets: [every[0]],
+      replaces: true,
+    });
+    const [reports, married] = held.rowsOf('Contact').slice(-2);
+    const { Title, Description, ...reportIs } = report;
+    expect(reports).toMatchObject(reportIs);
+    expect(married).toMatchObject(spouse);
+    const { Description: about, ...companyIs } = company;
+    expect(held.rowsOf('Account')[0]).toMatchObject(companyIs);
+    const { Notes__c: notes, ...patientIs } = patient;
+    expect(held.rowsOf('Patient__c')[0]).toMatchObject(patientIs);
+
+    // What is written there about the person goes.
+    for (const [written, read] of [
+      [reports?.Title, Title],
+      [reports?.Description, Description],
+      [held.rowsOf('Account')[0].Description, about],
+      [held.rowsOf('Patient__c')[0].Notes__c, notes],
+    ]) {
+      expect(written).not.toBe(read);
+      expect(written).not.toMatch(/Robert|Kessler/);
+    }
+
+    const left = [
+      ['Contact.FirstName', 1],
+      ['Contact.LastName', 1],
+      ['Contact.Phone', 1],
+      ['Contact.MailingStreet', 1],
+      ['Account.Name', 1],
+      ['Account.Phone', 1],
+      ['Account.BillingStreet', 1],
+      ['Patient__c.Name', 1],
+      ['Patient__c.First_Name__c', 1],
+      ['Patient__c.Last_Name__c', 1],
+      ['Patient__c.Home_Phone__c', 1],
+    ];
+    for (const said of [planned, outcome]) {
+      expect(
+        said?.left.map((t) => [`${t.objectApiName}.${t.fieldApiName}`, t.records]).sort(),
+      ).toEqual([...left].sort());
+      expect(new Set(said?.left.map(({ why }) => why))).toEqual(new Set(['anotherPerson']));
+    }
+  });
+});
+
 describe('ErasedTexts, of a delete', () => {
   const STAYS = id('500', 2);
   const deleted = () =>

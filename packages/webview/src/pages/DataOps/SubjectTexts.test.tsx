@@ -64,6 +64,7 @@ describe('SubjectTextsNotice', () => {
       readOnly: 'you may not edit them',
       sentEmail: 'no one change an email sent or received',
       key: 'records are found by these values',
+      anotherPerson: 'these fields say who another record is',
       refused: 'the org refused the new text',
       notReached: 'Not reached before the erasure stopped',
       unsure: "one of the person's names and may mean something else",

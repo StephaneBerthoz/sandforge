@@ -627,7 +627,9 @@ export interface SubjectTextField {
  * Why an erasure leaves a text that names the person. `readOnly`: the user may
  * not write it. `sentEmail`: Salesforce lets no one change an email sent or
  * received. `key`: records are found by it, an External ID or a field the org
- * holds unique. `unsure`: written over, or with nothing to write over, it
+ * holds unique. `anotherPerson`: the field says who another record is, the
+ * name, address, email or phone of someone or of a company that points at the
+ * person, and holds the same as theirs. `unsure`: written over, or with nothing to write over, it
  * still holds a word that is also one of their names. `refused`: the org
  * refused what was written. `notReached`: the erasure stopped before it.
  */
@@ -635,6 +637,7 @@ export type SubjectTextLeft =
   | 'readOnly'
   | 'sentEmail'
   | 'key'
+  | 'anotherPerson'
   | 'unsure'
   | 'refused'
   | 'notReached';

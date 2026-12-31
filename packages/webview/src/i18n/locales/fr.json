@@ -4635,6 +4635,7 @@
           "readOnly": "Laissés tels quels, car vous n'avez pas le droit de les modifier : {{fields}}. Donnez à l'utilisateur connecté l'accès en modification à ces champs, puis examinez de nouveau, ou modifiez-les dans Salesforce.",
           "sentEmail": "Laissés tels quels, car Salesforce ne laisse personne modifier un e-mail envoyé ou reçu : {{fields}}. Seule la suppression de ces e-mails en retire la personne.",
           "key": "Laissés tels quels, car ces valeurs servent à retrouver des enregistrements (un ID externe, ou une valeur que l'org garde unique) : {{fields}}. Modifiez-les à la main dans Salesforce.",
+          "anotherPerson": "Laissés tels quels, car ces champs disent qui est un autre enregistrement et contiennent le même nom, la même adresse ou le même numéro que la personne : {{fields}}. Si l'un de ces enregistrements est aussi celui de la personne, incluez-le dans l'effacement.",
           "refused": "Laissés tels quels, car l'org a refusé le nouveau texte : {{fields}}. Modifiez-les à la main dans Salesforce.",
           "notReached": "Pas atteints avant l'arrêt de l'effacement : {{fields}}. Relancez-le.",
           "unsure": "À lire vous-même : ces textes contiennent encore un mot qui est un des noms de la personne et peut vouloir dire autre chose, une société ou une fleur : {{fields}}."

@@ -17,6 +17,7 @@ const LEFT: Readonly<Record<SubjectTextLeft, string>> = {
   readOnly: 'dataops.dsr.texts.left.readOnly',
   sentEmail: 'dataops.dsr.texts.left.sentEmail',
   key: 'dataops.dsr.texts.left.key',
+  anotherPerson: 'dataops.dsr.texts.left.anotherPerson',
   refused: 'dataops.dsr.texts.left.refused',
   notReached: 'dataops.dsr.texts.left.notReached',
   unsure: 'dataops.dsr.texts.left.unsure',

@@ -10,10 +10,14 @@
  * asked. The records that hang are written before the person's own: stopped
  * half way, an erasure leaves the person where a search still finds them.
  *
+ * Whoever points at the person is someone too: who reports to them, whom they
+ * married, the company they own. What says who such a record is stays as it
+ * is, though it holds the same name, phone or street (`whoARecordIs.ts`).
+ *
  * What is left is said, field by field: a text the user may not write, one of
- * an email sent, one the org refused, a key other records are found by, and
- * one that still holds a word that is also their name. Counts, object and
- * field names only: never what a text says.
+ * an email sent, one the org refused, a key other records are found by, what
+ * says who another record is, and one that still holds a word that is also
+ * their name. Counts, object and field names only: never what a text says.
  */
 
 import type {
@@ -55,6 +59,7 @@ import {
   type WriteCounts,
 } from './RecordRemoval.js';
 import type { PreparedErasure } from './SubjectErasure.js';
+import { fieldsOfWhoItIs } from './whoARecordIs.js';
 
 type Row = Record<string, unknown>;
 type Reads = Pick<OrgSession, 'describe' | 'describeGlobal' | 'query'>;
@@ -367,6 +372,8 @@ export class ErasedTexts {
   /**
    * Read one text of a record, and count it: whether the erasure is to write
    * over it.
+   *
+   * @param saysWhoItIs - Whether the field says who the record is, which stays.
    */
   private reads(
     object: DescribedObject,
@@ -374,6 +381,7 @@ export class ErasedTexts {
     record: Row,
     people: ErasedPeople,
     hangs: boolean,
+    saysWhoItIs = false,
   ): boolean {
     const value = record[field.name];
     if (typeof value !== 'string' || value.trim() === '') return false;
@@ -383,7 +391,7 @@ export class ErasedTexts {
       if (unsure) this.counted.add(object, field, 1, 'unsure');
       return false;
     }
-    const kept = whyKept(object, field, record);
+    const kept = saysWhoItIs ? 'anotherPerson' : whyKept(object, field, record);
     this.counted.add(object, field, 1, kept);
     if (kept) return false;
     if (unsure) this.counted.add(object, field, 1, 'unsure');
@@ -488,9 +496,10 @@ export class ErasedTexts {
           (isWritten(object, field) || saysIt(object, field)),
       );
       if (fields.length === 0) return;
+      const ofWhoItIs = new Set(fields.filter(fieldsOfWhoItIs(object.name, object.fields)));
       await eachRow(conn, object, fields, ids, (row) => {
         for (const field of fields) {
-          if (!this.reads(object, field, row, people, true)) continue;
+          if (!this.reads(object, field, row, people, true, ofWhoItIs.has(field))) continue;
           const id = String(row.Id);
           naming.set(id, (naming.get(id) ?? new Set()).add(field));
         }
