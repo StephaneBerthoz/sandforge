@@ -12,7 +12,7 @@ import { LONG, startReading, textsRead, WORK_MS } from './textsRead.js';
  *
  * The masking in place and the replay are written out by `everyEngine.ts` as
  * their handlers do them; that the handlers do so is held by their own tests,
- * `DataOpsHandler.hostHeld.test.ts` and `FrozenDatasetHandler.hostHeld.test.ts`.
+ * `DataOpsHandler.hostHeld.test.ts` and `FrozenDatasetHandler.replay.test.ts`.
  */
 
 vi.mock('../core/common/logger.js', () => ({

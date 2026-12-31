@@ -16,6 +16,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
@@ -44,6 +45,7 @@ import {
 } from '../../test/replayOrgs.js';
 import { orgError } from '../../test/memoryRemovalOrg.js';
 import { MOST_WIRE_CHARS, wireLength } from '../../test/sampleSourceOrg.js';
+import { LONG, startReading, textsRead } from '../../test/textsRead.js';
 import type {
   BeforeRunAsk,
   BeforeRunCheckpoints,
@@ -59,6 +61,14 @@ vi.mock('../../logger.js', () => ({
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
 }));
+
+// Slow on the texts of the test that cancels a replay among them, as ever on the others.
+vi.mock('../../modules/dataops/textRedaction.js', async (original) =>
+  (await import('../../test/textsRead.js')).longText(original),
+);
+vi.mock('../../modules/dataops/shortTextRedaction.js', async (original) =>
+  (await import('../../test/textsRead.js')).shortText(original),
+);
 
 /** The other org a replay writes to, through the writer the handler builds. */
 const writes = vi.hoisted(() => ({ target: undefined as ReplayTargetOrg | undefined }));
@@ -1174,6 +1184,41 @@ describe('frozen:load of a checkpoint replayed', () => {
     });
     expect(removed('frozen:remove:error').map((error) => error.payload.message)).toEqual([]);
     expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+  });
+
+  it('hears its Cancel between two of the records it anonymizes: it reads no further, writes nothing and ends cancelled', async () => {
+    const accounts = Array.from({ length: 200 }, (_, i) => ({
+      Id: idOf('001', i + 1),
+      Name: `SFENV replay ${i + 1}`,
+      Description: `${LONG} : écrire à personne${i + 1}@example.com avant la visite.`,
+      OwnerId: OWNER,
+    }));
+    const world = await worldOf({
+      objects: [{ objectApiName: 'Account', rows: accounts }],
+      classificationKept: ['Account'],
+    });
+    const registry = new BackgroundOperationRegistry();
+    world.handler.setRegistry(registry);
+    startReading(10, () => {
+      for (const { operationId } of registry.getActiveOperations()) registry.abort(operationId);
+    });
+
+    const answers = await send(world, 'frozen:load', {
+      replay: replayOf({ mask: true, anonymizationMode: 'everything' }),
+    });
+
+    expect(textsRead()).toBeGreaterThanOrEqual(10);
+    expect(textsRead()).toBeLessThan(accounts.length / 2);
+    expect(answers('frozen:load:error')[0].payload).toMatchObject({
+      code: 'LOAD_CANCELLED',
+      written: 0,
+    });
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+    expect(replayFiles(world)).toEqual([]);
+    expect(trail(world)[0]).toMatchObject({
+      outcome: 'stopped',
+      details: { code: 'LOAD_CANCELLED' },
+    });
   });
 
   it('refuses the checkpoint’s own org, writes nothing, and records the replay stopped under its code', async () => {
