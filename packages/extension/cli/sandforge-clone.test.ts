@@ -519,6 +519,18 @@ describe('sandforge-clone target object info', () => {
     expect(describe).not.toHaveBeenCalled();
   });
 
+  it('says whether the org follows the object in a feed, and nothing when the describe does not', async () => {
+    const told = async (meta: object) =>
+      describeObjectInfo(
+        { describe$: async () => ({ recordTypeInfos: [], ...meta }) } as unknown as Connection,
+        'Case',
+      );
+
+    expect((await told({ feedEnabled: true })).feedEnabled).toBe(true);
+    expect((await told({ feedEnabled: false })).feedEnabled).toBe(false);
+    expect('feedEnabled' in (await told({}))).toBe(false);
+  });
+
   it('asks the org again when told, rather than the describe jsforce cached before a lease assigned a set', async () => {
     const describeCached = vi.fn().mockResolvedValue({ name: 'Account', recordTypeInfos: [] });
     const describeAgain = vi.fn().mockResolvedValue({

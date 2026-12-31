@@ -65,6 +65,8 @@ interface ForgeObjectDescribe {
   keyPrefix: string | null;
   /** Record types as the user the connection runs as sees them. */
   recordTypes: RecordTypeAvailability[];
+  /** Whether the org follows its records in a feed; absent when the describe does not say. */
+  feedEnabled?: boolean;
   fields: Array<{
     name: string;
     type: string;
@@ -128,6 +130,7 @@ export function toForgeObjectDescribe(
     createable: meta.createable !== false,
     keyPrefix: meta.keyPrefix ?? null,
     recordTypes: parseRecordTypeInfos(meta.recordTypeInfos),
+    ...(typeof meta.feedEnabled === 'boolean' ? { feedEnabled: meta.feedEnabled } : {}),
     fields: meta.fields.map((f) => ({
       name: f.name,
       type: f.type,
@@ -744,7 +747,13 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
             if (described.recordTypes.some((type) => !type.available && !type.master)) {
               describeCache.invalidate(`${orgId}::${objectName}`);
             }
-            return { keyPrefix: described.keyPrefix, recordTypes: described.recordTypes };
+            return {
+              keyPrefix: described.keyPrefix,
+              recordTypes: described.recordTypes,
+              ...(described.feedEnabled === undefined
+                ? {}
+                : { feedEnabled: described.feedEnabled }),
+            };
           },
           // The same, read again from the org, never from what this window
           // holds: asked once the mute's lease assigned a permission set,

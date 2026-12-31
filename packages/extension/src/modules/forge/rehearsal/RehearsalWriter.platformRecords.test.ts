@@ -78,7 +78,28 @@ const FIELDS: Record<string, FieldInfo[]> = {
     lookup('RelationId', ['Contact', 'Lead', 'Account', 'Case']),
     { ...text('IsWhat', 'boolean'), createable: false, updateable: false },
   ],
-  Event: [idField, text('Subject'), lookup('WhoId', ['Contact', 'Lead'])],
+  Event: [
+    idField,
+    text('Subject'),
+    lookup('WhoId', ['Contact', 'Lead']),
+    lookup('WhatId', ['Account', 'Case']),
+  ],
+  CaseComment: [
+    idField,
+    text('CommentBody'),
+    lookup('ParentId', ['Case'], { ...fixed, nillable: false }),
+  ],
+  FeedItem: [
+    idField,
+    text('Type', 'picklist'),
+    text('Body', 'textarea'),
+    lookup('ParentId', ['Case', 'Task', 'Event'], { ...fixed, nillable: false }),
+  ],
+  FeedComment: [
+    idField,
+    text('CommentBody'),
+    lookup('FeedItemId', ['FeedItem'], { ...fixed, nillable: false }),
+  ],
   EventRelation: [
     idField,
     lookup('EventId', ['Event'], { nillable: false }),
@@ -131,6 +152,9 @@ const PREFIX: Record<string, string> = {
   Quote: '0Q0',
   OpportunityLineItem: '00k',
   QuoteLineItem: '0QL',
+  CaseComment: '00a',
+  FeedItem: '0D5',
+  FeedComment: '0D7',
 };
 
 /**
@@ -139,8 +163,16 @@ const PREFIX: Record<string, string> = {
  * event with its who, the line of a quote of each product of the opportunity
  * that syncs with it. A direct relation sent beside its own is refused, and so
  * is a contact whose badge the target holds.
+ *
+ * One that `follows` its cases posts to a feed the creation of each, and of
+ * each task and event of one, and an email and a comment put under one; and it
+ * refuses any post under an event, as an org does.
  */
 class WritingTarget extends EmailTarget {
+  constructor(private readonly follows = false) {
+    super();
+  }
+
   override insert(objectApiName: string, rows: readonly Sent[]): Inserted[] {
     if (objectApiName === 'AccountContactRelation') {
       const held = this.tables[objectApiName] ?? [];
@@ -167,6 +199,7 @@ class WritingTarget extends EmailTarget {
     answers.forEach(({ id, success }, at) => {
       if (!success) return;
       const row = rows[at];
+      this.post(objectApiName, id, row);
       if (objectApiName === 'Contact' && row['AccountId']) {
         this.hold('AccountContactRelation', '07k', {
           AccountId: String(row['AccountId']),
@@ -200,7 +233,34 @@ class WritingTarget extends EmailTarget {
     return answers;
   }
 
+  private post(objectApiName: string, id: string, row: Sent): void {
+    if (!this.follows) return;
+    const post = (Type: string, ParentId: unknown): void =>
+      this.hold('FeedItem', '0D5', {
+        Type,
+        ParentId: String(ParentId),
+        CreatedDate: new Date().toISOString().replace('Z', '+0000'),
+      });
+    const ofACase = this.tables['Case'].some((held) => held['Id'] === row['WhatId']);
+    if (objectApiName === 'Case' || ofACase) post('CreateRecordEvent', id);
+    if (objectApiName === 'EmailMessage') post('EmailMessageEvent', row['ParentId']);
+    if (objectApiName === 'CaseComment') post('CaseCommentPost', row['ParentId']);
+  }
+
   protected override add(objectApiName: string, row: Readonly<Sent>): Inserted {
+    const holds = (object: string): boolean =>
+      this.tables[object]?.some((held) => held['Id'] === row['ParentId']) === true;
+    const inNoFeed = holds('Event') || (holds('Case') && !this.follows);
+    if (objectApiName === 'FeedItem' && inNoFeed) {
+      const statusCode = 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY';
+      const message = `${holds('Event') ? 'Event' : 'Case'} is not enabled for feeds`;
+      return {
+        id: '',
+        success: false,
+        errors: [`${statusCode}: ${message}`],
+        errorDetails: [{ statusCode, message, fields: [] }],
+      };
+    }
     const held = this.tables[objectApiName]?.find(
       (each) => each['Badge__c'] && each['Badge__c'] === row['Badge__c'],
     );
@@ -278,12 +338,22 @@ function answerOf(target: WritingTarget, { compositeRequest }: CompositeRequestB
   const answers: unknown[] = compositeRequest.map(() => HALTED);
   for (const [index, { body, referenceId }] of compositeRequest.slice(0, -1).entries()) {
     const { records } = body as { records: Array<Sent & { attributes: { type: string } }> };
-    const saved = target.insert(
-      records[0].attributes.type,
-      records.map(({ attributes: _, ...fields }) =>
-        Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, valueOf(value)])),
-      ),
-    );
+    // The rows of each object together, as an org takes a call that mixes some.
+    const saved: Inserted[] = [];
+    for (const type of new Set(records.map(({ attributes }) => attributes.type))) {
+      const places = [...records.keys()].filter((at) => records[at].attributes.type === type);
+      const answered = target.insert(
+        type,
+        places.map((at) =>
+          Object.fromEntries(
+            Object.entries(records[at])
+              .filter(([field]) => field !== 'attributes')
+              .map(([field, value]) => [field, valueOf(value)]),
+          ),
+        ),
+      );
+      places.forEach((at, k) => (saved[at] = answered[k]));
+    }
     made.set(referenceId, saved);
     if (saved.every(({ success }) => success)) continue;
     answers[index] = {
@@ -303,6 +373,7 @@ async function runAndRehearsal(
   graph: ForgeGraph,
   [rootObjectApiName, rootRecordId]: [string, string],
   before: Record<string, FakeRow[]> = {},
+  follows = false,
 ) {
   const held = Object.fromEntries(
     Object.entries(tables).map(([object, rows]) => [
@@ -311,7 +382,7 @@ async function runAndRehearsal(
     ]),
   );
   const targetOf = (): WritingTarget => {
-    const target = new WritingTarget();
+    const target = new WritingTarget(follows);
     for (const [object, rows] of Object.entries(before)) {
       (target.tables[object] ??= []).push(...rows.map((row) => ({ ...row })));
     }
@@ -356,7 +427,8 @@ async function runAndRehearsal(
   const reads = depsOf(untouched);
   const keyPrefixOf = async (object: string): Promise<string | null> => PREFIX[object] ?? null;
   const runningUser = async (): Promise<string> => '005TGT000000001AAA';
-  const writer = new RehearsalWriter(keyPrefixOf, runningUser);
+  const followsFeed = async (object: string): Promise<boolean> => follows && object === 'Case';
+  const writer = new RehearsalWriter(keyPrefixOf, runningUser, { followsFeed });
   const rehearsal = await execute(rehearsalExecutorDeps(reads, writer));
   /** What the rehearsal comes to once its calls are answered, each by a target of its own. */
   const verdicts = () =>
@@ -370,6 +442,7 @@ async function runAndRehearsal(
       },
       keyPrefixOf,
       runningUser,
+      followsFeed,
       composite: async (body) => answerOf(targetOf(), body),
       apiPath: '/services/data/v66.0',
       writeHeaders: {},
@@ -541,6 +614,94 @@ describe('a rehearsal sends the rows a run sends, and none the platform writes i
     expect(
       writer.updated.filter(({ objectApiName }) => objectApiName === 'QuoteLineItem'),
     ).toMatchObject([{ fields: { Engraving__c: 'Oak' } }]);
+  });
+});
+
+describe('the posts of a feed the platform writes itself, in a rehearsal', () => {
+  const [CALL, MEETING, NOTE] = ['00T', '00U', '00a'].map((start) => `${start}SRC000000009AAA`);
+  const EMAILS = [1, 2].map((n) => `02sSRC00000000${n}AAA`);
+  const post = (n: number, Type: string, ParentId: string, over: FakeRow = {}): FakeRow => ({
+    Id: `0D5SRC00000000${n}AAA`,
+    Type,
+    ParentId,
+    Body: null,
+    ...over,
+  });
+  const at = (hour: number, second: number): FakeRow => ({
+    CreatedDate: `2026-05-04T0${hour}:00:0${second}.000+0000`,
+  });
+  const tables: Record<string, FakeRow[]> = {
+    Case: [{ Id: CASE, Subject: 'Broken' }],
+    Task: [{ Id: CALL, Subject: 'Call', WhatId: CASE }],
+    Event: [{ Id: MEETING, Subject: 'Visit', WhatId: CASE }],
+    EmailMessage: EMAILS.map((Id, n) => ({
+      Id,
+      Subject: `Mail ${n + 1}`,
+      FromAddress: 'someone@example.com',
+      ParentId: CASE,
+      ...at(n + 1, 0),
+    })),
+    CaseComment: [{ Id: NOTE, CommentBody: 'Seen', ParentId: CASE, ...at(5, 0) }],
+    FeedItem: [
+      post(1, 'CreateRecordEvent', CASE),
+      post(2, 'CreateRecordEvent', CALL),
+      post(3, 'CreateRecordEvent', MEETING),
+      post(4, 'EmailMessageEvent', CASE, at(1, 1)),
+      post(5, 'EmailMessageEvent', CASE, at(2, 1)),
+      post(6, 'CaseCommentPost', CASE, at(5, 1)),
+      post(7, 'TextPost', CASE, { Body: 'Called her back' }),
+    ],
+    FeedComment: [5, 7].map((n) => ({
+      Id: `0D7SRC00000000${n}AAA`,
+      CommentBody: 'Thanks',
+      FeedItemId: `0D5SRC00000000${n}AAA`,
+    })),
+  };
+  const graph = graphOf(
+    'Case',
+    'Task',
+    'Event',
+    'EmailMessage',
+    'CaseComment',
+    'FeedItem',
+    'FeedComment',
+  );
+  const root: [string, string] = ['Case', CASE];
+
+  it('are linked and not sent, as in the run, and the one a person wrote is judged alone', async () => {
+    const { ran, run, rehearsed, rehearsal, writer, verdicts } = await runAndRehearsal(
+      tables,
+      graph,
+      root,
+      {},
+      true,
+    );
+
+    expect(run.failedCount).toBe(0);
+    expect(ran).toMatchObject({ FeedItem: 1, FeedComment: 2 });
+    expect(rehearsed).toEqual(ran);
+    expect(writer.rows.find(({ objectApiName }) => objectApiName === 'FeedItem')?.fields).toEqual(
+      expect.objectContaining({ Type: 'TextPost' }),
+    );
+    expect(rehearsal.writtenByThePlatform).toEqual([{ objectApiName: 'FeedItem', rows: 6 }]);
+    expect(rehearsal.writtenByThePlatform).toEqual(run.writtenByThePlatform);
+
+    // Sent, the one of the event was refused, and the rehearsal called it blocking.
+    const result = await verdicts();
+    expect(result.gaps).toEqual([]);
+    expect(result.writtenByThePlatform).toEqual(run.writtenByThePlatform);
+    // The answer left on a post of the platform's, whose id no call knows.
+    expect(result.notJudgedWhy).toEqual([
+      expect.objectContaining({ objectApiName: 'FeedComment' }),
+    ]);
+  });
+
+  it('are sent and judged where the target follows no case, as the run sends them there', async () => {
+    const { ran, rehearsed, rehearsal, verdicts } = await runAndRehearsal(tables, graph, root);
+
+    expect(rehearsed).toEqual({ ...ran, FeedComment: 2 });
+    expect(rehearsal).not.toHaveProperty('writtenByThePlatform');
+    expect((await verdicts()).gaps.map(({ objectApiName }) => objectApiName)).toContain('FeedItem');
   });
 });
 

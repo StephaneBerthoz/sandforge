@@ -151,11 +151,20 @@ export class RehearsalWriter {
    *   with a contact, a task, an event, an email or a product are answered
    *   ({@link PlatformWrites}). Answered with none, each row the platform
    *   makes itself is kept among the run's, for a caller that sets them aside.
+   * @param answers.followsFeed - Whether the target follows an object in a
+   *   feed, where it adds posts of its own; absent, or when it does not say, it
+   *   is taken to.
    */
   constructor(
     private readonly keyPrefixOf: (objectApiName: string) => Promise<string | null>,
     private readonly runningUser?: () => Promise<string | undefined>,
-    { platform = true }: { platform?: boolean } = {},
+    {
+      platform = true,
+      followsFeed,
+    }: {
+      platform?: boolean;
+      followsFeed?: (objectApiName: string) => Promise<boolean | undefined>;
+    } = {},
   ) {
     if (!platform) return;
     this.platform = new PlatformWrites({
@@ -165,6 +174,8 @@ export class RehearsalWriter {
       },
       objectOf: (id) => this.rowOf(id)?.objectApiName,
       writesAs: () => this.writingUser(),
+      followsFeed: async (objectApiName) =>
+        followsFeed?.(objectApiName).catch((): undefined => undefined),
     });
   }
 

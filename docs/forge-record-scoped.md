@@ -1269,6 +1269,9 @@ comment stays with its email.
   its kind, and sends the others as read. Extract it again for the rest.
 - A dry run or a simulation writes nothing, so nothing is posted: it counts
   them as to be written, and says up to how many of them a run links instead.
+- A rehearsal takes the target to post as an org that follows its cases does,
+  unless its describe says it follows them in no feed: it counts these posts as
+  linked, and sends none for the target to judge.
 - Where the source does not hold a post Salesforce writes for a record of the
   run, the target has that one more. Nothing keeps Salesforce from writing it.
 

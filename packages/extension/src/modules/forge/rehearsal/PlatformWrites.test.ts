@@ -32,6 +32,7 @@ function rehearsed() {
     idsOf: async (object) => () => id(object, 900_000 + written++),
     objectOf: (value) => objects.get(value),
     writesAs: async () => USER,
+    followsFeed: async () => true,
   });
   const create = (objectApiName: string, fields: Record<string, unknown>): string => {
     const placeholderId = id(objectApiName, ++made);

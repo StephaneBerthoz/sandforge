@@ -128,6 +128,8 @@ export class ForgeRehearser {
         prepareRows(this.deps, writer, graph, config, { ...options, classifyMet }),
       keyPrefixOf: async (objectApiName) =>
         (await this.deps.reads.describeObject?.(targetOrgId, objectApiName))?.keyPrefix ?? null,
+      followsFeed: async (objectApiName) =>
+        (await this.deps.reads.describeObject?.(targetOrgId, objectApiName))?.feedEnabled,
       ...(runningUser ? { runningUser: () => runningUser(targetOrgId) } : {}),
       composite: (body) =>
         this.deps.composite(

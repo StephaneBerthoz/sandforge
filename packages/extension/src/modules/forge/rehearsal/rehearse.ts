@@ -120,6 +120,12 @@ export interface RehearsalDeps {
    * that user is held back, as when the target does not say.
    */
   runningUser?: () => Promise<string | undefined>;
+  /**
+   * Whether the target follows the records of an object in a feed, where it
+   * adds posts of its own that the run links and does not send. Optional:
+   * without it, or when the target does not say, it is taken to.
+   */
+  followsFeed?: (objectApiName: string) => Promise<boolean | undefined>;
   /** Send one composite request to the target, and resolve with its answer. */
   composite: (body: CompositeRequestBody) => Promise<unknown>;
   /** The target's REST API path, `/services/data/vXX.X`. */
@@ -675,7 +681,12 @@ function plannedCallsOf(
  * run alone.
  */
 export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
-  const writer = new RehearsalWriter(deps.keyPrefixOf, deps.runningUser);
+  const { followsFeed } = deps;
+  const writer = new RehearsalWriter(
+    deps.keyPrefixOf,
+    deps.runningUser,
+    followsFeed ? { followsFeed } : {},
+  );
   const { writtenByThePlatform: counted = [], idRemapTable = {} } =
     (await deps.prepare(writer)) ?? {};
   const rows = writer.rows;

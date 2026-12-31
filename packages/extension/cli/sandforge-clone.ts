@@ -1643,6 +1643,7 @@ export async function describeObjectInfo(
   return {
     keyPrefix: meta.keyPrefix ?? null,
     recordTypes: parseRecordTypeInfos(meta.recordTypeInfos),
+    ...(typeof meta.feedEnabled === 'boolean' ? { feedEnabled: meta.feedEnabled } : {}),
   };
 }
 
@@ -6840,6 +6841,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
             },
           ),
         keyPrefixOf: async (name) => (await describeObjectInfo(target, name)).keyPrefix,
+        followsFeed: async (name) => (await describeObjectInfo(target, name)).feedEnabled,
         // The owner of an opportunity the run sends without one, whose team
         // the platform writes with it.
         runningUser: async () => (await target.identity()).user_id,

@@ -623,6 +623,8 @@ export interface TargetObjectInfo {
   keyPrefix: string | null;
   /** The object's record types, as the user the run writes as sees them. */
   recordTypes: RecordTypeAvailability[];
+  /** Whether the org follows its records in a feed; absent when the describe does not say. */
+  feedEnabled?: boolean;
 }
 
 /** Result of a single record update operation. */

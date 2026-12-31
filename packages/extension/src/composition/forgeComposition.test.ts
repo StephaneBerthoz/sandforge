@@ -2443,6 +2443,22 @@ describe('the discovery of a clone of the whole org, through the composition', (
 });
 
 describe('the describe a run of Forge reads its fields from', () => {
+  it('keeps whether the org follows the object in a feed, and says nothing it was not told', () => {
+    const described = (feedEnabled?: boolean) =>
+      toForgeObjectDescribe({
+        name: 'Case',
+        keyPrefix: '500',
+        recordTypeInfos: [],
+        childRelationships: [],
+        fields: [],
+        ...(feedEnabled === undefined ? {} : { feedEnabled }),
+      } as unknown as Parameters<typeof toForgeObjectDescribe>[0]);
+
+    expect(described(true).feedEnabled).toBe(true);
+    expect(described(false).feedEnabled).toBe(false);
+    expect('feedEnabled' in described()).toBe(false);
+  });
+
   it('keeps whether the org groups, orders and aggregates by a field, and says nothing it was not told', () => {
     const described = toForgeObjectDescribe({
       name: 'FeedItem',

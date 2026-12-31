@@ -2,7 +2,8 @@
  * What the platform writes itself with the records a run creates, as a
  * rehearsal keeps it: the direct relation of a contact with its account, the
  * relations of a task and of an event, the relations of an email by its
- * addresses and its tasks, the lines of a quote its opportunity syncs with.
+ * addresses and its tasks, the lines of a quote its opportunity syncs with,
+ * the posts it adds to the feed of a case.
  *
  * A run reads them back from its target, links the source's to them and gives
  * them what they lack, and sends the others. A rehearsal, whose rows are in no
@@ -10,8 +11,8 @@
  * with none, it sent the target the direct relation of each contact beside the
  * platform's own: the target refused every one as a duplicate, and the
  * rehearsal announced refused, with a decision to take, rows no run sends. The
- * tasks of the emails, the relations of the tasks and the lines of the quotes
- * went the same way.
+ * tasks of the emails, the relations of the tasks, the lines of the quotes and
+ * the posts went the same way.
  *
  * Nothing here decides what a run links: its own code does, from these answers.
  */
@@ -26,6 +27,9 @@ import {
   CONTACT,
   CONTACT_FIELD,
   EMAIL_MESSAGE,
+  FEED_ITEM,
+  POSTED_UNDER,
+  RECORD_CREATED_POST,
   TASK,
   TASK_RELATION,
   emailOnACase,
@@ -55,8 +59,26 @@ const RELATION_OF: Readonly<Record<string, string>> = {
   Event: 'EventRelation',
 };
 
+/**
+ * The posts an org that follows its cases adds to their feed for a record put
+ * under one, by its object. None for a task or an event (`ActivityEvent`):
+ * a real org that was sent a task of a case posted its creation on the task,
+ * and nothing on the case.
+ */
+const POST_OF: ReadonlyMap<string, { readonly type: string; readonly parent: string }> = new Map(
+  Object.entries(POSTED_UNDER)
+    .filter(([type]) => type !== 'ActivityEvent')
+    .flatMap(([type, records]) =>
+      records.map(({ objectApiName, parent }) => [objectApiName, { type, parent }] as const),
+    ),
+);
+
 /** Who made a record, and who changed it last. */
 const WRITERS = ['CreatedById', 'LastModifiedById'] as const;
+
+/** A case, and what the id of one starts with in every org. */
+const CASE = 'Case';
+const CASE_PREFIX = '500';
 
 const filled = (value: unknown): value is string => typeof value === 'string' && value !== '';
 const sameAddress = (a: unknown, b: unknown): boolean =>
@@ -159,13 +181,16 @@ export interface PlatformWritesAsk {
   readonly objectOf: (id: string) => string | undefined;
   /** The user the run writes as, whose the records the platform writes with its own are. */
   readonly writesAs: () => Promise<string | undefined>;
+  /** Whether the target follows an object in a feed; undefined when it does not say. */
+  readonly followsFeed: (objectApiName: string) => Promise<boolean | undefined>;
 }
 
 /** What the platform writes with the rows a rehearsal keeps, and how the run's reads of it are answered. */
 export class PlatformWrites {
   /**
-   * The emails the run creates, each naming the task the platform wrote it;
-   * under the others, the platform's records alone.
+   * The emails the run creates, each naming the task the platform wrote it,
+   * and the other records it adds a post for; under the others, the platform's
+   * records alone.
    */
   private readonly held: Readonly<Record<string, RecordsHeld>> = Object.fromEntries(
     [
@@ -175,6 +200,8 @@ export class PlatformWrites {
       EMAIL_RELATION,
       TASK,
       QUOTE_LINE_OBJECT,
+      FEED_ITEM,
+      ...POST_OF.keys(),
     ].map((objectApiName) => [objectApiName, new RecordsHeld()]),
   );
   /** Per object, the records no read asked of yet: each is given an id as one does. */
@@ -194,6 +221,7 @@ export class PlatformWrites {
     else if (objectApiName === EMAIL_RELATION) this.tie(id, fields);
     else if (objectApiName === OPPORTUNITY_LINE_OBJECT) this.copyOntoTheQuote(id, fields);
     else this.given(objectApiName, id, fields);
+    this.post(objectApiName, id, fields);
   }
 
   /** Note an update the run makes after its inserts. */
@@ -215,6 +243,10 @@ export class PlatformWrites {
     const { objectApiName, fields } = statement;
     const records = this.held[objectApiName];
     if (!records || records.empty) return undefined;
+    // An org that follows its cases in no feed posts nothing: the run sends what it read.
+    if (objectApiName === FEED_ITEM && (await this.ask.followsFeed(CASE)) === false) {
+      return undefined;
+    }
     // A task is named by its email, and by its relations.
     if (objectApiName === EMAIL_MESSAGE || objectApiName === TASK_RELATION) await this.name(TASK);
     await this.name(objectApiName);
@@ -240,6 +272,40 @@ export class PlatformWrites {
     if (objectApiName === OPPORTUNITY_OBJECT && filled(fields[SYNCED_QUOTE_FIELD])) {
       this.syncedWith.set(comparedAs(id), fields[SYNCED_QUOTE_FIELD]);
     }
+  }
+
+  /**
+   * The post an org that follows its cases makes as it takes a record: that of
+   * the creation of a case, and of a task or an event of one, on the record
+   * itself, and that of an email, a comment or an article put under a case.
+   * Each names what it tells of, which a real org leaves the run to find
+   * (`whatPostsTellOf.ts`). A post of a creation read under another record is
+   * sent, as the run sends it: no org was seen to make one there.
+   */
+  private post(objectApiName: string, id: string, fields: Row): void {
+    const write = (type: string, parent: unknown): void => {
+      this.write(FEED_ITEM, { Type: type, ParentId: parent, RelatedRecordId: id }, [id]);
+    };
+    const told = POST_OF.get(objectApiName);
+    if (told) {
+      const { type, parent } = told;
+      if (objectApiName !== EMAIL_MESSAGE) {
+        this.held[objectApiName].add({ ...madeNow(), ...fields, Id: id });
+      }
+      if (filled(fields[parent])) write(type, fields[parent]);
+    }
+    const what = fields['WhatId'];
+    if (
+      objectApiName === CASE ||
+      (RELATION_OF[objectApiName] && filled(what) && this.isACase(what))
+    ) {
+      write(RECORD_CREATED_POST.value, id);
+    }
+  }
+
+  /** Whether an id is of a case, the run's or the target's. */
+  private isACase(id: string): boolean {
+    return (this.ask.objectOf(id) ?? (id.startsWith(CASE_PREFIX) ? CASE : undefined)) === CASE;
   }
 
   /** Keep a record the platform writes, with the records it writes it with. */
@@ -324,7 +390,8 @@ export class PlatformWrites {
     }
     const onACase = emailOnACase(
       fields,
-      (related) => this.ask.objectOf(related) ?? (related.startsWith('500') ? 'Case' : undefined),
+      (related) =>
+        this.ask.objectOf(related) ?? (related.startsWith(CASE_PREFIX) ? CASE : undefined),
     );
     if (!onACase && filled(fields['RelatedToId'])) this.writeTask(email, undefined, [id]);
   }
