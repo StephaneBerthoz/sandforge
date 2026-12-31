@@ -24,24 +24,37 @@ const NUMBER = String.raw`-?(?:0|[1-9]\d{0,40})(?:\.\d{1,40})?(?:[eE][+-]?\d{1,4
 
 /** A key in quotes, then a number with none, or a list of them: `"id": 7004512345`, `"ids":[1,2]`. */
 const BARE = new RegExp(
-  String.raw`(["'])[^"'\n{}[\]]{1,80}\1\s{0,4}:\s{0,4}` +
+  String.raw`(["'])([^"'\n{}[\]]{1,80})\1\s{0,4}:\s{0,4}` +
     String.raw`(?:(${NUMBER})(?=\s*(?:[,}\]]|\n|$))|\[((?:\s*${NUMBER}\s*,)*\s*${NUMBER})\s*\])`,
   'gu',
 );
 
-/** Where the values of a JSON body that are numbers with no quotes start and end, in order, a minus sign left out. */
-export function bareNumbersIn(text: string): Array<[number, number]> {
+/** A value of a JSON body that is a number with no quotes, a minus sign left out. */
+export interface BareNumber {
+  /** The key it stands under, the first quotation mark of which starts at `keyAt`. */
+  key: string;
+  keyAt: number;
+  start: number;
+  end: number;
+}
+
+/** Those values, in the order they stand. */
+export function bareValuesIn(text: string): BareNumber[] {
   if (!/["']\s{0,4}:/.test(text)) return [];
-  const found: Array<[number, number]> = [];
-  for (const { 0: written, 2: one, 3: several, index } of matchesIn(text, BARE)) {
+  const found: BareNumber[] = [];
+  for (const { 0: written, 2: key, 3: one, 4: several, index: keyAt } of matchesIn(text, BARE)) {
     const values = one ?? several;
-    const from = index + written.lastIndexOf(values);
+    const from = keyAt + written.lastIndexOf(values);
     for (const { 0: value, index: at } of values.matchAll(/\d[\d.eE+-]*/g)) {
-      found.push([from + at, from + at + value.length]);
+      found.push({ key, keyAt, start: from + at, end: from + at + value.length });
     }
   }
   return found;
 }
+
+/** Where they start and end. */
+export const bareNumbersIn = (text: string): Array<[number, number]> =>
+  bareValuesIn(text).map(({ start, end }) => [start, end]);
 
 /** Whether such a value proves to be someone's by its own digits: a card's, or a social security number's by its key. */
 export const provesItself = (digits: string): boolean =>

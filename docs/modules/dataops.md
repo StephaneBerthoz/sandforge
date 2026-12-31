@@ -1452,7 +1452,13 @@ mask:
     2147942405`; and the figures of a drawing, `viewBox="0 0 1200 1200"`, the
     `d` of a path. A JSON value that is someone's, by its key, by the digits of a
     card or as the record's own phone, becomes a number too, and the body
-    still parses: `{"ssn":0}`, `{"phone":33639981234}`. A time in
+    still parses: `{"ssn":0}`, `{"phone":33639981234}`. A key says so where it
+    names a phone or a line, `mobile`, `msisdn`, `caller`, `wa_id`; where it says
+    who is called or written to, `from`, `to`, `recipient`, `contact`, `sms`, of
+    ten digits or more that are no time and no day; and where it says whose or
+    which number it is, `number`, `customer`, `user`, `recipient_id`, of a
+    mobile after the code of its country. Under any other key a number stays,
+    `{"id":7004512345}`. A time in
     milliseconds that nothing names is taken for a French social security
     number where its digits have a month at the place of one's, one in eight
 

@@ -1854,7 +1854,7 @@ function changesIn(
     // Fifteen digits after "IMEI" are a device's, though they have the shape.
     const before = text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index);
     if (inLink(index) || isNamedNoCard(before, nir.replace(/\s/g, ''))) continue;
-    if (isInOneOf(figures, index)) continue;
+    if (isInOneOf(figures, index) || said.some(({ start }) => start === index)) continue;
     addNumber(index, index + nir.length, 3, REDACTION_TOKENS.ssn);
   }
   /** What no number is read in: a bank account, a number named, a machine's address, a version, a figure. */

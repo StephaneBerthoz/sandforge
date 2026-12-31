@@ -24,8 +24,10 @@
 
 import { apiNameWords } from '../../core/precheck/PIIDetector.js';
 import { CODE_REACH, NUMBER_WORD, TO_THE_CODE, namesACode } from './codeWords.js';
+import { bareValuesIn } from './dataInText.js';
 import { dateAt } from './datesInText.js';
 import { labelledIn } from './namedNumbers.js';
+import { BEFORE_ITS_KEY, isAPhoneUnder } from './phoneKeys.js';
 import { matchesIn } from './textReading.js';
 import { EXTENSION_TAKEN, besideItsCurrency } from './textRedaction.js';
 
@@ -384,6 +386,16 @@ function withItsExtension(text: string, number: NationalPhone): NationalPhone {
   return { ...number, end: number.end + extension.length };
 }
 
+/** The label a text stands after: "caller id: ". */
+const A_LABEL_ENDS = /[^\n:]{1,60}: $/;
+
+/** The digits in a row a label is written before, where it says who is called: "caller id: 2125550147". */
+function phoneUnder(said: string, from: number): NationalPhone | undefined {
+  const digits = /^\d{8,15}(?![\p{L}\p{N}_]|[ .,-]\d)/u.exec(said.slice(from))?.[0];
+  if (digits === undefined || !isAPhoneUnder(said.slice(0, from), digits)) return undefined;
+  return { start: from, end: from + digits.length, digits };
+}
+
 /**
  * The phone numbers a text says to be such, by the word before them, in a
  * sentence, as a label or in the name of a key, or by the extension run into
@@ -403,9 +415,22 @@ export function phonesSaidIn(text: string, before: () => string = () => ''): Nat
       end: end - ahead.length,
       digits,
     }));
+  const label = A_LABEL_ENDS.exec(ahead)?.[0] ?? '';
+  const first = phoneUnder(label + text, label.length);
+  if (first) numbers.push({ ...first, start: 0, end: first.digits.length });
   for (const { said, from, at } of labelledIn(text)) {
-    const number = phonesAfterWords(said).find(({ start }) => start === from);
+    const number =
+      phonesAfterWords(said).find(({ start }) => start === from) ?? phoneUnder(said, from);
     if (number) numbers.push({ ...number, start: at, end: at + number.end - from });
+  }
+  for (const { key, keyAt, start, end } of bareValuesIn(text)) {
+    const digits = text.slice(start, end);
+    const isOne = isAPhoneUnder(
+      key,
+      digits,
+      text.slice(Math.max(0, keyAt - BEFORE_ITS_KEY), keyAt),
+    );
+    if (isOne) numbers.push({ start, end, digits });
   }
   for (const { 0: written, index } of matchesIn(text, WITH_ITS_EXTENSION)) {
     const digits = written.replace(/\D/g, '');
