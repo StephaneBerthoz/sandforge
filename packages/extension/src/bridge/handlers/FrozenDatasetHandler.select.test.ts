@@ -16,6 +16,10 @@ import { inboundRequest } from '../../test/mockFactories.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import {
+  FrozenDatasetAnonymizer,
+  NonReidentificationControl,
+} from '../../modules/frozendataset/index.js';
 import { compositeOver } from '../../test/compositeOver.js';
 import { answerQuery, countingConnection, largeOrg } from '../../test/largeOrg.js';
 
@@ -548,6 +552,37 @@ describe('the graph a step keeps in the sas for the next, on an org shaped like 
     expect(error).toMatchObject({ code: 'EXTRACT_TIMEOUT', minutes: 15, retryable: false });
     expect(String(error?.message)).toContain('Keep fewer roots: lower the budget');
     expect(readAfter).toBe(0);
+  });
+
+  it('ends an extraction whose masking and control go past the fifteen minutes its reads are given', async () => {
+    // Every record is held by then: run again, it would mask as long.
+    const org = largeOrg({ cases: 12 });
+    const schema = { changedAt: 0, checks: 0 };
+    const select = await selected(org, schema);
+    const { anonymizing } = FrozenDatasetAnonymizer.prototype;
+    const { running } = NonReidentificationControl.prototype;
+    const late = (): unknown => vi.advanceTimersByTime(16 * 60_000);
+    const steps = [
+      vi.spyOn(FrozenDatasetAnonymizer.prototype, 'anonymizing').mockImplementation(function (
+        this: FrozenDatasetAnonymizer,
+        ...asked
+      ) {
+        late();
+        return anonymizing.apply(this, asked);
+      }),
+      vi.spyOn(NonReidentificationControl.prototype, 'running').mockImplementation(function (
+        this: NonReidentificationControl,
+        ...asked
+      ) {
+        late();
+        return running.apply(this, asked);
+      }),
+    ];
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    await extracted(org, schema, select.config);
+
+    for (const step of steps) expect(step).toHaveBeenCalledOnce();
   });
 
   it('discovers again a graph kept at another cap, and says so', async () => {

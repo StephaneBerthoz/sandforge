@@ -79,17 +79,23 @@ describe.each(ENGINES)('the process, as $engine anonymizes', ({ run }) => {
     // The two hundred in one go are six hundred milliseconds.
     expect(longest).toBeLessThan((CASES * WORK_MS) / 2);
   });
-
-  it('hears a cancel before the next records, of which none is sent', async () => {
-    const org = new Org(world);
-    const stop = new AbortController();
-    startReading(10, () => stop.abort());
-
-    // Some engines give what they wrote before the cancel, others refuse.
-    await run(org, OBJECTS, stop.signal).catch(() => undefined);
-
-    expect(stop.signal.aborted).toBe(true);
-    expect(textsRead()).toBeLessThan(CASES / 2);
-    expect(org.sent).not.toContain('Case');
-  });
 });
+
+// A dataset is frozen in files, no org written to: its extraction has no Cancel.
+describe.each(ENGINES.filter(({ engine }) => engine !== 'a frozen dataset'))(
+  'the process, as $engine anonymizes',
+  ({ run }) => {
+    it('hears a cancel before the next records, of which none is sent', async () => {
+      const org = new Org(world);
+      const stop = new AbortController();
+      startReading(10, () => stop.abort());
+
+      // Some engines give what they wrote before the cancel, others refuse.
+      await run(org, OBJECTS, stop.signal).catch(() => undefined);
+
+      expect(stop.signal.aborted).toBe(true);
+      expect(textsRead()).toBeLessThan(CASES / 2);
+      expect(org.sent).not.toContain('Case');
+    });
+  },
+);

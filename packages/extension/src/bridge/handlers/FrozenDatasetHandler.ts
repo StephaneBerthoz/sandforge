@@ -3451,59 +3451,54 @@ export class FrozenDatasetHandler implements DomainHandler {
       const author = parsed.author ?? 'sandforge';
       const datasetVersion = config.datasetVersion ?? DEFAULT_DATASET_VERSION;
 
-      const { extracted, frozen, report, requiredLeftEmpty, keptUnruled, proposedCleared } =
-        await new TimeoutManager(EXTRACT_TIMEOUT_MS).withTimeout(
-          'frozen:extract',
-          async (signal) => {
-            extractSignal = signal;
-            const extracted = await extractor.extract({
-              graph,
-              rootObject: config.rootObject,
-              rootRecordIds,
-              asOf: new Date().toISOString(),
-              sasDir,
-              excludedFields: config.excludedFields,
-              excludedObjects: config.excludedObjects,
-              archivedActivities: config.archivedActivities,
-              tokens,
-              guard,
-            });
-            extracted.people = await peopleOfADataset(extracted, rules, {
-              describe: (name) => this.describeScopableFields(parsed.sourceOrgId, name),
-              query: query(conn),
-              stopped: () => signal.aborted,
-            });
-            // The rules with what the source's describes tell them: a
-            // restricted picklist's value is a word of the schema, kept — but
-            // for one the personal data detector names, a gender or a religion.
-            const schema = await this.ruleSchemaOf(parsed.sourceOrgId, extracted.objects);
-            const effective = withSchemaDefaults(
-              rules,
-              schema,
-              this.deps.infraServices?.piiDetector ?? new PIIDetector(),
-            );
-            const { frozen, report } = await frozenAndControlled({
-              extracted,
-              rules: effective,
-              pseudonymizer,
-              datasetVersion,
-              schema,
-              author,
-              signal,
-            });
-            return {
-              extracted,
-              frozen,
-              report,
-              requiredLeftEmpty: requiredFieldsLeftEmpty(extracted, effective, schema),
-              keptUnruled: {
-                ...unruledCoverage(extracted, effective),
-                ...clearedCoverage(extracted, frozen, effective, schema),
-              },
-              proposedCleared: proposedKeepsHeld(extracted, effective),
-            };
-          },
+      const { extracted, effective, schema } = await new TimeoutManager(
+        EXTRACT_TIMEOUT_MS,
+      ).withTimeout('frozen:extract', async (signal) => {
+        extractSignal = signal;
+        const extracted = await extractor.extract({
+          graph,
+          rootObject: config.rootObject,
+          rootRecordIds,
+          asOf: new Date().toISOString(),
+          sasDir,
+          excludedFields: config.excludedFields,
+          excludedObjects: config.excludedObjects,
+          archivedActivities: config.archivedActivities,
+          tokens,
+          guard,
+        });
+        extracted.people = await peopleOfADataset(extracted, rules, {
+          describe: (name) => this.describeScopableFields(parsed.sourceOrgId, name),
+          query: query(conn),
+          stopped: () => signal.aborted,
+        });
+        // The rules with what the source's describes tell them: a
+        // restricted picklist's value is a word of the schema, kept — but
+        // for one the personal data detector names, a gender or a religion.
+        const schema = await this.ruleSchemaOf(parsed.sourceOrgId, extracted.objects);
+        const effective = withSchemaDefaults(
+          rules,
+          schema,
+          this.deps.infraServices?.piiDetector ?? new PIIDetector(),
         );
+        return { extracted, effective, schema };
+      });
+      // Its time is that of what it reads of the source: every row held, what
+      // follows waits for nothing, and ends however many there are.
+      const { frozen, report } = await frozenAndControlled({
+        extracted,
+        rules: effective,
+        pseudonymizer,
+        datasetVersion,
+        schema,
+        author,
+      });
+      const requiredLeftEmpty = requiredFieldsLeftEmpty(extracted, effective, schema);
+      const keptUnruled = {
+        ...unruledCoverage(extracted, effective),
+        ...clearedCoverage(extracted, frozen, effective, schema),
+      };
+      const proposedCleared = proposedKeepsHeld(extracted, effective);
       const rootsNotRead = rootsNotReadOf(rootRecordIds, config.rootObject, extracted.objects);
       if (requiredLeftEmpty.length > 0) {
         this.deps.log(

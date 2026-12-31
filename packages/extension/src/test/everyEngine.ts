@@ -414,11 +414,7 @@ async function replay(
   return written;
 }
 
-async function frozen(
-  org: Org,
-  objects: readonly string[],
-  stop: AbortSignal = never(),
-): Promise<Written> {
+async function frozen(org: Org, objects: readonly string[]): Promise<Written> {
   const extracted: ExtractedDataset = {
     asOf: '2026-08-01T00:00:00Z',
     unboundedObjects: [],
@@ -454,7 +450,7 @@ async function frozen(
   const people = await peopleOfADataset(extracted, rules, {
     describe: async (name) => (await org.describe(name)).fields,
     query: async (soql) => org.read(soql),
-    stopped: () => stop.aborted,
+    stopped: () => false,
   });
   const pseudonymizer = new DeterministicPseudonymizer(SALT);
   const read = { ...extracted, people };
@@ -465,7 +461,6 @@ async function frozen(
     datasetVersion: '1.0.0',
     schema: new Map(objects.map((name) => [name, org.world.fields[name]])),
     author: 'a test',
-    signal: stop,
   });
   expect(report.checks.flatMap(({ violations }) => violations)).toEqual([]);
   return new Map(
@@ -555,7 +550,7 @@ async function inPlace(
 /** The engines, each reading the records of the org and giving what it wrote of them. */
 export const ENGINES: ReadonlyArray<{
   engine: string;
-  /** The records it writes; `stop` cancels it. */
+  /** The records it writes; `stop` cancels it, but for a dataset, whose extraction has no Cancel. */
   run: (org: Org, objects: readonly string[], stop?: AbortSignal) => Promise<Written>;
   /** What it writes over a long text, which it reads for no name. */
   overALongText?: string;
