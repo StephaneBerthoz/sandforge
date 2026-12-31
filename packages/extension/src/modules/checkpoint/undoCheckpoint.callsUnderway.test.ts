@@ -8,6 +8,7 @@ import {
   account,
   changedSince,
   clock,
+  COLLEAGUE,
   contact,
   liveIds,
   previewed,
@@ -15,6 +16,7 @@ import {
   request,
   resultOf,
   rewound,
+  SINCE,
   stateOf,
   T0,
   taken,
@@ -114,6 +116,10 @@ async function undone(t: Taken, store = reopened(t)): Promise<UndoCheckpointOutc
   );
 }
 
+/** The record of `t` as the org holds it. */
+const rowOf = (t: Taken, objectApiName: string, id: string): Record<string, unknown> | undefined =>
+  t.org.all(objectApiName).find((row) => row.Id === id);
+
 /** What an undo refuses while the org may still run `call`. */
 const refusedFor = (call: string) => ({
   undone: false,
@@ -160,25 +166,88 @@ describe('the undo of a rewind whose call got no answer', () => {
     expect(stateOf(t.org)).toEqual(beforeRewind);
   });
 
-  it.each([['update' as const], ['undelete' as const]])(
-    'takes back what an %s wrote a minute after the process was killed, and says so',
-    async (write) => {
-      const t = await taken();
-      changedSince(t.org);
-      const beforeRewind = stateOf(t.org);
-      const { finish } = await killedDuring(t, write);
-      clock.now += MINUTE;
-      await finish();
+  it('takes back what an update wrote a minute after the process was killed, and says so', async () => {
+    const t = await taken();
+    clock.now = SINCE;
+    t.org.edit('Account', account(1), { Name: 'Renamed' }, COLLEAGUE);
+    const beforeRewind = stateOf(t.org);
+    const { finish } = await killedDuring(t, 'update');
+    clock.now += MINUTE;
+    await finish();
 
-      clock.now += 10 * MINUTE;
-      const outcome = await undone(t);
-      if (!outcome.undone) throw new Error(outcome.refusal.message);
+    clock.now += 10 * MINUTE;
+    const outcome = await undone(t);
+    if (!outcome.undone) throw new Error(outcome.refusal.message);
 
-      expect(outcome.result.status).toBe('success');
-      expect(stateOf(t.org).live).toEqual(beforeRewind.live);
-      expect(outcome.notes.join(' ')).toContain('were taken for what that call wrote');
-    },
-  );
+    expect(outcome.result.status).toBe('success');
+    expect(stateOf(t.org).live).toEqual(beforeRewind.live);
+    expect(outcome.notes.join(' ')).toContain('were taken for what that call wrote');
+  });
+
+  it('keeps what the rewind’s own user typed minutes after an update wrote, in another field than those it gives back', async () => {
+    const t = await taken();
+    clock.now = SINCE;
+    t.org.edit('Account', account(1), { Name: 'Renamed' }, COLLEAGUE);
+    const { finish } = await killedDuring(t, 'update');
+    await finish();
+
+    clock.now += 4 * MINUTE;
+    t.org.edit('Account', account(1), { Industry: 'Typed since' });
+    clock.now += 10 * MINUTE;
+    const outcome = await undone(t);
+    if (!outcome.undone) throw new Error(outcome.refusal.message);
+
+    expect(outcome.result.status).toBe('success');
+    expect(rowOf(t, 'Account', account(1))).toMatchObject({
+      Name: 'Renamed',
+      Industry: 'Typed since',
+    });
+  });
+
+  it('leaves the value the rewind’s own user typed over the one an update wrote, and says so', async () => {
+    const t = await taken();
+    clock.now = SINCE;
+    t.org.edit('Account', account(1), { Name: 'Renamed' }, COLLEAGUE);
+    const { finish } = await killedDuring(t, 'update');
+    await finish();
+
+    clock.now += 4 * MINUTE;
+    t.org.edit('Account', account(1), { Name: 'Typed since' });
+    clock.now += 10 * MINUTE;
+    const outcome = await undone(t);
+    if (!outcome.undone) throw new Error(outcome.refusal.message);
+
+    expect(rowOf(t, 'Account', account(1))).toMatchObject({ Name: 'Typed since' });
+    expect(outcome.result.keptAsChanged).toMatchObject([
+      { objectApiName: 'Account', count: 1, records: [{ id: account(1) }] },
+    ]);
+    expect(outcome.notes.join(' ')).toContain('1 Account record(s)');
+    expect(outcome.notes.join(' ')).toContain('are kept as changed since');
+  });
+
+  it('leaves in the org a record an undelete brought back that the rewind’s own user changed minutes later, and says so', async () => {
+    const t = await taken();
+    clock.now = SINCE;
+    t.org.trash('Contact', contact(1), COLLEAGUE);
+    t.org.trash('Contact', contact(2), COLLEAGUE);
+    const { finish } = await killedDuring(t, 'undelete');
+    clock.now += 1_000;
+    await finish();
+
+    clock.now += 4 * MINUTE;
+    t.org.edit('Contact', contact(1), { LastName: 'Typed since' });
+    clock.now += 10 * MINUTE;
+    const outcome = await undone(t);
+    if (!outcome.undone) throw new Error(outcome.refusal.message);
+
+    expect(liveIds(t.org, 'Contact')).toContain(contact(1));
+    expect(liveIds(t.org, 'Contact')).not.toContain(contact(2));
+    expect(rowOf(t, 'Contact', contact(1))).toMatchObject({ LastName: 'Typed since' });
+    expect(outcome.result.keptAsChanged).toMatchObject([
+      { objectApiName: 'Contact', count: 1, records: [{ id: contact(1) }] },
+    ]);
+    expect(outcome.notes.join(' ')).toContain('are kept as changed since');
+  });
 
   it('waits for the undelete, then sends back to the bin what it brought back', async () => {
     const t = await taken();

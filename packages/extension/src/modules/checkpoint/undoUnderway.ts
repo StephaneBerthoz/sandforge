@@ -17,7 +17,8 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { DEPENDENTS_READ_LIMIT } from '../forge/everyDependent.js';
-import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import { landedAsSent, savedByTheCall } from '../forge/updatesSent.js';
 import {
   readUnansweredCalls,
   unreadJobsOf,
@@ -28,7 +29,7 @@ import {
 import { orgAheadOf, runEndOnOrgClock, stampsWritten } from '../sync/SyncRunRestore.js';
 import { CheckpointStoreError, type CheckpointFolder } from './OrgCheckpointStore.js';
 import { FILE_LINK_OBJECT } from './checkpointScope.js';
-import type { UnansweredRewindCall } from './rewindCalls.js';
+import type { SentRows, UnansweredRewindCall } from './rewindCalls.js';
 import { unansweredCallsOf, type RewindJournalFacts } from './rewindJournal.js';
 
 /** The rewind to undo, and the org, read through. */
@@ -111,43 +112,110 @@ export async function rewindUnderway(
  * killed, and the undo kept all 200 as changed since. What someone else
  * changed stays theirs.
  *
+ * So does what the rewind's own user, who opened the org to see what the
+ * killed rewind left, changed in those minutes. The org saves the records of a
+ * call together, moments after it went: one dated with them is the call's
+ * (`savedByTheCall`). Of one dated later, an update the org was minutes to run
+ * is told by what the record holds, what the call sent it: the undo gives back
+ * those fields alone, and takes nothing of what was typed in another. A record
+ * the undo deletes would lose it: there, as for an undelete, whose journal has
+ * no value to compare, the date alone tells, and what it does not tell is kept
+ * as changed since, and said.
+ *
  * @param read - What the journal says beside its ids. The org is asked
  *   nothing of a rewind whose every call was answered.
+ * @param deletes - Whether the undo sends the record, by its Id, to the bin.
  */
 export async function landedLate(
   org: Pick<RemovalOrg, 'query' | 'serverTime'>,
   read: Pick<RewindJournalFacts, 'unanswered' | 'passes' | 'lastWriteAt' | 'orgAheadMs'>,
+  deletes: (id: string) => boolean,
 ): Promise<{ stamps: Record<string, string>; notes: string[] }> {
   const stamps: Record<string, string> = {};
   if (!read.unanswered?.some(({ wrote }) => wrote !== undefined)) return { stamps, notes: [] };
   const counts = new Map<string, number>();
+  const kept = new Map<string, Set<string>>();
   const orgAheadMs = read.orgAheadMs ?? (await orgAheadOf(org));
   // A record dated before it reads as the rewind's already.
   const rewindEnd = await runEndOnOrgClock(org, read.lastWriteAt, orgAheadMs);
   const users = [...new Set(read.passes.map(({ userId }) => userId.slice(0, 15)))];
-  for (const { at, wrote = [] } of read.unanswered) {
-    const until = Date.parse(at) + orgAheadMs + LONGEST_CALL_MS;
+  for (const { at, wrote = [], sent } of read.unanswered) {
+    const went = Date.parse(at) + orgAheadMs;
+    const until = went + LONGEST_CALL_MS;
+    const from = Math.min(rewindEnd, went - CLOCK_LEEWAY_MS);
     for (const { objectApiName, ids } of wrote) {
       const object = assertSoqlIdentifier(objectApiName);
       for (const user of users) {
-        const found = await stampsWritten(org, object, ids, rewindEnd, async () => user);
-        for (const [id, dated] of Object.entries(found)) {
-          if (Date.parse(dated) > until || id in stamps) continue;
-          stamps[id] = dated;
-          counts.set(objectApiName, (counts.get(objectApiName) ?? 0) + 1);
+        const found = Object.entries(await stampsWritten(org, object, ids, from, async () => user));
+        const saved = savedByTheCall(
+          found.map(([, dated]) => Date.parse(dated)),
+          [went],
+        );
+        const late = found.filter(([id, dated]) => {
+          const on = Date.parse(dated);
+          return on >= rewindEnd && on <= until && !(id in stamps);
+        });
+        const later = late.filter(([, dated]) => !saved(Date.parse(dated)));
+        const held = await stillAsSent(
+          org,
+          object,
+          sent,
+          later.flatMap(([id]) => (deletes(id) ? [] : [id])),
+          user,
+          { from: rewindEnd, until },
+        );
+        for (const [id, dated] of late) {
+          const on = Date.parse(dated);
+          if (saved(on) || held.get(id.slice(0, 15)) === on) {
+            stamps[id] = dated;
+            counts.set(object, (counts.get(object) ?? 0) + 1);
+          } else {
+            kept.set(object, (kept.get(object) ?? new Set()).add(id));
+          }
         }
       }
     }
   }
+  const after =
+    "record(s) the rewind's user last changed in the ten minutes after a call of the rewind that " +
+    'got no answer';
   return {
     stamps,
-    notes: [...counts].map(
-      ([objectApiName, count]) =>
-        `${count} ${objectApiName} record(s) the rewind's user last changed in the ten minutes ` +
-        'after a call of the rewind that got no answer were taken for what that call wrote, and ' +
-        'undone with it.',
-    ),
+    notes: [
+      ...[...counts].map(
+        ([object, count]) =>
+          `${count} ${object} ${after} were taken for what that call wrote, and undone with it.`,
+      ),
+      ...[...kept].flatMap(([object, ids]) => {
+        // One a call after it wrote is that call's.
+        const count = [...ids].filter((id) => !(id in stamps)).length;
+        return count > 0
+          ? [
+              `${count} ${object} ${after} are kept as changed since: the org dates them well ` +
+                'after that call went, and nothing says the call wrote them.',
+            ]
+          : [];
+      }),
+    ],
   };
+}
+
+/** Of the records `ids`, those that hold what an update sent them (`landedAsSent`), by key. */
+async function stillAsSent(
+  org: Pick<RemovalOrg, 'query'>,
+  objectApiName: string,
+  sent: SentRows | undefined,
+  ids: readonly string[],
+  user: string,
+  window: { from: number; until: number },
+): Promise<Map<string, number>> {
+  if (!sent || ids.length === 0) return new Map();
+  const asked = new Set(ids.map((id) => id.slice(0, 15)));
+  const rows = sent.flatMap(({ fields, records }) => {
+    const of = records.filter(([id]) => asked.has(id.slice(0, 15)));
+    return of.length > 0 ? [{ fields, records: of }] : [];
+  });
+  return landedAsSent(org, { objectApiName, rows }, user, window);
 }
 
 /** Of what it may have made, the records a note names. */

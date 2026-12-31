@@ -64,7 +64,7 @@ const nameSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
 const dateSchema = z.string().refine((at) => Number.isFinite(Date.parse(at)));
 
 /** What an update sent, as a journal's line and a removal plan hold it. */
-const updateRowsSchema = z.array(
+export const updateRowsSchema = z.array(
   z.object({
     fields: z.array(nameSchema).min(1),
     records: z.array(z.tuple([idSchema, z.string().min(1).max(64)])),

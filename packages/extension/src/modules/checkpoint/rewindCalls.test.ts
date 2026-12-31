@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import * as z from 'zod';
 
 import { sendUntilAnswered } from '../../core/engine/sameSentTwice.js';
 import {
   CallNaming,
+  callOnLine,
   countedJobs,
   lastInsertOf,
   RewindCalls,
@@ -222,6 +224,44 @@ describe('naming the calls', () => {
     expect(leftOf([{ kind: 'givingBack', ...accounts }, sent, sent])).toEqual([
       { ...update, at: AT(3), wrote: [accounts] },
     ]);
+  });
+
+  it('says beside an update the fields it fills and a digest of what it sends each record, never a value', async () => {
+    const { lines, names } = naming();
+    const records = [
+      { Id: ID(1), Name: 'Quorvath', Phone: '0102030405' },
+      { Id: ID(2), Name: 'Quorvath' },
+    ];
+
+    await names.over(org()).update('Account', records);
+
+    const digest = expect.stringMatching(/^[0-9a-f]{16}$/) as string;
+    expect(lines).toEqual([
+      {
+        call: { doing: 'update', objectApiName: 'Account', rows: 2 },
+        sent: [
+          { fields: ['Name', 'Phone'], records: [[ID(1), digest]] },
+          { fields: ['Name'], records: [[ID(2), digest]] },
+        ],
+      },
+    ]);
+    expect(JSON.stringify(lines)).not.toMatch(/Quorvath|0102030405/);
+    // Sent again, its line has the call alone: what it sent is the first one's.
+    const [{ sent }] = lines as Array<{ sent: unknown }>;
+    const { call: update } = lines[0] as { call: { objectApiName: string } };
+    const accounts = { objectApiName: 'Account', ids: [ID(1), ID(2)] };
+    expect(
+      leftOf([
+        { kind: 'givingBack', ...accounts },
+        { kind: 'wrote', call: update, sent },
+        { kind: 'wrote', call: update },
+      ]),
+    ).toEqual([{ ...update, at: AT(3), wrote: [accounts], sent }]);
+  });
+
+  it('reads as one that says nothing of what it sent a line whose digests do not read', () => {
+    const line = z.object(callOnLine).parse({ call, sent: [{ fields: 'Name' }] });
+    expect(line).toEqual({ call });
   });
 
   it('names a job by its Id before the org has its records', async () => {

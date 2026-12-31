@@ -936,7 +936,7 @@ async function undoFrom(
     bringBack: plans.bringBack.count,
     giveBack: plans.giveBack.count,
   };
-  const landed = await landedLate(org, read);
+  const landed = await landedLate(org, read, (id) => plans.remove.has(id) || along.keys.has(id));
   const notes: string[] = [...landed.notes];
   // What the rewind's removals, and the undos before this one, left on
   // records: a record last modified no later than its stamp was not changed

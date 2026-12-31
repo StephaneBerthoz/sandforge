@@ -13,7 +13,9 @@
  *
  * A call is named by what it does, to how many records of which object: which
  * ones, the step's own line says. A Bulk API job is named by its Id too, once
- * the org opened it.
+ * the org opened it. Of an update, the fields it fills go with it, and a digest
+ * of what it sends each record, never the values: what tells, of a call the org
+ * was minutes to run, what it wrote from what its user typed since.
  */
 
 import * as z from 'zod';
@@ -22,6 +24,7 @@ import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { tellingSendsAgain } from '../../core/engine/sameSentTwice.js';
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import { updateRowsOf, updateRowsSchema } from '../forge/updatesSent.js';
 import type { CallNoted, CallsOut } from '../sync/callsOut.js';
 import type { UndeleteCall } from '../sync/SyncRunUndelete.js';
 import { FILE_LINK_OBJECT } from './checkpointScope.js';
@@ -37,15 +40,20 @@ const rewindCallSchema = z.object({
 /** See {@link rewindCallSchema}. */
 export type RewindCall = z.infer<typeof rewindCallSchema>;
 
+/** What an update sends its records: the fields it fills, and a digest of each record's values. */
+export type SentRows = z.infer<typeof updateRowsSchema>;
+
 /**
  * What a `wrote` line of the journal says of a call, one of the three: a call
- * about to go (`call`), dated by the line; the Bulk API job it is (`job`),
- * before the org has its records; that it got no answer (`broke`). None, the
- * line says an answer came. An earlier version reads such a line for one that
- * says when the rewind wrote.
+ * about to go (`call`), dated by the line, with what an update sends (`sent`)
+ * the first time it goes; the Bulk API job it is (`job`), before the org has
+ * its records; that it got no answer (`broke`). None, the line says an answer
+ * came. An earlier version reads such a line for one that says when the rewind
+ * wrote. A `sent` that does not read tells nothing.
  */
 export const callOnLine = {
   call: rewindCallSchema.optional(),
+  sent: updateRowsSchema.optional().catch(undefined),
   job: z
     .string()
     .regex(/^[A-Za-z0-9]{15,18}$/, 'Not a job id')
@@ -55,7 +63,7 @@ export const callOnLine = {
 
 /** What one line says of a call. */
 export type CallOnLine =
-  | { call: RewindCall }
+  | { call: RewindCall; sent?: SentRows }
   | { job: string }
   | { broke: true }
   | Record<string, never>;
@@ -74,6 +82,8 @@ export interface UnansweredRewindCall extends RewindCall {
   job?: string;
   /** Of an update that gives values back, or of an undelete, the records it dates anew. */
   wrote?: readonly WrittenRecords[];
+  /** Of an update, what it sent them; absent from a journal of an earlier version. */
+  sent?: SentRows;
 }
 
 /** What the journal's lines say that tells its calls: of any kind, more or less of these. */
@@ -83,6 +93,7 @@ interface JournalLine {
   /** On the line a pass begins with: it names each of its calls. */
   calls?: true;
   call?: RewindCall;
+  sent?: SentRows | undefined;
   job?: string;
   broke?: true;
   objectApiName?: string;
@@ -155,7 +166,15 @@ export class RewindCalls {
     if (line.call !== undefined) {
       // The line right before it may have named its records.
       const named = before.find((call) => sameWrite(call, line.call!));
-      this.going = [{ ...line.call, at: line.at, ...(named ? { wrote: named.wrote } : {}) }];
+      const sent = line.sent ?? named?.sent;
+      this.going = [
+        {
+          ...line.call,
+          at: line.at,
+          ...(named ? { wrote: named.wrote } : {}),
+          ...(sent ? { sent } : {}),
+        },
+      ];
       return;
     }
     const { objectApiName = FILE_LINK_OBJECT, ids = [], at } = line;
@@ -251,8 +270,10 @@ export class CallNaming {
   over<T extends RewindWrites>(org: T): T {
     const naming = Object.create(org) as T;
     naming.update = (objectApiName, records, condition) =>
-      this.goes({ doing: 'update', objectApiName, rows: records.length }, () =>
-        org.update(objectApiName, records, condition),
+      this.goes(
+        { doing: 'update', objectApiName, rows: records.length },
+        () => org.update(objectApiName, records, condition),
+        { sent: updateRowsOf(records) },
       );
     naming.create = (objectApiName, records) =>
       this.goes({ doing: 'insert', objectApiName, rows: records.length }, () =>
@@ -282,17 +303,22 @@ export class CallNaming {
     return naming;
   }
 
-  /** Name `call`, then send it. */
+  /**
+   * Name `call`, then send it.
+   *
+   * @param what - Of a delete, the records it names, and whether it goes as a
+   *   job; of an update, what it sends.
+   */
   async goes<T>(
     call: RewindCall,
     send: (noted?: CallNoted) => Promise<T>,
-    deletes?: { ids: readonly string[]; asJob?: true },
+    what: { ids?: readonly string[]; asJob?: true; sent?: SentRows } = {},
   ): Promise<T> {
     // Noted first: what reads the journal waits for it no longer than its note does.
     const noted = this.callsOut?.noted(call);
     if (call.rows > 0) {
       try {
-        await this.write({ call });
+        await this.write({ call, ...(what.sent?.length ? { sent: what.sent } : {}) });
       } catch (err: unknown) {
         noted?.answered();
         throw err;
@@ -302,7 +328,7 @@ export class CallNaming {
       // Named again as it goes again, the network having broken it: its last line dates it. Not
       // a job, which its Id tells: its call named after it reads as another, of no Id.
       const sent = (): Promise<T> =>
-        deletes?.asJob === true
+        what.asJob === true
           ? send(noted)
           : tellingSendsAgain(
               () => this.write({ call }),
@@ -313,13 +339,13 @@ export class CallNaming {
       this.answered();
       return answer;
     } catch (err: unknown) {
-      if (deletes?.asJob !== true && whatTheWriteLeft(err) !== 'may-have-written') {
+      if (what.asJob !== true && whatTheWriteLeft(err) !== 'may-have-written') {
         noted?.answered();
         this.answered();
         throw err;
       }
       this.brokeOff = true;
-      for (const id of deletes?.ids ?? []) this.lost.add(id.slice(0, 15));
+      for (const id of what.ids ?? []) this.lost.add(id.slice(0, 15));
       // Not written, the call stays the last to go, which no line answers.
       await this.write({ broke: true }).catch(() => undefined);
       throw err;

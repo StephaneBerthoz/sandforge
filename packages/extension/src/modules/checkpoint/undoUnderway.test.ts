@@ -37,13 +37,7 @@ beforeEach(async () => {
   if (!('lock' in taken)) throw new Error('the org’s lock is held');
   lock = taken.lock;
   machine = SENT;
-  journal = await openRewindJournal({
-    folder,
-    lock,
-    startedAt: new Date(SENT + AHEAD).toISOString(),
-    userId: USER,
-    now: () => new Date(machine),
-  });
+  journal = await begun();
 });
 
 afterEach(async () => {
@@ -51,6 +45,16 @@ afterEach(async () => {
   lock.release();
   rmSync(dir, { recursive: true, force: true });
 });
+
+/** The journal of the rewind, taken up where the pass before stopped. */
+const begun = (): Promise<RewindJournal> =>
+  openRewindJournal({
+    folder,
+    lock,
+    startedAt: new Date(machine + AHEAD).toISOString(),
+    userId: USER,
+    now: () => new Date(machine),
+  });
 
 /** The org the rewind wrote to, its calls going on until `answer` settles them. */
 const writing = (answer: () => Promise<unknown>) =>
@@ -308,29 +312,122 @@ describe('landedLate', () => {
     LastModifiedById: by,
   });
 
-  it('dates the records of an update without an answer that landed after the rewind’s last line, but those someone else changed or changed after it', async () => {
-    const ids = [1, 2, 3, 4].map((n) => `00100000000000${n}AAA`);
+  const IDS = [1, 2, 3, 4, 5].map((n) => `00100000000000${n}AAA`);
+  const TAKEN =
+    "record(s) the rewind's user last changed in the ten minutes after a call of the rewind that " +
+    'got no answer were taken for what that call wrote, and undone with it.';
+  const KEPT =
+    "record(s) the rewind's user last changed in the ten minutes after a call of the rewind that " +
+    'got no answer are kept as changed since: the org dates them well after that call went, and ' +
+    'nothing says the call wrote them.';
+
+  /** The rewind killed as it gave `Name` back to `ids`. */
+  const killedGiving = async (ids: readonly string[]): Promise<void> => {
     await journal.keep(
       'Account',
       ids.map((Id) => ({ Id, Name: 'Before' })),
     );
-    await killedDuring((org) => org.update('Account', [{}, {}, {}, {}]));
-    const [late, atOnce, theirs, after] = ids;
-    const rows = [
-      { Id: late, ...dated(2) },
-      { Id: atOnce, ...dated(0) },
-      { Id: theirs, ...dated(2, '005000000000003AAA') },
-      { Id: after, ...dated(11) },
-    ];
-    const { org } = asked(12 * 60_000, { query: async () => ({ records: rows }) });
+    await killedDuring((org) =>
+      org.update(
+        'Account',
+        ids.map((Id) => ({ Id, Name: 'Then' })),
+      ),
+    );
+  };
+  /** What is read of an org that holds `rows`, `deleted` being what the undo deletes. */
+  const landing = async (
+    rows: Array<Record<string, unknown> & { Id: string }>,
+    deleted: readonly string[] = [],
+  ) => {
+    const { org } = asked(12 * 60_000, {
+      query: async (soql) => ({ records: rows.filter(({ Id }) => soql.includes(Id)) }),
+    });
+    return landedLate(org as never, await journal.facts(), (id) => deleted.includes(id));
+  };
 
-    const read = await landedLate(org as never, await journal.facts());
+  it('dates the records of an update without an answer that landed after the rewind’s last line, but those someone else changed or changed after it', async () => {
+    await killedGiving(IDS);
+    const [late, atOnce, theirs, after, typed] = IDS;
+
+    const read = await landing([
+      { Id: late, Name: 'Then', ...dated(2) },
+      { Id: atOnce, Name: 'Then', ...dated(0) },
+      { Id: theirs, Name: 'Then', ...dated(2, '005000000000003AAA') },
+      { Id: after, Name: 'Then', ...dated(11) },
+      // The rewind's own user, who opened the org to see what the killed rewind left.
+      { Id: typed, Name: 'Typed', ...dated(4) },
+    ]);
 
     expect(read.stamps).toEqual({ [late]: dated(2).LastModifiedDate });
-    expect(read.notes).toEqual([
-      "1 Account record(s) the rewind's user last changed in the ten minutes after a call of the " +
-        'rewind that got no answer were taken for what that call wrote, and undone with it.',
+    expect(read.notes).toEqual([`1 Account ${TAKEN}`, `1 Account ${KEPT}`]);
+  });
+
+  it('takes a record dated moments after the call went whatever it holds: a trigger may have rewritten it', async () => {
+    await killedGiving(IDS.slice(0, 2));
+    const [written, typed] = IDS;
+    const soon = dated(0.3);
+
+    const read = await landing([
+      { Id: written, Name: 'THEN', ...soon },
+      { Id: typed, Name: 'Typed', ...dated(4) },
     ]);
+
+    expect(read.stamps).toEqual({ [written]: soon.LastModifiedDate });
+  });
+
+  it('keeps one the undo deletes that was changed well after the call, though it holds what it was sent', async () => {
+    await killedGiving(IDS.slice(0, 2));
+    const [given, again] = IDS;
+
+    const read = await landing(
+      [
+        { Id: given, Name: 'Then', ...dated(4) },
+        { Id: again, Name: 'Then', ...dated(4) },
+      ],
+      [again],
+    );
+
+    expect(read.stamps).toEqual({ [given]: dated(4).LastModifiedDate });
+    expect(read.notes).toEqual([`1 Account ${TAKEN}`, `1 Account ${KEPT}`]);
+  });
+
+  it('counts once a record two such calls were sent, as the call that wrote it last', async () => {
+    await killedGiving(IDS.slice(0, 1));
+    machine = SENT + 5 * 60_000;
+    await journal.close();
+    journal = await begun();
+    await killedGiving(IDS.slice(0, 1));
+    const [again] = IDS;
+
+    const read = await landing([{ Id: again, Name: 'THEN', ...dated(5.3) }]);
+
+    expect(read.stamps).toEqual({ [again]: dated(5.3).LastModifiedDate });
+    expect(read.notes).toEqual([`1 Account ${TAKEN}`]);
+  });
+
+  it('takes of an undelete what the org brought back moments after it went, and no edit made later', async () => {
+    const plan = [{ objectApiName: 'Account', ids: ACCOUNTS }];
+    writing(async () => []);
+    await new Promise<void>((went) => {
+      const undelete = journal.bringingBack(plan, () => {
+        went();
+        return new Promise(() => undefined);
+      });
+      void undelete(ACCOUNTS);
+    });
+    const [back, edited] = ACCOUNTS;
+    const soon = dated(0.3);
+
+    const read = await landing(
+      [
+        { Id: back, ...soon },
+        { Id: edited, ...dated(4) },
+      ],
+      ACCOUNTS,
+    );
+
+    expect(read.stamps).toEqual({ [back]: soon.LastModifiedDate });
+    expect(read.notes).toEqual([`1 Account ${TAKEN}`, `1 Account ${KEPT}`]);
   });
 
   it('asks the org nothing of a rewind whose every call was answered, nor of a delete', async () => {
@@ -341,7 +438,7 @@ describe('landedLate', () => {
     await killedDuring((org) => org.destroy('Account', ACCOUNTS));
 
     const { org } = asked(12 * 60_000, { query });
-    expect(await landedLate(org as never, await journal.facts())).toEqual({
+    expect(await landedLate(org as never, await journal.facts(), () => false)).toEqual({
       stamps: {},
       notes: [],
     });
