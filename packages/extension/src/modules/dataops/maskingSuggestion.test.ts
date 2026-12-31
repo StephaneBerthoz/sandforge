@@ -65,6 +65,14 @@ describe('suggestMaskingRule', () => {
     });
   });
 
+  it('writes a number over a phone in the mode everything, where the shape alone is one for all', () => {
+    for (const phone of [field('OtherPhone', 'phone'), field('Tel__c', 'string')]) {
+      expect(suggestMaskingRule(found(phone, 'phone'), true), phone.name).toEqual({
+        ruleType: 'fake',
+      });
+    }
+  });
+
   it('reads a text named for a phone or an email address in the languages the product speaks', () => {
     for (const name of ['Telefono__c', 'Handynummer__c', 'Celular__c', 'Cellulare__c']) {
       expect(suggestMaskingRule(found(field(name, 'string'), 'phone')), name).toEqual({

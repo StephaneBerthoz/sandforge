@@ -19,6 +19,11 @@ const FIELDS: Readonly<Record<string, readonly CompanyField[]>> = {
     ID,
     field('FirstName', 'string', 40),
     field('LastName', 'string', 80, { nillable: false }),
+    field('Phone', 'phone', 40),
+    field('MobilePhone', 'phone', 40),
+    field('OtherPhone', 'phone', 40),
+    field('Second_Phone__c', 'phone', 40),
+    field('Phone_Backup__c', 'string', 40),
     field('Email', 'email', 80),
     field('Contact_Email__c', 'string', 24),
     field('Second_Email__c', 'string', 28),
@@ -82,3 +87,68 @@ describe.each(ENGINES)('the address a short field takes, written by $engine', ({
     for (const { Id } of contacts) expect(of(written, Id, 'Code_Email__c')).not.toMatch(/@/);
   });
 });
+
+/** The two contacts of one switchboard, each with a mobile of their own. */
+const COLLEAGUES: CompanyRow[] = [
+  {
+    Id: id('Contact', 1),
+    FirstName: 'Imogen',
+    LastName: 'Tresilian',
+    Phone: '01 98 76 54 32',
+    MobilePhone: '06 12 34 56 78',
+    OtherPhone: '+33 1 97 65 43 21',
+    Second_Phone__c: '0198765431',
+    Phone_Backup__c: '01.98.76.54.30',
+  },
+  {
+    Id: id('Contact', 2),
+    FirstName: 'Robert',
+    LastName: 'Kesselring',
+    Phone: '01 98 76 54 32',
+    MobilePhone: '07 98 11 22 33',
+    OtherPhone: 'ask for Mrs Quill',
+  },
+];
+
+const PHONES = ['Phone', 'MobilePhone', 'OtherPhone', 'Second_Phone__c', 'Phone_Backup__c'];
+
+describe.each(ENGINES.filter(({ engine }) => !/Sync|frozen/.test(engine)))(
+  'the phones of someone, written by $engine',
+  ({ run }) => {
+    it('are fictional ones in the layout of theirs, two for two and one for one two people share', async () => {
+      const written = await run(new Org(worldOf(COLLEAGUES)), EVERY_OBJECT);
+      const [first, second] = COLLEAGUES.map(({ Id }) =>
+        Object.fromEntries(PHONES.map((name) => [name, of(written, Id, name)])),
+      );
+
+      expect(first).toEqual({
+        Phone: expect.stringMatching(/^06 39 98 \d\d \d\d$/),
+        MobilePhone: expect.stringMatching(/^06 39 98 \d\d \d\d$/),
+        OtherPhone: expect.stringMatching(/^\+33 6 39 98 \d\d \d\d$/),
+        Second_Phone__c: expect.stringMatching(/^063998\d{4}$/),
+        Phone_Backup__c: expect.stringMatching(/^06\.39\.98\.\d\d\.\d\d$/),
+      });
+      expect(new Set(Object.values(first).map((number) => number.slice(-5))).size).toBe(5);
+      expect(second.Phone).toBe(first.Phone);
+      expect(second.MobilePhone).toMatch(/^06 39 98 \d\d \d\d$/);
+      expect(second.MobilePhone).not.toBe(first.MobilePhone);
+      // No word typed beside a number, or in place of one, is copied.
+      expect(second.OtherPhone).toMatch(/^\+3363998\d{4}$/);
+    });
+  },
+);
+
+describe.each(ENGINES.filter(({ engine }) => /Autopilot|in place/.test(engine)))(
+  'the phones of someone, written again by $engine under the same key',
+  ({ run }) => {
+    it('are the same ones', async () => {
+      const [one, two] = [
+        await run(new Org(worldOf(COLLEAGUES)), EVERY_OBJECT),
+        await run(new Org(worldOf(COLLEAGUES)), EVERY_OBJECT),
+      ];
+      for (const { Id } of COLLEAGUES) {
+        for (const name of PHONES) expect(of(two, Id, name)).toBe(of(one, Id, name));
+      }
+    });
+  },
+);

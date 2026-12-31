@@ -157,8 +157,15 @@ function fakeOrMask(length: number | undefined): SuggestedMaskingRule {
  *
  * @param found - A field the detector (or the org's classification) names,
  *   with its describe.
+ * @param everything - The rule is one of a run in the mode `everything`, which
+ *   writes a number of its own for each it reads, in the layout of that one
+ *   (`fictionalNumbers.ts`): the shape alone, `00 00 00 00 00`, is one value
+ *   for everyone.
  */
-export function suggestMaskingRule(found: PersonalDataField): SuggestedMaskingRule | undefined {
+export function suggestMaskingRule(
+  found: PersonalDataField,
+  everything = false,
+): SuggestedMaskingRule | undefined {
   const { field, pattern } = found;
   if (field.updateable !== true || field.calculated === true || field.autoNumber === true) {
     return undefined;
@@ -222,7 +229,7 @@ export function suggestMaskingRule(found: PersonalDataField): SuggestedMaskingRu
     return { ruleType: 'fake' };
   }
   if (contactPoint === 'phone' || /^(?:phone|mobile_phone)/.test(pattern)) {
-    return { ruleType: 'preserve_format' };
+    return { ruleType: everything ? 'fake' : 'preserve_format' };
   }
   if (IDENTIFIER.test(pattern)) {
     return length !== undefined && length < HASH_LENGTH

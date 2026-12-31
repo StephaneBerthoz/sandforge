@@ -354,13 +354,13 @@ import {
   orgReasonCode,
   tooHeavyToRead,
 } from '../../modules/dataops/countRefusal.js';
+import { FictionalNumbers } from '../../modules/dataops/fictionalNumbers.js';
 import { holdsNothingToMask, type LeftBeforeReads } from '../../modules/dataops/leftBefore.js';
 import { noteTextsCut, textsCutSentence } from '../../modules/dataops/textsCut.js';
 import { LateRecords } from '../../modules/dataops/lateRecords.js';
 import {
   MaskedContactPoints,
   contactPointsSentence,
-  FictionalNumbers,
   rulesOfRefusals,
   type UpdateAnswer,
 } from '../../modules/dataops/maskedContactPoints.js';

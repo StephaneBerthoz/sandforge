@@ -14,7 +14,6 @@ import { join } from 'node:path';
 import { expect, vi } from 'vitest';
 import type {
   ApiName,
-  DataOpsAnonymizationRule,
   ExecutionPlan,
   ForgeGraph,
   ForgeGraphNode,
@@ -37,6 +36,7 @@ import { readReplayAnnex } from '../modules/checkpoint/replay/replayAnnex.js';
 import { AnonymizationEngine } from '../modules/dataops/AnonymizationEngine.js';
 import { planAutomaticTemplate } from '../modules/dataops/automaticTemplate.js';
 import { personalFieldsOfMode } from '../modules/dataops/everyPersonalField.js';
+import { takesOf, type RuleOnItsField } from '../modules/dataops/fieldTakes.js';
 import { PeopleOfTheRows, textsFirst } from '../modules/dataops/peopleOfTheRows.js';
 import { ForgeExecutor, type ForgeExecutorDeps } from '../modules/forge/ForgeExecutor.js';
 import { runAnonymization } from '../modules/forge/ForgeAnonymizer.js';
@@ -463,14 +463,18 @@ async function automaticRules(org: Org, objects: readonly string[]) {
 
 async function inPlace(org: Org, objects: readonly string[]): Promise<Written> {
   const rules = await automaticRules(org, objects);
-  const rulesOf = (name: string): DataOpsAnonymizationRule[] =>
+  // Each told what its field takes, as a run tells it.
+  const rulesOf = (name: string): RuleOnItsField[] =>
     rules
       .filter(({ fieldPattern }) => fieldPattern.startsWith(`${name}.`))
       .map(({ fieldPattern, ruleType, config = {} }) => ({
         objectApiName: name,
         fieldApiName: fieldPattern.slice(name.length + 1),
-        method: ruleType as DataOpsAnonymizationRule['method'],
+        method: ruleType as RuleOnItsField['method'],
         config,
+        ...takesOf(
+          org.world.fields[name].find((of) => `${name}.${of.name}` === fieldPattern) ?? {},
+        ),
       }));
   const engine = new AnonymizationEngine(undefined, 'the key of a run', true);
   const order = textsFirst(objects, (name) =>

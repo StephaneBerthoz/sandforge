@@ -37,13 +37,11 @@ import {
   saveErrorDetail,
   type SaveErrorDetail,
 } from '../../core/common/existingRecordMatch.js';
-import {
-  ContactPointNeutralizer,
-  isFictionalNumber,
-} from '../forge/stages/ContactPointNeutralizer.js';
+import { isFictionalNumber } from '../forge/stages/ContactPointNeutralizer.js';
 import { drawnContactPointOf, otherFormsOf } from '../forge/stages/contactPointForms.js';
 import type { FieldOfARefusal, RowsQuery } from '../forge/stages/refusalReads.js';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
+import { FictionalNumbers } from './fictionalNumbers.js';
 import { firstNamed } from './heldBySnapshot.js';
 import type { MaskedValues, MaskedValuesOfABatch, PointsOfARow } from './maskedValues.js';
 import { noteValues } from './maskedValueWords.js';
@@ -469,8 +467,8 @@ export class MaskedContactPoints {
   private formsOf(field: string, masked: unknown, original: unknown): string[] {
     const point = this.points.get(field);
     if (!point || typeof original !== 'string') return [];
-    const first = point.kind === 'phone' ? this.numberFor(original, point) : undefined;
     const sent = typeof masked === 'string' ? masked : undefined;
+    const first = point.kind === 'phone' ? this.numberFor(original, point, sent) : undefined;
     const drawn = first ?? (drawnContactPointOf(sent)?.kind === point.kind ? sent : undefined);
     const start =
       drawn ?? (point.kind === 'email' ? this.addressFor(original, point.maxLength) : undefined);
@@ -480,12 +478,15 @@ export class MaskedContactPoints {
     );
   }
 
+  /** The number a phone is tried under: the one it was sent with, when that is a fictional one. */
   private numberFor(
     original: string,
     { maxLength }: Pick<MaskedPoint, 'maxLength'>,
+    sent?: string,
   ): string | undefined {
+    if (sent !== undefined && isFictionalNumber(sent)) return sent;
     if (digitsOf(original) === '') return undefined;
-    return this.numbers.numberFor(original, maxLength);
+    return this.numbers.over(original, maxLength);
   }
 
   /** An address of the domain no mail reaches, the same for the same address throughout the run. */
@@ -586,53 +587,6 @@ function refusalOf(fields: string, details: readonly SaveErrorDetail[]): string 
 /** 1 for the form that cured the refusal before, 0 for any other step. */
 function first({ form }: Step, { cure }: Known): number {
   return form !== undefined && form === cure ? 1 : 0;
-}
-
-/**
- * The fictional numbers of a run, the same for the same number, drawn with a
- * key of their own derived from the run's. The range holds ten thousand of
- * them, and a run masks more contacts than that: once each is given, the range
- * is gone through again, so that two records may hold one number rather than
- * none, which a rule may refuse.
- */
-export class FictionalNumbers {
-  /** One per time the range is gone through. */
-  private readonly rounds: ContactPointNeutralizer[] = [];
-
-  constructor(private readonly key: string) {}
-
-  /** Nothing when none fits the field. */
-  numberFor(original: string, maxLength?: number): string | undefined {
-    for (const round of this.rounds) {
-      const number = drawnIn(round, original, maxLength);
-      if (number !== null) return number;
-    }
-    const round = new ContactPointNeutralizer(
-      createHmac('sha256', this.key)
-        .update(`fictional numbers ${this.rounds.length}`)
-        .digest('hex'),
-    );
-    const number = drawnIn(round, original, maxLength);
-    if (number === null) return undefined;
-    this.rounds.push(round);
-    return number;
-  }
-}
-
-/**
- * A number drawn for `original`. One of the range already, as an earlier
- * masking leaves it, comes back from the draw as it is, which would read as a
- * record left unmasked: it is taken, then another is drawn, from the same
- * number moved out of the range by its ninth digit from the end.
- */
-function drawnIn(
-  round: ContactPointNeutralizer,
-  original: string,
-  maxLength?: number,
-): string | null {
-  const itself = round.phone(original, maxLength);
-  if (!isFictionalNumber(original)) return itself;
-  return round.phone(original.replace(/\d(?=(?:\D*\d){8}\D*$)/, '1'), maxLength);
 }
 
 /** Add to an object's tally what a batch came to. */

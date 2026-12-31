@@ -722,12 +722,21 @@ export class AnonymizationEngine {
     const registry = this.registryFor(rule);
     const persona = registry.getPersona(personaKey, names, this.ahead);
     const personaField = personaPartIn(rule, this.everything);
-    const { addresses } = registry;
+    const { addresses, numbers } = registry;
     if (personaField === 'email') {
       const drawn = undeliverable(persona.email);
       return typeof value === 'string' && value.trim() !== ''
         ? addresses.own(value, personaKey, drawn)
         : drawn;
+    }
+    const text = String(value ?? '');
+    const numberIn = this.everything ? this.phoneHeldBy(rule, personaField) : undefined;
+    if (numberIn !== undefined && text.trim() !== '') {
+      const number =
+        numberIn === 'field'
+          ? numbers.over(text, maxLength, rule.takes?.unique)
+          : numbers.overEach(text, maxLength);
+      if (number !== undefined) return number;
     }
     if (personaField) {
       return registry.valueOver(persona, personaField, value);
@@ -735,7 +744,6 @@ export class AnonymizationEngine {
     // Unmapped field: a fixed-width opaque token, so nothing about the original
     // — its length least of all — survives in the shape of the replacement.
     const token = this.keyedDigest(`${rule.fieldApiName}:${personaKey}`, rule).slice(0, 8);
-    const text = String(value ?? '');
     // An address in a field the persona does not name — a second email field,
     // a custom one — is replaced by an address, as a hash replaces it: an Email
     // field takes an address or nothing, and refuses the whole record over
@@ -753,6 +761,16 @@ export class AnonymizationEngine {
       if (numbers !== undefined && numbers !== '') return numbers;
     }
     return `fake_${token}`;
+  }
+
+  /** Where the field of a rule holds phone numbers: alone in it, or in a text its name gives to one. */
+  private phoneHeldBy(
+    { fieldApiName, takes }: RuleOnItsField,
+    part: PersonaPart | undefined,
+  ): 'field' | 'text' | undefined {
+    if (part === 'phone' || takes?.type === 'phone') return 'field';
+    if (part !== undefined) return undefined;
+    return contactPointOf(fieldApiName, 'string') === 'phone' ? 'text' : undefined;
   }
 
   /** A number of the range kept for fiction, the same for the same digits. */

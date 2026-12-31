@@ -21,6 +21,7 @@ import {
 } from '../../core/common/contactPointLists.js';
 import { holdsLetterOrDigit, readsAs, redrawn } from '../../core/common/redrawnText.js';
 import { namesSomeoneWhole } from '../dataops/everyPersonalField.js';
+import { FictionalNumbers } from '../dataops/fictionalNumbers.js';
 import type { PersonNamePart } from '../dataops/personNameParts.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { isNumberOfASender, NumbersOfPeople } from '../dataops/numbersOfPeople.js';
@@ -425,6 +426,9 @@ export class PersonaRegistry {
    */
   readonly addresses: AddressBook;
 
+  /** The fictional numbers given to those of the source, by the run that writes them ({@link SmartAnonymizer.keepsLayouts}). */
+  numbers: FictionalNumbers;
+
   /**
    * @param key - HMAC key for choosing a record's persona. When omitted, a
    *   random per-instance key is generated: a record keeps its persona for the
@@ -434,6 +438,7 @@ export class PersonaRegistry {
   constructor(key?: string) {
     this.key = key ?? randomBytes(32).toString('hex');
     this.addresses = new AddressBook(this.key);
+    this.numbers = new FictionalNumbers(this.key);
   }
 
   private readonly cities = [
@@ -665,6 +670,7 @@ export class PersonaRegistry {
     this.timesGiven.fill(0);
     this.ahead.clear();
     this.addresses.clear();
+    this.numbers = new FictionalNumbers(this.key);
   }
 
   /**
@@ -746,6 +752,13 @@ export class SmartAnonymizer {
 
   /** What the people of the run were given for their numbers. */
   private readonly numbers = new NumbersOfPeople();
+
+  /**
+   * Whether `fake` writes over each number one of its own, in its layout
+   * (`FictionalNumbers`), as a run that anonymizes everything asks. Without
+   * it, a phone takes the persona's, one for all those of a record.
+   */
+  keepsLayouts = false;
 
   /**
    * @param personaRegistry - Shared registry for cross-object coherent fakes.
@@ -937,6 +950,8 @@ export class SmartAnonymizer {
     if (fieldType?.toLowerCase() === 'email') {
       return this.addressOver(rule, value, recordId, names);
     }
+    const inItsLayout = this.inItsLayout(rule, value, holds);
+    if (inItsLayout !== undefined) return inItsLayout;
     // One the org holds unique takes a value of its record's, as any other.
     if (rule.unique === true || fieldType?.toLowerCase() === 'phone') return whole();
     if (holds === 'phone') {
@@ -952,6 +967,19 @@ export class SmartAnonymizer {
       takes: unreachableLength,
     });
     return list === '' ? whole() : list;
+  }
+
+  /** The numbers made up over those of a field that holds some, each in the layout of its own. */
+  private inItsLayout(
+    { method, fieldType, fieldLength, unique }: AnonymizationRule,
+    value: string,
+    holds: 'email' | 'phone',
+  ): string | undefined {
+    if (!this.keepsLayouts || method !== 'fake' || holds !== 'phone') return undefined;
+    const { numbers } = this.personaRegistry;
+    return fieldType?.toLowerCase() === 'phone'
+      ? numbers.over(value, fieldLength, unique)
+      : numbers.overEach(value, fieldLength);
   }
 
   /** What takes the place of one address: the same wherever the run meets it (`AddressBook`). */

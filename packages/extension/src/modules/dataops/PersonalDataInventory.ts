@@ -207,7 +207,8 @@ async function inventoryObject(
       const values = sample.map((record) => record[d.field.name]);
       const pattern = d.detectedBy === 'content' ? d.pattern : undefined;
       // On an object the user may not edit, a rule would have the run refused.
-      const suggestedRule = described.updateable === false ? undefined : suggestMaskingRule(d);
+      const suggestedRule =
+        described.updateable === false ? undefined : suggestMaskingRule(d, everything);
       return {
         fieldApiName: d.field.name,
         label: d.field.label,

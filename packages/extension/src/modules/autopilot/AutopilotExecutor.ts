@@ -2123,6 +2123,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     this.contactPoints =
       options.keepContactPoints === true ? undefined : new ContactPointNeutralizer();
     this.oneLineTexts = undefined;
+    this.deps.anonymizer.keepsLayouts = everything;
     const { querySource } = this.deps;
     this.readMasked =
       options.sourceDescribes && querySource

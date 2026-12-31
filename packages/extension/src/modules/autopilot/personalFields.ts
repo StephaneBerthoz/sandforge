@@ -164,19 +164,22 @@ export function everythingMethodOf(
     'name' | 'label' | 'type' | 'nillable' | 'createable'
   >,
 ): AnonymizationMethod {
-  const rule = suggestMaskingRule({
-    field: {
-      name: field.name,
-      label: field.label,
-      type: field.type,
-      nillable: field.nillable,
-      updateable: field.createable,
+  const rule = suggestMaskingRule(
+    {
+      field: {
+        name: field.name,
+        label: field.label,
+        type: field.type,
+        nillable: field.nillable,
+        updateable: field.createable,
+      },
+      classification: 'PII',
+      detectedBy: 'name',
+      pattern: kind,
+      ...(isPersonalNumber(kind) ? { personalNumber: true as const } : {}),
     },
-    classification: 'PII',
-    detectedBy: 'name',
-    pattern: kind,
-    ...(isPersonalNumber(kind) ? { personalNumber: true as const } : {}),
-  });
+    true,
+  );
   switch (rule?.ruleType) {
     case 'fake':
     case 'mask':

@@ -835,8 +835,8 @@ mask:
   can refuse what the template writes, `********6789` or a made-up address,
   and with it the whole record, which kept its name and its address. A record
   refused for its phone or its email is sent again: the phone as a number kept
-  for fiction, in the layout of the one it replaces, then in up to three other
-  layouts; the email as an address that reaches nobody, then the same under
+  for fiction, in the layout of the one it replaces, which **Recognized personal
+  fields** writes at once, then in up to three other layouts; the email as an address that reaches nobody, then the same under
   `.test`. When the org refuses each of them, the field is emptied, if it may
   be empty, and the rest of the record is masked. Once a layout is refused on
   200 records and the org took no other number for them, the run tries that
@@ -1836,7 +1836,9 @@ mask:
   card or a bank account number held in a Number field ([which
   fields](../forge-reference.md#recognized-personal-fields)). Each field gets the
   method the product gives a personal field, the one a template drawn from the
-  org gives it: a name, an email or an address made up, a postal code kept to
+  org gives it: a name, an email or an address made up, each phone number a
+  fictional one in the layout of its own, `06 39 98 XX XX` for `01 98 76 54 32`,
+  where a template drawn from the org writes the shape alone, a postal code kept to
   its first two characters, a state, a country, a date or a number emptied, a
   person's number in a Number field made up, or emptied where the org takes each
   value once and does not require one, an identifier hashed, a long text
