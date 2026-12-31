@@ -25,6 +25,56 @@ describe('withoutItsStatement', () => {
     );
   });
 
+  const column = (field: string, object: string): string =>
+    `No such column '${field}' on entity '${object}'.`;
+
+  it.each([
+    [
+      'of two objects that both quote one',
+      `Not read: Account (${quoted('INVALID_FIELD', column('A__c', 'Account'))}), ` +
+        `Contact (${quoted('INVALID_FIELD', column('B__c', 'Contact'))}). Nothing was written.`,
+      `Not read: Account (INVALID_FIELD: ${column('A__c', 'Account')}), ` +
+        `Contact (INVALID_FIELD: ${column('B__c', 'Contact')}). Nothing was written.`,
+    ],
+    [
+      'of an object that quotes none, before one that does',
+      'Account (REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.), ' +
+        `Contact (${quoted('INVALID_FIELD', column('B__c', 'Contact'))})`,
+      'Account (REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.), ' +
+        `Contact (INVALID_FIELD: ${column('B__c', 'Contact')})`,
+    ],
+    [
+      'of three, the last quoting none',
+      [
+        quoted('INVALID_FIELD', column('A__c', 'Account')),
+        quoted('MALFORMED_QUERY', "unexpected token: 'x'"),
+        'QUERY_TIMEOUT: too long',
+      ].join('; '),
+      `INVALID_FIELD: ${column('A__c', 'Account')}; MALFORMED_QUERY: unexpected token: 'x'; ` +
+        'QUERY_TIMEOUT: too long',
+    ],
+    [
+      'of two that came without their code',
+      `Account (\nSELECT A__c FROM Account\n ^\nERROR at Row:1:Column:8\n${column('A__c', 'Account')}), ` +
+        `Contact (\nFROM Contact WHERE Id IN ('x')\n ^\nERROR at Row:1:Column:8\n${column('B__c', 'Contact')})`,
+      `Account (${column('A__c', 'Account')}), Contact (${column('B__c', 'Contact')})`,
+    ],
+  ])('takes out every statement, and gives each its own reason: %s', (_label, said, kept) => {
+    expect(withoutItsStatement(said)).toBe(kept);
+    expect(withoutItsStatement(said.replace(/\s+/g, ' '))).toBe(kept);
+  });
+
+  it.each([
+    ['a date the statement compares with', 'CreatedDate = THIS_MONTH AND Bad__c = 1'],
+    ['a number of days', 'CreatedDate > LAST_N_DAYS:30 AND Bad__c = 1'],
+    ['a value that reads as a code', "Name = 'see ERR_CODE: 7' AND Bad__c = 1"],
+  ])('takes no word of the statement for the code of the refusal: %s', (_label, where) => {
+    const said =
+      `Reading Lead: INVALID_FIELD: \nSELECT Id FROM Lead WHERE ${where}\n   ^\n` +
+      'ERROR at Row:1:Column:40\nNo such column.';
+    expect(withoutItsStatement(said)).toBe('Reading Lead: INVALID_FIELD: No such column.');
+  });
+
   it('leaves a refusal that quotes none as it is', () => {
     for (const said of ['QUERY_TIMEOUT: too long', 'No access to Chatter.']) {
       expect(withoutItsStatement(said)).toBe(said);
