@@ -324,6 +324,7 @@ describe('ForgeWholeOrgDryRunResult', () => {
           heldBack: [],
           leftToThePlatform: [
             { objectApiName: 'FeedItem', rows: 7 },
+            { objectApiName: 'FeedComment', rows: 2, through: 'FeedItemId' },
             { objectApiName: 'EmailMessageRelation', rows: 9 },
             { objectApiName: 'EmailMessageRelation', rows: 1, untied: 'address' },
           ],
@@ -333,6 +334,9 @@ describe('ForgeWholeOrgDryRunResult', () => {
 
     expect(screen.getByTestId('forge-whole-org-dry-run-left-to-salesforce').textContent).toBe(
       '16 records of FeedItem, EmailMessageRelation, which Salesforce writes itself',
+    );
+    expect(screen.getByTestId('forge-whole-org-dry-run-left-with-theirs').textContent).toBe(
+      '2 records of FeedComment, each tied to a record Salesforce writes itself',
     );
     expect(
       screen.getByTestId('forge-whole-org-dry-run-relations-without-address').textContent,

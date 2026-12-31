@@ -96,6 +96,30 @@ describe('the rows a clone leaves to the platform, at its gate', () => {
     expect(requests).toBe(2);
   });
 
+  it('are, with the tracked changes, the comments on them, where the run copies both', async () => {
+    const answers = [
+      ["Type = 'TrackedChange')", 2],
+      ["Type = 'TrackedChange'", 7],
+    ] as const;
+    const { objects, asked } = await counted(
+      [table('FeedItem', 12), table('FeedComment', 5)],
+      answers,
+    );
+    const alone = await counted([table('FeedComment', 5)], answers);
+
+    expect(objects[1]).toEqual(
+      table('FeedComment', 3, {
+        leftOut: { leftToThePlatform: [{ rows: 2, through: 'FeedItemId' }] },
+      }),
+    );
+    expect(asked[1]).toBe(
+      'SELECT COUNT() FROM FeedComment WHERE ' +
+        "FeedItemId IN (SELECT Id FROM FeedItem WHERE Type = 'TrackedChange')",
+    );
+    expect(alone.objects).toEqual([table('FeedComment', 5)]);
+    expect(alone.requests).toBe(0);
+  });
+
   it('are counted as the run reads the table: under its filter, and past the record a run before it stopped at', async () => {
     const lastId = '0D5000000000001AAA';
     const { asked } = await counted([table('FeedItem', 12)], [], {
@@ -208,6 +232,9 @@ describe('the rows a clone leaves to the platform, at its gate', () => {
     expect(said('EmailMessageRelation', 3)).toBe(
       "3 email relations left out: the platform writes them itself, from the email's addresses",
     );
+    expect(
+      leftAtTheGateWords({ objectApiName: 'FeedComment', rows: 2, through: 'FeedItemId' }),
+    ).toBe('2 left out: FeedItemId names a tracked change, which the platform writes itself');
     expect(said('EmailMessageRelation', 2, 'target')).toContain('no match was found in the target');
     expect(said('EmailMessageRelation', 2, 'address')).toContain('does not hold their address');
   });

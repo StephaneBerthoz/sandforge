@@ -1520,6 +1520,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
           series: [{ objectApiName: 'Task', rows: 1 }],
           leftToThePlatform: [
             { objectApiName: 'FeedItem', rows: 7 },
+            { objectApiName: 'FeedComment', rows: 2, through: 'FeedItemId' },
             { objectApiName: 'EmailMessageRelation', rows: 2, untied: 'address' },
             { objectApiName: 'EmailMessageRelation', rows: 1, untied: 'target' },
           ],
@@ -1542,6 +1543,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'Not counted: Event, 5 records, copies of an event in the calendars of the users it invites. The run invites no user in the target: to invite them, clone EventRelation with the events, and keep the same owners.',
       'Not counted: Task, 1 record of a series, whose occurrences the run writes on their own: Salesforce would make them a second time.',
       'Not counted: FeedItem, 7 records the platform writes itself: the run does not send them.',
+      'Not counted: FeedComment, 2 records whose FeedItemId names a record the platform writes itself: the run does not send them.',
       'Not counted: EmailMessageRelation, 2 records whose email goes in without their address: the run does not send them.',
       'Not counted: EmailMessageRelation, 1 record tied to a contact, a lead or a user with no match in the target: the run does not send them.',
       'That is more than 2,000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',

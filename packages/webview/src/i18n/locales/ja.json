@@ -8329,6 +8329,8 @@
       "seriesRows_other": "{{objects}} の {{formatted}} 件のレコード (定期シリーズ): 各回は個別に書き込まれ、シリーズを書き込むと Salesforce が各回をもう一度作成するため、除外します",
       "leftToSalesforce": "Salesforce に任せるレコード",
       "leftToSalesforceRows_other": "{{objects}} の {{formatted}} 件のレコード: Salesforce が自ら書き込みます",
+      "leftWithTheirs": "Salesforce のレコードとともに対象外",
+      "leftWithTheirsRows_other": "{{objects}} の {{formatted}} 件のレコード: それぞれ Salesforce が自ら書き込むレコードに関連付けられています",
       "relationsWithoutAddress": "送信しないメールのリレーション",
       "relationsWithoutAddressRows_other": "メールのリレーション {{formatted}} 件: メールがそのアドレスなしで書き込まれます",
       "relationsMayBeUntied": "送信しない可能性のあるメールのリレーション",

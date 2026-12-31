@@ -382,11 +382,16 @@ export interface WriteConfirmation {
     currencyReplaced?: Array<{ objectApiName: string; rows: number }>;
     eventCopies?: EventCopiesLeftOut[];
     series?: Array<{ objectApiName: string; rows: number }>;
-    /** Rows left to the platform and never sent; of the relations of emails, what was missing to tie them. */
+    /**
+     * Rows left to the platform and never sent: of the relations of emails,
+     * what was missing to tie them, and of what hangs from a row it writes
+     * itself, the lookup that names it.
+     */
     leftToThePlatform?: Array<{
       objectApiName: string;
       rows: number;
       untied?: EmailRelationMissing;
+      through?: string;
     }>;
   };
   /**

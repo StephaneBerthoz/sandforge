@@ -1204,11 +1204,16 @@ export interface ForgeWholeOrgDryRun {
       eventCopies?: EventCopiesLeftOut[];
       /** Series of events or tasks, written as their occurrences, and what hangs from one. */
       series?: Array<{ objectApiName: string; rows: number }>;
-      /** Rows left to the platform and never sent; of the relations of emails, what was missing to tie them. */
+      /**
+       * Rows left to the platform and never sent: of the relations of emails,
+       * what was missing to tie them, and of what hangs from a row it writes
+       * itself, the lookup that names it.
+       */
       leftToThePlatform?: Array<{
         objectApiName: string;
         rows: number;
         untied?: EmailRelationMissing;
+        through?: string;
       }>;
     };
   };

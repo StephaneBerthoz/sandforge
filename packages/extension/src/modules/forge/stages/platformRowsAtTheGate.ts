@@ -3,7 +3,7 @@
  * to the platform: the relations of emails it cannot tie, and, of a run that
  * counts its tables before it reads one, those the platform writes itself — a
  * tracked change, the relation of a task or of an event to its what, the
- * relation of an email by address alone.
+ * relation of an email by address alone — and the comments on a tracked change.
  *
  * Counted among the records to write, they were in the total of a dry run, in
  * the question before a run, in `--max-total` and in the target's storage,
@@ -32,6 +32,7 @@ import {
   EMAIL_MESSAGE,
   LEAD,
   PLATFORM_WRITTEN_ROWS,
+  hangingFromThePlatforms,
   leftToThePlatformNote,
   platformRowsCondition,
   type LeftToThePlatform,
@@ -56,6 +57,8 @@ export interface RowsLeftAtTheGate {
   readonly rows: number;
   /** Of the relations of emails, what is missing to tie them: none of those the platform writes itself. */
   readonly untied?: EmailRelationMissing;
+  /** Of rows that hang from one the platform writes itself, the lookup that names it. */
+  readonly through?: string;
   /** Of rows in hand, the rows: the run asks the target of them before it leaves them out. */
   readonly read?: readonly Row[];
 }
@@ -66,12 +69,19 @@ export interface LeftAtTheGate {
 }
 
 /** The same, of a plan of what a run writes. */
-export interface LeftOfThePlan extends Pick<RowsLeftAtTheGate, 'rows' | 'untied'> {
+export interface LeftOfThePlan extends Pick<RowsLeftAtTheGate, 'rows' | 'untied' | 'through'> {
   objectApiName: string;
 }
 
 /** What the command line says of them after their object. */
-export function leftAtTheGateWords({ objectApiName, rows, untied }: LeftOfThePlan): string {
+export function leftAtTheGateWords({
+  objectApiName,
+  rows,
+  untied,
+  through,
+}: LeftOfThePlan): string {
+  const hanging = through === undefined ? undefined : hangingFromThePlatforms(objectApiName);
+  if (hanging) return leftToThePlatformNote(rows, hanging.why);
   const [own] = PLATFORM_WRITTEN_ROWS[objectApiName] ?? [];
   const why: LeftToThePlatform =
     untied !== undefined || own === undefined
@@ -373,7 +383,10 @@ export async function platformRowsOfTheTables(
   let requests = 0;
   for (const object of objects) {
     const { objectApiName } = object;
-    const own = platformRowsCondition(objectApiName);
+    const hanging = hangingFromThePlatforms(objectApiName);
+    // Left out with what they hang from, where the run copies it too.
+    const theirs = objects.some((each) => each.objectApiName === hanging?.parent);
+    const own = platformRowsCondition(objectApiName) ?? (theirs ? hanging?.condition : undefined);
     if (own === undefined || object.counted.rows <= 0 || readInPart.has(objectApiName)) continue;
     // A sample's plan told those of a task or of an event, drawn with them.
     if ((object.leftOut?.byThePlatform ?? 0) > 0) continue;
@@ -411,12 +424,15 @@ export async function platformRowsOfTheTables(
     };
     const { withoutParent = 0, noParentInSource = 0, outsideFilter = 0 } = object.leftOut ?? {};
     let heldAlready = withoutParent + noParentInSource + outsideFilter;
-    const leave = (counted: number, untied?: EmailRelationMissing): void => {
+    const leave = (
+      counted: number,
+      why: Pick<RowsLeftAtTheGate, 'untied' | 'through'> = {},
+    ): void => {
       const rows = Math.min(Math.max(0, counted - heldAlready), object.counted.rows);
       heldAlready = Math.max(0, heldAlready - counted);
       if (rows === 0) return;
       object.counted = { ...object.counted, rows: object.counted.rows - rows };
-      object.leftOut = withLeft(object, [{ rows, ...(untied ? { untied } : {}) }]).leftOut;
+      object.leftOut = withLeft(object, [{ rows, ...why }]).leftOut;
     };
     const from =
       objectApiName === EMAIL_RELATION ? await writtenFrom(EMAIL_RELATION, run, orgs) : undefined;
@@ -425,7 +441,7 @@ export async function platformRowsOfTheTables(
       leave(object.counted.rows + heldAlready);
       continue;
     }
-    leave(await count(own));
+    leave(await count(own), hanging ? { through: hanging.why.through } : {});
     if (objectApiName !== EMAIL_RELATION || object.counted.rows === 0) continue;
     const ofEmails = objects.some((each) => each.objectApiName === EMAIL_MESSAGE)
       ? await writtenFrom(EMAIL_MESSAGE, run, orgs)
@@ -433,7 +449,9 @@ export async function platformRowsOfTheTables(
     const without = ofEmails ? RECIPIENTS.filter((list) => !ofEmails.has(list)) : [];
     const tied = `${TIED_TO} != null`;
     if (without.length > 0) {
-      leave(await count(`${tied} AND RelationType IN (${quoted(without)})`), 'address');
+      leave(await count(`${tied} AND RelationType IN (${quoted(without)})`), {
+        untied: 'address',
+      });
     }
     if (object.counted.rows === 0) continue;
     const copied = [CONTACT, LEAD].filter((name) =>

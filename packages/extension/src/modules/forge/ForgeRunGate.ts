@@ -402,8 +402,9 @@ export interface WritePlanLeftOut {
   /**
    * Per object, the rows the run leaves to the platform and sends none of:
    * those it writes itself — a tracked change, the relation of an email by
-   * address alone — and the relations of emails tied to nobody (`untied`, for
-   * want of what). Absent when none.
+   * address alone —, what hangs from one (`through` which lookup), and the
+   * relations of emails tied to nobody (`untied`, for want of what). Absent
+   * when none.
    */
   leftToThePlatform?: LeftOfThePlan[];
 }
@@ -572,10 +573,11 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
   });
   const series = rowsOf('series');
   const leftToThePlatform = objects.flatMap(({ objectApiName, leftOut }): LeftOfThePlan[] =>
-    (leftOut?.leftToThePlatform ?? []).map(({ rows, untied }) => ({
+    (leftOut?.leftToThePlatform ?? []).map(({ rows, untied, through }) => ({
       objectApiName,
       rows,
       ...(untied ? { untied } : {}),
+      ...(through ? { through } : {}),
     })),
   );
   const leftEmpty = objects.flatMap(({ objectApiName, leftEmpty: empty = [] }) =>

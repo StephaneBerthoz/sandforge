@@ -684,6 +684,30 @@ export function platformRowsCondition(objectApiName: string): string | undefined
   return rule === undefined || areCopies(rule) ? undefined : ruleCondition(rule, '=');
 }
 
+/** What hangs from a row the platform writes itself, by the lookup it may not leave empty. */
+const HANGING_FROM_THEM: Readonly<Record<string, { through: string; parent: string }>> = {
+  FeedComment: { through: 'FeedItemId', parent: 'FeedItem' },
+};
+
+/**
+ * The rows of an object that hang from one the platform writes itself, the
+ * comments on a tracked change: why no copy of both sends them, and the SOQL
+ * condition that holds of them alone. None for an object no such row has.
+ */
+export function hangingFromThePlatforms(
+  objectApiName: string,
+): { parent: string; why: LeftToThePlatform; condition: string } | undefined {
+  const hanging = HANGING_FROM_THEM[objectApiName];
+  const [rows] = PLATFORM_WRITTEN_ROWS[hanging?.parent ?? ''] ?? [];
+  if (hanging === undefined || rows === undefined) return undefined;
+  const { parent, through } = hanging;
+  return {
+    parent,
+    why: { rows, through },
+    condition: `${through} IN (SELECT Id FROM ${parent} WHERE ${ruleCondition(rows, '=')})`,
+  };
+}
+
 /**
  * What a copy sends of an object, as SOQL conditions its filter is joined to
  * with AND: none of the rows the platform writes itself, and none that hang,

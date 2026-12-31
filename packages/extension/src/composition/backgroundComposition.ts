@@ -1959,7 +1959,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
-  for (const { objectApiName, rows, untied } of leftOut?.leftToThePlatform ?? []) {
+  for (const { objectApiName, rows, untied, through } of leftOut?.leftToThePlatform ?? []) {
     const counted = recordsCounted(rows);
     lines.push(
       untied === 'address'
@@ -1974,11 +1974,18 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
               objectApiName,
               counted,
             )
-          : vscode.l10n.t(
-              'Not counted: {0}, {1} the platform writes itself: the run does not send them.',
-              objectApiName,
-              counted,
-            ),
+          : through !== undefined
+            ? vscode.l10n.t(
+                'Not counted: {0}, {1} whose {2} names a record the platform writes itself: the run does not send them.',
+                objectApiName,
+                counted,
+                through,
+              )
+            : vscode.l10n.t(
+                'Not counted: {0}, {1} the platform writes itself: the run does not send them.',
+                objectApiName,
+                counted,
+              ),
     );
   }
   if (question.alreadyCopied !== undefined && question.alreadyCopied > 0) {

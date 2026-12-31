@@ -208,8 +208,8 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
       | 'series',
     ...said: [id: string, key: string, label: string]
   ) => factOf(dry.leftOut.rows?.[kind] ?? [], ...said);
-  // Left to Salesforce: what it writes itself, and the relations of emails
-  // whose address their email goes in without.
+  // Left to Salesforce: what it writes itself, what hangs from that, and the
+  // relations of emails whose address their email goes in without.
   const leftToSalesforce = dry.leftOut.rows?.leftToThePlatform ?? [];
 
   const facts: Array<{ id: string; label: string; value: string }> = [
@@ -318,10 +318,16 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
       'forgeRun.wholeOrgDryRun.series',
     ),
     ...factOf(
-      leftToSalesforce.filter(({ untied }) => untied === undefined),
+      leftToSalesforce.filter(({ untied, through }) => untied === undefined && !through),
       'left-to-salesforce',
       'forgeRun.wholeOrgDryRun.leftToSalesforceRows',
       'forgeRun.wholeOrgDryRun.leftToSalesforce',
+    ),
+    ...factOf(
+      leftToSalesforce.filter(({ through }) => through),
+      'left-with-theirs',
+      'forgeRun.wholeOrgDryRun.leftWithTheirsRows',
+      'forgeRun.wholeOrgDryRun.leftWithTheirs',
     ),
     ...factOf(
       leftToSalesforce.filter(({ untied }) => untied !== undefined),
