@@ -44,12 +44,12 @@ import {
   type KnownValue,
 } from '../dataops/textRedaction.js';
 import {
-  fieldsBesideInRecord,
+  fieldsBesideInRecords,
   isAddressPartNamed,
   type FieldsBeside,
 } from '../dataops/everyPersonalField.js';
 import { numberAsTyped } from '../dataops/madeUpNumbers.js';
-import { halvesIn } from '../dataops/personNameParts.js';
+import { halvesOfEach, type HalvesOfRow } from '../dataops/personNameParts.js';
 import { DatasetNames } from './datasetPeople.js';
 import { qualifiedRecordTypeName } from '../../core/metadata/recordTypeNames.js';
 import {
@@ -185,6 +185,9 @@ export class FrozenDatasetAnonymizer {
           .filter((f) => f.length !== undefined && f.length > 0)
           .map((f) => [f.name, f.length as number]),
       );
+      const rows = objectData.records.map((record) => record.fields);
+      const beside = fieldsBesideInRecords(objectApiName, rows);
+      const halvesOfRow = halvesOfEach(objectApiName, rows);
       const records: FrozenRecord[] = objectData.records.map((record) => {
         const fields = this.anonymizeRecordFields(
           objectData.objectApiName,
@@ -197,6 +200,8 @@ export class FrozenDatasetAnonymizer {
           own,
           phoneNumber,
           names,
+          beside,
+          halvesOfRow,
         );
         // Its record type by name, beside the label: two of the object
         // under one label — a package's and the org's own — left a load
@@ -239,6 +244,8 @@ export class FrozenDatasetAnonymizer {
    * @param own - What a unique field takes in place of a value another record was given.
    * @param phoneNumber - What a field of numbers takes in place of the phone it holds.
    * @param names - The people a redacted text may name besides the record's own.
+   * @param beside - What the fields of the object's records say together.
+   * @param halvesOfRow - The first and the last name a record of the object holds.
    */
   private anonymizeRecordFields(
     objectApiName: string,
@@ -251,6 +258,8 @@ export class FrozenDatasetAnonymizer {
     own: OwnValue,
     phoneNumber: NumberOver,
     names: DatasetNames,
+    beside: FieldsBeside,
+    halvesOfRow: HalvesOfRow,
   ): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     /** The free texts under `redact`, which go once the record's other fields are written. */
@@ -290,12 +299,12 @@ export class FrozenDatasetAnonymizer {
         out[field] = phoneNumber(field, value);
         continue;
       }
-      const halves = generator === 'fullName' ? halvesIn(objectApiName, sourceFields) : undefined;
+      const halves = generator === 'fullName' ? halvesOfRow(sourceFields) : undefined;
       const written = pseudonymizer.pseudonymize(generator, value, lengths.get(field), halves);
       out[field] = generator === 'keep' ? written : own(field, value, written);
     }
     if (redacted.length > 0) {
-      const known = knownValuesOf(objectApiName, sourceFields, out, rules);
+      const known = knownValuesOf(objectApiName, sourceFields, out, rules, beside);
       const around = names.around(sourceFields);
       for (const field of redacted) {
         out[field] = pseudonymizer.redact(sourceFields[field], known, around);
@@ -344,7 +353,7 @@ const SHORTEST_PERSONAL_VALUE = 3;
  * a rule for as the org classifies it, the detector names it or it is a part
  * of an address (`PERSONAL_BASES`), one the detector names from the source's
  * describe (`personalBySchema`), or one whose name gives it to an address,
- * among the fields of its record.
+ * among the fields of its object's records.
  */
 function isPersonalField(
   objectApiName: string,
@@ -378,15 +387,17 @@ function isPersonalField(
  *
  * Read too by the non-reidentification control, which holds a redacted text
  * to none of them left.
+ *
+ * @param beside - What the fields of the object's records say together, read once for them all.
  */
 export function knownValuesOf(
   objectApiName: string,
   source: Record<string, unknown>,
   out: Record<string, unknown>,
   rules: PseudonymRulesFile,
+  beside: FieldsBeside,
 ): Array<KnownValue & { field: string }> {
   const known: Array<KnownValue & { field: string }> = [];
-  const beside = fieldsBesideInRecord(objectApiName, source);
   for (const [field, held] of Object.entries(source)) {
     const value = typeof held === 'number' ? numberAsTyped(held) : held;
     if (typeof value !== 'string' || value === '' || !(field in out)) continue;

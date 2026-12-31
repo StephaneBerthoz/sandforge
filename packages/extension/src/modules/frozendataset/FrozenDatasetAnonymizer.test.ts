@@ -903,6 +903,40 @@ describe('FrozenDatasetAnonymizer — free text under redact', () => {
     ).toBe('Treffen in Wuppertal.');
   });
 
+  it('takes a town for an address by the fields of the other records, where its own record holds no street', () => {
+    const row = (referenceId: string, fields: Record<string, string>) => ({
+      referenceId,
+      sourceId: to18(`003A0000000000${referenceId.at(-1)}`),
+      fields,
+    });
+    const frozen = anonymizer.anonymize({
+      extracted: {
+        ...makeExtracted(),
+        objects: [
+          {
+            objectApiName: 'Besuch__c',
+            records: [
+              // An export leaves out a field its record holds nothing in.
+              row('Besuch__c-000001', { Ort__c: 'Wuppertal', Notiz__c: 'Treffen in Wuppertal.' }),
+              row('Besuch__c-000002', { Strasse__c: 'Lindenallee 4', Ort__c: 'Hagen' }),
+            ],
+          },
+        ],
+      },
+      rules: parsePseudonymRules({
+        rulesVersion: '1.0.0',
+        rules: {
+          'Besuch__c.Strasse__c': { generator: 'clear' },
+          'Besuch__c.Ort__c': { generator: 'clear' },
+          'Besuch__c.Notiz__c': { generator: 'redact' },
+        },
+      }),
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+    expect(frozen.objects[0].records[0].fields.Notiz__c).toBe('Treffen in [REDACTED].');
+  });
+
   it('takes out of the text the values of the fields the org classifies or the detector names, each as its field became', () => {
     // A loyalty code the org classifies and a passport number the detector
     // names, both cleared, and repeated by the description: the code is no

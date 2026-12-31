@@ -367,6 +367,33 @@ describe('NonReidentificationControl — a redacted text', () => {
     expect(control.run(extracted, done, classified).passed).toBe(true);
   });
 
+  it('check 1 fails a town left within a redacted text where the street is held by another record of the object', () => {
+    const extracted = makeExtracted();
+    const [first] = extracted.objects[0].records;
+    Object.assign(first.fields, { Ort__c: 'Wuppertal', Free__c: 'Treffen in Wuppertal' });
+    const sourceId = to18('001A000000bbbbB');
+    const other = { Id: sourceId, Name: 'Globex', Plate__c: 'CD-456-EF' };
+    extracted.objects[0].records.push({
+      referenceId: 'Account-000002',
+      sourceId,
+      fields: { ...other, Strasse__c: 'Lindenallee 4', Free__c: 'texte' },
+    });
+    const done = new FrozenDatasetAnonymizer().anonymize({
+      extracted,
+      rules: redacting,
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+    expect(control.run(extracted, done, redacting).passed).toBe(true);
+
+    const [written] = done.objects[0].records;
+    written.fields.Free__c = 'Treffen in Wuppertal';
+    const substitution = checkByName(control.run(extracted, done, redacting), 'substitution');
+    expect(substitution.violations.map(({ field, detail }) => [field, detail])).toEqual([
+      ['Free__c', expect.stringContaining('"Ort__c" left in the redacted text')],
+    ]);
+  });
+
   it.each([
     ['an IBAN', 'IBAN FR76 3000 6000 0112 3456 7890 189'],
     ['an IBAN', '<b>FR76 3000 6000</b> 0112 3456 7890 189'],

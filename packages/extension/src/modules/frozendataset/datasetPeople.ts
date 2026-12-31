@@ -41,7 +41,7 @@ import {
   type NamesOfARun,
 } from '../dataops/runNames.js';
 import { linksAndAddressesOf, namesCompany, type KnownValue } from '../dataops/textRedaction.js';
-import { halvesIn } from '../dataops/personNameParts.js';
+import { halvesOfEach, type HalvesOfRow } from '../dataops/personNameParts.js';
 import { halvesOf, type DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import type { ExtractedDataset, PeopleOfADataset } from './types.js';
@@ -171,21 +171,35 @@ const asOneName = (name: string): string =>
     .sort()
     .join(' ');
 
+/** Which fields are named for a company's name, by object, each read once: every row of an object asks for the same. */
+class CompanyNameFields {
+  private readonly read = new Map<string, boolean>();
+
+  has(objectApiName: string, name: string): boolean {
+    const key = `${objectApiName}.${name}`;
+    let is = this.read.get(key);
+    if (is === undefined) {
+      const kind = everythingKindOf(objectApiName, { name, type: 'string' }, READ_ALONE);
+      this.read.set(key, (is = kind === 'company_name'));
+    }
+    return is;
+  }
+}
+
 /** The field of a record that holds the name of a company, an account's own before the others; undefined for none. */
 function companyFieldOf(
   objectApiName: string,
   row: Row,
   rules: PseudonymRulesFile,
+  named: CompanyNameFields,
 ): string | undefined {
   // A person account's `Name` is the person's, which the org composes.
   const isSomeone = row['IsPersonAccount'] === true || Boolean(row['LastName']);
   if (objectApiName === 'Account') return isSomeone ? undefined : 'Name';
   const fields = Object.keys(row);
   return (
-    fields.find(
-      (name) =>
-        everythingKindOf(objectApiName, { name, type: 'string' }, READ_ALONE) === 'company_name',
-    ) ?? fields.find((name) => resolveGenerator(rules, objectApiName, name) === 'companyName')
+    fields.find((name) => named.has(objectApiName, name)) ??
+    fields.find((name) => resolveGenerator(rules, objectApiName, name) === 'companyName')
   );
 }
 
@@ -216,6 +230,8 @@ export class DatasetNames {
   /** The full names it writes: one of them left in a text is no one's of the source. */
   private readonly drawn = new Set<string>();
 
+  private readonly companyNames = new CompanyNameFields();
+
   /** Everyone taken, each name as read and what the dataset writes for it. */
   private readonly taken: Array<{
     id: string;
@@ -230,9 +246,13 @@ export class DatasetNames {
     private readonly pseudonymizer: DeterministicPseudonymizer,
   ) {
     for (const { objectApiName, records } of objects) {
+      const halvesOfRow = halvesOfEach(
+        objectApiName,
+        records.map(({ fields }) => fields),
+      );
       for (const { fields } of records) {
         if (PEOPLE_OBJECTS.includes(objectApiName)) this.take(objectApiName, fields, true);
-        else this.takeWhole(objectApiName, fields);
+        else this.takeWhole(objectApiName, fields, halvesOfRow);
         this.takeCompany(objectApiName, fields, true);
       }
     }
@@ -250,7 +270,7 @@ export class DatasetNames {
   /** @param held - Whether the dataset holds the record that names it. */
   private takeCompany(objectApiName: string, row: Row, held: boolean): void {
     const { Id: id } = row;
-    const field = companyFieldOf(objectApiName, row, this.rules);
+    const field = companyFieldOf(objectApiName, row, this.rules, this.companyNames);
     if (typeof id !== 'string' || field === undefined) return;
     this.names.addCompany(id, row[field], () => {
       const generator = resolveGenerator(this.rules, objectApiName, field);
@@ -282,11 +302,11 @@ export class DatasetNames {
   }
 
   /** Whoever a record of an admin's object is, by its `Name`, under a rule that writes a name whole. */
-  private takeWhole(objectApiName: string, row: Row): void {
+  private takeWhole(objectApiName: string, row: Row, halvesOfRow: HalvesOfRow): void {
     const { Id: id, Name: name } = row;
     if (typeof id !== 'string' || typeof name !== 'string') return;
     if (resolveGenerator(this.rules, objectApiName, 'Name') !== 'fullName') return;
-    const { first, last } = halvesOf(name, halvesIn(objectApiName, row));
+    const { first, last } = halvesOf(name, halvesOfRow(row));
     // One word alone names no one in the text of another record.
     if (first === last) return;
     const made = (generator: 'firstName' | 'lastName', half: string): string =>

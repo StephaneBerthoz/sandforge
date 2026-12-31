@@ -42,6 +42,7 @@ import type {
 } from './DeterministicPseudonymizer.js';
 import { DatasetNames, holdsHalfAName } from './datasetPeople.js';
 import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
+import { fieldsBesideInRecords, type FieldsBeside } from '../dataops/everyPersonalField.js';
 import { isKeptForFiction } from '../dataops/madeUpNumbers.js';
 import { ownNamesLeftIn } from '../dataops/ownNames.js';
 import { EMAIL_IN_TEXT, knownValuesLeftIn, provenNumbersLeftIn } from '../dataops/textRedaction.js';
@@ -172,6 +173,10 @@ export class NonReidentificationControl {
     const leftOut = new Set(frozen.filesLeftOut ?? []);
     for (const objectData of extracted.objects) {
       if (leftOut.has(objectData.objectApiName)) continue;
+      const beside = fieldsBesideInRecords(
+        objectData.objectApiName,
+        objectData.records.map((record) => record.fields),
+      );
       for (const sourceRecord of objectData.records) {
         const target = frozenByRef.get(sourceRecord.referenceId);
         if (!target) {
@@ -191,6 +196,7 @@ export class NonReidentificationControl {
           rules,
           violations.substitution,
           new Set(typeof recordType === 'string' ? (recordTypeNames.get(recordType) ?? []) : []),
+          beside,
           pseudonymizer,
           names,
         );
@@ -239,6 +245,7 @@ export class NonReidentificationControl {
    * @param recordTypeNames - The name and developer name of the record's own
    *   record type: platform metadata the dataset keeps on purpose in
    *   `RecordTypeId`, and no leak of a field that repeats it.
+   * @param beside - What the fields of the object's records say together.
    * @param pseudonymizer - What wrote the dataset, when the caller has it.
    * @param names - The people and the companies its texts were read for, when the caller has it.
    */
@@ -249,6 +256,7 @@ export class NonReidentificationControl {
     rules: PseudonymRulesFile,
     violations: ControlViolation[],
     recordTypeNames: ReadonlySet<string>,
+    beside: FieldsBeside,
     pseudonymizer: DeterministicPseudonymizer | undefined,
     names: DatasetNames | undefined,
   ): void {
@@ -324,7 +332,7 @@ export class NonReidentificationControl {
     for (const [field, text] of Object.entries(frozen.fields)) {
       if (typeof text !== 'string' || text === '') continue;
       if (resolveGenerator(rules, objectApiName, field) !== 'redact') continue;
-      known ??= knownValuesOf(objectApiName, source.fields, frozen.fields, rules);
+      known ??= knownValuesOf(objectApiName, source.fields, frozen.fields, rules, beside);
       const left = new Set([
         ...knownValuesLeftIn(text, known, true),
         ...ownNamesLeftIn(text, known, true),

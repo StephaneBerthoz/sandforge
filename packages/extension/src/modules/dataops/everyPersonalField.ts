@@ -66,6 +66,7 @@ import {
 import { isBirthdate } from './birthdateWords.js';
 import { companyTraceOf } from './companyTraces.js';
 import type { DescribedField } from './DataQualityScanner.js';
+import { fieldNamesOf } from './fieldNamesOf.js';
 import { namesAWholePerson } from './personNameWords.js';
 import { isPersonObject, type PersonObjectField } from './personObjects.js';
 import { isCheckbox, untickedCheckbox } from './personalCheckboxes.js';
@@ -390,19 +391,20 @@ export function fieldsBeside(
 }
 
 /**
- * What the fields of a record say together, where no describe is at hand:
- * read when a word that means something else too asks for it, and not for each
- * record.
+ * What the fields of an object's records say together, where no describe is
+ * at hand: read once for all of them, when a word that means something else
+ * too asks for it. An export leaves out of a record the fields it holds
+ * nothing in: the town of one is told by the street of another.
  */
-export function fieldsBesideInRecord(
+export function fieldsBesideInRecords(
   objectApiName: string,
-  record: Readonly<Record<string, unknown>>,
+  records: Iterable<Readonly<Record<string, unknown>>>,
 ): FieldsBeside {
   let read: FieldsBeside | undefined;
   const together = (): FieldsBeside =>
     (read ??= fieldsBeside(
       objectApiName,
-      Object.keys(record).map((name) => ({ name, type: 'string' })),
+      fieldNamesOf(records).map((name) => ({ name, type: 'string' })),
     ));
   return {
     get address() {

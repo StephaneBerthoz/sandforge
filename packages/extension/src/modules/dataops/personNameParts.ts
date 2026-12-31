@@ -9,6 +9,7 @@
  */
 
 import { namePartOf } from '../autopilot/namedPersonFields.js';
+import { fieldNamesOf } from './fieldNamesOf.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
 import {
   isPersonObject,
@@ -99,18 +100,34 @@ export function withNameParts<R extends RuleOnAField>(rules: readonly R[]): R[] 
   });
 }
 
-/** The first and the last name a record that is someone holds in fields of their own. */
-export function halvesIn(
+/** The first and the last name each record that is someone holds in fields of their own. */
+export type HalvesOfRow = (record: Readonly<Record<string, unknown>>) => {
+  first?: string;
+  last?: string;
+};
+
+/**
+ * What reads the two halves on each record of an object: which fields hold
+ * them is looked for once for all its records, when the first is asked.
+ */
+export function halvesOfEach(
   objectApiName: string,
-  record: Readonly<Record<string, unknown>>,
-): { first?: string; last?: string } {
-  const fields = Object.keys(record).map((name) => ({ name }));
-  const { first, last } = halvesHeldBy(personNamePartsOf(objectApiName, fields));
-  const held = (field: string | undefined): string | undefined => {
-    const value = field === undefined ? undefined : record[field];
-    return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+  records: Iterable<Readonly<Record<string, unknown>>>,
+): HalvesOfRow {
+  let fields: { first?: string; last?: string } | undefined;
+  return (record) => {
+    fields ??= halvesHeldBy(
+      personNamePartsOf(
+        objectApiName,
+        fieldNamesOf(records).map((name) => ({ name })),
+      ),
+    );
+    const held = (field: string | undefined): string | undefined => {
+      const value = field === undefined ? undefined : record[field];
+      return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+    };
+    return { first: held(fields.first), last: held(fields.last) };
   };
-  return { first: held(first), last: held(last) };
 }
 
 /**

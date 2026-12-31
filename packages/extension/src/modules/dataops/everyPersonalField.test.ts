@@ -7,7 +7,7 @@ import {
   everythingFieldNames,
   everythingKindOf as kindBeside,
   fieldsBeside,
-  fieldsBesideInRecord,
+  fieldsBesideInRecords,
   isAddressPartNamed,
   isOnlyACount,
   isPersonalNumber,
@@ -860,19 +860,25 @@ describe('fieldsBeside', () => {
     expect(isAddressPartNamed('Ort__c', 'string', NAMED_BY_A_RULE)).toBe(true);
   });
 
-  it('reads the fields of a record where no describe is at hand, once a word asks for them', () => {
+  it('reads the fields of all the records where no describe is at hand, once, when a word asks for them', () => {
     let read = 0;
-    const record = new Proxy(
-      { Ort__c: 'Köln', PLZ__c: '50667', Status__c: 'Neu' },
-      { ownKeys: (held) => ((read += 1), Reflect.ownKeys(held)) },
-    );
-    const beside = fieldsBesideInRecord('X__c', record);
+    const record = (fields: Record<string, unknown>): Record<string, unknown> =>
+      new Proxy(fields, { ownKeys: (held) => ((read += 1), Reflect.ownKeys(held)) });
+    // An export leaves out what a record holds nothing in: one has the town, another the code.
+    const records = [
+      record({ Ort__c: 'Köln', Status__c: 'Neu' }),
+      record({ PLZ__c: '50667', Status__c: 'Neu' }),
+    ];
+    const beside = fieldsBesideInRecords('X__c', records);
     expect(isAddressPartNamed('PLZ__c', 'string', beside)).toBe(true);
     expect(isAddressPartNamed('Status__c', 'string', beside)).toBe(false);
     expect(read).toBe(0);
     expect(isAddressPartNamed('Ort__c', 'string', beside)).toBe(true);
     expect(isAddressPartNamed('Ort__c', 'string', beside)).toBe(true);
-    expect(read).toBe(1);
+    expect(read).toBe(records.length);
+    expect(
+      isAddressPartNamed('Ort__c', 'string', fieldsBesideInRecords('X__c', [{ Ort__c: 'Aula' }])),
+    ).toBe(false);
   });
 });
 

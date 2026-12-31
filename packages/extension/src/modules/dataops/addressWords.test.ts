@@ -109,6 +109,31 @@ describe('readAsAnAddress', () => {
   });
 });
 
+describe('readAsAnAddress, asked of the same field again', () => {
+  it('keeps its answer, and another for another type or size', () => {
+    const field = { name: 'Ort__c', type: 'string', length: 40 };
+    const said = readAsAnAddress(field);
+    expect(said).toMatchObject({ word: 'ort' });
+    expect(readAsAnAddress({ ...field })).toBe(said);
+
+    const code = { name: 'CAP__c', type: 'string' };
+    const each = [
+      { ...code, length: 5 },
+      { ...code, length: 255 },
+      { ...code, type: 'double', precision: 5, scale: 0 },
+      { ...code, type: 'double', precision: 16, scale: 2 },
+    ];
+    const answers = [
+      { word: '' },
+      { word: 'cap', beside: 'custom', weak: true },
+      { word: 'cap', beside: 'custom', weak: true },
+      undefined,
+    ];
+    expect(each.map(readAsAnAddress)).toEqual(answers);
+    expect(each.map(readAsAnAddress)).toEqual(answers);
+  });
+});
+
 describe('isBesideAnAddress', () => {
   const named = (...words: Array<[string, AddressReading]>): AddressBeside => ({
     standard: false,

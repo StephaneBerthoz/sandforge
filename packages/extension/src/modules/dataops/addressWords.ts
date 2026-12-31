@@ -263,6 +263,9 @@ const EACH_SURE_WORD = new RegExp(SURE_WORDS, 'g');
 /** Types a text of one line or of several is written in. */
 const TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'textarea', 'encryptedstring']);
 
+/** The names read, each once for the type and the size it was read with: rows of records ask the same. */
+const readings = new Map<string, AddressReading | undefined>();
+
 /** The most digits of a postal code kept as a number. */
 const POSTAL_CODE_DIGITS = 8;
 
@@ -285,6 +288,13 @@ function saysNothingElse(joined: string, read: string, leaves = LEAVE_IT_ONE): b
 export function readAsAnAddress(field: AddressCandidate): AddressReading | undefined {
   if (!/__p?c$/i.test(field.name)) return undefined;
   const type = (field.type ?? 'string').toLowerCase();
+  const { length, precision, scale } = field;
+  const key = [field.name, type, length, precision, scale].join('|');
+  if (!readings.has(key)) readings.set(key, readWords(field, type));
+  return readings.get(key);
+}
+
+function readWords(field: AddressCandidate, type: string): AddressReading | undefined {
   const joined = apiNameWords(field.name).join('_');
   const isText = TEXT_TYPES.has(type);
   const sure = SURE_WORDS.exec(joined);

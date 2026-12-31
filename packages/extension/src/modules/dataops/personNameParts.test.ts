@@ -17,7 +17,7 @@ import { anonymizeSyncRow, syncAnonymizedFieldsOf } from '../sync/syncAnonymizat
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import {
   halvesHeldBy,
-  halvesIn,
+  halvesOfEach,
   namePartsOfEach,
   personNamePartsOf,
   withNameParts,
@@ -96,13 +96,27 @@ describe('the halves of a whole name', () => {
     expect(of('DOB__c')).toEqual({});
   });
 
-  it('are read on the record, an empty one aside', () => {
-    expect(halvesIn('Patient__c', HELD)).toEqual({ first: 'Astrid', last: 'Lindqvist' });
-    expect(halvesIn('Patient__c', { ...HELD, First_Name__c: null })).toEqual({
-      first: undefined,
-      last: 'Lindqvist',
-    });
-    expect(halvesIn('Invoice__c', HELD)).toEqual({ first: undefined, last: undefined });
+  it('are read on each record, an empty one aside', () => {
+    const none = { first: undefined, last: undefined };
+    const rows = [HELD, { ...HELD, First_Name__c: null }, { Id: HELD.Id, Name: 'P-00042' }];
+    expect(rows.map(halvesOfEach('Patient__c', rows))).toEqual([
+      { first: 'Astrid', last: 'Lindqvist' },
+      { first: undefined, last: 'Lindqvist' },
+      none,
+    ]);
+    expect(rows.map(halvesOfEach('Invoice__c', rows))).toEqual([none, none, none]);
+  });
+
+  it('are looked for among the fields once for all the records, when one is asked', () => {
+    let read = 0;
+    const rows = Array.from(
+      { length: 3 },
+      () => new Proxy(HELD, { ownKeys: (held) => ((read += 1), Reflect.ownKeys(held)) }),
+    );
+    const halves = halvesOfEach('Patient__c', rows);
+    expect(read).toBe(0);
+    for (const row of [...rows, ...rows]) expect(halves(row).last).toBe('Lindqvist');
+    expect(read).toBe(rows.length);
   });
 });
 
