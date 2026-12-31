@@ -88,6 +88,23 @@ describe('expiredLine', () => {
   });
 });
 
+describe('expiredLine of a backup left for a masking', () => {
+  const awaitedBy = { id: 'mask-1', templateId: 'tpl-1', objects: ['Contact'] };
+  const takenAt = '2026-10-01T09:00:00.000Z';
+
+  it('says it stays, by its age or by the number kept', () => {
+    const left = { operationId: 'mask-1-snapshot', takenAt, orgId: 'DEV', awaitedBy };
+    expect(expiredLine({ ...left, days: 30 })).toBe(
+      'snapshot mask-1-snapshot, taken 2026-10-01T09:00:00.000Z, is past the retention of 30 ' +
+        'day(s) (--max-age-days) and stays: a masking that did not end reads it to go on',
+    );
+    expect(expiredLine(left)).toContain(', is past the number kept of its org and stays: ');
+    expect(expiredLine({ ...left, days: 30 }, true)).toContain(' and would stay: ');
+    const ofSet = { ...left, operationId: 'set-1', awaitedBy: { ...awaitedBy, setId: 'set-1' } };
+    expect(expiredLine(ofSet)).toMatch(/^set set-1, taken /);
+  });
+});
+
 describe('openBackupStore', () => {
   const made: string[] = [];
   afterEach(() => {
@@ -237,7 +254,10 @@ describe('what a restore and a listing read of a set of slices, from the store a
     const set = setIn(scratch());
 
     expect(setLine({ ...set, kind: 'backup', state: 'open' }, 30)).toContain('  backup, partial  ');
-    expect(setLine({ ...set, state: 'open' }, 30)).toContain('  masking, open  ');
+    // The retention leaves it while its run may be carried on.
+    expect(setLine({ ...set, state: 'open' }, 30)).toMatch(
+      / {2}masking, open {2}expires 2026-12-02 UTC, or once its masking ends if later$/,
+    );
   });
 
   it('says each slice a restore reached, and one it put back before', () => {

@@ -1353,10 +1353,18 @@ describe('DataOpsHandler — what a masking reads', () => {
       expect(emails(org)).toEqual(org.rows.map((_, i) => `person${i + 1}@corp-sample.test`));
     });
 
+    /** Delete the snapshot a masking that stopped waits for: refused, then accepted. */
+    async function deletedWhileItWaits(snapshotId: string): Promise<void> {
+      await send('backup:delete', { operationIds: [snapshotId] }, 'd0');
+      expect(last('dataops:error')).toMatchObject({ code: 'BACKUP_AWAITED' });
+      await send('backup:delete', { operationIds: [snapshotId], acceptWaitingMasking: true }, 'd1');
+      expect(last('backup:delete:result')).toMatchObject({ deleted: [snapshotId] });
+    }
+
     it('refuses the resume of a run whose snapshot was deleted since, and offers none', async () => {
       const templateId = await template(EMAIL);
       const org = await stoppedThenCreated(templateId, { snapshot: true });
-      await send('backup:delete', { operationIds: ['m1-snapshot'] }, 'd1');
+      await deletedWhileItWaits('m1-snapshot');
 
       await send('dataops:anonymize:coverage', { templateId, objects: ['Contact'] }, 'c1');
       const coverage = last('dataops:anonymize:coverage:response');
@@ -1387,7 +1395,7 @@ describe('DataOpsHandler — what a masking reads', () => {
         const templateId = await template(EMAIL);
         const org = await stoppedThenCreated(templateId, { snapshot: true });
         asKeptBefore(templateId);
-        await send('backup:delete', { operationIds: ['m1-snapshot'] }, 'd1');
+        await deletedWhileItWaits('m1-snapshot');
 
         await send('dataops:anonymize:coverage', { templateId, objects: ['Contact'] }, 'c1');
         const coverage = last('dataops:anonymize:coverage:response');

@@ -83,6 +83,7 @@
       "seedEmailsExceededScenario": "El seed se rechazó antes de escribir nada. {{limit}} que estos registros harían enviar a {{org}}: unos {{emails}}, con {{remaining}} de {{max}} disponibles hoy. Vuelva atrás y reduzca customers.count con Editar como JSON, desactive {{senders}} o marque Silenciar las automatizaciones del destino en esta ejecución: solo durante la ejecución, le asigna los bypass que comprueban.",
       "seedWriteDeclined": "El seed se canceló antes de escribir nada. No se escribió nada en la org de destino.",
       "backupBusy": "Hay un respaldo o una restauración de esta org en curso: elimine sus respaldos cuando haya terminado.",
+      "backupAwaited": "Un enmascaramiento que se detuvo antes del final lee uno de estos respaldos para continuar: no se eliminó nada. Vuelva a pedir la eliminación: su pregunta nombra ahora ese enmascaramiento, con la casilla que la acepta.",
       "autopilotRunning": "Una ejecución de Autopilot sigue escribiendo en esta org de destino, y no se inició nada más: las Operaciones en vivo del Monitor muestran en qué punto está. Inicie otra cuando haya terminado.",
       "muteProduction": "Las automatizaciones del destino nunca se silencian en una org de producción, ni en una que no se pueda distinguir de una: no se asignó ni se escribió nada. Ejecútela sin silenciar.",
       "muteNoRight": "No se pueden silenciar las automatizaciones del destino: el usuario con el que la ejecución escribe no puede asignar conjuntos de permisos (hace falta Asignar conjuntos de permisos o Gestionar usuarios), o la org no quiso decirlo. No se asignó ni se escribió nada. Desmarque Silenciar las automatizaciones del destino en esta ejecución y vuelva a ejecutarla, o pida a un administrador que dé a ese usuario Asignar conjuntos de permisos.",
@@ -306,6 +307,7 @@
         "apiLimit": "El enmascaramiento de {{org}} se detuvo antes del final: la org ha usado casi todas sus solicitudes de API del día.",
         "ended": "Enmascaramiento de {{org}} terminado."
       },
+      "someObjects": "algunos objetos",
       "masked_one": "{{formatted}} registro enmascarado.",
       "masked_other": "{{formatted}} registros enmascarados.",
       "nothingToMask_one": "{{formatted}} no tenía nada que enmascarar.",
@@ -682,6 +684,11 @@
     "disconnect": {
       "confirm": "Desconectar {{alias}}",
       "reading": "Esperando la lista de los respaldos y puntos de control de esta org guardados en este equipo.",
+      "awaited_one": "El enmascaramiento de {{objects}}, detenido antes del final, lee uno de ellos para continuar: una vez eliminado, ya no se puede reanudar, y los registros que dejó conservan sus valores hasta que otra ejecución los enmascare.",
+      "awaitedAccept": "Eliminarlos de todos modos: nada reanudará lo que se detuvo",
+      "awaitedHeld": "Marque la casilla que lo acepta, o deje los respaldos de esta org en este equipo.",
+      "awaitedWriting": "Un enmascaramiento de esta org sigue en curso y guarda en sus respaldos los valores que sobrescribe: se eliminan cuando haya terminado.",
+      "awaited_other": "{{count}} enmascaramientos detenidos antes del final, de {{objects}}, leen algunos de ellos para continuar: una vez eliminados, ya no se pueden reanudar, y los registros que dejaron conservan sus valores hasta que otra ejecución los enmascare.",
       "backupsUnread": "No se pudieron listar los respaldos de DataOps de esta org guardados en este equipo: la desconexión los conserva, y ninguna página los lista una vez que la org se haya ido.",
       "checkpointsUnread": "No se pudieron listar los puntos de control de esta org guardados en este equipo: la desconexión los conserva, y la página Puntos de control deja de listarlos una vez que la org se haya ido."
     },
@@ -5188,6 +5195,15 @@
       "givenUp": "El enmascaramiento se abandonó: ya no queda nada pendiente de él.",
       "covered_one": "También enmascaró lo que había dejado un enmascaramiento detenido de {{objects}}, con las mismas reglas: ese queda abandonado, sin nada que reanudar.",
       "covered_other": "También enmascaró lo que habían dejado {{count}} enmascaramientos detenidos, de {{objects}}, con las mismas reglas: quedan abandonados, sin nada que reanudar."
+    },
+    "awaited": {
+      "note": "El enmascaramiento de {{objects}}, detenido antes del final, lee este respaldo para continuar: se conserva, sea cual sea su antigüedad, hasta que ese enmascaramiento se reanude hasta el final o se abandone.",
+      "noteWriting": "El enmascaramiento de {{objects}} sigue en curso y guarda aquí los valores que sobrescribe: este respaldo se podrá eliminar cuando haya terminado.",
+      "question_one": "El enmascaramiento de {{objects}}, detenido antes del final, lo lee para continuar. Una vez eliminado, ese enmascaramiento ya no se puede reanudar, y los registros que dejó conservan sus valores hasta que otra ejecución los enmascare. Para terminarlo antes, cancele y reanúdelo en la pestaña Enmascaramiento.",
+      "question_other": "{{count}} enmascaramientos detenidos antes del final, de {{objects}}, los leen para continuar. Una vez eliminados, esos enmascaramientos ya no se pueden reanudar, y los registros que dejaron conservan sus valores hasta que otra ejecución los enmascare. Para terminarlos antes, cancele y reanúdelos en la pestaña Enmascaramiento.",
+      "accept_one": "Eliminar de todos modos: este enmascaramiento ya no se podrá reanudar",
+      "accept_other": "Eliminar de todos modos: estos enmascaramientos ya no se podrán reanudar",
+      "writing": "El enmascaramiento de {{objects}} sigue en curso y guarda aquí los valores que sobrescribe: elimine cuando haya terminado."
     },
     "noResume": {
       "journalOther": "Su diario, {{name}}, es el de otra org u otra plantilla, así que no se sabe dónde se detuvo.",

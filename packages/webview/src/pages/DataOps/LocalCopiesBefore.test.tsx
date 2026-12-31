@@ -134,6 +134,24 @@ describe('LocalCopiesBefore', () => {
     });
   });
 
+  it('deletes a backup a masking that stopped reads to go on only once its box is ticked', () => {
+    const awaitedBy = { id: 'bk-1', templateId: 'tpl-1', objects: ['Contact'], resume: {} };
+    found.data = { ...EVERY_STORE, copies: [{ ...copy('backup', 'bk-1'), awaitedBy }] };
+    render(<LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />);
+
+    fireEvent.click(screen.getByTestId('dsr-backups-delete'));
+    fireEvent.click(screen.getByTestId('dsr-backups-delete-confirm'));
+    expect(mutations['backup:delete']?.mutate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('dsr-backups-delete-accept-awaited'));
+    fireEvent.click(screen.getByTestId('dsr-backups-delete-confirm'));
+
+    expect(mutations['backup:delete']?.mutate).toHaveBeenCalledWith({
+      orgId: 'org-1',
+      operationIds: ['bk-1'],
+      acceptWaitingMasking: true,
+    });
+  });
+
   it('asks for the copies taken up to the masking’s snapshot after a masking verified, and says to save the attestation first', () => {
     found.data = {
       ...EVERY_STORE,

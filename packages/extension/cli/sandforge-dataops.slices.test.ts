@@ -489,27 +489,28 @@ describe('sandforge-dataops in slices', () => {
       expect(org.journal.filter((call) => call.kind === 'update')).toHaveLength(updates);
     });
 
-    it('leaves the store as it is in a dry run, whatever its age, and says what a run would first delete, which the run then does', async () => {
+    it('leaves the store as it is in a dry run, whatever its age, and says what a run would first delete, which the run then does, and the set left open, which it carries on', async () => {
       const org = new SlicedOrg(contactsOf(250));
       expect(await run(org, ...line('--slices', '--max-requests', '11', '--yes'))).toBe(3);
       const setId = sets()[0]!.setId;
       expect(keys()).toEqual([`${setId}.key`]);
       // Forty days on, in a store whose retention has been in force for a year,
       // with the file of a snapshot whose command was killed as it took it, noted
-      // before its first record.
+      // before its first record, and a snapshot of a run that ended.
       const DAY = 24 * 60 * 60_000;
+      const fortyDaysAgo = new Date(Date.now() - 40 * DAY).toISOString();
       const kept = join(store, 'snapshots.json');
       const aged = readFileSync(kept, 'utf8').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (at) =>
         new Date(Date.parse(at) - 40 * DAY).toISOString(),
       );
       writeFileSync(kept, aged);
-      fileConfigStore(kept).set(
-        'backupRetention:since',
-        new Date(Date.now() - 365 * DAY).toISOString(),
-      );
-      fileConfigStore(kept).set(
-        `${UNLISTED_KEY}lost`,
-        new Date(Date.now() - 40 * DAY).toISOString(),
+      const listed = fileConfigStore(kept);
+      listed.set('backupRetention:since', new Date(Date.now() - 365 * DAY).toISOString());
+      listed.set(`${UNLISTED_KEY}lost`, fortyDaysAgo);
+      listed.set(
+        'backup:ended-snapshot',
+        { operationId: 'ended-snapshot', orgId: 'ORG', objects: [], timestamp: fortyDaysAgo },
+        'backups',
       );
       const lost = join(store, 'backups', 'lost__Contact.ndjson');
       writeFileSync(lost, '{}\n');
@@ -517,18 +518,19 @@ describe('sandforge-dataops in slices', () => {
       const before = filesUnder(store);
       const would =
         /a run would first delete snapshot (\S+), taken \S+: past the retention of 30 day\(s\) \(--max-age-days, 0 keeps them all\); a dry run deletes nothing/;
+      const wouldStay = new RegExp(
+        `^set ${setId}, taken \\S+, is past the retention of 30 day\\(s\\) \\(--max-age-days\\) and would stay: `,
+        'm',
+      );
 
-      // Of the resume, which would find its set gone; and of a new run, which it would not stop.
-      expect(await run(org, ...line('--slices', '--resume', '--dry-run'))).toBe(1);
-      expect(would.exec(stderr)?.[1]).toBe(setId);
-      expect(stderr).toContain('There is nothing to resume');
+      // The resume finds its set, whatever its age.
+      expect(await run(org, ...line('--slices', '--resume', '--dry-run'))).toBeUndefined();
+      expect(would.exec(stderr)?.[1]).toBe('ended-snapshot');
+      expect(stderr).toMatch(wouldStay);
+      expect(stdout).toContain('a resume carries on run');
       expect(stdout + stderr).not.toMatch(/\bDeleted\b|\bdeleted snapshot/);
       expect(filesUnder(store)).toEqual(before);
-      expect(await run(org, ...line('--slices', '--dry-run'))).toBeUndefined();
-      expect(would.exec(stderr)?.[1]).toBe(setId);
-      expect(filesUnder(store)).toEqual(before);
 
-      // The way out the line names: kept whatever its age, the resume carries it on.
       const forever = ['--max-age-days', '0'];
       expect(
         await run(org, ...line('--slices', '--resume', '--dry-run', ...forever)),
@@ -537,10 +539,11 @@ describe('sandforge-dataops in slices', () => {
       expect(stderr).toBe('');
       expect(filesUnder(store)).toEqual(before);
 
-      // The run applies the retention, its set, its slices and its key gone.
-      expect(await run(org, ...line('--slices', '--yes'))).toBeUndefined();
-      expect(stderr).toMatch(new RegExp(`^deleted snapshot ${setId}, taken `, 'm'));
-      expect(sets().map((set) => set.setId)).not.toContain(setId);
+      // The run applies the retention, less the set it carries on to its end.
+      expect(await run(org, ...line('--slices', '--resume', '--yes'))).toBeUndefined();
+      expect(stderr).toMatch(/^deleted snapshot ended-snapshot, taken /m);
+      expect(stderr).not.toContain(`deleted snapshot ${setId}`);
+      expect(sets().map((set) => [set.setId, set.state])).toEqual([[setId, 'done']]);
       expect(keys()).toEqual([]);
       expect(existsSync(lost)).toBe(false);
     });

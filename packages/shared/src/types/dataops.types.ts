@@ -9,6 +9,7 @@ import type {
 } from './common.types.js';
 import type { SuggestedMaskingRule } from './maskingTemplates.types.js';
 import type { RewindErasedSince } from './checkpoint.types.js';
+import type { MaskingWaiting } from './maskingWaiting.types.js';
 import type { RunNotice } from './restoreEnded.types.js';
 
 /** Backup status */
@@ -971,6 +972,8 @@ export interface BackupSetSummary {
   readAs?: ReadAs;
   /** Of a masking, how many records someone changed as it wrote, as a backup's listing says it. */
   changedAsItWrote?: number;
+  /** Of a masking that did not end, what a resume carries on from it, as a backup's listing says it. */
+  awaitedBy?: MaskingWaiting;
 }
 
 /** What a masking run, or a backup, in slices says of its set once it ends. */

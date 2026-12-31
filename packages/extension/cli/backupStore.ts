@@ -204,15 +204,27 @@ export function maskingStore(storeDir: string, dryRun: boolean): MaskingStore {
 /**
  * A snapshot the retention removed, as the line on stderr says it: the one a
  * Sync run kept of what it wrote over named, since removing that run no
- * longer puts those values back.
+ * longer puts those values back. One left for a masking says so instead.
  *
  * @param dryRun - Said of a dry run, which removes none.
  */
 export function expiredLine(expired: BackupExpired, dryRun = false): string {
+  const { awaitedBy, days } = expired;
+  if (awaitedBy) {
+    const taken = expired.takenAt !== undefined ? `, taken ${expired.takenAt}` : '';
+    const past =
+      days !== undefined
+        ? `past the retention of ${days} day(s) (--max-age-days)`
+        : 'past the number kept of its org';
+    return (
+      `${awaitedBy.setId !== undefined ? 'set' : 'snapshot'} ${expired.operationId}${taken}, is ` +
+      `${past} and ${dryRun ? 'would stay' : 'stays'}: a masking that did not end reads it to go on`
+    );
+  }
   const head =
     `${dryRun ? 'a run would first delete' : 'deleted'} snapshot ${expired.operationId}` +
     `${expired.takenAt !== undefined ? `, taken ${expired.takenAt}` : ''}: ` +
-    `past the retention of ${expired.days} day(s) (--max-age-days, 0 keeps them all)` +
+    `past the retention of ${days} day(s) (--max-age-days, 0 keeps them all)` +
     (dryRun ? '; a dry run deletes nothing' : '');
   return expired.syncRunId !== undefined
     ? `${head}. It ${dryRun ? 'holds' : 'held'} what the Sync run ` +
@@ -499,7 +511,7 @@ export function setExpiresAt(
  * A set of slices as `--list` names it, one line whatever its slices: its
  * id, when it began, the org, each object and the filter it held it to, its
  * slices and records, what it is and where it stands, and when the
- * retention removes it.
+ * retention removes it, which leaves a masking's while its run is open.
  *
  * @param days - The retention, in days; 0 keeps every backup.
  */
@@ -517,7 +529,9 @@ export function setLine(set: BackupSet, days: number): string {
   return (
     `${set.setId}  ${set.startedAt}  ${set.orgId}  ${objects}  ${slices.length} slice(s) of up ` +
     `to ${set.size}  ${records} record(s)  ${set.kind}, ${listedSetStateOf(set)}  ` +
-    (expires !== undefined ? `expires ${expires} UTC` : 'kept (--max-age-days 0)')
+    (expires !== undefined
+      ? `expires ${expires} UTC${set.kind === 'masking' && set.state === 'open' ? ', or once its masking ends if later' : ''}`
+      : 'kept (--max-age-days 0)')
   );
 }
 

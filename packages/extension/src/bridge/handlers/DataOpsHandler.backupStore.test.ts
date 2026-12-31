@@ -15,6 +15,7 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { conditionSent } from '../../test/memoryRemovalOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import { stoppedMasking } from '../../test/openMasking.js';
 import { uncountedWritesOf } from '../../modules/forge/storageWritten.js';
 
 // What the org runs as a masking or a restore writes its records: nothing,
@@ -1150,6 +1151,35 @@ describe('DataOpsHandler backup record storage', () => {
 
       expect(harness.config.get('backup:bk-ancient')).toBeDefined();
       expect(harness.files.names()).toEqual(['bk-ancient__Contact.ndjson']);
+    });
+
+    it('leaves the snapshot a masking that stopped reads to go on, and takes it once that one is given up', async () => {
+      const harness = createHarness();
+      harness.config.set('backupRetention:since', new Date(Date.now() - 500 * DAY).toISOString());
+      const takenAt = new Date(Date.now() - 31 * DAY).toISOString();
+      const snapshot = stoppedMasking(harness.config, { orgId: 'org-1', id: 'mask-1', takenAt });
+
+      await harness.handler.sweepBackupFiles();
+
+      expect(harness.config.get(`backup:${snapshot}`)).toBeDefined();
+      expect(harness.handler.waiting.saidOn('org-1')).toMatchObject([{ resume: {} }]);
+
+      await harness.handler.handle(
+        inboundRequest({
+          id: 'give-up',
+          type: 'dataops:anonymize',
+          timestamp: Date.now(),
+          payload: {
+            orgId: 'org-1',
+            templateId: 'tpl-gdpr-standard',
+            abandon: true,
+            abandonRun: 'mask-1',
+          },
+        } as BaseMessage),
+      );
+      await harness.handler.sweepBackupFiles();
+
+      expect(harness.config.get(`backup:${snapshot}`)).toBeUndefined();
     });
 
     it('names the Sync run whose backup it removes, in the log and to whoever listens', async () => {

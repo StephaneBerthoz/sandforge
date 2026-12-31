@@ -5,7 +5,8 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { BackupNotes } from './BackupNotes';
-import { DeleteQuestion } from './DeleteQuestion';
+import { AwaitedNote } from './BackupAwaited';
+import { DeleteQuestion, type DeletionAccord } from './DeleteQuestion';
 import { NotHere } from './NotHere';
 
 /** The word for where a slice stands, in the interface language. */
@@ -174,7 +175,7 @@ export interface SliceSetRowProps {
   /** Restore every slice not restored yet, or the slices named. */
   onRestore?: (slices?: number[]) => void;
   /** Delete the set, every slice's backup with it, once asked to confirm. */
-  onDelete?: () => void;
+  onDelete?: (accord: DeletionAccord) => void;
   /** A restore or a deletion of the org runs: nothing else is started. */
   busy?: boolean;
 }
@@ -300,6 +301,7 @@ export const SliceSetRow: React.FC<SliceSetRowProps> = ({
           </Button>
         )}
       </div>
+      <AwaitedNote masking={set.awaitedBy} testId={`${testId}-awaited-note`} />
       {onDelete && askingDelete && (
         <DeleteQuestion
           id={questionId}
@@ -308,10 +310,11 @@ export const SliceSetRow: React.FC<SliceSetRowProps> = ({
             set.nothingHere ? 'dataops.notHere.deleteConfirm' : 'dataops.slices.set.deleteConfirm',
           )}
           confirmLabel={t('dataops.slices.set.delete')}
-          onConfirm={() => {
+          {...(set.awaitedBy ? { awaitedBy: [set.awaitedBy] } : {})}
+          onConfirm={(accord) => {
             setAskingDelete(false);
             deleteButton.current?.focus();
-            onDelete();
+            onDelete(accord);
           }}
           onCancel={() => {
             setAskingDelete(false);

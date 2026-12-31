@@ -83,6 +83,7 @@
       "seedEmailsExceededScenario": "Le seed a été refusé avant d'écrire quoi que ce soit. {{limit}} que ces enregistrements feraient envoyer à {{org}} : environ {{emails}} ; il en reste {{remaining}} sur {{max}} aujourd'hui. Revenez en arrière et baissez customers.count avec Modifier en JSON, désactivez {{senders}}, ou cochez Rendre muettes les automatisations de la cible pour cette exécution : le temps de l'exécution seulement, elle vous attribue les contournements qu'elles testent.",
       "seedWriteDeclined": "Le seed a été annulé avant d'écrire quoi que ce soit. Rien n'a été écrit dans l'org cible.",
       "backupBusy": "Une sauvegarde ou une restauration de cette org est en cours : supprimez ses sauvegardes une fois qu'elle est terminée.",
+      "backupAwaited": "Un masquage arrêté avant la fin relit une de ces sauvegardes pour continuer : rien n’a été supprimé. Redemandez la suppression : sa question nomme maintenant ce masquage, avec la case qui l’accepte.",
       "autopilotRunning": "Une exécution Autopilot écrit encore dans cette org cible, et rien d'autre n'a été lancé : les Opérations en cours du Moniteur montrent où elle en est. Lancez-en une autre une fois qu'elle est terminée.",
       "muteProduction": "Les automatisations de la cible ne sont jamais rendues muettes sur une org de production, ni sur une org qu'on ne peut pas distinguer d'une org de production : rien n'a été attribué ni écrit. Lancez l'exécution sans les rendre muettes.",
       "muteNoRight": "Les automatisations de la cible ne peuvent pas être rendues muettes : l'utilisateur sous lequel l'exécution écrit ne peut pas attribuer d'ensembles d'autorisations (il faut l'autorisation « Attribuer des ensembles d'autorisations » ou « Gérer les utilisateurs »), ou l'org ne l'a pas dit. Rien n'a été attribué ni écrit. Décochez « Rendre muettes les automatisations de la cible pour cette exécution » et relancez, ou faites donner à cet utilisateur l'autorisation « Attribuer des ensembles d'autorisations » par un administrateur.",
@@ -306,6 +307,7 @@
         "apiLimit": "Le masquage de {{org}} s'est arrêté avant la fin : l'org a presque épuisé ses requêtes API du jour.",
         "ended": "Masquage de {{org}} terminé."
       },
+      "someObjects": "certains objets",
       "masked_one": "{{formatted}} enregistrement masqué.",
       "masked_other": "{{formatted}} enregistrements masqués.",
       "nothingToMask_one": "{{formatted}} n'avait rien à masquer.",
@@ -682,6 +684,11 @@
     "disconnect": {
       "confirm": "Déconnecter {{alias}}",
       "reading": "En attente de la liste des sauvegardes et des points de contrôle de cette org conservés sur cette machine.",
+      "awaited_one": "Le masquage de {{objects}}, arrêté avant la fin, en relit une pour continuer : une fois supprimée, il ne peut plus être repris, et les enregistrements qu’il a laissés gardent leurs valeurs jusqu’à ce qu’une autre exécution les masque.",
+      "awaitedAccept": "Les supprimer quand même : rien ne reprendra ce qui s’est arrêté",
+      "awaitedHeld": "Cochez la case qui l’accepte, ou laissez les sauvegardes de cette org sur cette machine.",
+      "awaitedWriting": "Un masquage de cette org est encore en cours et garde dans ses sauvegardes les valeurs qu’il écrase : elles se suppriment une fois qu’il est terminé.",
+      "awaited_other": "{{count}} masquages arrêtés avant la fin, de {{objects}}, en relisent pour continuer : une fois supprimées, ils ne peuvent plus être repris, et les enregistrements qu’ils ont laissés gardent leurs valeurs jusqu’à ce qu’une autre exécution les masque.",
       "backupsUnread": "Les sauvegardes DataOps de cette org conservées sur cette machine n'ont pas pu être listées : la déconnexion les garde, et aucune page ne les liste plus une fois l'org déconnectée.",
       "checkpointsUnread": "Les points de contrôle de cette org conservés sur cette machine n'ont pas pu être listés : la déconnexion les garde, et la page Points de contrôle ne les liste plus une fois l'org déconnectée."
     },
@@ -5188,6 +5195,15 @@
       "givenUp": "Le masquage est abandonné : il n’en reste rien à reprendre.",
       "covered_one": "Elle a aussi masqué ce qu’un masquage de {{objects}} arrêté avait laissé, avec les mêmes règles : celui-ci est abandonné, sans rien à reprendre.",
       "covered_other": "Elle a aussi masqué ce que {{count}} masquages arrêtés, de {{objects}}, avaient laissé, avec les mêmes règles : ils sont abandonnés, sans rien à reprendre."
+    },
+    "awaited": {
+      "note": "Le masquage de {{objects}}, arrêté avant la fin, relit cette sauvegarde pour continuer : elle est conservée, quel que soit son âge, jusqu’à ce que ce masquage soit repris jusqu’au bout ou abandonné.",
+      "noteWriting": "Le masquage de {{objects}} est encore en cours et garde ici les valeurs qu’il écrase : cette sauvegarde pourra être supprimée une fois qu’il sera terminé.",
+      "question_one": "Le masquage de {{objects}}, arrêté avant la fin, la relit pour continuer. Une fois supprimée, ce masquage ne peut plus être repris, et les enregistrements qu’il a laissés gardent leurs valeurs jusqu’à ce qu’une autre exécution les masque. Pour le terminer d’abord, annulez, puis reprenez-le dans l’onglet Masquage.",
+      "question_other": "{{count}} masquages arrêtés avant la fin, de {{objects}}, les relisent pour continuer. Une fois supprimées, ces masquages ne peuvent plus être repris, et les enregistrements qu’ils ont laissés gardent leurs valeurs jusqu’à ce qu’une autre exécution les masque. Pour les terminer d’abord, annulez, puis reprenez-les dans l’onglet Masquage.",
+      "accept_one": "Supprimer quand même : ce masquage ne pourra plus être repris",
+      "accept_other": "Supprimer quand même : ces masquages ne pourront plus être repris",
+      "writing": "Le masquage de {{objects}} est encore en cours et garde ici les valeurs qu’il écrase : supprimez une fois qu’il sera terminé."
     },
     "noResume": {
       "journalOther": "Son journal, {{name}}, est celui d'une autre org ou d'un autre modèle : on ne sait donc pas où elle s'est arrêtée.",

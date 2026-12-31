@@ -33,7 +33,6 @@
 import { readFileSync } from 'node:fs';
 import {
   defaultBackupStoreOf,
-  expiredLine,
   maxAgeDaysOf,
   openBackupStore,
   restoredSliceLines,
@@ -235,6 +234,7 @@ import {
   type OfAnEnvironment,
 } from './dataopsOfAnEnvironment.js';
 import { parseCopiesArgs, runCopies } from './dataopsCopies.js';
+import { sayExpired } from './backupsLeft.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
 
 const HELP = `sandforge dataops — mask an org's records and put them back, verify a masking, list
@@ -422,7 +422,8 @@ Options:
                          Sync run kept of what it wrote over too, which removing
                          that run then no longer puts back; 0 keeps them all
                          (default: 30). A --dry-run deletes none, and names those
-                         a run would first delete
+                         a run would first delete. One a masking that stopped
+                         reads to go on stays until it ends or is given up
   --store <dir>          where snapshots, saved templates and checkpoints live, a
                          folder of your own, and the key of each run in slices
                          until its set ends, in keys/, read by its owner alone;
@@ -2277,11 +2278,10 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   // What the template leaves, read by a dry run: the panel's own handler of it.
   const templateHandler = new DataOpsTemplateHandler(handlerDeps);
   // Every snapshot the retention removes, or would after a dry run, is said on
-  // stderr, the one a Sync run kept named, and the retention runs to its end
+  // stderr, the one a Sync run kept named, with those it leaves for a masking
+  // that did not end, and the retention runs to its end
   // before anything else.
-  handler.setExpiryListener((expired) =>
-    process.stderr.write(`${saidLine(expiredLine(expired, dryRun))}\n`),
-  );
+  handler.setExpiryListener(sayExpired(args.storeDir, dryRun));
   // The key of a run in slices, kept in the store until its set ends, and
   // gone with a set the retention removes as the store is opened: without
   // it, a resume by another command was refused, its key lost with the

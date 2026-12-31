@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BaseMessage } from '@sandforge/shared';
+import type { BaseMessage, MaskingWaiting } from '@sandforge/shared';
 
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
+import { backupsAwaited } from '../../modules/dataops/backupsAwaited.js';
 import { BackupSetStore, type BackupSlice } from '../../modules/dataops/slices/backupSet.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import {
   DataOpsBackupsHandler,
   RESTORE_BATCH_SIZE,
+  type BackupExpired,
   type BackupMeta,
 } from './DataOpsBackupsHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
@@ -21,6 +23,8 @@ const busy = vi.fn<(orgId: string) => boolean>();
 const deletedKeys = vi.fn(async (_setId: string) => undefined);
 let config: ConfigStore;
 let records: BackupRecordStore | undefined;
+/** The maskings of `org-1` that did not end. */
+let waiting: MaskingWaiting[];
 let kept: DataOpsBackupsHandler;
 
 /** A message the page sends. */
@@ -77,6 +81,16 @@ function keepSet(setId: string, ago: number): void {
   keep(snapshotId, ago, { origin: 'slice', setId, slice: { index: 1, size: 1 } });
 }
 
+/** A masking of contacts that stopped before its end, and that a resume carries on. */
+const stopped = (id: string, more: Partial<MaskingWaiting> = {}): MaskingWaiting => ({
+  id,
+  templateId: 'tpl-1',
+  templateName: 'GDPR',
+  objects: ['Contact'],
+  resume: {},
+  ...more,
+});
+
 /** The ids of the backups kept, by their metadata. */
 const ids = (): string[] =>
   config
@@ -89,6 +103,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   busy.mockReturnValue(false);
   records = undefined;
+  waiting = [];
   config = new ConfigStore(new InMemoryConfigStoreBackend());
   config.initialize();
   let next = 0;
@@ -109,6 +124,8 @@ beforeEach(() => {
         load: async () => undefined,
         delete: deletedKeys,
       }),
+      awaited: (orgId) => backupsAwaited(orgId === 'org-1' ? waiting : []),
+      onCommandLine: () => false,
       busy,
       busyMessage: (orgId, otherwise) =>
         orgId === 'org-1' ? `A masking run in slices writes to ${orgId}.` : otherwise,
@@ -247,5 +264,131 @@ describe('the backups kept', () => {
 
     expect(heard).toEqual(['old', 'set-old']);
     expect(ids()).toEqual(['fresh', 'held']);
+  });
+
+  describe('that a masking which did not end reads to go on', () => {
+    /** What the handler answered, by its place. */
+    const answered = <T>(at: number): T =>
+      (post.mock.calls[at]?.[0] as BaseMessage & { payload: T }).payload;
+
+    beforeEach(() => {
+      keep('mask-1-snapshot', 2 * DAY);
+      keep('other', DAY);
+      keepSet('set-1', 2 * DAY);
+      waiting = [stopped('mask-1'), stopped('mask-2', { setId: 'set-1' })];
+    });
+
+    it('are listed with it', async () => {
+      await kept.handle(asked('backup:list', { orgId: 'org-1' }));
+
+      const { backups, sets } = answered<{
+        backups: Array<{ operationId: string; awaitedBy?: MaskingWaiting }>;
+        sets: Array<{ awaitedBy?: MaskingWaiting }>;
+      }>(0);
+      expect(backups.map(({ operationId, awaitedBy }) => [operationId, awaitedBy?.id])).toEqual([
+        ['other', undefined],
+        ['mask-1-snapshot', 'mask-1'],
+      ]);
+      expect(sets.map(({ awaitedBy }) => awaitedBy?.id)).toEqual(['mask-2']);
+    });
+
+    it.each([
+      { asked: 'the snapshot named', operationIds: ['other', 'mask-1-snapshot'], of: ['mask-1'] },
+      { asked: 'the set named', operationIds: ['set-1'], of: ['mask-2'] },
+      { asked: 'every backup of the org', operationIds: undefined, of: ['mask-1', 'mask-2'] },
+    ])(
+      'are deleted only once that is accepted, nothing else gone meanwhile: $asked',
+      async ({ operationIds, of }) => {
+        const all = ids();
+        const payload = { orgId: 'org-1', ...(operationIds ? { operationIds } : {}) };
+
+        await kept.handle(asked('backup:delete', payload));
+
+        expect(post.mock.calls[0][0]).toMatchObject({
+          type: 'dataops:error',
+          payload: { code: 'BACKUP_AWAITED', awaitedBy: of.map((id) => ({ id })) },
+        });
+        expect(ids()).toEqual(all);
+
+        await kept.handle(asked('backup:delete', { ...payload, acceptWaitingMasking: true }));
+
+        expect(post.mock.calls[1][0]).toMatchObject({ type: 'backup:delete:result' });
+        const { deleted } = answered<{ deleted: string[] }>(1);
+        expect([...deleted].sort()).toEqual(
+          [...(operationIds ?? ['mask-1-snapshot', 'other', 'set-1'])].sort(),
+        );
+      },
+    );
+
+    it('are deleted without a word when another one of the org is all that is asked', async () => {
+      await kept.handle(asked('backup:delete', { orgId: 'org-1', operationIds: ['other'] }));
+
+      expect(post.mock.calls[0][0]).toMatchObject({ type: 'backup:delete:result' });
+      expect(ids()).toEqual(['mask-1-snapshot', 'set-1-s0001']);
+    });
+
+    it('hold no deletion of the org for a masking that kept no snapshot', async () => {
+      waiting = [stopped('mask-without')];
+
+      await kept.handle(asked('backup:delete', { orgId: 'org-1' }));
+
+      expect(post.mock.calls[0][0]).toMatchObject({ type: 'backup:delete:result' });
+      expect(ids()).toEqual([]);
+    });
+
+    it('stay while it still writes, accepted or not', async () => {
+      waiting = [stopped('mask-1', { goesOn: true })];
+
+      await kept.handle(
+        asked('backup:delete', {
+          orgId: 'org-1',
+          operationIds: ['mask-1-snapshot'],
+          acceptWaitingMasking: true,
+        }),
+      );
+
+      expect(post.mock.calls[0][0]).toMatchObject({ payload: { code: 'BACKUP_BUSY' } });
+      expect(ids()).toContain('mask-1-snapshot');
+    });
+
+    it('are left by the retention by age, each said, until the masking has ended', async () => {
+      config.set('backupRetention:since', new Date(Date.now() - 500 * DAY).toISOString());
+      keep('mask-1-snapshot', 31 * DAY);
+      keep('other', 31 * DAY);
+      keepSet('set-1', 31 * DAY);
+      const heard: BackupExpired[] = [];
+      kept.setExpiryListener((expired) => heard.push(expired));
+
+      await kept.sweep();
+
+      expect(ids()).toEqual(['mask-1-snapshot', 'set-1-s0001']);
+      expect(
+        heard.map(({ operationId, orgId, awaitedBy }) => [operationId, orgId, awaitedBy?.id]),
+      ).toEqual([
+        ['mask-1-snapshot', 'org-1', 'mask-1'],
+        ['other', undefined, undefined],
+        ['set-1', 'org-1', 'mask-2'],
+      ]);
+
+      waiting = [];
+      await kept.sweep();
+
+      expect(ids()).toEqual([]);
+    });
+
+    it('are left by the retention by number, said too', async () => {
+      for (let i = 1; i <= 10; i++) keep(`b${String(i).padStart(2, '0')}`, (20 - i) * 60_000);
+      const heard: BackupExpired[] = [];
+      kept.setExpiryListener((expired) => heard.push(expired));
+
+      await kept.pruneAfter('org-1');
+
+      expect(ids()).toContain('mask-1-snapshot');
+      expect(ids()).not.toContain('other');
+      expect(heard).toMatchObject([
+        { operationId: 'mask-1-snapshot', orgId: 'org-1', awaitedBy: { id: 'mask-1' } },
+      ]);
+      expect(heard[0]).not.toHaveProperty('days');
+    });
   });
 });

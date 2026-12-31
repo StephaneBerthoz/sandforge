@@ -31,7 +31,6 @@
 import {
   defaultBackupStoreOf,
   deletionsByOrg,
-  expiredLine,
   maxAgeDaysOf,
   openBackupStore,
   restoredSliceLines,
@@ -100,6 +99,7 @@ import { DataOpsHandler } from '../src/bridge/handlers/DataOpsHandler.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { listedNotes, notesWords } from '../src/modules/dataops/backupNotes.js';
 import { backupMaxAgeDays } from '../src/modules/dataops/backupRetention.js';
+import { ACCEPT_WAITING_MASKING } from '../src/modules/dataops/backupsAwaited.js';
 import { nameTakenUnder } from '../src/modules/dataops/orgNamesKept.js';
 import { backupSetSummaryOf, type BackupSet } from '../src/modules/dataops/slices/backupSet.js';
 import { fileRunKeys } from '../src/modules/dataops/slices/runKeyStore.js';
@@ -107,6 +107,7 @@ import { isSafeSoqlWhere, SOQL_WHERE_RULE } from '../src/core/common/soqlValidat
 import { ACCEPT_UNREAD_JOB, withUnreadJobFlag } from '../src/modules/sync/settledJobs.js';
 import { snapshotElsewhereWords, syncRunsOfStore } from './snapshotElsewhere.js';
 import { acceptedJobArgsOf } from './unreadJobs.js';
+import { awaitedLines, sayExpired } from './backupsLeft.js';
 import { commandLineGuard } from './commandLineGuard.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { confirm } from './prompt.js';
@@ -152,7 +153,9 @@ One of:
                          A slice is deleted with its set. It contacts no org,
                          and needs no --org: the id names the snapshot, of
                          whatever alias it was taken under; with --org, only
-                         that org's are deleted
+                         that org's are deleted. One a masking that stopped
+                         reads to go on is refused (BACKUP_AWAITED), with the
+                         line that carries the masking on
 
 Options:
   --where <Object>:<clause>
@@ -189,6 +192,11 @@ Options:
                          the person brought back from the recycle bin with the
                          values it holds. Without it, such a restore is refused
                          before anything is written (RESTORE_PREDATES_ERASURE)
+  --accept-waiting-masking
+                         with --delete: delete a snapshot or a set although a
+                         masking that stopped reads it to go on. No resume
+                         carries that masking on then, and the records it left
+                         keep their values until a run masks them
   --accept-unread-job <id>
                          with --restore: say that a Bulk API job another run
                          left without an answer has ended, one the org cannot be
@@ -202,7 +210,8 @@ ${dataOpsAutomationHelp('written back')}${writeOverStagingHelp('a restore')}${ma
                          the command starts, each named on stderr — the one a
                          Sync run kept of what it wrote over too, which removing
                          that run then no longer puts back; 0 keeps them all
-                         (default: 30)
+                         (default: 30). One a masking that stopped reads to go
+                         on stays until it ends or is given up, and is named
   --yes                  do not ask before a restore writes. Without it, a
                          command with no terminal to answer the question — a
                          CI step — stops there, exit 2, and writes nothing.
@@ -249,7 +258,9 @@ the restore failed or was refused — what the org runs as it writes, without
 (EMAILS_EXCEEDED), a mute refused, more than 10,000 records of a sandbox marked
 Staging, with --yes and without --accept-staging (STAGING_UNCONFIRMED), or a
 snapshot kept before an erasure, without --accept-erased
-(RESTORE_PREDATES_ERASURE), among the reasons; 2 a bad
+(RESTORE_PREDATES_ERASURE), among the reasons — or the deletion was: what a
+masking that stopped reads to go on, without --accept-waiting-masking
+(BACKUP_AWAITED); 2 a bad
 command line, or a question with no
 terminal to answer it (give --yes); 3 the snapshot holds part of an object's
 records — a set of slices stopped short among them —, or the restore left
@@ -291,6 +302,8 @@ interface CommonArgs extends StagingArgs, MaskingStoresArgs {
   includeChanged: boolean;
   /** A restore of a copy kept before a subject erasure is made all the same, the person back. */
   acceptErased: boolean;
+  /** A deletion takes what a masking that stopped reads to go on. */
+  acceptWaitingMasking: boolean;
   /** Bulk API jobs the org cannot be asked about, said to have ended. */
   acceptUnreadJobs?: string[];
   /** The retention, in days, when the line sets one; 0 keeps every snapshot. */
@@ -312,6 +325,7 @@ const FLAGS: CommandFlags = {
     '--rewrite-all',
     '--include-changed',
     '--accept-erased',
+    ACCEPT_WAITING_MASKING,
     '--yes',
     '--json',
     ACCEPT_STAGING,
@@ -471,6 +485,10 @@ export function parseArgs(argv: string[]): CliArgs {
     process.stderr.write('--accept-erased goes with --restore.\n');
     process.exit(2);
   }
+  const acceptWaitingMasking = args.includes(ACCEPT_WAITING_MASKING);
+  if (acceptWaitingMasking && deleteIds.length === 0) {
+    refuseLine(`${ACCEPT_WAITING_MASKING} goes with --delete.`);
+  }
   if (args.includes(MASKING_STORE) && restoreId === undefined) {
     refuseLine(`${MASKING_STORE} goes with --restore, which alone gives values back.`);
   }
@@ -502,6 +520,7 @@ export function parseArgs(argv: string[]): CliArgs {
     rewriteAll,
     includeChanged,
     acceptErased,
+    acceptWaitingMasking,
     ...acceptedJobs,
     ...maskingStoreArgsOf(args),
     ...stagingArgsOf(args),
@@ -611,11 +630,16 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       await handler.handle({
         id,
         type: 'backup:delete',
-        payload: { orgId, operationIds },
+        payload: {
+          orgId,
+          operationIds,
+          ...(args.acceptWaitingMasking ? { acceptWaitingMasking: true } : {}),
+        },
       } as never);
       const answer = posted.find((message) => message.correlationId === id);
       if (answer?.type !== 'backup:delete:result') {
         refused.push(...operationIds);
+        for (const line of awaitedLines(answer?.payload, orgId, args.storeDir)) log(line);
         continue;
       }
       const gone = (answer.payload as { deleted?: string[] } | undefined)?.deleted ?? [];
@@ -938,9 +962,7 @@ async function handlerOf(
   // Every snapshot the retention removes is said on stderr, the one a Sync
   // run kept named: a nightly snapshot removed the values a run had written
   // over, which its removal then could not put back, with one log line.
-  handler.setExpiryListener((expired) =>
-    process.stderr.write(`${saidLine(expiredLine(expired))}\n`),
-  );
+  handler.setExpiryListener(sayExpired(args.storeDir));
   // The keys of the masking runs in slices `sandforge dataops` left in this
   // store go with their sets, deleted or removed by the retention.
   handler.setRunKeyStore(fileRunKeys(args.storeDir));

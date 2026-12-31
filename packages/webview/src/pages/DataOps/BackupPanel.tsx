@@ -28,7 +28,8 @@ import { NotHere } from './NotHere';
 import { BackupVerify, RestoreRefusedReasons } from './dataOpsParts';
 import { RunStopControl } from './RunStopControl';
 import { SliceSetRow } from './SliceSetRow';
-import { DeleteQuestion } from './DeleteQuestion';
+import { AwaitedNote } from './BackupAwaited';
+import { DeleteQuestion, type DeletionAccord } from './DeleteQuestion';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { RestoreErasedSince } from './RestoreErasedSince';
 import { RestoreValuesRefused } from './RestoreValuesRefused';
@@ -383,9 +384,9 @@ export interface BackupPanelProps {
   /** Save this backup, records included, to a file, so it can leave the machine. */
   onExport?: (operationId: string) => void;
   /** Delete one backup or set from this machine, once asked to confirm. */
-  onDelete?: (operationId: string) => void;
+  onDelete?: (operationId: string, accord: DeletionAccord) => void;
   /** Delete every backup of the org from this machine, once asked to confirm. */
-  onDeleteAll?: () => void;
+  onDeleteAll?: (accord: DeletionAccord) => void;
   /** A deletion is in flight. */
   isDeleting?: boolean;
   /** Stop the restore in progress: shown while it runs (`RunStopControl`). */
@@ -1007,6 +1008,10 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
                   </div>
                 )}
                 <BackupNotes id={backup.operationId} objects={backup.objectResults} />
+                <AwaitedNote
+                  masking={backup.awaitedBy}
+                  testId={`backup-awaited-${backup.operationId}`}
+                />
               </CardBody>
             </Card>
             {onDelete &&
@@ -1025,11 +1030,12 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
                         ? t('dataops.backupDeleteConfirmSync', { date: takenAt(backup, t) })
                         : t('dataops.backupDeleteConfirm')
                   }
-                  onConfirm={() => {
+                  {...(backup.awaitedBy ? { awaitedBy: [backup.awaitedBy] } : {})}
+                  onConfirm={(accord) => {
                     const opener = deleteButtons.current.get(backup.operationId) ?? null;
                     afterDelete.current = { gone: [backup.operationId], place, opener };
                     answered(opener);
-                    onDelete(backup.operationId);
+                    onDelete(backup.operationId, accord);
                   }}
                   onCancel={() => answered(deleteButtons.current.get(backup.operationId))}
                 />
@@ -1066,7 +1072,9 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
                   },
                 }
               : {})}
-            {...(onDelete ? { onDelete: () => onDelete(set.setId) } : {})}
+            {...(onDelete
+              ? { onDelete: (accord: DeletionAccord) => onDelete(set.setId, accord) }
+              : {})}
             busy={isRestoring || isDeleting}
           />
           {/* Taken in slices as a user without View All Data: it holds what that user saw. */}
@@ -1108,14 +1116,15 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
                 t('dataops.backupDeleteAllConfirm', { count: backups.length + sets.length }),
                 ...(elsewhere > 0 ? [t('dataops.notHere.deleteAll', { count: elsewhere })] : []),
               ].join(' ')}
-              onConfirm={() => {
+              awaitedBy={[...backups, ...sets].flatMap(({ awaitedBy }) => awaitedBy ?? [])}
+              onConfirm={(accord) => {
                 afterDelete.current = {
                   gone: [...backups.map((b) => b.operationId), ...sets.map((s) => s.setId)],
                   place: 0,
                   opener: deleteAllButton.current,
                 };
                 answered(deleteAllButton.current);
-                onDeleteAll();
+                onDeleteAll(accord);
               }}
               onCancel={() => answered(deleteAllButton.current)}
             />

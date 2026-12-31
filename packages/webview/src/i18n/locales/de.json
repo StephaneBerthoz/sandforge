@@ -83,6 +83,7 @@
       "seedEmailsExceededScenario": "Der Seed wurde abgelehnt, bevor er etwas geschrieben hat. {{limit}}, die diese Datensätze {{org}} senden lassen würden: etwa {{emails}}, bei {{remaining}} von {{max}} heute verbleibenden. Gehen Sie zurück und verringern Sie customers.count mit „Als JSON bearbeiten“, schalten Sie {{senders}} ab oder aktivieren Sie „Automatisierungen der Ziel-Org für diesen Lauf stummschalten“: Nur für den Lauf erhalten Sie damit die Bypässe, die sie prüfen.",
       "seedWriteDeclined": "Der Seed wurde abgebrochen, bevor er etwas schrieb. In die Ziel-Org wurde nichts geschrieben.",
       "backupBusy": "Eine Sicherung oder eine Wiederherstellung dieser Org läuft: Löschen Sie ihre Sicherungen, sobald der Vorgang beendet ist.",
+      "backupAwaited": "Eine vor dem Ende angehaltene Maskierung liest eine dieser Sicherungen, um weiterzumachen: Es wurde nichts gelöscht. Fordern Sie das Löschen erneut an: Die Frage nennt jetzt diese Maskierung und das Kästchen, das es zulässt.",
       "autopilotRunning": "Ein Autopilot-Lauf schreibt noch in diese Ziel-Org, und es wurde nichts weiter gestartet: Die Live-Operationen im Monitor zeigen, wo er steht. Starten Sie einen weiteren, wenn er beendet ist.",
       "muteProduction": "Die Automatisierungen der Ziel-Org werden in einer Produktions-Org nie stummgeschaltet, auch nicht in einer, die sich von einer solchen nicht unterscheiden lässt: Nichts wurde zugewiesen und nichts geschrieben. Führen Sie den Lauf ohne Stummschalten aus.",
       "muteNoRight": "Die Automatisierungen der Ziel-Org können nicht stummgeschaltet werden: Der Benutzer, als der der Lauf schreibt, darf keine Berechtigungssätze zuweisen (dafür braucht es „Berechtigungssätze zuweisen“ oder „Benutzer verwalten“), oder die Org hat dazu nichts angegeben. Nichts wurde zugewiesen und nichts geschrieben. Entfernen Sie das Häkchen bei „Automatisierungen der Ziel-Org für diesen Lauf stummschalten“ und starten Sie erneut, oder lassen Sie diesem Benutzer von einem Administrator „Berechtigungssätze zuweisen“ geben.",
@@ -306,6 +307,7 @@
         "apiLimit": "Die Maskierung von {{org}} wurde vor dem Ende angehalten: Die Org hat ihre API-Anfragen des Tages fast aufgebraucht.",
         "ended": "Maskierung von {{org}} beendet."
       },
+      "someObjects": "einigen Objekten",
       "masked_one": "{{formatted}} Datensatz maskiert.",
       "masked_other": "{{formatted}} Datensätze maskiert.",
       "nothingToMask_one": "Bei {{formatted}} gab es nichts zu maskieren.",
@@ -682,6 +684,11 @@
     "disconnect": {
       "confirm": "{{alias}} trennen",
       "reading": "Warten auf die Liste der auf diesem Rechner gespeicherten Sicherungen und Prüfpunkte dieser Org.",
+      "awaited_one": "Die vor dem Ende angehaltene Maskierung von {{objects}} liest eine davon, um weiterzumachen: Nach dem Löschen lässt sie sich nicht mehr fortsetzen, und die übrig gelassenen Datensätze behalten ihre Werte, bis ein anderer Lauf sie maskiert.",
+      "awaitedAccept": "Trotzdem löschen: Was angehalten wurde, lässt sich nicht mehr fortsetzen",
+      "awaitedHeld": "Aktivieren Sie das Kästchen, das es zulässt, oder lassen Sie die Sicherungen dieser Org auf diesem Rechner.",
+      "awaitedWriting": "Eine Maskierung dieser Org läuft noch und hält in den Sicherungen die Werte fest, die sie überschreibt: Sie lassen sich löschen, sobald sie beendet ist.",
+      "awaited_other": "{{count}} vor dem Ende angehaltene Maskierungen von {{objects}} lesen einige davon, um weiterzumachen: Nach dem Löschen lassen sie sich nicht mehr fortsetzen, und die übrig gelassenen Datensätze behalten ihre Werte, bis ein anderer Lauf sie maskiert.",
       "backupsUnread": "Die auf diesem Rechner gespeicherten DataOps-Sicherungen dieser Org konnten nicht aufgelistet werden: Beim Trennen bleiben sie erhalten, und keine Seite listet sie mehr auf, sobald die Org entfernt ist.",
       "checkpointsUnread": "Die auf diesem Rechner gespeicherten Prüfpunkte dieser Org konnten nicht aufgelistet werden: Beim Trennen bleiben sie erhalten, und die Seite Prüfpunkte listet sie nicht mehr auf, sobald die Org entfernt ist."
     },
@@ -5188,6 +5195,15 @@
       "givenUp": "Die Maskierung ist aufgegeben: Von ihr wartet nichts mehr.",
       "covered_one": "Er hat auch maskiert, was eine gestoppte Maskierung von {{objects}} übrig gelassen hatte, nach denselben Regeln: Sie ist aufgegeben, es gibt nichts mehr fortzusetzen.",
       "covered_other": "Er hat auch maskiert, was {{count}} gestoppte Maskierungen von {{objects}} übrig gelassen hatten, nach denselben Regeln: Sie sind aufgegeben, es gibt nichts mehr fortzusetzen."
+    },
+    "awaited": {
+      "note": "Die vor dem Ende angehaltene Maskierung von {{objects}} liest diese Sicherung, um weiterzumachen: Sie bleibt unabhängig von ihrem Alter erhalten, bis diese Maskierung zu Ende geführt oder aufgegeben ist.",
+      "noteWriting": "Die Maskierung von {{objects}} läuft noch und hält hier die Werte fest, die sie überschreibt: Diese Sicherung lässt sich löschen, sobald sie beendet ist.",
+      "question_one": "Die vor dem Ende angehaltene Maskierung von {{objects}} liest sie, um weiterzumachen. Nach dem Löschen lässt sich diese Maskierung nicht mehr fortsetzen, und die übrig gelassenen Datensätze behalten ihre Werte, bis ein anderer Lauf sie maskiert. Um sie zuerst zu beenden, brechen Sie ab und setzen Sie sie im Tab „Maskierung“ fort.",
+      "question_other": "{{count}} vor dem Ende angehaltene Maskierungen von {{objects}} lesen sie, um weiterzumachen. Nach dem Löschen lassen sich diese Maskierungen nicht mehr fortsetzen, und die übrig gelassenen Datensätze behalten ihre Werte, bis ein anderer Lauf sie maskiert. Um sie zuerst zu beenden, brechen Sie ab und setzen Sie sie im Tab „Maskierung“ fort.",
+      "accept_one": "Trotzdem löschen: Diese Maskierung lässt sich dann nicht mehr fortsetzen",
+      "accept_other": "Trotzdem löschen: Diese Maskierungen lassen sich dann nicht mehr fortsetzen",
+      "writing": "Die Maskierung von {{objects}} läuft noch und hält hier die Werte fest, die sie überschreibt: Löschen Sie, sobald sie beendet ist."
     },
     "noResume": {
       "journalOther": "Sein Journal, {{name}}, gehört zu einer anderen Org oder Vorlage; wo er angehalten hat, ist also nicht bekannt.",

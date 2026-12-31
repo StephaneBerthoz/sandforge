@@ -167,6 +167,7 @@ import {
   pastTheCap,
 } from '../../modules/dataops/backupErrors.js';
 import { fieldsToBackUp } from '../../modules/dataops/backupFields.js';
+import { backupsAwaited } from '../../modules/dataops/backupsAwaited.js';
 import {
   begunOtherwise,
   joinRecognizedSince,
@@ -1154,6 +1155,8 @@ export class DataOpsHandler implements DomainHandler {
       {
         records: () => this.backupRecords,
         runKeys: () => this.runKeys,
+        awaited: (orgId) => backupsAwaited(this.waiting.saidOn(orgId)),
+        onCommandLine: () => this.onCommandLine,
         busy: (orgId) => this.activeOrgOperations.has(`backup:${orgId}`),
         busyMessage: (orgId, otherwise) => this.busyMessage(orgId, otherwise),
       },

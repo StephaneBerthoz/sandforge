@@ -786,7 +786,41 @@ describe('BackupPanel', () => {
       // Its button says it deletes, never a bare Confirm.
       expect(screen.getByTestId('delete-backup-confirm').textContent).toBe('Delete');
       fireEvent.click(screen.getByTestId('delete-backup-confirm'));
-      expect(onDelete).toHaveBeenCalledWith('op-1');
+      expect(onDelete).toHaveBeenCalledWith('op-1', {});
+    });
+
+    it('says which masking reads a backup to go on, and waits for the box that accepts its end', () => {
+      const awaitedBy = { id: 'op-1', templateId: 'tpl-1', objects: ['Contact'], resume: {} };
+      const onDelete = vi.fn();
+      const onDeleteAll = vi.fn();
+      render(
+        <BackupPanel
+          backups={[{ ...backups[0], awaitedBy }, backups[1]!]}
+          onDelete={onDelete}
+          onDeleteAll={onDeleteAll}
+        />,
+      );
+      expect(screen.getByTestId('backup-awaited-op-1').textContent).toContain(
+        en.dataops.awaited.note.replace('{{objects}}', 'Contact'),
+      );
+      expect(screen.queryByTestId('backup-awaited-op-2')).toBeNull();
+
+      const asked = [
+        { open: 'delete-backup-btn-op-1', answer: () => onDelete.mock.calls, with: ['op-1'] },
+        { open: 'delete-all-backups-btn', answer: () => onDeleteAll.mock.calls, with: [] },
+      ];
+      for (const { open, answer, with: named } of asked) {
+        fireEvent.click(screen.getByTestId(open));
+        expect(screen.getByTestId('delete-backup-awaited').textContent).toContain(
+          en.dataops.awaited.question_one.replace('{{objects}}', 'Contact'),
+        );
+        fireEvent.click(screen.getByTestId('delete-backup-confirm'));
+        expect(answer()).toEqual([]);
+
+        fireEvent.click(screen.getByTestId('delete-backup-accept-awaited'));
+        fireEvent.click(screen.getByTestId('delete-backup-confirm'));
+        expect(answer()).toEqual([[...named, { acceptWaitingMasking: true }]]);
+      }
     });
 
     it('says, before deleting the backup a Sync run kept, that removing the run will no longer put its values back', () => {
@@ -818,7 +852,7 @@ describe('BackupPanel', () => {
         en.dataops.backupDeleteAll,
       );
       fireEvent.click(screen.getByTestId('delete-backup-confirm'));
-      expect(onDeleteAll).toHaveBeenCalledTimes(1);
+      expect(onDeleteAll).toHaveBeenCalledExactlyOnceWith({});
     });
 
     it('offers no deletion while a restore is running', () => {

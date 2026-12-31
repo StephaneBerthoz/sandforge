@@ -196,6 +196,12 @@ export interface BackupSummary {
    * Absent from a backup taken before it was kept.
    */
   readAs?: ReadAs;
+  /**
+   * The masking that did not end and reads the backup to go on: its deletion
+   * is refused unless it accepts that (`acceptWaitingMasking`), and the
+   * retention leaves it. Absent when none does.
+   */
+  awaitedBy?: MaskingWaiting;
 }
 
 /** Export one backup, records included, so it can leave the machine. */
@@ -230,13 +236,19 @@ export interface BackupExportResult extends BaseMessage {
  */
 export interface BackupDeleteRequest extends BaseMessage {
   type: 'backup:delete';
-  payload: { orgId: string; operationIds?: string[] };
+  payload: {
+    orgId: string;
+    operationIds?: string[];
+    /** Delete them although a masking that stopped reads one of them to go on. */
+    acceptWaitingMasking?: boolean;
+  };
 }
 
 /**
- * Result of `backup:delete`: the backups deleted. A refusal — a backup or a
- * restore of the org is running — goes out on `dataops:error`, code
- * `BACKUP_BUSY`.
+ * Result of `backup:delete`: the backups deleted. A refusal goes out on
+ * `dataops:error`: `BACKUP_BUSY` while a backup or a restore of the org runs,
+ * `BACKUP_AWAITED` when a masking that stopped reads one of them to go on,
+ * with those maskings (`awaitedBy`).
  */
 export interface BackupDeleteResult extends BaseMessage {
   type: 'backup:delete:result';

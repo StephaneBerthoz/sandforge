@@ -83,6 +83,7 @@
       "seedEmailsExceededScenario": "O seed foi recusado antes de gravar qualquer coisa. {{limit}} que estes registros fariam {{org}} enviar: cerca de {{emails}}, com {{remaining}} de {{max}} disponíveis hoje. Volte e reduza customers.count com Editar como JSON, desative {{senders}} ou marque Silenciar as automações do destino nesta execução: só durante a execução, ela atribui a você os bypasses que eles testam.",
       "seedWriteDeclined": "O seed foi cancelado antes de gravar qualquer coisa. Nada foi gravado na org de destino.",
       "backupBusy": "Um backup ou uma restauração desta org está em andamento: exclua seus backups quando terminar.",
+      "backupAwaited": "Um mascaramento que parou antes do fim lê um destes backups para continuar: nada foi excluído. Peça a exclusão de novo: a pergunta agora diz qual é esse mascaramento, com a caixa que a aceita.",
       "autopilotRunning": "Uma execução do Autopilot ainda está gravando nesta org de destino, e nada mais foi iniciado: as Operações ao vivo do Monitor mostram em que ponto ela está. Inicie outra quando ela terminar.",
       "muteProduction": "As automações do destino nunca são silenciadas em uma org de produção, nem em uma que não se possa distinguir de uma: nada foi atribuído nem gravado. Execute sem silenciar.",
       "muteNoRight": "Não é possível silenciar as automações do destino: o usuário com o qual a execução grava não pode atribuir conjuntos de permissões (é preciso Atribuir conjuntos de permissões ou Gerenciar usuários), ou a org não informou se pode. Nada foi atribuído nem gravado. Desmarque Silenciar as automações do destino nesta execução e execute de novo, ou peça a um administrador que dê a esse usuário Atribuir conjuntos de permissões.",
@@ -306,6 +307,7 @@
         "apiLimit": "O mascaramento de {{org}} parou antes do fim: a org já usou quase todas as solicitações de API do dia.",
         "ended": "Mascaramento de {{org}} encerrado."
       },
+      "someObjects": "alguns objetos",
       "masked_one": "{{formatted}} registro mascarado.",
       "masked_other": "{{formatted}} registros mascarados.",
       "nothingToMask_one": "{{formatted}} não tinha nada a mascarar.",
@@ -682,6 +684,11 @@
     "disconnect": {
       "confirm": "Desconectar {{alias}}",
       "reading": "Aguardando a lista dos backups e pontos de verificação desta org guardados nesta máquina.",
+      "awaited_one": "O mascaramento de {{objects}}, que parou antes do fim, lê um deles para continuar: depois de excluído, não pode mais ser retomado, e os registros que ele deixou mantêm seus valores até que outra execução os mascare.",
+      "awaitedAccept": "Excluí-los mesmo assim: nada retomará o que parou",
+      "awaitedHeld": "Marque a caixa que aceita isso, ou deixe os backups desta org nesta máquina.",
+      "awaitedWriting": "Um mascaramento desta org ainda está em andamento e guarda nos backups os valores que sobrescreve: eles podem ser excluídos quando ele terminar.",
+      "awaited_other": "{{count}} mascaramentos que pararam antes do fim, de {{objects}}, leem alguns deles para continuar: depois de excluídos, não podem mais ser retomados, e os registros que eles deixaram mantêm seus valores até que outra execução os mascare.",
       "backupsUnread": "Não foi possível listar os backups do DataOps desta org guardados nesta máquina: a desconexão os mantém, e nenhuma página os lista depois que a org sair.",
       "checkpointsUnread": "Não foi possível listar os pontos de verificação desta org guardados nesta máquina: a desconexão os mantém, e a página Pontos de verificação deixa de listá-los depois que a org sair."
     },
@@ -5188,6 +5195,15 @@
       "givenUp": "O mascaramento foi abandonado: não resta nada dele a retomar.",
       "covered_one": "Ela também mascarou o que um mascaramento parado de {{objects}} havia deixado, com as mesmas regras: ele foi abandonado, sem nada a retomar.",
       "covered_other": "Ela também mascarou o que {{count}} mascaramentos parados, de {{objects}}, haviam deixado, com as mesmas regras: foram abandonados, sem nada a retomar."
+    },
+    "awaited": {
+      "note": "O mascaramento de {{objects}}, que parou antes do fim, lê este backup para continuar: ele é guardado, seja qual for a idade, até que esse mascaramento seja retomado até o fim ou abandonado.",
+      "noteWriting": "O mascaramento de {{objects}} ainda está em andamento e guarda aqui os valores que sobrescreve: este backup poderá ser excluído quando ele terminar.",
+      "question_one": "O mascaramento de {{objects}}, que parou antes do fim, o lê para continuar. Depois de excluído, esse mascaramento não pode mais ser retomado, e os registros que ele deixou mantêm seus valores até que outra execução os mascare. Para terminá-lo antes, cancele e retome-o na aba Mascaramento.",
+      "question_other": "{{count}} mascaramentos que pararam antes do fim, de {{objects}}, os leem para continuar. Depois de excluídos, esses mascaramentos não podem mais ser retomados, e os registros que eles deixaram mantêm seus valores até que outra execução os mascare. Para terminá-los antes, cancele e retome-os na aba Mascaramento.",
+      "accept_one": "Excluir mesmo assim: este mascaramento não poderá mais ser retomado",
+      "accept_other": "Excluir mesmo assim: estes mascaramentos não poderão mais ser retomados",
+      "writing": "O mascaramento de {{objects}} ainda está em andamento e guarda aqui os valores que sobrescreve: exclua quando ele terminar."
     },
     "noResume": {
       "journalOther": "O diário dela, {{name}}, é o de outra org ou de outro modelo, então não se sabe onde ela parou.",

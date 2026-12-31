@@ -1,6 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { MaskingWaiting } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
+import { AcceptAwaited } from './BackupAwaited';
+
+/** What a deletion accepts, as its request carries it. */
+export type DeletionAccord = { acceptWaitingMasking?: true };
 
 /** Props for {@link DeleteQuestion}. */
 export interface DeleteQuestionProps {
@@ -14,9 +19,14 @@ export interface DeleteQuestionProps {
    * Preview and Apply, and read as confirming Apply.
    */
   confirmLabel: string;
-  onConfirm: () => void;
+  /**
+   * Of backups, the maskings that did not end and read one of them to go on:
+   * the delete waits until the box that says what it costs them is ticked.
+   */
+  awaitedBy?: readonly MaskingWaiting[];
+  onConfirm: (accord: DeletionAccord) => void;
   onCancel: () => void;
-  /** Prefix of its test ids: `${testId}-question`, `-confirm` and `-cancel`. */
+  /** Prefix of its test ids: `${testId}-question`, `-confirm`, `-cancel` and `-accept-awaited`. */
   testId?: string;
 }
 
@@ -28,22 +38,38 @@ export const DeleteQuestion: React.FC<DeleteQuestionProps> = ({
   id,
   question,
   confirmLabel,
+  awaitedBy = [],
   onConfirm,
   onCancel,
   testId = 'delete-backup',
 }) => {
   const { t } = useTranslation();
+  const [accepted, setAccepted] = useState(false);
+  const awaited = awaitedBy.length > 0;
+  const held = awaited && (!accepted || awaitedBy.some((one) => one.goesOn));
+  const awaitedId = `${id}-awaited`;
   return (
     <div className="flex flex-col gap-2" data-testid={`${testId}-question`}>
       <p id={id} className="text-xs text-text-primary">
         {question}
       </p>
+      {awaited && (
+        <AcceptAwaited
+          id={awaitedId}
+          testId={testId}
+          maskings={awaitedBy}
+          accepted={accepted}
+          onAccept={setAccepted}
+        />
+      )}
       <div className="flex gap-2">
         <Button
           variant="danger"
           size="sm"
-          aria-describedby={id}
-          onClick={onConfirm}
+          aria-describedby={awaited ? `${id} ${awaitedId}` : id}
+          onClick={() => onConfirm(awaited ? { acceptWaitingMasking: true } : {})}
+          disabled={held}
+          focusableWhenDisabled
           data-testid={`${testId}-confirm`}
         >
           {confirmLabel}

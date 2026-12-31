@@ -309,6 +309,8 @@ function guardRefusal(
   if (code === 'AUTOPILOT_RUNNING') return i18n.t('common.refusal.autopilotRunning');
   // Backups of an org a backup or a restore is running on are not deleted.
   if (code === 'BACKUP_BUSY') return i18n.t('common.refusal.backupBusy');
+  // Nor one a masking that stopped reads to go on, until its question accepts it.
+  if (code === 'BACKUP_AWAITED') return i18n.t('common.refusal.backupAwaited');
   if (code === 'AUTOPILOT_CONFIRMATION_UNAVAILABLE') {
     return i18n.t('common.refusal.autopilotConfirmationUnavailable');
   }

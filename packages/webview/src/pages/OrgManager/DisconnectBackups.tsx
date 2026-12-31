@@ -1,7 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { BackupSummary, CheckpointListResponse } from '@sandforge/shared';
+import type {
+  BackupSetSummary,
+  BackupSummary,
+  CheckpointListResponse,
+  MaskingWaiting,
+} from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
+import { listWords } from '../../utils/listWords';
 
 /**
  * Where a list of what an org keeps on this machine stands as a
@@ -50,13 +56,25 @@ export function useKeptListing(asking: number): [KeptListing, (listing: KeptList
   return [reported?.asking === asking ? reported.listing : 'reading', report];
 }
 
+/** Whether an org's backups go with it. */
+export interface BackupsGoing {
+  going: boolean;
+  /** They go although a masking that stopped reads one of them to go on: its own box was ticked. */
+  acceptWaitingMasking?: true;
+  /** Why they cannot go as ticked: that box is not, or a masking still writes to them. */
+  held?: 'awaited' | 'writing';
+}
+
+/** The answer a disconnection opens on: its backups stay. */
+export const BACKUPS_STAY: BackupsGoing = { going: false };
+
 /** Props for {@link DisconnectBackups}. */
 export interface DisconnectBackupsProps {
   /** The org about to be disconnected. */
   orgId: string;
   /** Whether its backups go with it. */
-  checked: boolean;
-  onChange: (checked: boolean) => void;
+  going: BackupsGoing;
+  onChange: (going: BackupsGoing) => void;
   /** Where the list of its backups stands: the question holds or asks by it. */
   onListing: (listing: KeptListing) => void;
 }
@@ -66,16 +84,17 @@ export interface DisconnectBackupsProps {
  * this machine: whether they go with it. Each holds the records' values in
  * clear, and they outlived the org, which no page lists any more once it is
  * forgotten. Asked only when the org has some; off unless ticked, as a backup
- * is the user's way back.
+ * is the user's way back. One that a masking which stopped reads to go on goes
+ * once a second box accepts that, which the deletion is refused without.
  */
 export const DisconnectBackups: React.FC<DisconnectBackupsProps> = ({
   orgId,
-  checked,
+  going,
   onChange,
   onListing,
 }) => {
   const { t } = useTranslation();
-  const listed = useBridgeQuery<{ backups: BackupSummary[] }>(
+  const listed = useBridgeQuery<{ backups: BackupSummary[]; sets?: BackupSetSummary[] }>(
     'backup:list',
     { orgId },
     { responseType: 'backup:list:result', errorType: 'dataops:error' },
@@ -92,19 +111,67 @@ export const DisconnectBackups: React.FC<DisconnectBackupsProps> = ({
       </p>
     );
   }
-  const count = listed.data?.backups.length ?? 0;
+  // The backups in slices go with the others: an org with nothing else was asked nothing.
+  const kept = [...(listed.data?.backups ?? []), ...(listed.data?.sets ?? [])];
+  const count = kept.length;
   if (count === 0) return null;
+  const maskings = kept.flatMap(({ awaitedBy }) => awaitedBy ?? []);
+  const writing = maskings.some((one) => one.goesOn);
+  const asked: BackupsGoing =
+    maskings.length === 0
+      ? { going: true }
+      : { going: true, held: writing ? 'writing' : 'awaited' };
   return (
-    <label className="flex items-start gap-2 text-xs text-text-primary">
-      <input
-        type="checkbox"
-        className="mt-0.5"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        data-testid="disconnect-delete-backups"
-      />
-      <span>{t('org.disconnectDeleteBackups', { count })}</span>
-    </label>
+    <>
+      <label className="flex items-start gap-2 text-xs text-text-primary">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={going.going}
+          onChange={(e) => onChange(e.target.checked ? asked : BACKUPS_STAY)}
+          data-testid="disconnect-delete-backups"
+        />
+        <span>{t('org.disconnectDeleteBackups', { count })}</span>
+      </label>
+      {going.going && maskings.length > 0 && !writing && (
+        <DisconnectAwaited
+          maskings={maskings}
+          accepted={going.acceptWaitingMasking === true}
+          onAccept={(accepted) =>
+            onChange(accepted ? { going: true, acceptWaitingMasking: true } : asked)
+          }
+        />
+      )}
+    </>
+  );
+};
+
+/** What the deletion costs the maskings that stopped, and the box that accepts it. */
+const DisconnectAwaited: React.FC<{
+  maskings: readonly MaskingWaiting[];
+  accepted: boolean;
+  onAccept: (accepted: boolean) => void;
+}> = ({ maskings, accepted, onAccept }) => {
+  const { t } = useTranslation();
+  const objects =
+    listWords([...new Set(maskings.flatMap((one) => one.objects))], t) ||
+    t('common.masking.someObjects');
+  return (
+    <div className="flex flex-col gap-1.5 pl-5" data-testid="disconnect-awaited">
+      <p className="text-xs text-status-warning">
+        {t('orgManager.disconnect.awaited', { count: maskings.length, objects })}
+      </p>
+      <label className="flex items-start gap-2 text-xs text-text-primary">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={accepted}
+          onChange={(e) => onAccept(e.target.checked)}
+          data-testid="disconnect-accept-awaited"
+        />
+        <span>{t('orgManager.disconnect.awaitedAccept')}</span>
+      </label>
+    </div>
   );
 };
 

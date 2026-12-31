@@ -290,7 +290,9 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
                 ? t('dataops.dsr.deleteBackupsBefore', { count: deletable.length })
                 : t('dataops.copies.delete', { count: deletable.length })
             }
-            onConfirm={() => {
+            // Of a masking that stopped, the backup it reads to go on is among them.
+            awaitedBy={deletable.flatMap(({ awaitedBy }) => awaitedBy ?? [])}
+            onConfirm={(accord) => {
               setConfirming(false);
               deleteButton.current?.focus();
               const operationIds = deletable.filter((c) => c.kind === 'backup').map((c) => c.id);
@@ -299,7 +301,7 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
                 .map((c) => c.id);
               backups.reset();
               checkpoints.reset();
-              if (operationIds.length > 0) backups.mutate({ orgId, operationIds });
+              if (operationIds.length > 0) backups.mutate({ orgId, operationIds, ...accord });
               if (checkpointIds.length > 0) checkpoints.mutate({ checkpointIds });
             }}
             onCancel={() => {

@@ -83,6 +83,7 @@
       "seedEmailsExceededScenario": "The seed was refused before it wrote anything. {{limit}} these records would make {{org}} send: about {{emails}}, with {{remaining}} of {{max}} left today. Go Back and lower customers.count with Edit as JSON, turn off {{senders}}, or tick Mute the target's automation for this run: for the run alone, it gives you the bypasses they test.",
       "seedWriteDeclined": "The seed was cancelled before it wrote anything. Nothing was written to the target org.",
       "backupBusy": "A backup or a restore of this org is running: delete its backups once it has ended.",
+      "backupAwaited": "A masking that stopped before its end reads one of these backups to go on: nothing was deleted. Ask for the deletion again: its question now names that masking, with the box that accepts it.",
       "autopilotRunning": "An Autopilot run is still writing to this target org, and nothing more was started: Monitor's Live Operations shows where it is. Start another once it has ended.",
       "muteProduction": "The target's automation is never muted on a production org, nor on one that can't be told from one: nothing was assigned and nothing written. Run it without muting.",
       "muteNoRight": "The target's automation can't be muted: the user the run writes as can't assign permission sets (that takes Assign Permission Sets or Manage Users), or the org wouldn't say. Nothing was assigned and nothing written. Untick Mute the target's automation for this run and run it again, or have an admin give that user Assign Permission Sets.",
@@ -306,6 +307,7 @@
         "apiLimit": "The masking of {{org}} stopped before its end: the org has used nearly all its API requests of the day.",
         "ended": "The masking of {{org}} ended."
       },
+      "someObjects": "some objects",
       "masked_one": "{{formatted}} record masked.",
       "masked_other": "{{formatted}} records masked.",
       "nothingToMask_one": "{{formatted}} held nothing to mask.",
@@ -682,6 +684,11 @@
     "disconnect": {
       "confirm": "Disconnect {{alias}}",
       "reading": "Waiting for the list of this org's backups and checkpoints kept on this machine.",
+      "awaited_one": "The masking of {{objects}}, stopped before its end, reads one of them to go on: once deleted, it can no longer be resumed, and the records it left keep their values until another run masks them.",
+      "awaitedAccept": "Delete them all the same: nothing resumes what stopped",
+      "awaitedHeld": "Tick the box that accepts it, or leave this org's backups on this machine.",
+      "awaitedWriting": "A masking of this org is still going on and keeps in its backups the values it writes over: they are deleted once it has ended.",
+      "awaited_other": "{{count}} maskings stopped before their end, of {{objects}}, read some of them to go on: once deleted, they can no longer be resumed, and the records they left keep their values until another run masks them.",
       "backupsUnread": "This org's DataOps backups kept on this machine could not be listed: disconnecting keeps them, and no page lists them once the org is gone.",
       "checkpointsUnread": "This org's checkpoints kept on this machine could not be listed: disconnecting keeps them, and the Checkpoints page no longer lists them once the org is gone."
     },
@@ -5188,6 +5195,15 @@
       "givenUp": "The masking is given up: nothing of it waits any more.",
       "covered_one": "It also masked what a masking of {{objects}} that had stopped had left, by the same rules: that one is given up, with nothing left to resume.",
       "covered_other": "It also masked what {{count}} maskings that had stopped, of {{objects}}, had left, by the same rules: they are given up, with nothing left to resume."
+    },
+    "awaited": {
+      "note": "The masking of {{objects}}, stopped before its end, reads this backup to go on: it is kept, whatever its age, until that masking is resumed to its end or abandoned.",
+      "noteWriting": "The masking of {{objects}} is still going on and keeps here the values it writes over: this backup can be deleted once it has ended.",
+      "question_one": "The masking of {{objects}}, stopped before its end, reads it to go on. Once deleted, that masking can no longer be resumed, and the records it left keep their values until another run masks them. To finish it first, cancel, then resume it on the Masking tab.",
+      "question_other": "{{count}} maskings stopped before their end, of {{objects}}, read them to go on. Once deleted, those maskings can no longer be resumed, and the records they left keep their values until another run masks them. To finish them first, cancel, then resume them on the Masking tab.",
+      "accept_one": "Delete all the same: this masking will no longer be resumed",
+      "accept_other": "Delete all the same: these maskings will no longer be resumed",
+      "writing": "The masking of {{objects}} is still going on and keeps here the values it writes over: delete once it has ended."
     },
     "noResume": {
       "journalOther": "Its journal, {{name}}, is the journal of another org or template, so where it stopped is not known.",

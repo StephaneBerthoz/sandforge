@@ -193,7 +193,15 @@ is often shared:
   `--dry-run` of `sandforge dataops` leaves the store as it is, and names those
   a run would first delete. A backup taken before that setting existed is kept
   until you delete it: the retention counts from the first start that had it, so
-  an upgrade never takes a backup away. The Backups tab deletes one, or every
+  an upgrade never takes a backup away.
+  A backup that a masking which stopped reads to go on is left whatever its age
+  and its number, until that masking is resumed to its end or given up: the
+  Backups tab says so on it, and the command lines name it as they start, with
+  the line that carries the masking on and the one that gives it up. Its
+  deletion says what that costs, and waits for a box of its own
+  (`BACKUP_AWAITED`); `sandforge backup --delete` is refused, exit `1`, with
+  those lines, without `--accept-waiting-masking`. While the masking still
+  writes, nothing deletes it. The Backups tab deletes one, or every
   backup of the org; disconnecting an org asks whether its backups go with it,
   and an erasure, or a masking verified with no value left, offers to delete
   those taken before it, with the checkpoints
@@ -2152,9 +2160,10 @@ sends no Bulk API batch.
 - **Retention.** A set is never one of the ten backups of an org
   `sandforge.backup.maxCount` keeps: it goes whole -- its slices, its
   manifest and its key together -- once `sandforge.backup.maxAgeDays` days
-  passed since it last moved. An open set goes too, which ends its run: the
-  next Resume says there is nothing to resume. **Delete the set** deletes it
-  whole; a slice is never deleted alone (`SLICE_DELETE_ALONE`)
+  passed since it last moved. The set of a masking left open stays, whatever
+  its age, until that masking is resumed to its end or given up; one that no
+  resume carries on goes. **Delete the set** deletes it
+  whole, of a masking left open once its box says it may no longer be resumed; a slice is never deleted alone (`SLICE_DELETE_ALONE`)
 - **No export.** **Export** on the Backups tab writes a backup that is no set;
   nothing writes a set's slices to one file
 - **Apply's restore check sets a set apart.** The latest backup it counts
@@ -2386,7 +2395,8 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   the filter; a masking run's check counts it only for a run under that same
   filter. `--list` names a set on one line, whatever its slices, with when the
   retention deletes it; `--delete <set>` deletes it whole, its key with it,
-  and refuses a slice alone
+  and refuses a slice alone, and the set of a masking left open without
+  `--accept-waiting-masking`
 - **Exit codes**: `0` every record masked, `1` refused before anything was
   written, `3` partial -- slices not reached, `--max-requests` or the org's
   day, records refused or created during the run, or the count of the latter
@@ -2949,7 +2959,9 @@ npx sandforge dataops copies --org <alias|username|00D…> [--before 2026-11-20T
 It names each copy with when it was taken, its records and objects, its
 folder, and the line that deletes it: `sandforge backup --delete <id>` for a
 snapshot, with `--store` when it is not in the default store, and no `--org`:
-the id names the snapshot, of whatever alias it was taken under. A snapshot
+the id names the snapshot, of whatever alias it was taken under. One that a
+masking which stopped reads to go on is refused there, with how that masking is
+ended first. A snapshot
 that lost records of an object, or a slice, says so above that line, as
 `sandforge backup --list` does (`recordsGone`, `slicesGone`, `nothingLeft` with
 `--json`); with none left, it holds no value and that line takes it off the

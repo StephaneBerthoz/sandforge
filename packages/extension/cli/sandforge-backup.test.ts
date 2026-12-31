@@ -58,6 +58,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => 
 const validateConnection = vi.hoisted(() => vi.fn());
 
 import { keepPageSyncRun } from '../src/test/pageSyncRun.js';
+import { stoppedMasking } from '../src/test/openMasking.js';
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { main, parseArgs, snapshotListing, snapshotTaken } from './sandforge-backup.js';
@@ -570,6 +571,49 @@ describe('against an org', () => {
       expect((await run(store, '--delete', id)).code).toBeUndefined();
       const list = fileConfigStore(join(store, 'snapshots.json'));
       expect(list.get(`backup:${id}`)).toBeUndefined();
+    });
+  });
+
+  it('refuses to delete the snapshot a masking that stopped reads to go on, with the line that carries it on, until it is accepted', async () => {
+    await inStore(async (store) => {
+      const file = join(store, 'snapshots.json');
+      const takenAt = new Date(Date.now() - 40 * DAY).toISOString();
+      const kept = fileConfigStore(file);
+      const id = stoppedMasking(kept, { orgId: 'ORG', id: 'mask-1', takenAt });
+      // The retention has been in force here for a year: it leaves this one, and says so.
+      kept.set('backupRetention:since', new Date(Date.now() - 365 * DAY).toISOString());
+      let said = '';
+      const stderr = vi
+        .spyOn(process.stderr, 'write')
+        .mockImplementation((chunk: string | Uint8Array) => {
+          said += String(chunk);
+          return true;
+        });
+
+      const refused = await run(store, '--delete', id);
+
+      expect(refused.code).toBe(1);
+      expect(refused.posted).toMatchObject([
+        { type: 'dataops:error', payload: { code: 'BACKUP_AWAITED' } },
+      ]);
+      expect(said).toContain(
+        `snapshot ${id}, taken ${takenAt}, is past the retention of 30 day(s)`,
+      );
+      const carriedOn =
+        `${commandOf('dataops')} anonymize --org ORG --template tpl-gdpr-standard ` +
+        `--object Contact --store ${typedWord(store)} --resume`;
+      // Once for the retention, once for the refusal.
+      expect(said.split(carriedOn)).toHaveLength(3);
+      expect(said).toContain('delete all the same with --accept-waiting-masking');
+      expect(said).not.toContain(`deleted ${id}`);
+      expect(fileConfigStore(file).get(`backup:${id}`)).toBeDefined();
+
+      const accepted = await run(store, '--delete', id, '--accept-waiting-masking');
+
+      stderr.mockRestore();
+      expect(accepted.code).toBeUndefined();
+      expect(fileConfigStore(file).get(`backup:${id}`)).toBeUndefined();
+      expect(loadOrg).not.toHaveBeenCalled();
     });
   });
 

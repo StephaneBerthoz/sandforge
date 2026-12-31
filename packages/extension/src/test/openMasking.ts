@@ -1,8 +1,14 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { ANONYMIZATION_TEMPLATES } from '../bridge/templates/anonymizationTemplates.js';
 import type { ConfigStore } from '../core/storage/ConfigStore.js';
 import { BackupRecordStore, nodeBackupFiles } from '../modules/dataops/BackupRecordStore.js';
+import {
+  MaskingCheckpointStore,
+  maskingFingerprint,
+} from '../modules/dataops/MaskingCheckpointStore.js';
+import { askedOfMasking } from '../modules/dataops/maskingLine.js';
 import { BackupSetStore, type BackupSet } from '../modules/dataops/slices/backupSet.js';
 import { RefusedRows } from '../modules/dataops/slices/refusedRows.js';
 
@@ -84,4 +90,48 @@ export function openMasking(
         set().objects[0].slices[0],
       ),
   };
+}
+
+/**
+ * Keep a masking of whole objects stopped before its end, its contacts not all
+ * masked, and the listing of the snapshot it took first, which its resume reads.
+ *
+ * @param of.id - Its run; its snapshot is `<id>-snapshot`.
+ * @param of.takenAt - When it took the snapshot, and stopped.
+ * @returns The id of the snapshot.
+ */
+export function stoppedMasking(
+  config: ConfigStore,
+  of: { orgId: string; id: string; takenAt: string },
+): string {
+  const template = ANONYMIZATION_TEMPLATES.find(({ id }) => id === 'tpl-gdpr-standard');
+  if (!template) throw new Error('The template is no longer shipped.');
+  const { orgId, id, takenAt } = of;
+  const objects = ['Contact'];
+  new MaskingCheckpointStore(config).save({
+    id,
+    orgId,
+    templateId: template.id,
+    fingerprint: maskingFingerprint(template.rules, objects, undefined, undefined),
+    savedAt: takenAt,
+    snapshot: true,
+    objects: [
+      { objectApiName: 'Contact', done: false, refused: [], afterId: '003000000000009AAA' },
+    ],
+    asked: askedOfMasking({ objects }, objects),
+    left: 12,
+  });
+  const snapshot = `${id}-snapshot`;
+  config.set(
+    `backup:${snapshot}`,
+    {
+      operationId: snapshot,
+      orgId,
+      objects: [{ objectApiName: 'Contact', recordCount: 21, truncated: false }],
+      totalRecords: 21,
+      timestamp: takenAt,
+    },
+    'backups',
+  );
+  return snapshot;
 }

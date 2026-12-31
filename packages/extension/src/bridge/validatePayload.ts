@@ -1105,6 +1105,8 @@ export const dataOpsCopiesPayloadSchema = z.object({
 export const dataOpsBackupDeletePayloadSchema = z.object({
   orgId: orgIdSchema,
   operationIds: z.array(z.string().min(1).max(200)).min(1).max(1000).optional(),
+  // Although a masking that stopped reads one of them to go on.
+  acceptWaitingMasking: z.boolean().optional(),
 });
 /**
  * What a DataOps write carries of the question put before it: the automation

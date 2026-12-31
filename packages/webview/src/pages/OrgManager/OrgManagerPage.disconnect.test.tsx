@@ -29,10 +29,13 @@ const waitOut = (): void => {
   });
 };
 
+/** What `backup:list` answers of the org. */
+let backups: Array<{ operationId: string; awaitedBy?: unknown }> = [];
+
 /** Ask for the disconnection, its backups and checkpoints listed, and tick what goes with it. */
 const disconnectWith = (...boxes: string[]): void => {
   fireEvent.click(screen.getByText('Disconnect'));
-  host.answerLast('backup:list', 'backup:list:result', { backups: [{ operationId: 'bk-1' }] });
+  host.answerLast('backup:list', 'backup:list:result', { backups });
   host.answerLast('checkpoint:list', 'checkpoint:list:response', {
     checkpoints: CHECKPOINTS.map((checkpointId) => ({ checkpointId })),
   });
@@ -60,6 +63,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  backups = [{ operationId: 'bk-1' }];
   vi.useFakeTimers();
   host.clear();
   useOrgStore.setState({ orgs: [sandboxOrg('org-1', 'uat')], selectedOrgId: null });
@@ -98,6 +102,22 @@ describe('the backups deleted with an org', () => {
     waitOut();
 
     expect(said()).toBeUndefined();
+  });
+
+  it('go once a second box accepts what that costs a masking that stopped, which the question waits for', () => {
+    const awaitedBy = { id: 'mask-1', templateId: 'tpl-1', objects: ['Contact'], resume: {} };
+    backups = [{ operationId: 'mask-1-snapshot', awaitedBy }];
+    disconnectWith('disconnect-delete-backups');
+    expect(host.sent('backup:delete')).toEqual([]);
+    expect(host.sent('org:disconnect')).toEqual([]);
+
+    fireEvent.click(screen.getByTestId('disconnect-accept-awaited'));
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+
+    expect(host.sent('backup:delete').map((asked) => asked.payload)).toEqual([
+      { orgId: 'org-1', acceptWaitingMasking: true },
+    ]);
+    expect(host.sent('org:disconnect')).toHaveLength(1);
   });
 
   it('are said still on this machine, with why, when the extension refused to delete them', () => {

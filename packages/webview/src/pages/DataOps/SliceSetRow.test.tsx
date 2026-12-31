@@ -234,6 +234,26 @@ describe('SliceSetRow', () => {
     expect(document.activeElement).toBe(screen.getByTestId('restore-set-set-1-delete'));
   });
 
+  it('says that a masking that stopped goes on from it, and deletes it once that is accepted', () => {
+    const awaitedBy = {
+      id: 'set-1',
+      setId: 'set-1',
+      templateId: 'tpl-1',
+      objects: ['Contact'],
+      resume: {},
+    };
+    const onDelete = vi.fn();
+    render(<SliceSetRow set={{ ...set, state: 'open', awaitedBy }} onDelete={onDelete} />);
+    expect(screen.getByTestId('restore-set-set-1-awaited-note').textContent).toContain('Contact');
+
+    fireEvent.click(screen.getByTestId('restore-set-set-1-delete'));
+    fireEvent.click(screen.getByTestId('restore-set-set-1-delete-confirm'));
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('restore-set-set-1-delete-accept-awaited'));
+    fireEvent.click(screen.getByTestId('restore-set-set-1-delete-confirm'));
+    expect(onDelete).toHaveBeenCalledExactlyOnceWith({ acceptWaitingMasking: true });
+  });
+
   it('names the filter a backup in slices held each object to', () => {
     render(
       <SliceSetRow set={{ ...set, kind: 'backup', wheres: { Contact: "LastName LIKE 'A%'" } }} />,

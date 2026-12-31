@@ -13,6 +13,8 @@
  * Counts, dates, object names and folders: never a value, never a record Id.
  */
 
+import type { MaskingWaiting } from './maskingWaiting.types.js';
+
 /** Where a copy is kept, which says who deletes it. */
 export type LocalCopyKind =
   /** A backup of the DataOps panel, in the editor's storage: the panel deletes it. */
@@ -64,6 +66,8 @@ export interface LocalCopy {
    * holds it, and when nothing was looked for.
    */
   doubt?: 'unread' | 'alike';
+  /** Of a backup of the panel, the masking that did not end and reads it to go on: `BackupSummary.awaitedBy`. */
+  awaitedBy?: MaskingWaiting;
 }
 
 /**

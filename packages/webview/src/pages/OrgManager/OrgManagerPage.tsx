@@ -55,7 +55,12 @@ import { BrowserSignInWait } from './BrowserSignInWait';
 import { BrowserLoginChoice, LOGIN_PRODUCTION, LOGIN_SANDBOX } from './BrowserLoginChoice';
 import { CliStatusNotice } from './CliStatusNotice';
 import { useCliStatus } from './useCliStatus';
-import { DisconnectBackups, DisconnectCheckpoints, useKeptListing } from './DisconnectBackups';
+import {
+  BACKUPS_STAY,
+  DisconnectBackups,
+  DisconnectCheckpoints,
+  useKeptListing,
+} from './DisconnectBackups';
 import { orgFailureWords, saysHowToReachSalesforce } from '../../utils/orgFailure';
 import { orgToFill } from '../../utils/orgToFill';
 import { FillOrgChoice, useFillChoice } from '../../components/org/FillOrgChoice';
@@ -401,7 +406,7 @@ export const OrgManagerPage: React.FC = () => {
   const [editingOrg, setEditingOrg] = useState<SalesforceOrg | null>(null);
   const [orgPendingDisconnect, setOrgPendingDisconnect] = useState<SalesforceOrg | null>(null);
   /** Whether the org's backups on this machine go with it: asked in the dialog, off by default. */
-  const [deleteBackupsWithOrg, setDeleteBackupsWithOrg] = useState(false);
+  const [backupsWithOrg, setBackupsWithOrg] = useState(BACKUPS_STAY);
   /** The org's checkpoints on this machine that go with it: asked in the dialog, none by default. */
   const [checkpointsWithOrg, setCheckpointsWithOrg] = useState<string[]>([]);
   /** The number of the disconnection asked now: what its lists report is read against it. */
@@ -952,7 +957,7 @@ export const OrgManagerPage: React.FC = () => {
   // defaults. Too destructive for a bare click, hence the question.
   const handleDisconnect = useCallback(
     (orgId: string) => {
-      setDeleteBackupsWithOrg(false);
+      setBackupsWithOrg(BACKUPS_STAY);
       setCheckpointsWithOrg([]);
       setDisconnectAsked((asked) => asked + 1);
       setOrgPendingDisconnect(orgs.find((o) => o.id === orgId) ?? null);
@@ -979,7 +984,13 @@ export const OrgManagerPage: React.FC = () => {
     // org only.
     resetBackupsDeletion();
     resetCheckpointsDeletion();
-    if (deleteBackupsWithOrg) deleteBackups({ orgId: orgPendingDisconnect.id });
+    if (backupsWithOrg.going) {
+      const { acceptWaitingMasking } = backupsWithOrg;
+      deleteBackups({
+        orgId: orgPendingDisconnect.id,
+        ...(acceptWaitingMasking ? { acceptWaitingMasking } : {}),
+      });
+    }
     if (checkpointsWithOrg.length > 0) deleteCheckpoints({ checkpointIds: checkpointsWithOrg });
     setDisconnectedAlias(orgDisplayName(orgPendingDisconnect, ''));
     disconnectMutate({ orgId: orgPendingDisconnect.id });
@@ -988,7 +999,7 @@ export const OrgManagerPage: React.FC = () => {
     setOrgPendingDisconnect(null);
   }, [
     orgPendingDisconnect,
-    deleteBackupsWithOrg,
+    backupsWithOrg,
     checkpointsWithOrg,
     disconnectMutate,
     deleteBackups,
@@ -1047,14 +1058,18 @@ export const OrgManagerPage: React.FC = () => {
   // empty field armed the button: it asks for the word on its title.
   const disconnectWord = disconnectName || t('org.disconnect');
   const disconnectAsksWord =
-    deleteBackupsWithOrg ||
+    backupsWithOrg.going ||
     checkpointsWithOrg.length > 0 ||
     backupsListing === 'unread' ||
     checkpointsListing === 'unread';
   const disconnectHeld =
     backupsListing === 'reading' || checkpointsListing === 'reading'
       ? t('orgManager.disconnect.reading')
-      : undefined;
+      : backupsWithOrg.held === 'writing'
+        ? t('orgManager.disconnect.awaitedWriting')
+        : backupsWithOrg.held === 'awaited'
+          ? t('orgManager.disconnect.awaitedHeld')
+          : undefined;
 
   // Filtering only appears once the list stops fitting on screen. The query is
   // ignored while the field is hidden, so disconnecting down to a short list
@@ -1551,8 +1566,8 @@ export const OrgManagerPage: React.FC = () => {
           <DisconnectBackups
             key={`backups-${String(disconnectAsked)}`}
             orgId={orgPendingDisconnect.id}
-            checked={deleteBackupsWithOrg}
-            onChange={setDeleteBackupsWithOrg}
+            going={backupsWithOrg}
+            onChange={setBackupsWithOrg}
             onListing={onBackupsListing}
           />
         )}

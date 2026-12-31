@@ -57,6 +57,7 @@ import {
 } from './dataOpsParts';
 import type { SliceRun } from './AnonymizePanel';
 import { CoverageUnread } from './CoverageUnread';
+import type { DeletionAccord } from './DeleteQuestion';
 import {
   isDataOpsTab,
   landingOf,
@@ -1069,12 +1070,13 @@ export const DataOpsPage: React.FC = () => {
    * Delete one backup of the org, or every one, from this machine. A backup
    * holds the records' values in clear, and nothing in the panel deleted one.
    */
-  const handleDeleteBackups = (operationIds?: string[]) => {
+  const handleDeleteBackups = (accord: DeletionAccord, operationIds?: string[]) => {
     if (!currentOrg) return;
     setError(null);
     deleteBackupsMutation.mutate({
       orgId: currentOrg.id,
       ...(operationIds ? { operationIds } : {}),
+      ...accord,
     });
   };
 
@@ -1489,8 +1491,8 @@ export const DataOpsPage: React.FC = () => {
               isRestoring={rollbackMutation.loading}
               lastRestore={lastRestore}
               onExport={handleExportBackup}
-              onDelete={(operationId) => handleDeleteBackups([operationId])}
-              onDeleteAll={() => handleDeleteBackups()}
+              onDelete={(operationId, accord) => handleDeleteBackups(accord, [operationId])}
+              onDeleteAll={handleDeleteBackups}
               isDeleting={deleteBackupsMutation.loading}
               onStop={restoreStop.cancel}
               stopRequested={restoreStop.requested}
