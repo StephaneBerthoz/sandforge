@@ -29,6 +29,7 @@ import { noteStorageBegun, runsNotedIn } from '../src/modules/forge/storageWritt
 import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { stagingRefusal } from '../src/modules/checkpoint/stagingQuestion.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { connectionCheck } from '../src/core/connection/connectionChecks.js';
 import { tallyInForce } from '../src/core/connection/requestTally.js';
 import {
   openCheckpointStore,
@@ -358,6 +359,8 @@ function harness(
     automation?: ForgeTargetAutomation | (() => ForgeTargetAutomation);
     /** The requests connecting the org sends it: `sf`'s, and those that check its session. */
     connecting?: number;
+    /** Whether the first connection the act reads through is checked before it is handed over, as the product's is. */
+    checking?: boolean;
   } = {},
 ): Harness {
   const dir = mkdtempSync(join(tmpdir(), 'sandforge-checkpoint-cli-'));
@@ -370,8 +373,17 @@ function harness(
   const connected: string[] = [];
   let organizationId = ORG_ID;
   let hook: (soql: string) => void = () => undefined;
+  let checked = false;
   vi.mocked(getJsforceConnection).mockImplementation(async () => {
     const conn = connectionOf(org, (soql) => hook(soql)) as never;
+    if (options.checking && !checked) {
+      checked = true;
+      await connectionCheck(conn, () =>
+        (conn as { request(url: string): Promise<unknown> })
+          .request('/services/data/v62.0')
+          .catch(() => undefined),
+      );
+    }
     // Counted for the command under way, as the product's own is.
     tallyInForce()?.count(conn);
     return conn;
@@ -583,6 +595,24 @@ describe('sandforge-checkpoint take', () => {
     expect(answer.requests.byPhase).toMatchObject({ counts: 2, bin: 1 });
     expect(answer.estimate.requestsByPhase).toMatchObject({ counts: 2, bin: 1 });
     expect(stderr).toMatch(/ {2}sent \d+ API requests to the org, about \d+ estimated: guard /);
+  });
+
+  it('estimates the check of the connection it reads through among those that connect the org', async () => {
+    const checked = { connecting: 4, checking: true };
+
+    const before = await harness(checked).run('take', '--org', 'DEV-SB', '--estimate', '--json');
+    const { stdout, stderr } = await harness(checked).run('take', '--org', 'DEV-SB', '--json');
+
+    type Phases = { connection: number };
+    const { estimate } = JSON.parse(before.stdout) as { estimate: { requestsByPhase: Phases } };
+    const taken = JSON.parse(stdout) as {
+      requests: { byPhase: Phases };
+      estimate: { requestsByPhase: Phases };
+    };
+    expect(taken.requests.byPhase.connection).toBe(5);
+    expect(taken.estimate.requestsByPhase.connection).toBe(5);
+    expect(estimate.requestsByPhase.connection).toBe(5);
+    expect(stderr).toContain('estimated: connection 5, guard ');
   });
 
   it('estimates every request it sends the org, those that connect it among them, with --estimate and as it takes', async () => {

@@ -175,6 +175,7 @@ import {
   holdingLimit,
   takeOrgOf,
 } from '../src/modules/checkpoint/takeCheckpoint.js';
+import { connectionCheckRequests } from '../src/core/connection/connectionChecks.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { formatMB } from '../src/modules/forge/ForgeRunGate.js';
 import { setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
@@ -4956,7 +4957,11 @@ async function take(
   answerJson: (value: unknown) => void,
 ): Promise<void> {
   const { take: asked } = args;
-  const connection = commandRequests().sent();
+  const loaded = commandRequests().sent();
+  const checksBefore = connectionCheckRequests();
+  // The connection the take reads through is checked as it is handed to it:
+  // of what connects the org, its phases leave that check out as well.
+  const connection = (): number => loaded + connectionCheckRequests() - checksBefore;
   if (args.estimate) {
     const payload = {
       orgId: org.id,
@@ -4979,7 +4984,7 @@ async function take(
       mode: answered.mode,
       objects: answered.objects,
       leftOut: answered.leftOut,
-      estimate: estimateWithItsConnection(answered.estimate, connection),
+      estimate: estimateWithItsConnection(answered.estimate, connection()),
       ...(answered.refusal ? { refusal: takeRefusalWords(answered.refusal) } : {}),
       ...(answered.files ? { files: answered.files } : {}),
       ...(answered.customSettings ? { customSettings: answered.customSettings } : {}),
@@ -5018,7 +5023,7 @@ async function take(
   const checkpoint = taken.checkpoint as OrgCheckpoint;
   const requests = withItsConnection(taken.requests as CheckpointTakeRequests | undefined);
   const estimated = taken.estimate as CheckpointEstimate | undefined;
-  const estimate = estimated && estimateWithItsConnection(estimated, connection);
+  const estimate = estimated && estimateWithItsConnection(estimated, connection());
   const folder = store.folderOf(checkpoint.org.organizationId, checkpoint.checkpointId).dir;
   for (const line of takeLines(checkpoint, folder, asked.objects ?? [])) say(line);
   const untold = ((taken.notices ?? []) as RunNotice[]).map(({ message }) => message);
