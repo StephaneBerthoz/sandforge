@@ -37,6 +37,7 @@ import {
   residualGroups,
   residualTotal,
 } from './rewindPreviewFacts';
+import { ActNotesPart } from '../../components/ui/ActNotesPart';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 
 /**
@@ -47,6 +48,15 @@ const UNDO_CANNOT_RESULT_KEYS: Readonly<Record<RewindUndoCannotReason, string>> 
   onlyWithParent: 'checkpoint.result.undoCannot',
   deletedBeforeParent: 'checkpoint.result.undoCannotBeforeParent',
 };
+
+/** The notes said in a place of their own: `TypedSinceStop`, `CarriersResult`. */
+const SAID_ABOVE = ['actNotes.typedKept', 'actNotes.typedGiven', 'actNotes.carriersLeft'];
+/** The notes that say why a field history was not read, and of which updates. */
+const HISTORY_NOTES: ReadonlySet<string> = new Set([
+  'actNotes.historyUnread',
+  'actNotes.historyTakenUp',
+  'actNotes.historyStopped',
+]);
 
 /** What a run was: a rewind to the checkpoint, or the undo of the org's last rewind. */
 export type RunKind = 'rewind' | 'undo';
@@ -439,6 +449,8 @@ export const RewindResult: React.FC<RewindResultProps> = ({
   const carriers = rewinding && result.status !== 'failure' ? (result.carriers ?? []) : [];
   const carriedAlone = rewinding ? [] : (result.carriedAlone ?? []);
   const automation = automationObjects(result);
+  // Said below with why, when the rewind noted it.
+  const historyNoted = (result.notices ?? []).some(({ code }) => HISTORY_NOTES.has(code));
   // What a rewind limited to some objects left of the others: read again
   // after its last pass only, so a run that ended before says nothing of it.
   const scope = rewinding ? result.scope : undefined;
@@ -511,7 +523,7 @@ export const RewindResult: React.FC<RewindResultProps> = ({
         />
       )}
       <TypedSinceStop typed={result.typedSinceStop ?? []} act={rewinding ? 'rewind' : 'undo'} />
-      {rewinding && (result.historyUnread?.length ?? 0) > 0 && (
+      {rewinding && !historyNoted && (result.historyUnread?.length ?? 0) > 0 && (
         <p data-testid="checkpoint-result-history-unread">
           {t('checkpoint.result.historyUnread', {
             objects: listWords(result.historyUnread ?? [], t),
@@ -612,6 +624,11 @@ export const RewindResult: React.FC<RewindResultProps> = ({
         </p>
       )}
       {result.files && <FilesResult files={result.files} kind={kind} orgName={orgName} />}
+      <ActNotesPart
+        notices={result.notices}
+        saidAbove={SAID_ABOVE}
+        testId="checkpoint-result-notes"
+      />
 
       <p className="text-text-secondary" data-testid="checkpoint-result-requests">
         {t('checkpoint.result.requests', {

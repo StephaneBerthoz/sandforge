@@ -9,6 +9,7 @@ import type {
   ForgeUndoResult,
   SalesforceOrg,
 } from '@sandforge/shared';
+import { callNote } from '@sandforge/shared';
 import '../../i18n';
 
 const mockPostMessage = vi.fn();
@@ -709,6 +710,25 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
       sweep: true,
       sweepLate: true,
     });
+  });
+
+  it('says under the run what its removal noted beside its counts', async () => {
+    render(<ForgeHistoryPanel entries={[REMOVABLE_RUN]} error={null} onReuseConfig={vi.fn()} />);
+    confirmRemoval();
+    answerRemoval('forge:undo:response', {
+      result: {
+        forgeId: 'forge-removable',
+        status: 'success',
+        includeChanged: false,
+        finishedAt: '2026-09-02T08:00:00.000Z',
+        objects: [],
+        notices: [callNote('lookedFor', { count: 1, org: DEV.alias })],
+      },
+      operationId: 'req',
+    });
+    expect((await screen.findByTestId('forge-history-removal-notes')).textContent).toContain(
+      '1 insert or upsert call was under way when the run stopped',
+    );
   });
 
   it('proposes the sweep under a removal that left records for what the automation made', () => {
@@ -1438,7 +1458,7 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
       ).toBe('The checkpoint taken before the run was deleted: the run wrote nothing.');
     });
 
-    it('marks it rewound whole by a rewind to that checkpoint, its reads begun before the take', () => {
+    it('marks it rewound whole by a rewind to that checkpoint, its reads begun before the take', async () => {
       render(<ForgeHistoryPanel entries={[TOOK_ONE]} error={null} onReuseConfig={vi.fn()} />);
       const request = sent('checkpoint:rewinds');
       if (!request) throw new Error("no 'checkpoint:rewinds' was sent");
@@ -1472,11 +1492,20 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
                     orgIds: [DEV.id],
                   },
                 ],
+                notices: [
+                  {
+                    code: 'actNotes.ledgerLinesUnread',
+                    params: { count: 2, org: 'UAT' },
+                    message: 'left',
+                  },
+                ],
               },
             },
           }),
         );
       });
+      // What of them does not read: a run one of those undid has no mark.
+      expect((await screen.findByTestId('forge-history-rewinds')).textContent).toContain('2 lines');
       expect(
         screen.getByTestId(`forge-history-rewound-${TOOK_ONE.forgeId}`).getAttribute('data-kind'),
       ).toBe('rewound');

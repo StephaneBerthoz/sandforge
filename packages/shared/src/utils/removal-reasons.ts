@@ -40,6 +40,7 @@ const NUMBERS: ReadonlySet<string> = new Set([
   'unread',
   'refused',
   'minutes',
+  'made',
 ]);
 
 /** What holds one API name or one id, and no other word. */
@@ -212,6 +213,11 @@ const REASONS: readonly SaidReason[] = [
     'Kept: its article holds a version the run did not write — a draft begun on it, or a version ' +
       'published since — which deleting the article would delete with it. A removal that deletes ' +
       'what changed since the run deletes it too.',
+  ],
+  [
+    'removalReasons.setsEmptyUnread',
+    'Which of them the deletes left empty could not be read ({{why}}): delete the empty ones in ' +
+      'the org, from the Duplicate Record Sets tab.',
   ],
   [
     'removalReasons.setsAfter',

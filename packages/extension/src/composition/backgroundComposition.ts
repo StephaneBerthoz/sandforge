@@ -2162,6 +2162,16 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
+  // The one thing that settles it, which the command line's refusal says too.
+  if (question.keyMissing !== undefined) {
+    lines.push(
+      vscode.l10n.t(
+        'The key those records were printed under is not beside the journal of the run, or does not read: without it, none of them can be told in {0}. To have them told, cancel, put {1} back where the run kept it, then start it again.',
+        question.org,
+        question.keyMissing,
+      ),
+    );
+  }
   // A read stopped at Records per object leaves the rest of the source out:
   // said before the records go, where the results alone said it before.
   if (question.capped) {

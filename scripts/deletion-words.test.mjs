@@ -213,6 +213,7 @@ const ACCESS_FILES = new Map([
   ['packages/extension/cli/env/kinds/users.ts', 'the accesses a users resource gave'],
   ['packages/extension/cli/sandforge-users.ts', 'the accesses a run of users gave'],
   ['packages/extension/src/modules/users/usersOpenCalls.ts', 'the same accesses'],
+  ['packages/shared/src/utils/users-notes.ts', 'the same, as a page is told them'],
   ['packages/extension/src/modules/forge/AutomationMuteLease.ts', 'the assignments of a mute'],
 ]);
 

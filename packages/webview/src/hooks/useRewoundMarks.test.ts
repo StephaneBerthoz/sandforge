@@ -72,15 +72,16 @@ describe('useRewoundMarks', () => {
       ['checkpoint:rewinds', undefined],
     ]);
     // Nothing is marked before they are read.
-    expect(result.current(BETWEEN)).toBeUndefined();
+    expect(result.current.markOf(BETWEEN)).toBeUndefined();
 
     answer('checkpoint:rewinds:response', { rewinds: [REWIND] });
 
-    expect(result.current(BETWEEN)).toMatchObject({
+    expect(result.current.markOf(BETWEEN)).toMatchObject({
       kind: 'rewound',
       checkpointName: 'Before UAT',
     });
-    expect(result.current({ ...BETWEEN, orgId: 'org-other' })).toBeUndefined();
+    expect(result.current.markOf({ ...BETWEEN, orgId: 'org-other' })).toBeUndefined();
+    expect(result.current.notices).toBeUndefined();
   });
 
   it('marks nothing when the rewinds cannot be read', () => {
@@ -88,7 +89,17 @@ describe('useRewoundMarks', () => {
 
     answer('checkpoint:error', { code: 'STORE_REFUSED', message: 'refused', retryable: false });
 
-    expect(result.current(BETWEEN)).toBeUndefined();
+    expect(result.current.markOf(BETWEEN)).toBeUndefined();
+  });
+
+  it('hands on what was left out of them', () => {
+    const { result } = renderHook(() => useRewoundMarks());
+    const notices = [{ code: 'actNotes.ledgerLinesUnread', params: { count: 1 }, message: 'left' }];
+
+    answer('checkpoint:rewinds:response', { rewinds: [REWIND], notices });
+
+    expect(result.current.markOf(BETWEEN)).toMatchObject({ kind: 'rewound' });
+    expect(result.current.notices).toEqual(notices);
   });
 
   it('reads nothing for a history with no run to mark', () => {

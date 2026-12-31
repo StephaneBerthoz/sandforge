@@ -8,6 +8,7 @@ import type {
   SeedRemovalResult,
   SeedRunRemovalInfo,
 } from '@sandforge/shared';
+import { actNote } from '@sandforge/shared';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 
@@ -346,6 +347,22 @@ describe('SeedRunRemoval', () => {
       },
     });
     expect(screen.queryByTestId('seed-removal-remove')).toBeNull();
+  });
+
+  it('says what the removal noted beside its counts', async () => {
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });
+    confirmRemoval();
+    const unkept =
+      'What this removal did could not be kept (EACCES): the next removal of the run may set ' +
+      'out to delete records already deleted.';
+    answer('seed:remove', 'seed:remove:response', {
+      result: { ...DONE, notices: [actNote(unkept)] },
+      operationId: 'req',
+    });
+    expect((await screen.findByTestId('seed-removal-notes')).textContent).toBe(
+      `Also noted${unkept}`,
+    );
   });
 
   it('offers nothing on an org Production Guard allows no delete in, and says why', () => {

@@ -415,6 +415,15 @@ export interface NotChecked {
   reason: string;
 }
 
+/** What is said of such an object: a person may have changed records there as it was read. */
+export function movedUntold({ objectApiName, reason }: NotChecked): string {
+  return (
+    `What changed in ${objectApiName} while the checkpoint was taken could not be told ` +
+    `(${reason.replace(/\.$/, '')}): it holds these records as they were read, and a rewind ` +
+    'treats what changed there meanwhile as changed since.'
+  );
+}
+
 /** How a take ended, when it was not stopped and did not fail. */
 export type TakeOutcome =
   | {

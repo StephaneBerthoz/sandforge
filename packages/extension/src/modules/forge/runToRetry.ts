@@ -41,7 +41,12 @@ export interface RunToRetry {
   journalId?: string;
   roots?: StoredRoots;
   /** The rows the target may hold already, which the retry asks about. Absent when there are none. */
-  perhapsWritten?: { rows: InFlightObjectRows[]; jobsUnderway?: InFlightJobUnderway[] };
+  perhapsWritten?: {
+    rows: InFlightObjectRows[];
+    jobsUnderway?: InFlightJobUnderway[];
+    /** Where the key of its journal's prints is to be put back, when it is not there. */
+    keyMissing?: string;
+  };
 }
 
 /**
@@ -263,14 +268,20 @@ export async function runToRetry(
   const written = read.entry.idRemapTable ?? {};
   const line = forgeLineOfRuns(looked.entry, history);
   const rows = rowsPerhapsWritten(line, written, looked.reconciled);
-  const jobsUnderway = looked.reconciled?.underway;
+  const { underway: jobsUnderway, keyMissing } = looked.reconciled ?? {};
   return {
     written,
     left: await leftByTheLine(line, withIdsOf),
     ...(entry.journalId !== undefined ? { journalId: entry.journalId } : {}),
     ...(roots ? { roots } : {}),
     ...(rows.length > 0
-      ? { perhapsWritten: { rows, ...(jobsUnderway ? { jobsUnderway } : {}) } }
+      ? {
+          perhapsWritten: {
+            rows,
+            ...(jobsUnderway ? { jobsUnderway } : {}),
+            ...(keyMissing !== undefined ? { keyMissing } : {}),
+          },
+        }
       : {}),
   };
 }

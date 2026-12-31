@@ -13,7 +13,7 @@ import {
   usersList,
   type FakeHost,
 } from './testing/recoveryFixtures';
-import type { RecoveryStatus } from '@sandforge/shared';
+import { actNote, type RecoveryStatus } from '@sandforge/shared';
 
 const host = vi.hoisted(() => ({ current: null as null | FakeHost }));
 
@@ -292,6 +292,25 @@ describe('SandboxRecovery', () => {
       'https://example--uat.sandbox.my.salesforce.com/lightning/setup/OrgEmailSettings/home',
     );
     expect(screen.getByTestId('recovery-read-deliverability')).toHaveTextContent('Read again');
+  });
+
+  it('says why the inventory of the jobs was not kept, under the step that asked for it', async () => {
+    open();
+    fireEvent.click(screen.getByTestId('recovery-read-scheduledJobs'));
+    act(() =>
+      host.current?.answer('recovery:audit', 'recovery:audit:response', {
+        orgId: 'org-uat',
+        audit: auditOf(),
+        notices: [actNote('nothing saved: it could not be written: ENOSPC')],
+      }),
+    );
+    expect(
+      (await within(step('scheduledJobs')).findByTestId('recovery-audit-notes-scheduledJobs'))
+        .textContent,
+    ).toContain(
+      'This inventory of the scheduled jobs was not saved: it could not be written: ENOSPC',
+    );
+    expect(within(step('deliverability')).queryByTestId(/^recovery-audit-notes/)).toBeNull();
   });
 
   it('keeps the inventory of the jobs it reads, which ends the step, and reads the status again', () => {

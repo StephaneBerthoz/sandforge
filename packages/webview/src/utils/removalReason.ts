@@ -1,5 +1,5 @@
 import { joinedReasons, removalReasonWords, type RemovalReasonWords } from '@sandforge/shared';
-import { localInstant } from './formatters';
+import { formatNumber, localInstant } from './formatters';
 import { writtenParams } from './hostNotices';
 import { listWords } from './listWords';
 import { maskingUntoldText } from './maskingUntold';
@@ -17,19 +17,37 @@ const RELATION = /^contact (?<contact>\w+) to account (?<account>\w+)$/;
 /** What a list too long to be named whole ends on. */
 const MORE = /^and (?<more>\d+) more$/;
 
-/** The relations to make again, each by its contact and its account, those not named counted. */
-function relationsNamed(said: string, t: Translate): string {
+/** What a list names, the count of those it does not name in the interface language. */
+function idsNamed(said: string, t: Translate): string {
   return said
     .split(', ')
     .map((one) => {
-      const relation = RELATION.exec(one)?.groups;
-      if (relation) return t('removalReasons.relation', { ...relation });
       const more = MORE.exec(one)?.groups?.more;
       return more === undefined
         ? one
         : t('removalReasons.andMore', writtenParams({ number: Number(more) }));
     })
     .join(', ');
+}
+
+/** The relations to make again, each by its contact and its account, those not named counted. */
+function relationsNamed(said: string, t: Translate): string {
+  return said
+    .split(', ')
+    .map((one) => {
+      const relation = RELATION.exec(one)?.groups;
+      return relation ? t('removalReasons.relation', { ...relation }) : idsNamed(one, t);
+    })
+    .join(', ');
+}
+
+/** `12 Contact, 3 Account`, as a page counts by object. */
+function eachNamed(said: string, t: Translate): string {
+  const objects = said.split(', ').map((one) => {
+    const [count, object] = one.split(' ');
+    return `${object} (${formatNumber(Number(count))})`;
+  });
+  return listWords(objects, t);
 }
 
 /** What became of records sent again, by what a reason counts them under, in the order said. */
@@ -66,13 +84,19 @@ const WRITTEN: Readonly<Record<string, (held: string, t: Translate) => string>> 
   limit: (held, t) => (held in UNNAMED ? t(UNNAMED[held]) : held),
   fields: (held, t) => listWords(held.split(', '), t),
   names: (held, t) => listWords(held.split(', '), t),
+  users: (held, t) => listWords(held.split(', '), t),
+  each: eachNamed,
+  ids: idsNamed,
   relations: relationsNamed,
   runs: runsNamed,
   emails: runsNamed,
+  people: runsNamed,
+  things: runsNamed,
   // An object to add, where the rewind knows the one that holds the record.
   of: (held, t) => (/^\w+$/.test(held) ? held : t('removalReasons.rewind.unpicked.object')),
   // To the second: asked again within the minute it names, a wait is not over.
   until: (held) => localInstant(held, 'medium'),
+  since: (held) => localInstant(held, 'medium'),
 };
 
 /**

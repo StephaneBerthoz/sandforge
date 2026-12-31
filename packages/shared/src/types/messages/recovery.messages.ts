@@ -1,5 +1,6 @@
 import type { BaseMessage } from './base.messages.js';
 import type { EnvAuditResult } from '../env.types.js';
+import type { RunNotice } from '../restoreEnded.types.js';
 import type {
   RecoveryAckPayload,
   RecoveryAuditPayload,
@@ -123,13 +124,23 @@ export interface RecoveryUsersListResponse extends BaseMessage {
 /** `recovery:users:plan:response`. Extension -> WebView. The plan, as `sandforge users plan --json` answers it. */
 export interface RecoveryUsersPlanResponse extends BaseMessage {
   type: 'recovery:users:plan:response';
-  payload: { orgId: string; plan: UsersPlanAnswer };
+  payload: {
+    orgId: string;
+    plan: UsersPlanAnswer;
+    /** The plan's notes, each as a page words it. Absent when it has none. */
+    notices?: RunNotice[];
+  };
 }
 
 /** `recovery:users:apply:response`. Extension -> WebView. The run, as `sandforge users apply --json` answers it. */
 export interface RecoveryUsersApplyResponse extends BaseMessage {
   type: 'recovery:users:apply:response';
-  payload: { orgId: string; applied: UsersApplyAnswer };
+  payload: {
+    orgId: string;
+    applied: UsersApplyAnswer;
+    /** The notes of the plan it ran, each as a page words it. Absent when it has none. */
+    notices?: RunNotice[];
+  };
 }
 
 /** `recovery:users:progress`. Extension -> WebView. Users done of the run under way, correlated to its request. */
@@ -167,7 +178,12 @@ export interface RecoveryUsersConfigImportResponse extends BaseMessage {
 /** `recovery:audit:response`. Extension -> WebView. What `sandforge env audit --json` answers of the org. */
 export interface RecoveryAuditResponse extends BaseMessage {
   type: 'recovery:audit:response';
-  payload: { orgId: string; audit: EnvAuditResult };
+  payload: {
+    orgId: string;
+    audit: EnvAuditResult;
+    /** What it says beside: an inventory set aside, or why none was saved. Absent when it says nothing. */
+    notices?: RunNotice[];
+  };
 }
 
 /** `recovery:handoff:response`. Extension -> WebView. Where the note was written. */

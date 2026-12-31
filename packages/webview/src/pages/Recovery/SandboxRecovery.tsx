@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
-  EnvAuditResult,
+  RecoveryAuditResponse,
   RecoveryPreparationId,
   RecoveryStatus,
   RecoveryStep,
   SalesforceOrg,
 } from '@sandforge/shared';
 import { orgDisplayName } from '@sandforge/shared';
+import { ActNotesPart } from '../../components/ui/ActNotesPart';
 import { Button } from '../../components/ui/Button';
 import { OrgTypeBadge } from '../../components/ui/OrgBadge';
 import { ProgressBar } from '../../components/ui/ProgressBar';
@@ -109,7 +110,9 @@ export const SandboxRecovery: React.FC<SandboxRecoveryProps> = ({ org }) => {
   const [usersOpen, setUsersOpen] = useState(false);
   const [focusUsers, setFocusUsers] = useState(false);
   const [auditAsked, setAuditAsked] = useState<AuditAsked | null>(null);
-  const [audits, setAudits] = useState<Partial<Record<AuditStep, EnvAuditResult>>>({});
+  const [audits, setAudits] = useState<
+    Partial<Record<AuditStep, Pick<RecoveryAuditResponse['payload'], 'audit' | 'notices'>>>
+  >({});
   /** The audit under way was asked by the Retry of its refusal, which stays up until the answer. */
   const [auditRetried, setAuditRetried] = useState(false);
   const retryingAudit = bridge.audit.loading && auditRetried;
@@ -143,7 +146,7 @@ export const SandboxRecovery: React.FC<SandboxRecoveryProps> = ({ org }) => {
   useEffect(() => {
     if (!audited || !auditAsked) return;
     const step: AuditStep = auditAsked.for === 'inventory' ? 'scheduledJobs' : auditAsked.for;
-    setAudits((was) => ({ ...was, [step]: audited.audit }));
+    setAudits((was) => ({ ...was, [step]: audited }));
     if (step === 'scheduledJobs') readStatus();
   }, [audited, auditAsked, readStatus]);
 
@@ -390,7 +393,7 @@ export const SandboxRecovery: React.FC<SandboxRecoveryProps> = ({ org }) => {
       case 'endpoints':
       case 'scheduledJobs': {
         if (step.status === 'skipped') return {};
-        const audit = audits[step.id];
+        const { audit, notices } = audits[step.id] ?? {};
         const noInventory = step.id === 'scheduledJobs' && step.reason === 'noInventoryBefore';
         return {
           actions: noInventory ? (
@@ -427,6 +430,7 @@ export const SandboxRecovery: React.FC<SandboxRecoveryProps> = ({ org }) => {
                   setup={{ myDomainHost: status.myDomainHost, instanceUrl: org.instanceUrl }}
                 />
               )}
+              <ActNotesPart notices={notices} testId={`recovery-audit-notes-${step.id}`} />
             </>
           ),
         };

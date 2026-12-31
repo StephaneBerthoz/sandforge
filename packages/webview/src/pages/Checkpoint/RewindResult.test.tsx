@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import '@testing-library/jest-dom/vitest';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
-import type { OrgCheckpoint, RewindResult as RewindOutcome } from '@sandforge/shared';
+import { actNote, type OrgCheckpoint, type RewindResult as RewindOutcome } from '@sandforge/shared';
 import {
   USERS,
   deletedObject,
@@ -835,6 +835,51 @@ describe('RewindResult', () => {
     cleanup();
     renderResult(rewindResult({ status: 'cancelled' }));
     expect(screen.queryByTestId('checkpoint-result-history-unread')).toBeNull();
+  });
+
+  it('says what a rewind noted beside its counts, once each: why a field history was not read in the place of the line that says it was not', async () => {
+    renderResult(
+      rewindResult({
+        historyUnread: ['Contact'],
+        notices: [
+          actNote(
+            'The field history of the Contact records given back could not be read (EACCES): an ' +
+              'update the org let through over a change someone had just made would not be named.',
+          ),
+          actNote(
+            '2 Contact record(s) the rewind had given back were changed by someone since it ' +
+              'stopped: what they typed is kept, and Undo gives that back, not the values from ' +
+              'before the rewind.',
+          ),
+        ],
+      }),
+    );
+    expect(screen.queryByTestId('checkpoint-result-history-unread')).toBeNull();
+    const notes = await screen.findByTestId('checkpoint-result-notes');
+    expect(
+      within(notes)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'The field history of the Contact records given back could not be read (EACCES): an update the org let through over a change someone had just made would not be named.',
+    ]);
+  });
+
+  it('says what the undo of a rewind noted', async () => {
+    renderResult(
+      rewindResult({
+        notices: [
+          actNote(
+            'The checkpoint could not be told the rewind was undone (EACCES): its list may still ' +
+              'offer to undo it.',
+          ),
+        ],
+      }),
+      'undo',
+    );
+    expect((await screen.findByTestId('checkpoint-result-notes')).textContent).toContain(
+      'its list may still offer to undo it.',
+    );
   });
 
   it('says a rewind stopped before it wrote, without an Undo to offer, left the org as it was before it: not between the checkpoint and now (w50f)', () => {

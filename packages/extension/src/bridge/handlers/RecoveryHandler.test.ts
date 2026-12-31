@@ -38,6 +38,7 @@ import {
   type BaseMessage,
   type RecoveryStatus,
   type SalesforceOrg,
+  type UsersApplyAnswer,
 } from '@sandforge/shared';
 
 import { refusedByProxy } from '../../core/common/orgNotReached.js';
@@ -642,6 +643,38 @@ describe('RecoveryHandler — the users', () => {
     });
   });
 
+  it('says what was read of the calls the run it replaces got no answer of, before the run and after it', async () => {
+    const org = usersTestOrg(acmeSetup());
+    vi.mocked(getJsforceConnection).mockResolvedValue(connectionTo(org).conn);
+    const deps = depsOf();
+    const handler = handlerOf(deps);
+    await handler.handle(request('recovery:users:plan', RESTORE_JANE));
+    await handler.handle(request('recovery:users:apply', RESTORE_JANE));
+    // The file as the run would have left it, killed as it asked for her address.
+    const { endedAt, ...ended } = (await usersStore.read(ACME.organizationId, 1))!;
+    expect(endedAt).toBeDefined();
+    await usersStore.write({
+      ...ended,
+      status: 'running',
+      openCalls: [{ at: ended.startedAt, gives: [], sets: [], asks: [ACME.users.jane] }],
+    });
+
+    await handler.handle(request('recovery:users:plan', { ...RESTORE_JANE, replaces: 1 }));
+    await handler.handle(request('recovery:users:apply', { ...RESTORE_JANE, replaces: 1 }));
+
+    const notices = [
+      {
+        code: 'actNotes.users.addressAsked',
+        params: { run: '1', people: 'jane.qa@acme.com.uat' },
+      },
+    ];
+    expect(answer(deps, 'recovery:users:plan:response')).toMatchObject({ notices });
+    const ran = answer<{ applied: UsersApplyAnswer }>(deps, 'recovery:users:apply:response');
+    expect(ran).toMatchObject({ applied: { run: 2 }, notices });
+    // As `sandforge users apply --json` answers it.
+    expect(ran.applied.notes).toHaveLength(1);
+  });
+
   it('keeps no acceptance: a simulation that does not accept the emails again is refused them', async () => {
     const org = usersTestOrg(acmeSetup());
     vi.mocked(getJsforceConnection).mockResolvedValue(connectionTo(org).conn);
@@ -919,6 +952,7 @@ describe('RecoveryHandler — the audits and the note', () => {
     );
     expect(read.audit.deliverability).toEqual({ read: 'closed' });
     expect(read.audit.schedules?.saved).toBeDefined();
+    expect(read).not.toHaveProperty('notices');
     const kept = await readInventories(join(dir, 'journal'), HOST);
     expect(kept.kept.map((one) => one.inventory.organizationId.slice(0, 15))).toEqual([NOW]);
     expect(org.writes).toEqual([]);
@@ -937,6 +971,35 @@ describe('RecoveryHandler — the audits and the note', () => {
     expect(note).toContain('   - Read closed, System email only or No access');
     status = await statusOf(handler, deps);
     expect(status.steps.find((step) => step.id === 'handoff')).toMatchObject({ status: 'done' });
+  });
+
+  it('says why the inventory of the jobs was not kept, which stopped in the log', async () => {
+    const audit = fakeAuditOrg({ tooling: {} });
+    vi.mocked(getJsforceConnection).mockResolvedValue(
+      connectionTo(usersTestOrg(acmeSetup()), SANDBOX, (r) =>
+        audit.transport.request({ method: 'GET', url: r.url }),
+      ).conn,
+    );
+    const deps = depsOf();
+    await handlerOf(deps).handle(
+      request('recovery:audit', {
+        orgId: 'entry-uat',
+        asked: { deliverability: false, schedules: true, endpoints: false },
+        save: true,
+      }),
+    );
+    const { audit: read, notices } = answer<{
+      audit: { schedules?: { unread?: string } };
+      notices?: unknown[];
+    }>(deps, 'recovery:audit:response');
+    expect(read.schedules?.unread).toBeDefined();
+    expect(notices).toEqual([
+      {
+        code: 'actNotes.audit.notSaved',
+        params: { why: 'the scheduled jobs were not read' },
+        message: 'nothing saved: the scheduled jobs were not read',
+      },
+    ]);
   });
 
   it('reads the endpoint of an outbound message through the connection’s Metadata API, step 9 naming it', async () => {

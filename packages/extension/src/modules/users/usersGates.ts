@@ -74,7 +74,7 @@ import {
   type UsersPlanOptions,
   type UsersRefusal,
 } from './usersPlan.js';
-import { openCallsNotes, readOpenCalls } from './usersOpenCalls.js';
+import { openCallsNotes, openCallsSaid, readOpenCalls } from './usersOpenCalls.js';
 import { addressRestoredOf, idKey, readUsersState, type UsersOrgState } from './usersResolve.js';
 import type { UsersRunRecord } from './usersRunStore.js';
 
@@ -515,6 +515,8 @@ export interface UsersGatedPlan {
   automationRefusal?: UsersRefusal;
   /** What was read of the calls the run it replaces never read the answer of: absent when it had none. */
   notes?: string[];
+  /** The same, a sentence each, for a page to word. */
+  noted?: string[];
   /** The requests sent outside the users port: the deliverability's and the automation's. */
   outsideRequests: number;
 }
@@ -560,7 +562,9 @@ export async function planUsersGated(input: UsersGatedPlanInput): Promise<UsersG
     ...(deliverability ? { deliverability } : {}),
     automation,
     ...(refusal ? { automationRefusal: refusal } : {}),
-    ...(read?.said !== undefined ? { notes: openCallsNotes(read) } : {}),
+    ...(read?.said !== undefined
+      ? { notes: openCallsNotes(read), noted: openCallsSaid(read) }
+      : {}),
     outsideRequests: (deliverability?.requests ?? 0) + automationRequestsOf(automation),
   };
 }

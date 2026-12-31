@@ -9,6 +9,7 @@ import type {
   SeedRunRemovalInfo,
 } from '@sandforge/shared';
 import {
+  actNote,
   auditMutedOf,
   guardTierOf,
   removalStepsWithSweep,
@@ -1425,9 +1426,8 @@ export class SeedRemovalHandler implements DomainHandler {
         runFile: store.pathOf(run.runId),
         log: (line) => this.deps.log(`[INFO] seed:remove ${operationId}: ${line}`),
       });
-      for (const note of [...notes, ...(emptied.note ? [emptied.note] : [])]) {
-        this.deps.log(`[WARN] seed:remove ${operationId}: ${note}`);
-      }
+      const said = [...notes, ...(emptied.note ? [emptied.note] : [])];
+      for (const note of said) this.deps.log(`[WARN] seed:remove ${operationId}: ${note}`);
       /** The run's Bulk API jobs no line answers, read back as the removal began. */
       const jobsLeft = (run.jobs ?? []).length;
       const result: SeedRemovalResult = {
@@ -1472,7 +1472,8 @@ export class SeedRemovalHandler implements DomainHandler {
       });
 
       const response = buildResponse(this.deps, msg, 'seed:remove:response', {
-        result,
+        // The log is not read: its page says what the command line prints.
+        result: { ...result, ...(said.length > 0 ? { notices: said.map(actNote) } : {}) },
         operationId,
       });
       this.deps.broker.postToWebview(response);

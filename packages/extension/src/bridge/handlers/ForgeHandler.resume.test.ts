@@ -1569,9 +1569,62 @@ describe('a run taken up where it stopped', () => {
       await send(handler, 'wv-resume', 'forge:resume-run', { forgeId: entry.forgeId });
 
       expect(execute).toHaveBeenCalledTimes(1);
+      // Its results say what became of the call: the log alone did.
       expect(
-        posted('forge:execute:response').find((m) => m.correlationId === 'wv-resume'),
-      ).toBeDefined();
+        posted('forge:execute:response').find((m) => m.correlationId === 'wv-resume')?.payload,
+      ).toMatchObject({
+        result: {
+          notices: [
+            { code: 'actNotes.calls.lookedFor', params: { count: 1, org: 'DEV' } },
+            { code: 'actNotes.calls.foundResume', params: { org: 'DEV', each: '1 Contact' } },
+          ],
+        },
+      });
+    });
+
+    it('names in its question the key its rows were printed under, when it is not beside the journal', async () => {
+      const entry = await closedDuringTheCall();
+      targetHolding([{ Id: NEW_CONTACT, ...SENT }]);
+      const questions: unknown[] = [];
+      deps.infraServices = {
+        productionGuard: new ProductionGuard({
+          requestRunConfirmation: async (question) => {
+            questions.push(question);
+            return true;
+          },
+        }),
+      } as unknown as HandlerDeps['infraServices'];
+      const KEY_FILE = '/storage/forge-runs/forge-run-1.key.json';
+      const withoutKey = journalOnMemory(files, {
+        openRunFile: (filePath) => ({
+          size: () => Buffer.byteLength(files.get(filePath) ?? ''),
+          append: (text) => void files.set(filePath, (files.get(filePath) ?? '') + text),
+          read: (offset, length) =>
+            Buffer.from(files.get(filePath) ?? '').subarray(offset, offset + length),
+          close: () => {},
+          key: { ...memoryJournalKey(), read: () => undefined, path: KEY_FILE },
+        }),
+      });
+      const { handler } = windowRunning(throughTheGate, withoutKey);
+
+      await send(handler, 'wv-resume', 'forge:resume-run', { forgeId: entry.forgeId });
+
+      expect(questions).toEqual([
+        expect.objectContaining({
+          mayBeInTarget: [{ objectApiName: 'Contact', rows: 1 }],
+          keyMissing: KEY_FILE,
+        }),
+      ]);
+      expect(
+        posted('forge:execute:response').find((m) => m.correlationId === 'wv-resume')?.payload,
+      ).toMatchObject({
+        result: {
+          notices: [
+            { code: 'actNotes.calls.lookedFor' },
+            { code: 'actNotes.calls.keyMissingResume', params: { path: KEY_FILE } },
+          ],
+        },
+      });
     });
 
     it('puts the contact it found among the records of the part that sent it, which its removal takes', async () => {

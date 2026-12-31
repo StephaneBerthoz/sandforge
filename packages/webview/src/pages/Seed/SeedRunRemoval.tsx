@@ -25,6 +25,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
 import { useWorkFocus } from '../../hooks/useOutcomeFocus';
+import { ActNotesPart } from '../../components/ui/ActNotesPart';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
@@ -590,6 +591,7 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
           {...(offered && !kept.refusal ? { onTakeBackMade: askSweep } : {})}
         />
       )}
+      <ActNotesPart notices={result?.notices} testId="seed-removal-notes" />
       <DangerConfirm
         open={confirming}
         onClose={closeConfirmation}

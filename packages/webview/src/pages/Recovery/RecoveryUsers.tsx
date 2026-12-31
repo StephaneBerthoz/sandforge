@@ -4,12 +4,14 @@ import {
   aliasWordOf,
   commandLineOf,
   type RecoveryStatus,
+  type RunNotice,
   type UsersApplyAnswer,
   type UsersAutomation,
   type UsersChange,
   type UsersConfig,
   type UsersPlanAnswer,
 } from '@sandforge/shared';
+import { ActNotesPart } from '../../components/ui/ActNotesPart';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
@@ -173,10 +175,12 @@ const AutomationList: React.FC<{ automation: UsersAutomation; alias: string }> =
 /** What a simulation says the run would do, user by user, and what it asks or refuses. */
 const PlanView: React.FC<{
   plan: UsersPlanAnswer;
+  /** What was read of the calls the run it replaces never got an answer of. */
+  notices: readonly RunNotice[] | undefined;
   alias: string;
   accepted: UsersAcceptances;
   onAccept: (acceptance: keyof UsersAcceptances, value: boolean) => void;
-}> = ({ plan, alias, accepted, onAccept }) => {
+}> = ({ plan, notices, alias, accepted, onAccept }) => {
   const { t } = useTranslation();
   const verdict = planVerdictOf(plan);
   const automation = automationOfPlan(plan);
@@ -198,6 +202,7 @@ const PlanView: React.FC<{
           </li>
         ))}
       </ul>
+      <ActNotesPart notices={notices} testId="recovery-users-plan-notes" />
       {(plan.licenses ?? []).map((license) => (
         <p
           key={`${license.permissionSetLicense ? 'psl' : 'user'}:${license.name}`}
@@ -340,11 +345,12 @@ const CutShort: React.FC<{ applied: UsersApplyAnswer; orgId: string; alias: stri
 };
 
 /** What a run did, user by user: an address asked back awaits its owner, never "restored". */
-const ResultView: React.FC<{ applied: UsersApplyAnswer; orgId: string; alias: string }> = ({
-  applied,
-  orgId,
-  alias,
-}) => {
+const ResultView: React.FC<{
+  applied: UsersApplyAnswer;
+  notices: readonly RunNotice[] | undefined;
+  orgId: string;
+  alias: string;
+}> = ({ applied, notices, orgId, alias }) => {
   const { t } = useTranslation();
   const ended = useOutcomeFocus<HTMLParagraphElement>(applied);
   return (
@@ -407,6 +413,7 @@ const ResultView: React.FC<{ applied: UsersApplyAnswer; orgId: string; alias: st
           </li>
         ))}
       </ul>
+      <ActNotesPart notices={notices} testId="recovery-users-result-notes" />
       {(applied.refusals ?? []).length > 0 && (
         <ul className="flex flex-col gap-1 text-xs text-status-error">
           {(applied.refusals ?? []).map((refusal, index) => (
@@ -509,7 +516,12 @@ export const RecoveryUsers: React.FC<RecoveryUsersProps> = ({
 
   const simulation =
     plan.data && askedKey !== null && plan.requestId !== null
-      ? { key: askedKey, plan: plan.data.plan, requestId: plan.requestId }
+      ? {
+          key: askedKey,
+          plan: plan.data.plan,
+          notices: plan.data.notices,
+          requestId: plan.requestId,
+        }
       : null;
   const current = simulation !== null && simulation.key === key;
   const verdict = simulation ? planVerdictOf(simulation.plan) : null;
@@ -701,7 +713,13 @@ export const RecoveryUsers: React.FC<RecoveryUsersProps> = ({
         />
       )}
       {simulation && current && (
-        <PlanView plan={simulation.plan} alias={alias} accepted={acceptances} onAccept={accept} />
+        <PlanView
+          plan={simulation.plan}
+          notices={simulation.notices}
+          alias={alias}
+          accepted={acceptances}
+          onAccept={accept}
+        />
       )}
       {apply.loading && (
         <div
@@ -746,7 +764,9 @@ export const RecoveryUsers: React.FC<RecoveryUsersProps> = ({
           testId="recovery-users-apply-error"
         />
       )}
-      {ran && <ResultView applied={ran.applied} orgId={orgId} alias={alias} />}
+      {ran && (
+        <ResultView applied={ran.applied} notices={ran.notices} orgId={orgId} alias={alias} />
+      )}
       <div className="flex flex-wrap gap-2 border-t border-subtle pt-2">
         <Button
           size="sm"

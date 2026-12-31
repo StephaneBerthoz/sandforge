@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
-import type { OrgCheckpoint } from '@sandforge/shared';
+import { actNote, type OrgCheckpoint } from '@sandforge/shared';
 import {
   CHATTER_LEFT_OUT,
   LEFT_OUT_DETAIL,
@@ -784,6 +784,26 @@ describe('TakeCheckpoint', () => {
       'A SandForge run is writing to DEV-SB. Take the checkpoint once that has ended.',
     );
     expect(screen.queryByTestId('checkpoint-take-stopped')).toBeNull();
+  });
+
+  it('says which objects it could not tell the changes of while it read them', async () => {
+    renderTake();
+    answerScope();
+    fireEvent.click(screen.getByTestId('checkpoint-take-start'));
+    const untold =
+      'What changed in Contact while the checkpoint was taken could not be told (QUERY_TIMEOUT): ' +
+      'it holds these records as they were read, and a rewind treats what changed there ' +
+      'meanwhile as changed since.';
+    act(() =>
+      host.current?.answer('checkpoint:take', 'checkpoint:take:response', {
+        checkpoint: taken(),
+        operationId: host.current?.sent('checkpoint:take')[0].id,
+        notices: [actNote(untold)],
+      }),
+    );
+    // The part that says it is loaded then: a wait of the machine's own time.
+    vi.useRealTimers();
+    expect((await screen.findByTestId('checkpoint-take-notes')).textContent).toContain(untold);
   });
 
   it('says what it kept, has the list read again, and closes on Done', () => {

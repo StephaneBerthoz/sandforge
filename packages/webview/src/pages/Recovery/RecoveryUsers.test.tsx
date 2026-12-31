@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../i18n';
 import { keyboardOn, keyboardWentOnTo, pressFromTheKeyboard } from '../../test/keyboardFocus';
-import { USERS_MAX, type RecoveryUser } from '@sandforge/shared';
+import { USERS_MAX, actNote, type RecoveryUser } from '@sandforge/shared';
 import {
   appliedAna,
   fakeHost,
@@ -207,6 +207,40 @@ describe('RecoveryUsers', () => {
     expect(onChanged).toHaveBeenCalledTimes(1);
     // The simulation was spent by the run: another run waits for another one.
     expect(screen.getByTestId('recovery-users-apply')).toBeDisabled();
+  });
+
+  it('says what was read of the calls the run it replaces got no answer of, before the run and after it', async () => {
+    const notices = [
+      'run 1 was stopped as it asked the address of ana@maple.com.uat back: Salesforce may have ' +
+        'mailed each a link, which nothing takes back',
+      'ana@maple.com.uat: frozen: run 1 was stopped as it wrote it; the org does not hold it, and ' +
+        'may still be at it until 2026-12-08T08:20:00Z: a removal after that reads it again',
+    ].map(actNote);
+    open();
+    fireEvent.click(screen.getByTestId(`recovery-user-${ANA}`));
+    fireEvent.click(screen.getByTestId('recovery-users-simulate'));
+    act(() =>
+      host.current?.answer('recovery:users:plan', 'recovery:users:plan:response', {
+        orgId: 'org-uat',
+        plan: planOfAna(),
+        notices,
+      }),
+    );
+    const before = await screen.findByTestId('recovery-users-plan-notes');
+    expect(before.textContent).toContain('asked the address of ana@maple.com.uat back');
+    expect(before.textContent).toContain('ana@maple.com.uat, freeze');
+
+    fireEvent.click(screen.getByTestId('recovery-users-acceptUserEmails').querySelector('input')!);
+    fireEvent.click(screen.getByTestId('recovery-users-apply'));
+    act(() =>
+      host.current?.answer('recovery:users:apply', 'recovery:users:apply:response', {
+        orgId: 'org-uat',
+        applied: appliedAna(),
+        notices,
+      }),
+    );
+    const after = await screen.findByTestId('recovery-users-result-notes');
+    expect(after.textContent).toContain('Salesforce may have mailed each a link');
   });
 
   it('says the users written were not read again, and to simulate again, never that the org refused something nor its raw words', () => {

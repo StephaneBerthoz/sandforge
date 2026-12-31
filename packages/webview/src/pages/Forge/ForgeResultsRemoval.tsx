@@ -7,6 +7,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { REMOVAL_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useNoteRunDeletion } from '../../stores/useRunDeletionStore';
+import { ActNotesPart } from '../../components/ui/ActNotesPart';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { UnreadJobsEnded } from '../../components/ui/UnreadJobsEnded';
@@ -276,6 +277,7 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
             : {})}
         />
       )}
+      <ActNotesPart notices={answered?.result.notices} testId="forge-removal-notes" />
       <ForgeRunRemovalConfirm
         run={confirming ? entry : null}
         org={org ?? ''}

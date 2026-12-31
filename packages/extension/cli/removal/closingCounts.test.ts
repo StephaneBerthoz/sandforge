@@ -376,6 +376,8 @@ describe('the closing lines of a rewind', () => {
       | ('checkpointId' | 'rewindId' | 'status' | 'passes' | 'apiRequests' | 'finishedAt')
       | ('mutedAutomation' | 'historyUnread' | 'unread' | 'removedJournals' | 'residual' | 'files')
       | ('userNames' | 'keptAsChanged' | 'remade' | 'carriedAlone')
+      // What it noted, said on lines of its own.
+      | 'notices'
     >,
     Partial<RewindResult>
   > = {

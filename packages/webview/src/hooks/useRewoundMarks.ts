@@ -1,16 +1,20 @@
 import { useCallback } from 'react';
 import {
   rewoundMarkOf,
-  type CheckpointRewindListed,
+  type CheckpointRewindsResponse,
   type RewoundMark,
   type RewoundRun,
+  type RunNotice,
 } from '@sandforge/shared';
 
 import { useBridgeQuery } from './useBridgeQuery';
 
-/** What `checkpoint:rewinds` answers. */
-interface RewindsAnswer {
-  rewinds: CheckpointRewindListed[];
+/** What the rewinds this machine keeps say of the runs a page lists. */
+export interface RewoundMarks {
+  /** The mark of `run`, or undefined when no rewind of its org took any of it back. */
+  markOf: (run: RewoundRun) => RewoundMark | undefined;
+  /** What was left out of them: a run one of those undid has no mark. */
+  notices: readonly RunNotice[] | undefined;
 }
 
 /**
@@ -21,16 +25,20 @@ interface RewindsAnswer {
  * mark reads as it did before rewinds were kept.
  *
  * @param skip - Read nothing yet: a history with no run to mark.
- * @returns The mark of `run`, or undefined when no rewind of its org took any of it back.
  */
-export function useRewoundMarks(skip = false): (run: RewoundRun) => RewoundMark | undefined {
-  const read = useBridgeQuery<RewindsAnswer>('checkpoint:rewinds', undefined, { skip });
+export function useRewoundMarks(skip = false): RewoundMarks {
+  const read = useBridgeQuery<CheckpointRewindsResponse['payload']>(
+    'checkpoint:rewinds',
+    undefined,
+    { skip },
+  );
   const rewinds = read.data?.rewinds;
-  return useCallback(
+  const markOf = useCallback(
     (run: RewoundRun) =>
       Array.isArray(rewinds) && rewinds.length > 0
         ? rewoundMarkOf(run, rewinds, Date.now())
         : undefined,
     [rewinds],
   );
+  return { markOf, notices: read.data?.notices };
 }

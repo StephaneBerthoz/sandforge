@@ -19,7 +19,7 @@ const found = vi.hoisted(() => ({
 interface Mutation {
   mutate: ReturnType<typeof vi.fn>;
   reset: ReturnType<typeof vi.fn>;
-  data: { deleted: string[] } | null;
+  data: { deleted: string[]; busy?: string[] } | null;
   loading: boolean;
   error: string | null;
   errorCode: string | null;
@@ -150,6 +150,19 @@ describe('LocalCopiesBefore', () => {
       operationIds: ['bk-1'],
       acceptWaitingMasking: true,
     });
+  });
+
+  it('says which checkpoints a run under way kept, beside those deleted', () => {
+    found.data = EVERY_STORE;
+    mutations['checkpoint:delete'] = {
+      ...idle(),
+      data: { deleted: [], busy: ['ck-20261120-080000-a1b2'] },
+    };
+    render(<LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />);
+
+    expect(screen.getByTestId('dsr-backups-busy').textContent).toBe(
+      en.dataops.copies.checkpointsBusy_one.replace('{{count}}', '1'),
+    );
   });
 
   it('asks for the copies taken up to the masking’s snapshot after a masking verified, and says to save the attestation first', () => {

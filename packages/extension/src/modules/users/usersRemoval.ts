@@ -455,7 +455,7 @@ export async function previewUsersRemoval(input: UsersRemoveInput): Promise<User
     run: input.run,
     status: endedKeeping(users, found),
     users,
-    ...(found.read.said !== undefined ? { cutShort: found.read.said } : {}),
+    ...(found.read.said !== undefined ? { cutShort: found.read.said.join('; ') } : {}),
     apiRequests: requests(),
     preview: true,
   };
@@ -767,7 +767,8 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     ...(read.said !== undefined
       ? {
           cutShort:
-            read.said + (read.untold ? '. Another removal of the run goes by its file alone' : ''),
+            read.said.join('; ') +
+            (read.untold ? '. Another removal of the run goes by its file alone' : ''),
         }
       : {}),
     ...(notKept !== undefined ? { notKept } : {}),

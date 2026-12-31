@@ -1832,6 +1832,18 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     ]);
   });
 
+  it('names the file to put back for those rows to be told, when the key they were printed under is not there', () => {
+    const lines = runQuestionDetail({
+      ...write,
+      mayBeInTarget: [{ objectApiName: 'Contact', rows: 200 }],
+      keyMissing: '/storage/forge-runs/forge-run-1.key.json',
+    }).split('\n');
+
+    expect(lines.at(-2)).toBe(
+      'The key those records were printed under is not beside the journal of the run, or does not read: without it, none of them can be told in DEV. To have them told, cancel, put /storage/forge-runs/forge-run-1.key.json back where the run kept it, then start it again.',
+    );
+  });
+
   it('says when another run of this machine may have written records with the values of those rows', () => {
     const until = '2026-10-20T10:04:00.000Z';
     const time = new Date(until).toLocaleString(vscode.env.language, {

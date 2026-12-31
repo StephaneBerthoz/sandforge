@@ -67,10 +67,10 @@ const LoadedRewindPreview = lazyPart(() =>
 );
 
 const LoadedRewindRun = lazyPart(() =>
-  // With the step it is at, as the take has it.
+  // With the step it is at, as the take has it, and what it noted.
   withEnglish(
     () => import('./RewindRun'),
-    ['monitor-liveOps', 'orgAutomation', 'removalReasons', 'runRemoval'],
+    ['actNotes', 'monitor-liveOps', 'orgAutomation', 'removalReasons', 'runRemoval'],
   )().then((module) => ({
     default: module.RewindRun,
   })),

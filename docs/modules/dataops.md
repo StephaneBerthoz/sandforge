@@ -3254,7 +3254,8 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   the section lists what this machine keeps of the org and offers to delete
   the backups and the checkpoints (see
   [What this machine keeps of an org](#what-this-machine-keeps-of-an-org)).
-  A checkpoint kept is not rewound to unless the people erased since are
+  A checkpoint a take, a rewind or an undo is using stays, and the section says
+  so: delete it once that has ended. A checkpoint kept is not rewound to unless the people erased since are
   accepted back (see [Checkpoint](checkpoint.md#the-preview)), nor is it
   replayed into another org, nor any checkpoint into the org the person was
   erased from, nor a rewind made before the erasure undone, without that

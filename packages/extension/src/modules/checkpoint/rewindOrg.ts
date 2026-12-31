@@ -3963,9 +3963,8 @@ class Rewind {
       } catch (err: unknown) {
         cascades = [];
         this.notes.push(
-          `The records that come back with ${objectApiName} could not be told ` +
-            `(${extractErrorMessage(err)}): Undo may not send those ${objectApiName} records back to ` +
-            'the recycle bin.',
+          `The records that come back with ${objectApiName} records could not be told ` +
+            `(${extractErrorMessage(err)}): Undo may not send them back to the recycle bin.`,
         );
       }
       const pages = async function* (): AsyncGenerator<{ ids: string[]; asCarriers: boolean }> {

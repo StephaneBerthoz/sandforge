@@ -40,6 +40,7 @@ import {
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { translateError, localDay } from '@sandforge/shared';
 import type { ErrorHint } from '@sandforge/shared';
+import { ActNotesPart } from '../../components/ui/ActNotesPart';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { KPICard } from '../../components/ui/KPICard';
 import { ProgressAnnouncer } from '../../components/ui/ProgressBar';
@@ -1750,6 +1751,8 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
           org={targetOrgName ?? config?.targetOrgId ?? ''}
           testId="forge-results-muted"
         />
+        {/* Of a run taken up where it stopped, what became of the calls it had under way. */}
+        <ActNotesPart notices={result?.notices} testId="forge-results-calls" />
 
         {/* What a run that anonymized copied as the source holds it of the
             fields the org classifies, and the objects it would not say. */}

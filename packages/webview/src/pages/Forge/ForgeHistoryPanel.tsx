@@ -25,6 +25,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { REMOVAL_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import { useRewoundMarks } from '../../hooks/useRewoundMarks';
+import { ActNotesPart } from '../../components/ui/ActNotesPart';
 import { RewoundMark } from '../../components/ui/RewoundMark';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { takenOrDeleted } from '../../utils/runCheckpoint';
@@ -194,7 +195,9 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
     [entries],
   );
   const confirmingOrg = (confirming && orgLabel(confirming.targetOrgId)) ?? '';
-  const markOf = useRewoundMarks(entries.length === 0 && olderRuns.length === 0);
+  const { markOf, notices: rewindNotices } = useRewoundMarks(
+    entries.length === 0 && olderRuns.length === 0,
+  );
   /** The mark of the rewind that took a run back, when one did. */
   const marked = (run: ForgeExecutionResult | ForgeRemovalPlan): RewoundMarkOf | undefined => {
     const facts = forgeRewoundRun(run);
@@ -503,6 +506,7 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
               : {})}
           />
         )}
+        <ActNotesPart notices={answer?.notices} testId="forge-history-removal-notes" />
       </div>
     );
   };
@@ -512,6 +516,7 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
       <div className="text-[10px] text-text-secondary uppercase tracking-widest">
         {t('forge.history.title')}
       </div>
+      <ActNotesPart notices={rewindNotices} testId="forge-history-rewinds" />
 
       {entries.map((entry) => {
         const config = entry.config;

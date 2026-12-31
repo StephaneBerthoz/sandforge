@@ -256,6 +256,27 @@ describe('SeedRunHistory', () => {
     );
   });
 
+  it('says what of the rewinds kept does not read: a run one of them undid has no mark', async () => {
+    render(<SeedRunHistory />);
+    answer('seed:removal:list', 'seed:removal:list:response', { runs: RUNS });
+    expect(screen.queryByTestId('seed-run-history-rewinds')).toBeNull();
+
+    answer('checkpoint:rewinds', 'checkpoint:rewinds:response', {
+      rewinds: [],
+      notices: [
+        {
+          code: 'actNotes.ledgerLinesUnread',
+          params: { count: 1, org: 'dev-sandbox' },
+          message: 'as the log says it',
+        },
+      ],
+    });
+
+    expect((await screen.findByTestId('seed-run-history-rewinds')).textContent).toContain(
+      '1 line of the ledger of the rewinds of dev-sandbox does not read',
+    );
+  });
+
   it('lists the seeds kept, newest first, and says which can still be removed', () => {
     render(<SeedRunHistory />);
     answer('seed:removal:list', 'seed:removal:list:response', { runs: RUNS });

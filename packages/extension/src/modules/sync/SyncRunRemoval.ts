@@ -1345,6 +1345,14 @@ export async function changedBetweenRuns(
   return between;
 }
 
+/** What a removal says of the records it gave back to a run before the one it removes. */
+export function earlierRunHolds({ runId, records }: { runId: string; records: number }): string {
+  return (
+    `${records} record(s) given back hold the values of the earlier run ${runId} again, ` +
+    'stamped on it: its own removal reads them as that run left them.'
+  );
+}
+
 /**
  * Of the records given back to an earlier run, those someone else than its
  * user was the last to modify as it wrote, read as the target's automation's:

@@ -6,6 +6,7 @@ import type {
   ForgeUndoResult,
   SalesforceOrg,
 } from '@sandforge/shared';
+import { callNote } from '@sandforge/shared';
 import '../../i18n';
 
 const mockPostMessage = vi.fn();
@@ -535,6 +536,21 @@ describe('ForgeResultsRemoval', () => {
         .map((item) => item.textContent),
     ).toEqual(['Contact: 1 record', 'Account: 1 record']);
     expect(screen.getByTestId('forge-removal-left-by')).toBeDefined();
+  });
+
+  it('says what the removal noted beside its counts, the calls it looked for among it', async () => {
+    render(<ForgeResultsRemoval run={RUN} targetOrgId={DEV.id} />);
+    confirmRemoval();
+    answer('forge:undo', 'forge:undo:response', {
+      result: {
+        ...PARTIAL_ANSWER,
+        notices: [callNote('foundRemoval', { org: 'DEV-SANDBOX', each: '12 Contact, 3 Case' })],
+      },
+      operationId: 'forge-undo-1',
+    });
+    expect((await screen.findByTestId('forge-removal-notes')).textContent).toContain(
+      'Found in DEV-SANDBOX, kept as written by the run and deleted with its records: Contact (12) and Case (3).',
+    );
   });
 
   it('says the history was not read back after a removal, and reads it again when asked, the keyboard kept', async () => {

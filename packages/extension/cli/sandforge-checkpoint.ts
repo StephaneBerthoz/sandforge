@@ -86,6 +86,7 @@ import {
   type RewindUndoCannot,
   type RewindUndoCannotReason,
   type RunDeliverability,
+  type RunNotice,
   type SalesforceOrg,
   CHECKPOINT_REPLAY_FOR_ANOTHER_ORG,
   lastMaskedAt,
@@ -5020,12 +5021,16 @@ async function take(
   const estimate = estimated && estimateWithItsConnection(estimated, connection);
   const folder = store.folderOf(checkpoint.org.organizationId, checkpoint.checkpointId).dir;
   for (const line of takeLines(checkpoint, folder, asked.objects ?? [])) say(line);
+  const untold = ((taken.notices ?? []) as RunNotice[]).map(({ message }) => message);
+  for (const note of untold) say(`  ${note}`);
   if (requests) say(requestsLine(requests, estimate));
   answerJson({
     checkpoint,
     ...(requests ? { requests } : {}),
     ...(estimate ? { estimate } : {}),
-    ...(kept !== undefined ? { notes: [kept] } : {}),
+    ...(kept !== undefined || untold.length > 0
+      ? { notes: [...(kept ? [kept] : []), ...untold] }
+      : {}),
   });
 }
 

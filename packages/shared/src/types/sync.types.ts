@@ -31,6 +31,7 @@ import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.type
 import type { LinkedWithoutField } from './clone.types.js';
 import type { WrittenOverHistoryLeft } from './maskingVerification.types.js';
 import type { ProductionEndpoints } from './env.types.js';
+import type { RunNotice } from './restoreEnded.types.js';
 
 /** Sync direction */
 export type SyncDirection = 'source_to_target' | 'target_to_source' | 'bidirectional';
@@ -1191,6 +1192,12 @@ export interface SyncRemovalResult {
    * brought them all back.
    */
   undeleted?: SyncUndeleteObjectResult[];
+  /**
+   * What it says beside its counts, for a page to word it: what it could not
+   * read, keep or give back, and what is left to do. Set on the answer a page
+   * is sent alone; the command line prints the same, and its `--json` has none.
+   */
+  notices?: RunNotice[];
 }
 
 /** Of what the org deleted along with records a run deleted, what came back with them. */

@@ -443,6 +443,12 @@ export interface WriteConfirmation {
    */
   mayBeInTarget?: Array<{ objectApiName: string; rows: number; runs?: ForgeRunBeside[] }>;
   /**
+   * Of those rows, where the key they were printed under is to be put back:
+   * the file is not beside the run's journal, and without it no record of the
+   * target is told for one of them. Absent when it is there.
+   */
+  keyMissing?: string;
+  /**
    * Of a clone or an Autopilot run: what the last one between the same two
    * orgs created of these records that is still in the target, which this one
    * inserts again. Absent when none is, and of any other run.

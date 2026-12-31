@@ -22,7 +22,7 @@ import {
 } from '../../test/keyboardFocus';
 import { developerOrg, productionOrg } from '../Checkpoint/testing/checkpointFixtures';
 import { ForgeResults, ID_REMAP_VIRTUALIZE_THRESHOLD } from './ForgeResults';
-import { FORGE_GUIDE_URL } from '@sandforge/shared';
+import { callNote, FORGE_GUIDE_URL } from '@sandforge/shared';
 import { useForgeRunGateStore } from './runGate';
 import { wholeOrgSampleResult } from './testing/wholeOrg';
 import {
@@ -1880,6 +1880,17 @@ describe('ForgeResults', () => {
       );
       expect(screen.getByTestId('forge-results-muted-released').textContent).toBe(
         'Taken back as the run ended.',
+      );
+    });
+
+    it('says what became of the calls a run taken up again had under way', async () => {
+      mockResult = {
+        ...makeMockResult(),
+        notices: [callNote('notFoundResume', { org: 'Maple UAT', each: '7 Contact' })],
+      } as typeof mockResult;
+      render(<ForgeResults />);
+      expect((await screen.findByTestId('forge-results-calls')).textContent).toContain(
+        'Not in Maple UAT, and written by the resume: Contact (7).',
       );
     });
 

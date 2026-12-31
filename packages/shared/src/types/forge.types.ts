@@ -15,6 +15,7 @@ import type { OrgFieldClassification } from './dataops.types.js';
 import type { EarlierCopies } from './earlierCopies.types.js';
 import type { ProductionEndpoints } from './env.types.js';
 import type { MaskingVerification } from './maskingVerification.types.js';
+import type { RunNotice } from './restoreEnded.types.js';
 
 /**
  * Mode used to specify the input for a Forge operation.
@@ -2120,6 +2121,12 @@ export interface ForgeUndoResult {
    * Absent when the removal looked for every one.
    */
   notLookedFor?: { callsAfterRemoval?: number; notJournaled?: number };
+  /**
+   * What looking in the org for the calls the run had under way when it
+   * stopped found, for the page to word. Set on the answer a page is sent
+   * alone: the command line says it as it goes. Absent when none was under way.
+   */
+  notices?: RunNotice[];
   /**
    * What the sweep asked with the removal did: the records the target's
    * automation created during the run, taken back before the run's own.
@@ -4316,6 +4323,12 @@ export interface ForgeRunChoices {
  * count of remapped Salesforce IDs.
  */
 export interface ForgeExecutionResult {
+  /**
+   * Of a run taken up where it stopped, what looking in the target for the
+   * calls it had under way found, for the page to word. Set on the answer a
+   * page is sent alone, and kept with nothing of the run.
+   */
+  notices?: RunNotice[];
   /** Unique identifier for this Forge execution */
   forgeId: string;
   /**

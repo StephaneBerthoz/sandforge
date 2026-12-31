@@ -37,6 +37,7 @@ import type {
   RunCheckpointEstimate,
   RunCheckpointInfo,
   RunCheckpointTaken,
+  RunNotice,
   RunRemovalRefusalFacts,
   StillRunning,
 } from '@sandforge/shared';
@@ -465,6 +466,7 @@ import {
   type InFlightReconciliation,
   type InFlightTarget,
 } from '../../modules/forge/ForgeInFlight.js';
+import { callsLookedForNotices } from '../../modules/forge/callsLookedForNotices.js';
 import { CALL_UNDERWAY } from '../../core/common/callStillRunning.js';
 import * as takingUp from '../../modules/forge/anonymizationTakenUp.js';
 import { ObjectsMetByARun } from '../../modules/forge/objectsMet.js';
@@ -1445,6 +1447,8 @@ type RunToRemove = Pick<ForgeRemovalPlan, 'forgeId' | 'targetOrgId' | 'writtenBe
     callsBeside?: ForgeUndoResult['callsBeside'];
     /** Why some were never looked for in the target: see `ForgeUndoResult.notLookedFor`. */
     notLookedFor?: ForgeUndoResult['notLookedFor'];
+    /** What looking for the calls it had under way found: see `ForgeUndoResult.notices`. */
+    callsFound?: RunNotice[];
     /**
      * The part of the journal that holds the run's ids, when its entry keeps
      * none: what a removal leaves is kept beside it, and counted on the entry.
@@ -3033,6 +3037,10 @@ export class ForgeHandler implements DomainHandler {
     let mayBeInTarget: ReturnType<typeof uncertainWithRuns> | undefined = perhapsWritten?.rows;
     /** Of those, the rows of the Bulk API jobs the org has not ended, with each job: see `jobsUnderwayOf`. */
     let jobsUnderway = perhapsWritten?.jobsUnderway;
+    /** Where the key of the journal's prints is to be put back, when it is not there. */
+    let keyMissing = perhapsWritten?.keyMissing;
+    /** Of a resume, what looking for the calls it had under way found, for its results. */
+    let callsFound: RunNotice[] = [];
     /**
      * Let the journal's file go, once. Closed as the executor settles and
      * again as the run ends, a file on disk refused the second close (EBADF)
@@ -3589,6 +3597,8 @@ export class ForgeHandler implements DomainHandler {
               }
               mayBeInTarget = uncertainWithRuns(reconciled);
               jobsUnderway = reconciled.underway;
+              keyMissing = reconciled.keyMissing;
+              callsFound = callsLookedForNotices(reconciled, targetName, 'resume');
               // The rows found are the part's that sent them: its entry
               // takes them in, and a removal of it takes them back.
               if (resumed && tookSome(reconciled)) {
@@ -3781,6 +3791,7 @@ export class ForgeHandler implements DomainHandler {
         mayBeInTarget,
         takenUp: () => met.asking(takenUp.ask),
         ...(jobsUnderway && jobsUnderway.length > 0 ? { jobsUnderway } : {}),
+        ...(keyMissing !== undefined ? { keyMissing } : {}),
         ...(dryRun ? {} : { simulated: this.simulations.of(volumeCase) }),
         // A run that takes another up was asked as that one began.
         ...(retryOf === undefined && !resume
@@ -4107,7 +4118,12 @@ export class ForgeHandler implements DomainHandler {
       const response = buildResponse(this.deps, msg, 'forge:execute:response', {
         // With what it ran with, as its history entry: the results offer the
         // verification of an anonymized run's values by it.
-        result: { ...result, ...ranWith, ...(resumable ? { resumable } : {}) },
+        result: {
+          ...result,
+          ...ranWith,
+          ...(resumable ? { resumable } : {}),
+          ...(callsFound.length > 0 ? { notices: callsFound } : {}),
+        },
         operationId,
         ...(resume ? { choices } : {}),
         // Held to the type the page reads it by: a field the gate renames or
@@ -5464,6 +5480,8 @@ export class ForgeHandler implements DomainHandler {
      * question names the job and when to resume again.
      */
     jobsUnderway?: readonly InFlightJobUnderway[];
+    /** Where the key those rows were printed under is to be put back, for them to be told: see `keyMissingWords`. */
+    keyMissing?: string;
     /** What of the run it takes up it says before it writes, and of what the source org did not say. */
     takenUp?: () => takingUp.AnonymizationTakenUp['ask'];
     /** What the last simulation of the run's case counted to write, when this window ran one. */
@@ -5956,6 +5974,9 @@ export class ForgeHandler implements DomainHandler {
         ...(uncertain.length > 0 && run.jobsUnderway && run.jobsUnderway.length > 0
           ? { jobsUnderway: jobsUnderwayOf(run.jobsUnderway) }
           : {}),
+        ...(uncertain.length > 0 && run.keyMissing !== undefined
+          ? { keyMissing: run.keyMissing }
+          : {}),
         ...takenUp,
         ...(boundary.capped ? { capped: boundary.capped } : {}),
         ...(simulated ? { simulated } : {}),
@@ -6272,6 +6293,7 @@ export class ForgeHandler implements DomainHandler {
     let reconciled: InFlightReconciliation | undefined;
     /** What looking for the calls under way read of the journal, said with the removal. */
     let lookedFor: { callsNotLookedFor?: number; journalRead?: true } = {};
+    let callsFound: Pick<RunToRemove, 'callsFound'> = {};
     const target = entry?.targetOrgId ?? kept?.targetOrgId;
     const journalId = entry ? entry.journalId : kept?.inJournal?.journalId;
     // A run still writing the journal — a part of it this window runs, or a
@@ -6321,6 +6343,10 @@ export class ForgeHandler implements DomainHandler {
         }
         reconciled = looked.reconciled;
         lookedFor = looked;
+        if (reconciled) {
+          const org = orgDisplayName(this.deps.orgManager.getOrg(target), target);
+          callsFound = { callsFound: callsLookedForNotices(reconciled, org, 'removal') };
+        }
         if (reconciled && tookSome(reconciled)) {
           if (entry) entry = await this.withRowsFoundAfterStop(entry, reconciled);
           else if (kept) kept = await this.planWithRowsFoundAfterStop(kept, reconciled);
@@ -6364,6 +6390,7 @@ export class ForgeHandler implements DomainHandler {
         unreachable: unreachableAfter(entry.mayHaveBeenWritten, reconciled),
         created: forgeRunCountsCreated(entry),
         ...callsBesideOf(reconciled),
+        ...callsFound,
         ...(notLookedFor ? { notLookedFor } : {}),
         ...(inJournal ? { inJournal } : {}),
       };
@@ -6399,6 +6426,7 @@ export class ForgeHandler implements DomainHandler {
             ? unnamedUncertainRows(reconciled)
             : (kept.mayHaveBeenWritten ?? 0),
         ...callsBesideOf(reconciled),
+        ...callsFound,
         ...(kept.inJournal ? {} : { created: forgeRemovalPlanCreated(kept) }),
         // A plan names no row a call may have written: what it can say is the calls.
         ...(lookedFor.callsNotLookedFor
@@ -8292,7 +8320,11 @@ export class ForgeHandler implements DomainHandler {
         ...(sweepResult?.objects ?? []),
       ]);
       const response = buildResponse(this.deps, msg, 'forge:undo:response', {
-        result: { ...result, ...named },
+        result: {
+          ...result,
+          ...named,
+          ...(entry.callsFound?.length ? { notices: entry.callsFound } : {}),
+        },
         operationId,
       });
       this.deps.broker.postToWebview(response);

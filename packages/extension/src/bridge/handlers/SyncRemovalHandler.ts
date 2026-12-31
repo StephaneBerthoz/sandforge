@@ -8,6 +8,7 @@ import type {
   SyncRunRemovalInfo,
 } from '@sandforge/shared';
 import {
+  actNote,
   auditMutedOf,
   guardTierOf,
   removalStepsWithSweep,
@@ -90,7 +91,11 @@ import {
   type SyncRunOverwritten,
 } from '../../modules/sync/SyncRunCreations.js';
 import { settleUnreadJobs } from '../../modules/sync/settledJobs.js';
-import { heldBeforeTheRun, removeSyncRun } from '../../modules/sync/SyncRunRemoval.js';
+import {
+  earlierRunHolds,
+  heldBeforeTheRun,
+  removeSyncRun,
+} from '../../modules/sync/SyncRunRemoval.js';
 import {
   bringBackSteps,
   createCallOver,
@@ -1727,15 +1732,15 @@ export class SyncRemovalHandler implements DomainHandler {
         runFile: this.creations?.pathOf(run.runId),
         log: (line) => this.deps.log(`[INFO] sync:remove ${operationId}: ${line}`),
       });
-      for (const note of [...notes, ...(emptied.note ? [emptied.note] : [])]) {
-        this.deps.log(`[WARN] sync:remove ${operationId}: ${note}`);
-      }
-      for (const { runId, records } of earlierStamped ?? []) {
-        this.deps.log(
-          `[INFO] sync:remove ${operationId}: ${records} record(s) given back hold the values of ` +
-            `the earlier run ${runId} again, stamped on it`,
-        );
-      }
+      const said = [
+        ...notes,
+        ...(emptied.note ? [emptied.note] : []),
+        ...(earlierStamped ?? []).map(earlierRunHolds),
+      ];
+      for (const note of said) this.deps.log(`[WARN] sync:remove ${operationId}: ${note}`);
+      // What a masking could not be told has a notification of its own, below.
+      const notified = new Set(notTold.map(({ message }) => message));
+      const notices = said.filter((note) => !notified.has(note)).map(actNote);
       /** The run's Bulk API jobs no line answers, read back as the removal began. */
       const jobsLeft = (run.jobs ?? []).length;
       const result: SyncRemovalResult = {
@@ -1780,7 +1785,8 @@ export class SyncRemovalHandler implements DomainHandler {
       });
 
       const response = buildResponse(this.deps, msg, 'sync:remove:response', {
-        result,
+        // The log is not read: its page says what the command line prints.
+        result: { ...result, ...(notices.length > 0 ? { notices } : {}) },
         operationId,
       });
       this.deps.broker.postToWebview(response);

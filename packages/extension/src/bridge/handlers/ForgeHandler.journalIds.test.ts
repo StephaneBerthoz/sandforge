@@ -11,6 +11,7 @@ import type {
   ForgeRunVerification,
   ForgeSweepListing,
   ForgeTargetAutomation,
+  ForgeUndoResult,
 } from '@sandforge/shared';
 import {
   forgeRunCountsCreated,
@@ -1260,9 +1261,13 @@ describe('a run whose ids are in its journal', () => {
       const contacts = removals[0]?.find((object) => object.objectApiName === 'Contact')?.ids;
       expect(contacts).toHaveLength(4);
       expect(contacts).toContain(FOUND);
-      expect(answerTo('wv-undo', 'forge:undo:response')?.result).not.toHaveProperty(
-        'mayHaveBeenWritten',
-      );
+      const result = answerTo('wv-undo', 'forge:undo:response')?.result as ForgeUndoResult;
+      expect(result).not.toHaveProperty('mayHaveBeenWritten');
+      // The page says what became of the call: the log alone did.
+      expect(result.notices).toMatchObject([
+        { code: 'actNotes.calls.lookedFor', params: { count: 1 } },
+        { code: 'actNotes.calls.foundRemoval', params: { each: '1 Contact' } },
+      ]);
       // The history takes it in, and the plan kept of the run too.
       expect(stored()[0]).toMatchObject({ createdCount: 5 });
       expect(stored()[0]?.idRemapTable?.[IN_FLIGHT]).toBe(FOUND);

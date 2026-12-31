@@ -4,6 +4,7 @@ import { basename } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { ConnectionTold, ExtensionToWebViewType, PayloadOf } from '@sandforge/shared';
 import {
+  actNote,
   guardTierOf,
   isDevelopmentOrg,
   orgDisplayName,
@@ -22,6 +23,7 @@ import {
   type RecoveryStatus,
   type RecoveryStepId,
   type RecoveryUsersRunPayload,
+  type RunNotice,
   type SalesforceOrg,
   type UsersApplyAnswer,
   type UsersPlanAnswer,
@@ -249,6 +251,11 @@ interface Reached {
   org: UsersOrg;
   organization: UsersOrgSummary;
   typingRequests: number;
+}
+
+/** What an act noted beside its counts, as the page words it; nothing for none. */
+function noticesOf(notes: readonly string[] = []): { notices?: RunNotice[] } {
+  return notes.length > 0 ? { notices: notes.map(actNote) } : {};
 }
 
 /** A refused plan's answer, nothing read past the refusal: a run it replaces not kept, or replaced already. */
@@ -493,12 +500,16 @@ export class RecoveryHandler implements DomainHandler {
     try {
       const m = await this.modules();
       const reached = await this.reach(m, parsed.orgId, 'users');
-      const { answer } = await this.planOf(m, reached, parsed);
+      const { answer, gated } = await this.planOf(m, reached, parsed);
       this.simulated.set(parsed.orgId, {
         choices: m.choicesKeyOf(parsed),
         signature: m.planSignatureOf(answer),
       });
-      this.respond(msg, 'recovery:users:plan:response', { orgId: parsed.orgId, plan: answer });
+      this.respond(msg, 'recovery:users:plan:response', {
+        orgId: parsed.orgId,
+        plan: answer,
+        ...noticesOf(gated?.noted),
+      });
     } catch (err: unknown) {
       this.fail(msg, err, 'users');
     }
@@ -601,6 +612,7 @@ export class RecoveryHandler implements DomainHandler {
       const applied: UsersApplyAnswer = {
         ...outcome.answer,
         apiRequests: reached.typingRequests + reached.org.requests() + gated.outsideRequests,
+        ...(gated.notes ? { notes: gated.notes } : {}),
       };
       this.recordUsersRun(msg, orgId, applied.status, decision, applied, m);
       if (applied.stopped !== undefined) {
@@ -609,7 +621,11 @@ export class RecoveryHandler implements DomainHandler {
           `[WARN] recovery:users:apply: run ${applied.run} stopped before its end: ${applied.stopped.reason}`,
         );
       }
-      this.respond(msg, 'recovery:users:apply:response', { orgId, applied });
+      this.respond(msg, 'recovery:users:apply:response', {
+        orgId,
+        applied,
+        ...noticesOf(gated.noted),
+      });
     } catch (err: unknown) {
       this.fail(msg, err, 'users');
     } finally {
@@ -936,7 +952,11 @@ export class RecoveryHandler implements DomainHandler {
           ...(read.result.endpoints !== undefined ? { endpoints: read.result.endpoints } : {}),
         },
       });
-      this.respond(msg, 'recovery:audit:response', { orgId: parsed.orgId, audit: read.result });
+      this.respond(msg, 'recovery:audit:response', {
+        orgId: parsed.orgId,
+        audit: read.result,
+        ...noticesOf(read.notes),
+      });
       this.changed(parsed.orgId);
     } catch (err: unknown) {
       this.fail(msg, err);

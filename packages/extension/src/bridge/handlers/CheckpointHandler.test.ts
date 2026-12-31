@@ -1113,7 +1113,11 @@ describe('CheckpointHandler — the rewinds the histories mark runs by', () => {
 
     await h.send('wv-rewinds-1', 'checkpoint:rewinds', { orgIds: [REGISTERED] });
 
-    expect(answerOf(h, 'wv-rewinds-1').payload.rewinds).toHaveLength(1);
+    expect(answerOf(h, 'wv-rewinds-1').payload).toMatchObject({
+      rewinds: [{ rewindId: 'rw-20261022-160000-aaaa' }],
+      // The history says so too: a run that rewind undid has no mark there.
+      notices: [{ code: 'actNotes.ledgerLinesUnread', params: { count: 1 } }],
+    });
     expect(h.logs).toContainEqual(
       expect.stringMatching(
         /^\[WARN\] Line 2 of the rewind ledger of 00D\w+ does not parse: left out$/,
@@ -1795,6 +1799,78 @@ function operationMessages(h: Harness, type: string, operationId: string): Poste
       (message.payload as { operationId?: unknown }).operationId === operationId,
   );
 }
+
+describe('CheckpointHandler — what an act notes beside its counts', () => {
+  it('sends the page what a rewind and its undo could not keep, each as a key and what it holds', async () => {
+    const h = harness();
+    noAutomation(h);
+    const checkpointId = await taken(h);
+    changedSince(h);
+    const previewId = await previewed(h, checkpointId, 'wv-preview-1');
+    // A folder stands where the ledger of the org's rewinds is written.
+    mkdirSync(rewindLedgerFileOf(h.store.root, ORG_ID));
+    h.org.ticking = true;
+
+    await h.send('wv-rewind-1', 'checkpoint:rewind', rewindOf(checkpointId, previewId));
+    const rewound = resultOf(h, 'wv-rewind-1', 'checkpoint:rewind:response');
+    expect(rewound).toMatchObject({
+      status: 'success',
+      notices: [
+        {
+          code: 'actNotes.ledgerUnwritten',
+          params: { why: expect.stringMatching(/^E[A-Z]+: /) as string },
+          message: expect.stringMatching(
+            /^The rewind could not be kept in the org’s rewind ledger/,
+          ),
+        },
+      ],
+    });
+
+    await h.send('wv-undo-1', 'checkpoint:undo', {
+      checkpointId,
+      rewindId: rewound.rewindId,
+      acceptAutomation: false,
+    });
+    expect(resultOf(h, 'wv-undo-1', 'checkpoint:undo:response')).toMatchObject({
+      notices: [{ code: 'actNotes.undoLedgerUnwritten' }],
+    });
+    // The log says each too, in the words the command line prints.
+    expect(h.logs.filter((line) => /rewind ledger/.test(line))).toHaveLength(2);
+  });
+
+  it('sends the page the objects a take could not tell the changes of', async () => {
+    const h = harness();
+    const { request } = h.org;
+    h.org.request = async (asked: MemoryOrgRequest): Promise<unknown> => {
+      const answered = (await request.call(h.org, asked)) as {
+        compositeResponse?: Array<{ body: unknown; httpStatusCode: number }>;
+      };
+      const asks = (
+        JSON.parse(String(asked.body ?? '{}')) as { compositeRequest?: Array<{ url: string }> }
+      ).compositeRequest;
+      asks?.forEach(({ url }, at) => {
+        const soql = decodeURIComponent(url).replaceAll('+', ' ');
+        if (!soql.includes('FROM Account ORDER BY SystemModstamp DESC')) return;
+        Object.assign(answered.compositeResponse?.[at] ?? {}, {
+          httpStatusCode: 400,
+          body: [{ errorCode: 'QUERY_TIMEOUT', message: 'Your query took too long.' }],
+        });
+      });
+      return answered;
+    };
+
+    await h.send('wv-take-1', 'checkpoint:take', TAKE);
+    expect(answerOf(h, 'wv-take-1').payload).toMatchObject({
+      checkpoint: { name: 'Before UAT' },
+      notices: [
+        {
+          code: 'actNotes.movedUntold',
+          params: { object: 'Account', why: expect.stringContaining('QUERY_TIMEOUT') as string },
+        },
+      ],
+    });
+  });
+});
 
 describe('CheckpointHandler — the undo of a rewind DataOps masked or erased after', () => {
   /** Keep what a DataOps run of the org, ended a minute after the rewind, changed. */

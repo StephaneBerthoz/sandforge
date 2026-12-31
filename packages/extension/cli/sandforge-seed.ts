@@ -313,12 +313,8 @@ import {
   setsRefusedLines,
   statusWithSetsTaken,
 } from '../src/modules/seed/seedRunSweep.js';
-import {
-  listSweep,
-  sweepParts,
-  type SweepInput,
-  type SweepParts,
-} from '../src/modules/forge/ForgeRunSweep.js';
+import { listSweep, sweepParts } from '../src/modules/forge/ForgeRunSweep.js';
+import type { SweepInput, SweepParts } from '../src/modules/forge/ForgeRunSweep.js';
 import {
   removalAuditObjects,
   removalStatusWithSweep,

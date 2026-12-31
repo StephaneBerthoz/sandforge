@@ -142,7 +142,8 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
   const atTerminal = copies.filter((c) => TERMINAL_KINDS.includes(c.kind)).length;
   const deletedBackups = backups.data?.deleted.length ?? 0;
   const deletedCheckpoints = checkpoints.data?.deleted.length ?? 0;
-  const deletedAny = deletedBackups > 0 || deletedCheckpoints > 0;
+  const busyCheckpoints = checkpoints.data?.busy?.length ?? 0;
+  const deletedAny = deletedBackups > 0 || deletedCheckpoints > 0 || busyCheckpoints > 0;
 
   const deleted = deletedAny && (
     <div className="flex flex-col gap-1" role="status" data-testid={`${testId}-deleted`}>
@@ -154,6 +155,11 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
       {deletedCheckpoints > 0 && (
         <p className="text-xs text-text-secondary">
           {t('dataops.copies.checkpointsDeleted', { count: deletedCheckpoints })}
+        </p>
+      )}
+      {busyCheckpoints > 0 && (
+        <p className="text-xs text-status-warning" data-testid={`${testId}-busy`}>
+          {t('dataops.copies.checkpointsBusy', { count: busyCheckpoints })}
         </p>
       )}
     </div>

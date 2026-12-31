@@ -30,6 +30,7 @@ import { ObjectsCutShortPart } from './ObjectsCutShortPart';
 import { RunFieldsKeptPart } from './RunFieldsKeptPart';
 import { RunRelationsPart } from './RunRelationsPart';
 import { SmallerCallsPart } from './SmallerCallsPart';
+import { ActNotesPart } from '../../../components/ui/ActNotesPart';
 import { MutedAutomationResult } from '../../../components/ui/MutedAutomationResult';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { RewoundMark } from '../../../components/ui/RewoundMark';
@@ -154,7 +155,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const fitted = useAutopilotStore((s) => s.plan?.scope?.fitted);
   // A run has no history to carry the mark of the rewind that took it back:
   // its result does, for as long as the page keeps it.
-  const markOf = useRewoundMarks(runEnd === null);
+  const { markOf, notices: rewindNotices } = useRewoundMarks(runEnd === null);
   const rewound = runEnd
     ? markOf({
         orgId: runEnd.orgId,
@@ -597,6 +598,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           />
         </div>
       )}
+      <ActNotesPart notices={rewindNotices} testId="control-rewinds" />
       {rewound ? (
         <div className="px-4 py-2 border-b border-(--sf-border)">
           <RewoundMark mark={rewound} testId="control-rewound" />

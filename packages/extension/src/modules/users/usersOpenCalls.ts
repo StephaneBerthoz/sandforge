@@ -39,6 +39,9 @@ const CLOCK_APART_MS = 5 * 60_000;
 /** The most rows one request carries: a call of more is several, each committed by itself. */
 const ROWS_A_REQUEST = 200;
 
+/** What of a user a sentence names, where a call was to change the user and gave it nothing. */
+const ITSELF = 'the user itself';
+
 /** The most usernames a sentence names. */
 const NAMED = 10;
 
@@ -51,8 +54,8 @@ export interface UsersCallsRead {
   record: UsersRunRecord;
   /** Per user, by the first 15 characters of its id: what nobody can tell the run did. */
   unsure: Map<string, Array<{ change: UsersChange; why: string }>>;
-  /** What is said of the calls: absent when the run had none open. */
-  said?: string;
+  /** What is said of the calls, a sentence each: absent when the run had none open. */
+  said?: string[];
   /**
    * Set when the file does not say what the run was giving as it stopped, or
    * says it of a user it holds nothing of.
@@ -347,11 +350,12 @@ export async function readOpenCalls(
       record: { ...record, openCalls: [] },
       unsure,
       untold: true,
-      said:
+      said: [
         `run ${record.run} never ended, and its file, kept by a version before 1.96.0, does not ` +
-        'say what it was giving as it stopped: look in Setup at the permission sets, the groups, ' +
-        'the profile and the activation of ' +
-        named(record.users.map((user) => user.applied.username)),
+          'say what it was giving as it stopped: look in Setup at the permission sets, the groups, ' +
+          'the profile and the activation of ' +
+          named(record.users.map((user) => user.applied.username)),
+      ],
     };
   }
   const calls = record.openCalls;
@@ -399,7 +403,7 @@ export async function readOpenCalls(
   const unheld = calls
     .flatMap((call) => [
       ...call.gives.map((give) => ({ userId: give.userId, what: give.name })),
-      ...call.sets.map((of) => ({ userId: of.userId, what: 'the user itself' })),
+      ...call.sets.map((of) => ({ userId: of.userId, what: ITSELF })),
     ])
     .filter((row) => !users.has(idKey(row.userId)));
   const said = [
@@ -438,7 +442,7 @@ export async function readOpenCalls(
         .filter((call) => call.gives.length > 0 || call.sets.length > 0),
     },
     unsure,
-    ...(said.length > 0 ? { said: said.join('; ') } : {}),
+    ...(said.length > 0 ? { said } : {}),
     ...(unheld.length > 0 ? { untold: true as const } : {}),
   };
 }
@@ -448,24 +452,31 @@ function thingOf(change: UsersChange): string {
   return 'name' in change ? change.name : change.what;
 }
 
-/**
- * What a plan says of the calls the run it replaces never read the answer of:
- * what was read of them, and what nobody can tell, which the plan takes for
- * what the user had before and leaves in place.
- */
-export function openCallsNotes(read: UsersCallsRead): string[] {
+/** What nobody can tell the run did, per user and change: the first {@link NAMED}, then how many more. */
+function unsureOf(read: UsersCallsRead): string[] {
   const unsure = read.record.users.flatMap((user) =>
     (read.unsure.get(idKey(user.applied.userId)) ?? []).map(
       ({ change, why }) => `${user.applied.username}: ${thingOf(change)}: ${why}`,
     ),
   );
   const more = unsure.length - NAMED;
-  return [
-    ...(read.said !== undefined ? [read.said] : []),
-    ...(unsure.length > 0
-      ? [unsure.slice(0, NAMED).join('; ') + (more > 0 ? `; and ${more} more` : '')]
-      : []),
-  ].map((note) => note.slice(0, 10_000));
+  return [...unsure.slice(0, NAMED), ...(more > 0 ? [`and ${more} more`] : [])];
+}
+
+/**
+ * What a plan says of the calls the run it replaces never read the answer of:
+ * what was read of them, and what nobody can tell, which the plan takes for
+ * what the user had before and leaves in place.
+ */
+export function openCallsNotes(read: UsersCallsRead): string[] {
+  return [read.said ?? [], unsureOf(read)]
+    .filter((said) => said.length > 0)
+    .map((said) => said.join('; ').slice(0, 10_000));
+}
+
+/** The same, a sentence each: a page words them one by one. */
+export function openCallsSaid(read: UsersCallsRead): string[] {
+  return [...(read.said ?? []), ...unsureOf(read)];
 }
 
 /** The ids a run found, `id` left out; none when it was the only one. */

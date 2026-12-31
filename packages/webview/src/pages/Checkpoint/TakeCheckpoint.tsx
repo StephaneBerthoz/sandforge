@@ -10,6 +10,7 @@ import type {
   CheckpointScopeResponse,
   CheckpointTakeResponse,
   OrgCheckpoint,
+  RunNotice,
   SalesforceOrg,
 } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
@@ -19,6 +20,7 @@ import { useLatestRef } from '../../hooks/useLatestRef';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
 import { useOperationProgress } from '../../hooks/useOperationProgress';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
+import { ActNotesPart } from '../../components/ui/ActNotesPart';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { AwaitedRead } from '../../components/ui/AwaitedRead';
@@ -313,7 +315,7 @@ export const TakeCheckpoint: React.FC<TakeCheckpointProps> = ({
       </h2>
 
       {taken ? (
-        <TakeResult checkpoint={taken} onDone={onClose} />
+        <TakeResult checkpoint={taken} notices={take.data?.notices} onDone={onClose} />
       ) : take.loading ? (
         <TakeRun
           step={progress?.currentStep}
@@ -1208,10 +1210,11 @@ const TakeRun: React.FC<TakeRunProps> = ({ step, processed, total, stopRequested
 };
 
 /** What a take kept, and what moved while it read. */
-const TakeResult: React.FC<{ checkpoint: OrgCheckpoint; onDone: () => void }> = ({
-  checkpoint,
-  onDone,
-}) => {
+const TakeResult: React.FC<{
+  checkpoint: OrgCheckpoint;
+  notices: readonly RunNotice[] | undefined;
+  onDone: () => void;
+}> = ({ checkpoint, notices, onDone }) => {
   const { t } = useTranslation();
   const records = recordsHeld(checkpoint);
   const objects = objectsWithRecords(checkpoint);
@@ -1275,6 +1278,7 @@ const TakeResult: React.FC<{ checkpoint: OrgCheckpoint; onDone: () => void }> = 
           </span>
         </p>
       )}
+      <ActNotesPart notices={notices} testId="checkpoint-take-notes" />
       <div>
         <Button variant="primary" onClick={onDone} data-testid="checkpoint-take-done">
           {t('checkpoint.take.done')}

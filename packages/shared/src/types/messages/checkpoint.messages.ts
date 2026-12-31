@@ -20,6 +20,7 @@ import type {
   RewindSelectionPlan,
 } from '../checkpoint.types.js';
 import type { ForgeTargetAutomation, RunDeliverability } from '../forge.types.js';
+import type { RunNotice } from '../restoreEnded.types.js';
 
 /*
  * The Checkpoints page and the command line speak this domain. Every request
@@ -471,6 +472,8 @@ export interface CheckpointTakeResponse extends BaseMessage {
   type: 'checkpoint:take:response';
   payload: {
     checkpoint: OrgCheckpoint;
+    /** What the take could not tell of the records it read, for the page to word. Absent when it told all. */
+    notices?: RunNotice[];
     operationId: string;
     requests?: CheckpointTakeRequests;
     estimate?: CheckpointEstimate;
@@ -566,7 +569,11 @@ export interface CheckpointIgnoreFieldsResponse extends BaseMessage {
  */
 export interface CheckpointRewindsResponse extends BaseMessage {
   type: 'checkpoint:rewinds:response';
-  payload: { rewinds: CheckpointRewindListed[] };
+  payload: {
+    rewinds: CheckpointRewindListed[];
+    /** The lines left out because they do not read, by org. Absent when all of them do. */
+    notices?: RunNotice[];
+  };
 }
 
 /** `checkpoint:plan-selection:response`. Extension -> WebView. The plan of the selection, for the preview named. */

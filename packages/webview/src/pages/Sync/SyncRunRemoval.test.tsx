@@ -9,6 +9,7 @@ import type {
   SyncRemovalResult,
   SyncRunRemovalInfo,
 } from '@sandforge/shared';
+import { actNote } from '@sandforge/shared';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 
@@ -218,6 +219,21 @@ describe('SyncRunRemoval', () => {
         .map((item) => item.textContent),
     ).toEqual(['ContentDocument: 1 file', 'Account: 2 records']);
     expect(sentAll('sync:remove')).toEqual([]);
+  });
+
+  it('says what the removal noted beside its counts', async () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });
+    confirmRemoval();
+    const untold =
+      'The configuration could not be told what this removal deleted (EACCES): run it full next time.';
+    answer('sync:remove', 'sync:remove:response', {
+      result: { ...DONE, notices: [actNote(untold)] },
+      operationId: 'req',
+    });
+    expect((await screen.findByTestId('sync-removal-notes')).textContent).toBe(
+      `Also noted${untold}`,
+    );
   });
 
   it('offers the removal of a run stopped during its first call, which left nothing named, its sweep ticked', () => {

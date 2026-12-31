@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  actNote,
   usersPlanAnswerSchema,
   usersRemoveAnswerSchema,
   type UsersConfigUser,
@@ -11,7 +12,7 @@ import {
 
 import { SasPathGuard, findRepoRoot } from '../frozendataset/SasPathGuard.js';
 import { applyUsers, planUsersIn } from './usersApply.js';
-import { openCallsNotes, readOpenCalls } from './usersOpenCalls.js';
+import { openCallsNotes, openCallsSaid, readOpenCalls } from './usersOpenCalls.js';
 import { ACME, acmeSetup, usersTestOrg, type UsersTestOrg } from './usersOrg.fixtures.js';
 import { usersOrgOf, type UsersOrg } from './usersOrg.js';
 import { removeUsersRun } from './usersRemoval.js';
@@ -548,9 +549,14 @@ describe('what a plan says of the calls of the run it replaces', () => {
     const record = await store.read(ACME.organizationId, 1);
     if (!record) throw new Error('no run');
 
-    const notes = openCallsNotes(await readOpenCalls(usersOrgOf(org.connection), record, NOW));
+    const read = await readOpenCalls(usersOrgOf(org.connection), record, NOW);
+    const notes = openCallsNotes(read);
 
     expect(notes).toHaveLength(2);
+    // A page words each sentence alone, and knows them all.
+    const codes = openCallsSaid(read).map((said) => actNote(said).code);
+    expect(codes[0]).toBe('actNotes.users.unanswered');
+    expect(new Set(codes.slice(1))).toEqual(new Set(['actNotes.users.stillComing']));
     expect(notes[0]).toContain('0 of them read in the org');
     expect(notes[1]).toContain('jane.qa@acme.com.uat: QA_Tools: run 1 was stopped as it wrote it');
     const answered = { ...record, openCalls: [] };

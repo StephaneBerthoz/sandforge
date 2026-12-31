@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import type {
   BaseMessage,
-  EnvAuditResult,
+  RecoveryAuditResponse,
   RecoveryErrorCode,
   RecoveryStatus,
+  RecoveryUsersApplyResponse,
   RecoveryUsersList,
-  UsersApplyAnswer,
+  RecoveryUsersPlanResponse,
   UsersConfig,
-  UsersPlanAnswer,
 } from '@sandforge/shared';
 import { useBridgeMutation, type BridgeMutationState } from '../../hooks/useBridgeMutation';
 import { useMessageListener } from '../../hooks/useMessageBus';
@@ -59,7 +59,7 @@ export type UsersImportAnswer =
 export interface RecoveryBridge {
   status: BridgeMutationState<{ status: RecoveryStatus }>;
   ack: BridgeMutationState<{ status: RecoveryStatus }>;
-  audit: BridgeMutationState<{ orgId: string; audit: EnvAuditResult }>;
+  audit: BridgeMutationState<RecoveryAuditResponse['payload']>;
   handoff: BridgeMutationState<{ orgId: string; path: string }>;
   /** The newest note opened again as it was left, never written over. */
   handoffOpen: BridgeMutationState<{ orgId: string; path: string }>;
@@ -71,7 +71,7 @@ export function useRecoveryBridge(): RecoveryBridge {
     timeoutMs: STATUS_TIMEOUT_MS,
   });
   const ack = useBridgeMutation<{ status: RecoveryStatus }>('recovery:ack');
-  const audit = useBridgeMutation<{ orgId: string; audit: EnvAuditResult }>('recovery:audit', {
+  const audit = useBridgeMutation<RecoveryAuditResponse['payload']>('recovery:audit', {
     timeoutMs: READ_TIMEOUT_MS,
   });
   const handoff = useBridgeMutation<{ orgId: string; path: string }>('recovery:handoff', {
@@ -86,8 +86,8 @@ export function useRecoveryBridge(): RecoveryBridge {
 /** The requests of the users step: list, simulate, apply with its progress, and the list's file. */
 export interface RecoveryUsersBridge {
   list: BridgeMutationState<RecoveryUsersList>;
-  plan: BridgeMutationState<{ orgId: string; plan: UsersPlanAnswer }>;
-  apply: BridgeMutationState<{ orgId: string; applied: UsersApplyAnswer }>;
+  plan: BridgeMutationState<RecoveryUsersPlanResponse['payload']>;
+  apply: BridgeMutationState<RecoveryUsersApplyResponse['payload']>;
   save: BridgeMutationState<{ orgId: string; savedAt: string }>;
   exportList: BridgeMutationState<UsersExportAnswer>;
   importList: BridgeMutationState<UsersImportAnswer>;
@@ -103,14 +103,14 @@ export function useRecoveryUsersBridge(): RecoveryUsersBridge {
   const list = useBridgeMutation<RecoveryUsersList>('recovery:users:list', {
     timeoutMs: READ_TIMEOUT_MS,
   });
-  const plan = useBridgeMutation<{ orgId: string; plan: UsersPlanAnswer }>('recovery:users:plan', {
+  const plan = useBridgeMutation<RecoveryUsersPlanResponse['payload']>('recovery:users:plan', {
     timeoutMs: READ_TIMEOUT_MS,
   });
   // A run goes on in the extension until it ends, and answers then.
-  const apply = useBridgeMutation<{ orgId: string; applied: UsersApplyAnswer }>(
-    'recovery:users:apply',
-    { timeoutMs: WRITE_RUN_TIMEOUT_MS, runOutlivesWait: true },
-  );
+  const apply = useBridgeMutation<RecoveryUsersApplyResponse['payload']>('recovery:users:apply', {
+    timeoutMs: WRITE_RUN_TIMEOUT_MS,
+    runOutlivesWait: true,
+  });
   const save = useBridgeMutation<{ orgId: string; savedAt: string }>('recovery:users:config:save');
   const exportList = useBridgeMutation<UsersExportAnswer>('recovery:users:config:export', {
     timeoutMs: DIALOG_TIMEOUT_MS,

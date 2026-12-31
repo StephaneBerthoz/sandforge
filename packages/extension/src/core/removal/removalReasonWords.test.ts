@@ -163,6 +163,16 @@ const MASKS = 'and their values from before may have been masks; left as the run
 const IN_PLACE: ReadonlyArray<
   readonly [said: string, key: string, file: string, pieces: readonly string[]]
 > = [
+  [
+    'Which of them the deletes left empty could not be read (QUERY_TIMEOUT): delete the empty ' +
+      'ones in the org, from the Duplicate Record Sets tab.',
+    'setsEmptyUnread',
+    'modules/seed/seedRunSweep.ts',
+    [
+      'Which of them the deletes left empty could not be read (',
+      '): delete the empty ones in the org, from the Duplicate Record Sets tab.',
+    ],
+  ],
   ['The org gave no reason.', 'noReason', 'core/removal/deleteRecords.ts', []],
   ['The org gave no answer for it.', 'noAnswer', 'core/removal/deleteRecords.ts', []],
   [

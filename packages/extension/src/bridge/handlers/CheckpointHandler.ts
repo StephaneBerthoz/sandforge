@@ -33,10 +33,12 @@ import type {
   RunCheckpointEstimate,
   RunCheckpointInfo,
   RunCheckpointTaken,
+  RunNotice,
   SalesforceOrg,
   TriggerType,
 } from '@sandforge/shared';
 import {
+  actNote,
   CHECKPOINT_BEFORE_RUN_KEEP_DAYS,
   CHECKPOINT_REPLAY_FOR_ANOTHER_ORG,
   auditMutedOf,
@@ -555,6 +557,8 @@ interface ActAt {
 /** What a take kept, as its answer says it. */
 interface TakeKept {
   checkpoint: OrgCheckpoint;
+  /** What it could not tell of the records it read, for its page. */
+  notices?: RunNotice[];
   requests?: CheckpointTakeRequests;
   estimate: CheckpointEstimate;
 }
@@ -660,6 +664,7 @@ async function loadCheckpointModules() {
     archiveKeyText: archive.archiveKeyText,
     parseArchiveKey: archive.parseArchiveKey,
     ARCHIVE_EXTENSION: archive.ARCHIVE_EXTENSION,
+    movedUntold: take.movedUntold,
     exportCheckpointArchive: archive.exportCheckpointArchive,
     CheckpointExportError: archive.CheckpointExportError,
     readArchiveHeader: archive.readArchiveHeader,
@@ -3101,9 +3106,10 @@ export class CheckpointHandler implements DomainHandler {
         throw new Refused(CANCELLED, new m.CheckpointTakeStopped().message, true);
       }
       await this.take(msg.id, m, store, conn, org, parsed, {
-        kept: ({ checkpoint, requests, estimate }) =>
+        kept: ({ checkpoint, notices, requests, estimate }) =>
           this.respond(msg, 'checkpoint:take:response', {
             checkpoint,
+            ...(notices ? { notices } : {}),
             operationId: msg.id,
             ...(requests ? { requests } : {}),
             estimate,
@@ -3209,16 +3215,13 @@ export class CheckpointHandler implements DomainHandler {
         settle(new Error(outcome.refusal.message));
         throw this.refusalOf(outcome.refusal);
       }
-      for (const { objectApiName, reason } of outcome.notChecked) {
-        this.deps.log(
-          `[WARN] checkpoint:take ${operationId}: what moved in ${objectApiName} while it was ` +
-            `read was not checked: ${reason}`,
-        );
-      }
+      const untold = outcome.notChecked.map(m.movedUntold);
+      for (const note of untold) this.deps.log(`[WARN] checkpoint:take ${operationId}: ${note}`);
       const { checkpoint } = outcome;
       const kept: TakeKept = {
         checkpoint,
         ...(outcome.requests ? { requests: outcome.requests } : {}),
+        ...(untold.length > 0 ? { notices: untold.map(actNote) } : {}),
         estimate: outcome.estimate,
       };
       options.kept?.(kept);
@@ -3797,7 +3800,12 @@ export class CheckpointHandler implements DomainHandler {
         throw new Refused(refusedAfter.code, refusedAfter.message, false, result);
       }
       this.audit(at, act, org, checkpoint, AUDIT_OUTCOMES[result.status], { result, ...emails });
-      at.respond?.(`checkpoint:${act}:response`, { result, operationId });
+      // The log is not read: its page says what the command line prints.
+      const notices = notes.map(actNote);
+      at.respond?.(`checkpoint:${act}:response`, {
+        result: { ...result, ...(notices.length > 0 ? { notices } : {}) },
+        operationId,
+      });
       const went = wentThrough(rewindAuditObjects(result));
       if (result.status === 'cancelled') {
         // Aborted in the registry already when the stop came through it.
@@ -3979,8 +3987,11 @@ export class CheckpointHandler implements DomainHandler {
     if (parsed === null) return;
     try {
       const orgIds = parsed?.orgIds ?? this.deps.orgManager.getAllOrgs().map((org) => org.id);
-      const rewinds = await this.rewindsOf(orgIds);
-      this.respond(msg, 'checkpoint:rewinds:response', { rewinds });
+      const { rewinds, leftOut } = await this.readRewinds(orgIds);
+      this.respond(msg, 'checkpoint:rewinds:response', {
+        rewinds,
+        ...(leftOut.length > 0 ? { notices: leftOut.map(actNote) } : {}),
+      });
     } catch (err: unknown) {
       this.fail(msg, err, 'REWINDS_ERROR');
     }
@@ -3992,6 +4003,13 @@ export class CheckpointHandler implements DomainHandler {
    * by, and what a retry of a clone reads of the runs it goes on from.
    */
   async rewindsOf(orgIds: readonly string[]): Promise<CheckpointRewindListed[]> {
+    return (await this.readRewinds(orgIds)).rewinds;
+  }
+
+  /** The same, with what is said of the lines that do not read: a run one of those undid has no mark. */
+  private async readRewinds(
+    orgIds: readonly string[],
+  ): Promise<{ rewinds: CheckpointRewindListed[]; leftOut: string[] }> {
     const store = await this.openedStore();
     const { readRewindLedgers } = await import('../../modules/checkpoint/rewindLedger.js');
     const was = orgIds.map((orgId) => ({ orgId, ids: this.organizationIdsOf(orgId) }));
@@ -4000,10 +4018,20 @@ export class CheckpointHandler implements DomainHandler {
       was.flatMap(({ ids }) => ids),
     );
     const rewinds: CheckpointRewindListed[] = [];
+    const leftOut: string[] = [];
     for (const [organizationId, read] of reads) {
       for (const line of read.unreadable) {
         this.deps.log(
           `[WARN] Line ${line} of the rewind ledger of ${organizationId} does not parse: left out`,
+        );
+      }
+      if (read.unreadable.length > 0) {
+        const of = was.find(({ ids }) => ids.some((id) => sameOrganization(id, organizationId)));
+        const org = this.deps.orgManager.getAllOrgs().find(({ id }) => id === of?.orgId);
+        leftOut.push(
+          `${read.unreadable.length} line(s) of what this machine keeps of the rewinds of ` +
+            `${org ? nameOf(org) : organizationId} do not read, and are left out: a run one of these rewinds undid ` +
+            'is not marked so here.',
         );
       }
       for (const record of read.records) {
@@ -4013,7 +4041,7 @@ export class CheckpointHandler implements DomainHandler {
         rewinds.push({ ...record, orgIds: of.map(({ orgId }) => orgId) });
       }
     }
-    return rewinds;
+    return { rewinds, leftOut };
   }
 
   /**

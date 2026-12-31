@@ -27,6 +27,7 @@ import {
 import { formatStoredDate } from '../../utils/formatters';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { ActNotesPart } from '../../components/ui/ActNotesPart';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody } from '../../components/ui/Card';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
@@ -758,7 +759,7 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
   if (held && held !== lastHeld) setLastHeld(held);
   const records = held ?? (lastHeld?.orgId === shownOrgId ? lastHeld : undefined);
   const report = records ? reportOfTheLoad(records, lastReport) : undefined;
-  const markOf = useRewoundMarks(report === undefined);
+  const { markOf, notices } = useRewoundMarks(report === undefined);
   const [confirming, setConfirming] = useState(false);
   const [includeChanged, setIncludeChanged] = useState(false);
   const { sweep, setSweep, ticks, setTicks, asked } = useRemovalSweep();
@@ -1050,6 +1051,7 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
             </p>
           )}
           {rewound && <RewoundMark mark={rewound} testId="frozen-removal-rewound" />}
+          <ActNotesPart notices={notices} testId="frozen-removal-rewinds" />
           {action}
           {removal.loading && (
             <div className="flex flex-wrap items-center gap-2">

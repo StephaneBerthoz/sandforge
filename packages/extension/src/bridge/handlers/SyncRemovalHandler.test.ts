@@ -1212,6 +1212,14 @@ describe('SyncRemovalHandler', () => {
         status: 'success',
         restored: [{ objectApiName: 'Account', planned: 2, restored: 2, keptChanged: 0 }],
       });
+      // Said to the page, which offers the removal of the earlier run too.
+      expect(answer()?.notices).toEqual([
+        {
+          code: 'actNotes.earlierRunHolds',
+          params: { count: 2, run: 'run-first' },
+          message: expect.stringContaining('hold the values of the earlier run run-first again'),
+        },
+      ]);
       // When it ran, and as whom, kept on the earlier run too: what the
       // target posted under the records it gave back is a removal's doing.
       expect((await creations.get('run-first'))?.removal?.removalSpans).toEqual([
@@ -1341,6 +1349,8 @@ describe('SyncRemovalHandler', () => {
         message: expect.stringContaining('Which Contact records came back') as string,
         params: { object: 'Contact', why: 'QUERY_TIMEOUT' },
       });
+      // Told once: not again among what the removal noted.
+      expect(answer()).not.toHaveProperty('notices');
     });
 
     it('leaves what a job the org cannot be asked about may still delete, naming it, and brings it back at the word that it has ended', async () => {

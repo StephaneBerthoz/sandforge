@@ -57,6 +57,34 @@ describe('what a retry is built on', () => {
     expect(base).toEqual({ written: { a: 'A', b: 'B' }, left: { lookupsFilledIn: false } });
   });
 
+  it('names the key to put back when the rows of those calls could not be told without it', async () => {
+    const base = await runToRetry(
+      'last',
+      'tgt',
+      sources([run({ mayHaveBeenWritten: [{ objectApiName: 'Contact', sourceIds: ['b'] }] })], {
+        lookForLostCalls: async (entry) => ({
+          entry,
+          reconciled: {
+            calls: 1,
+            found: [],
+            notFound: [],
+            uncertain: [{ objectApiName: 'Contact', rows: 1 }],
+            unread: [],
+            lookedFor: new Set(['b']),
+            keyMissing: '/runs/j1.key.json',
+          },
+        }),
+      }),
+    );
+
+    expect(base).toMatchObject({
+      perhapsWritten: {
+        rows: [{ objectApiName: 'Contact', rows: 1 }],
+        keyMissing: '/runs/j1.key.json',
+      },
+    });
+  });
+
   it.each([
     ['a target that did not answer', {}, 'RETRY_TARGET_UNREAD'],
     [

@@ -36,6 +36,7 @@ import type {
 import type { ISODateString } from './common.types.js';
 import type { SyncRestoreObjectResult, SyncUndeleteObjectResult } from './sync.types.js';
 import type { FrozenLoadRecordsInfo } from './frozen.types.js';
+import type { RunNotice } from './restoreEnded.types.js';
 
 // ─── The checkpoint file (checkpoint.json, version 1) ────────────────────────
 
@@ -2294,6 +2295,12 @@ export interface RewindResult {
    * when it deleted none.
    */
   removedJournals?: Array<{ checkpointId: string; name: string; rewindId: string }>;
+  /**
+   * What it says beside its counts, for a page to word it: what it could not
+   * read, keep or give back, and what is left to do. Set on the answer a page
+   * is sent alone; the command line prints the same, and its `--json` has none.
+   */
+  notices?: RunNotice[];
   /**
    * What it did to the links between files and records: absent for a
    * checkpoint that holds no files, and when it touched no link. The files

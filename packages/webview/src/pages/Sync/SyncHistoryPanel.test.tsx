@@ -166,7 +166,7 @@ describe('SyncHistoryPanel', () => {
     expect(screen.getAllByText('Account')).toHaveLength(2);
   });
 
-  it('marks a run a rewind took back in a word in the table, and in full in its detail', () => {
+  it('marks a run a rewind took back in a word in the table, and in full in its detail', async () => {
     const entry = makeMockEntry('h-rw');
     const before = {
       ...makeMockEntry('h-before'),
@@ -208,9 +208,14 @@ describe('SyncHistoryPanel', () => {
             orgIds: ['org-2'],
           },
         ],
+        notices: [
+          { code: 'actNotes.ledgerLinesUnread', params: { count: 2, org: 'UAT' }, message: 'left' },
+        ],
       },
     });
 
+    // What of them does not read: a run one of those undid has no mark.
+    expect((await screen.findByTestId('sync-history-rewinds')).textContent).toContain('2 lines');
     expect(screen.getByTestId('sync-history-rewound-h-rw').textContent).toBe('Rewound');
     expect(screen.queryByTestId('sync-history-rewound-h-before')).toBeNull();
     expect(screen.getByTestId('sync-history-detail-rewound').textContent).toContain(

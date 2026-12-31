@@ -17,6 +17,7 @@ import type {
 import type { RunCheckpointInfo, RunCheckpointRequest } from './checkpoint.types.js';
 import type { ProductionEndpoints } from './env.types.js';
 import type { RunRemovalCall } from './sync.types.js';
+import type { RunNotice } from './restoreEnded.types.js';
 
 /** Seed generation strategy */
 export type SeedStrategy = 'ai' | 'faker' | 'template' | 'csv_import' | 'clone';
@@ -891,6 +892,12 @@ export interface SeedRemovalResult {
    * stopped during none.
    */
   inFlightCall?: RunRemovalCall;
+  /**
+   * What it says beside its counts, for a page to word it: what it could not
+   * read, keep or give back, and what is left to do. Set on the answer a page
+   * is sent alone; the command line prints the same, and its `--json` has none.
+   */
+  notices?: RunNotice[];
 }
 
 /**

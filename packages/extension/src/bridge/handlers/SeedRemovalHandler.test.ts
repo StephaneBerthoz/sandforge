@@ -159,6 +159,22 @@ describe('SeedRemovalHandler', () => {
     vi.mocked(removalOrg).mockReturnValue(org);
   });
 
+  it('sends the page what the removal could not keep of itself, as the log says it', async () => {
+    vi.spyOn(runs, 'updateRemoval').mockRejectedValue(new Error('EACCES'));
+    await remove();
+
+    expect(answer()?.notices).toEqual([
+      {
+        code: 'actNotes.removalUnkept',
+        params: { why: 'EACCES' },
+        message: expect.stringMatching(/^What this removal did could not be kept \(EACCES\)/),
+      },
+    ]);
+    expect(vi.mocked(deps.log).mock.calls.flat()).toContainEqual(
+      expect.stringContaining('[WARN] seed:remove'),
+    );
+  });
+
   describe('seed:removal:info', () => {
     it('says what the run created and what a removal takes, the contacts first, nothing asked of the org', async () => {
       await handler.handle(buildMsg('seed:removal:info', { runId: 'op-1' }));

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSyncHistoryStore } from '../../stores/useSyncHistoryStore';
+import { ActNotesPart } from '../../components/ui/ActNotesPart';
 import { DataTable } from '../../components/ui/DataTable';
 import type { DataTableColumn } from '../../components/ui/DataTable';
 import { Pagination } from '../../components/ui/Pagination';
@@ -69,7 +70,7 @@ export const SyncHistoryPanel: React.FC = () => {
   useEffect(() => {
     fetchHistory();
   }, [fetchHistory]);
-  const markOf = useRewoundMarks(entries.length === 0);
+  const { markOf, notices } = useRewoundMarks(entries.length === 0);
 
   const pagination = usePagination({ totalItems: entries.length });
   const paginatedEntries = useMemo(
@@ -209,6 +210,8 @@ export const SyncHistoryPanel: React.FC = () => {
               </button>
             </div>
           </div>
+
+          <ActNotesPart notices={notices} testId="sync-history-rewinds" />
 
           {/* Table. Not virtualized: a page holds 100 rows at most, and the
               virtualized table packed each row's cells under the header's

@@ -806,13 +806,15 @@ async function stillDiffering(
     if (behindMask.records > 0) {
       const unread = readMasked.unread?.();
       const fields = [...behindMask.fields].sort().join(', ');
-      notes.push(
+      const user = 'the user SandForge connects as';
+      const written =
         `${behindMask.records} ${objectApiName} record(s) the undo gave back were written, not ` +
-          `read back: ${encryptedViewWords(unread, 'the user SandForge connects as')}` +
-          (unread === undefined
-            ? ` and reads ${fields} masked`
-            : `, and may read ${fields} masked`) +
-          ', so nothing here tells what the org holds there now.',
+        'read back: ';
+      const untold = ', so nothing here tells what the org holds there now.';
+      notes.push(
+        unread === undefined
+          ? `${written}${encryptedViewWords(undefined, user)} and reads ${fields} masked${untold}`
+          : `${written}${encryptedViewWords(unread, user)}, and may read ${fields} masked${untold}`,
       );
     }
     if (differing.count > 0) residual.push(differing);

@@ -8,6 +8,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useRewoundMarks } from '../../hooks/useRewoundMarks';
+import { ActNotesPart } from '../../components/ui/ActNotesPart';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody } from '../../components/ui/Card';
 import { PartBoundary } from '../../components/ui/PartBoundary';
@@ -139,7 +140,7 @@ export const SeedRunHistory: React.FC<SeedRunHistoryProps> = ({ onOpenChange }) 
     { errorType: 'seed:remove:error' },
   );
   const runs = list.data?.runs ?? [];
-  const markOf = useRewoundMarks(runs.length === 0);
+  const { markOf, notices } = useRewoundMarks(runs.length === 0);
   if (runs.length === 0) return null;
 
   return (
@@ -154,6 +155,7 @@ export const SeedRunHistory: React.FC<SeedRunHistoryProps> = ({ onOpenChange }) 
             {t('seed.removal.historyTitle')}
           </h2>
           <p className="text-[11px] text-text-secondary">{t('seed.removal.historyNote')}</p>
+          <ActNotesPart notices={notices} testId="seed-run-history-rewinds" />
           <ul className="flex flex-col gap-2">
             {runs.map((run) => {
               const org = orgDisplayName(

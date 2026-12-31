@@ -33,6 +33,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { useNoteRunDeletion, type RunDeletion } from '../../stores/useRunDeletionStore';
 import { useBridgeMutation, type BridgeMutationState } from '../../hooks/useBridgeMutation';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
+import { ActNotesPart } from '../../components/ui/ActNotesPart';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import {
@@ -1298,6 +1299,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
               })}
             </p>
           )}
+          <ActNotesPart notices={result.notices} testId="sync-removal-notes" />
         </>
       )}
       <DangerConfirm

@@ -30,7 +30,7 @@ vi.mock('../../../stores/useAutopilotStore', () => {
 /** What the panel asks of a rewind's mark, and what it answers. */
 const mockMarkOf = vi.fn();
 vi.mock('../../../hooks/useRewoundMarks', () => ({
-  useRewoundMarks: () => mockMarkOf,
+  useRewoundMarks: () => ({ markOf: mockMarkOf, notices: undefined }),
 }));
 
 /** Open the tab of the object picked on the graph, whose detail comes in a chunk of its own. */
