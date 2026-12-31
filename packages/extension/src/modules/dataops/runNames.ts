@@ -93,7 +93,7 @@ import {
   type LastNamesLooked,
 } from './lastNamesOfTheRun.js';
 import { byFirstWord, NamedSoFar, type ByFirstWord } from './namedSoFar.js';
-import { saysAPerson } from './nameOfAPerson.js';
+import { isSomeoneTypedWhole, saysAPerson } from './nameOfAPerson.js';
 import {
   areLookedForTogether,
   isAnInitialOf,
@@ -458,6 +458,18 @@ function wholeName(name: unknown): Whole | undefined {
   return firsts && lasts ? { firsts, lasts } : undefined;
 }
 
+/** The two names of someone whose last name field holds their whole name, "Edgar Quillon"; undefined for any other. */
+function nameTypedAsALast(last: string): Whole | undefined {
+  const read = wholeName(last);
+  return read && isSomeoneTypedWhole(read.firsts, read.lasts) ? read : undefined;
+}
+
+/** Whether a last name is someone's whole name, their first one being empty. */
+export const isAWholeName = (first: unknown, last: unknown): last is string =>
+  typeof last === 'string' &&
+  (typeof first !== 'string' || first.trim() === '') &&
+  nameTypedAsALast(last) !== undefined;
+
 /** A last name whoever a value names is called by, besides that of the two names it holds. */
 interface OtherLast {
   last: string;
@@ -739,7 +751,11 @@ export class RunNames {
     }
   }
 
-  /** Take a person known by their last name alone: a contact with no first name, or with a service for one. */
+  /**
+   * Take a person known by their last name alone: a contact with no first
+   * name, or with a service for one. Where it is their whole name, "Edgar
+   * Quillon", any text is read for it.
+   */
   private keepLastAlone(
     id: string,
     last: string,
@@ -755,6 +771,25 @@ export class RunNames {
     if (names.last === last) return;
     this.lasts.add(idKey(id), lasts, names.last);
     this.kept++;
+    const whole = nameTypedAsALast(last);
+    if (whole) {
+      this.lookFor(whole, { id, first: null, last: null, whole: names.last ?? names.first });
+    }
+  }
+
+  /** Look for someone in every text by their two names, after those who have the same. */
+  private lookFor({ firsts, lasts }: Whole, kept: Kept): void {
+    const { people } = this.everywhere;
+    const key = keyOf(firsts, lasts);
+    let last = people.get(key);
+    if (last && last.id !== '') {
+      for (let same = 1; last.next !== undefined; same++) {
+        if (same >= SAME_NAME_MOST) return;
+        last = last.next;
+      }
+      last.next = kept;
+    } else people.set(key, kept);
+    beginWith(this.everywhere, { firsts, lasts });
   }
 
   /**

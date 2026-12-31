@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { saysAPerson } from './nameOfAPerson.js';
+import { isSomeoneTypedWhole, saysAPerson } from './nameOfAPerson.js';
 
 const says = (first: string, last: string): string | undefined =>
   saysAPerson(first.split(' '), last.split(' '));
@@ -45,5 +45,32 @@ describe('saysAPerson', () => {
     ['my', 'order'],
   ])('is no one for a tool, a service or two words: %s %s', (first, last) => {
     expect(says(first, last)).toBeUndefined();
+  });
+});
+
+describe('isSomeoneTypedWhole', () => {
+  const isSomeone = (name: string): boolean => {
+    const [first, ...lasts] = name.split(' ');
+    return isSomeoneTypedWhole([first!], lasts);
+  };
+
+  it.each(['edgar quillon', 'quillon edgar', 'zelmira quorvath', 'jean de la tour', 'martin paul'])(
+    'is someone: %s',
+    (name) => {
+      expect(isSomeone(name)).toBe(true);
+    },
+  );
+
+  it.each([
+    'le goff',
+    'van der berg',
+    'rose garden',
+    'acme industries',
+    'service client',
+    'paris nord',
+    'unknown caller',
+    'residence bellevue',
+  ])('is a last name, a place or a company: %s', (name) => {
+    expect(isSomeone(name)).toBe(false);
   });
 });

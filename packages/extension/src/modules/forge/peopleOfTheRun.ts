@@ -41,6 +41,7 @@ import { halfNamesIn, isLeft, type HalfName } from '../dataops/halfNames.js';
 import { fullNameOf, nameKeyOf, RunFullNames } from '../dataops/runFullNames.js';
 import {
   idKey,
+  isAWholeName,
   lastWordsOfAWhole,
   nameWordsOf,
   RunNames,
@@ -235,16 +236,20 @@ export class PeopleOfTheRun {
 
   /**
    * Take a person of two names; their key, undefined for no full name. One
-   * with a last name alone is looked for by it.
+   * with a last name alone is looked for by it, and by their whole name where
+   * it holds both, "Edgar Quillon".
    */
   addPerson(id: string, first: unknown, last: unknown): string | undefined {
     this.called(aloneKeyOf(first), lastKeyOf(last));
     const key = fullNameOf(first, last);
     if (key === undefined) {
-      if (this.everything) {
-        this.index.addPerson({ id, first: null, last }, () => ({ first: null, last: null }));
-      }
-      return undefined;
+      if (!this.everything) return undefined;
+      const whole = isAWholeName(first, last) ? nameKeyOf(last) : undefined;
+      const take = (written: () => string | null): void =>
+        this.index.addPerson({ id, first: null, last }, () => ({ first: null, last: written() }));
+      if (whole === undefined) take(() => null);
+      else this.keep(whole, take);
+      return whole;
     }
     this.keep(key, (written) =>
       this.index.addPerson({ id, first, last }, () => ({ first: written(), last: null })),

@@ -39,6 +39,38 @@ const SHORT_FIRST_NAMES: ReadonlySet<string> = new Set('al bo cy di ed jo lu mo 
 /** Whether a word is one no person is called by, a service, a tool or a company. */
 const isNoOneBy = (word: string): boolean => isAWordOfNobody(word) || isNoOneInJapanese(word);
 
+/** What a company, a place or a contact no one named is called by, beside words that are no one's: "Acme Industries". */
+const NO_PERSON: ReadonlySet<string> = new Set(
+  (
+    'industries industrie industrial group groupe grupo gruppe gruppo holding holdings freres fils ' +
+    'bros sons associates associes associados partners consulting conseil solutions systems systeme ' +
+    'technologies technology logistics logistique transports trading international enterprises ' +
+    'enterprise entreprise entreprises etablissements ets societe compagnie company corporation ' +
+    'foundation fondation stiftung verein verband zentrum institut institute residence residences ' +
+    'immeuble tower towers centre center plaza parc park zone site plant usine factory fabrik halle ' +
+    'hall depot magasins stores studios labs caller visitor visiteur besucher applicant bewerber ' +
+    'patient tenant locataire mieter'
+  ).split(' '),
+);
+
+/**
+ * Whether what a last name field holds, its first name empty, is a person's
+ * whole name: "Edgar Quillon". A first name people bear says so, on either
+ * side; or two words that say nothing else, "Zelmira Quorvath". "Le Goff" and
+ * "Van der Berg" are a last name, and "Rose Garden" is a place as often.
+ *
+ * @param firsts - The words before the first space, folded.
+ * @param lasts - Those after it.
+ */
+export function isSomeoneTypedWhole(firsts: readonly string[], lasts: readonly string[]): boolean {
+  const words = [...firsts, ...lasts];
+  if (isAParticle(firsts[0]!) || words.some((word) => NO_PERSON.has(word))) return false;
+  if (saysAPerson(firsts, lasts) === undefined) return false;
+  // Two words of a sentence, and none that joins them as "Jean de la Tour" has it.
+  if (words.every((word) => !isAParticle(word) && readsAs(word) !== 'name')) return false;
+  return firsts.some(isAFirstName) || isAFirstName(lasts.at(-1)!) || areNoWords(words);
+}
+
 /** Whether none of the words of a name is one a sentence says, a particle aside. */
 const areNoWords = (words: readonly string[]): boolean =>
   words.every((word) => isAParticle(word) || readsAs(word) === 'name');
