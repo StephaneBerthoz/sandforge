@@ -53,7 +53,8 @@ export interface UndoWriters {
 
 /** See the module's comment. */
 export class KeptByAnUndo {
-  private readonly objects = new Map<string, { count: number; records: NamedRecord[] }>();
+  /** Per object, the key of each record it leaves, which its count is of, and the first of them. */
+  private readonly objects = new Map<string, { keys: RecordKeySet; records: NamedRecord[] }>();
   /** The records read before the undo's first write, by who had last changed them; '' for nobody told. */
   private readonly seen = new Map<string, RecordKeySet>();
   /** The users whose date on a record may be an undo's doing. */
@@ -99,7 +100,8 @@ export class KeptByAnUndo {
   }
 
   /**
-   * Told each record the undo leaves as someone changed it.
+   * Told each record the undo leaves as someone changed it: twice of one it
+   * was to give its values back and to send to the bin, which counts once.
    *
    * @param last - What the org says of it, `sinceItWrote` when the undo had
    *   begun to write as it was read. What {@link changedBy} was told of the
@@ -107,9 +109,10 @@ export class KeptByAnUndo {
    */
   kept(objectApiName: string, id: string, last: LastTouch, sinceItWrote = false): void {
     let object = this.objects.get(objectApiName);
-    if (!object) this.objects.set(objectApiName, (object = { count: 0, records: [] }));
-    object.count++;
-    if (object.records.length >= KEPT_NAMED) return;
+    if (!object) {
+      this.objects.set(objectApiName, (object = { keys: new RecordKeySet(), records: [] }));
+    }
+    if (!object.keys.add(id) || object.records.length >= KEPT_NAMED) return;
     const seen = [...this.seen].find(([, records]) => records.has(id))?.[0];
     if (seen !== undefined) {
       object.records.push({ id, ...(seen !== '' ? { by: seen } : {}) });
@@ -167,9 +170,9 @@ export class KeptByAnUndo {
   /** What the undo's result says of them, once {@link settle}d. */
   said(): UndoKeptRecords[] | undefined {
     if (!this.any) return undefined;
-    return [...this.objects].map(([objectApiName, { count, records }]) => ({
+    return [...this.objects].map(([objectApiName, { keys, records }]) => ({
       objectApiName,
-      count,
+      count: keys.size,
       records: records.map(({ id, by }) => ({ id, ...(by !== undefined ? { by } : {}) })),
     }));
   }

@@ -115,6 +115,25 @@ describe('KeptByAnUndo', () => {
     }
   });
 
+  it('names and counts once a record it was to give its values back and to delete', () => {
+    const kept = new KeptByAnUndo({ rewind: [ADA], before: [] });
+
+    kept.kept('Account', account(1), { by: BOB, at: at(2) }, true);
+    kept.kept('Account', account(1), { by: BOB, at: at(2) });
+    kept.kept('Account', account(2), { by: BOB, at: at(3) });
+
+    expect(kept.said()).toEqual([
+      {
+        objectApiName: 'Account',
+        count: 2,
+        records: [
+          { id: account(1), by: BOB },
+          { id: account(2), by: BOB },
+        ],
+      },
+    ]);
+  });
+
   it('names the records alone of an object that does not say who changed them', () => {
     const kept = keptByAda();
     kept.changedBy(account(1), { at: at(1) });
