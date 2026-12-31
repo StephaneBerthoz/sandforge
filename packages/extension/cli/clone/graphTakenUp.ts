@@ -179,8 +179,9 @@ export function graphTakenUp(
 /**
  * {@link graphTakenUp} of the run whose journal is at `journal`; `now` as it
  * is of a run that takes none up, and of a journal that is not there or does
- * not say what its run began with. An object the line leaves out is not said
- * to be reached now.
+ * not say what its run began with. What became of an object the run does not
+ * read, whatever it is, is not said: one the line leaves out, or, of a clone of
+ * tables, one it does not name.
  */
 export async function graphOfTheRunTakenUp(
   now: ForgeGraph,
@@ -199,13 +200,18 @@ export async function graphOfTheRunTakenUp(
   }
   const taken = graphTakenUp(begun, now, { sampled: args.sample !== undefined, wrote });
   const leftOut = new Set(args.excludedObjects.map((name) => name.toLowerCase()));
+  const tables =
+    args.tables && new Set(args.tables.map(({ objectApiName }) => objectApiName.toLowerCase()));
   return {
     graph: taken.graph,
-    since: taken.since.filter(
-      ({ change, objectApiName }) =>
-        change !== 'reached' ||
-        (args.tables === undefined && !leftOut.has(objectApiName.toLowerCase())),
-    ),
+    // The journal's graph holds what the line leaves aside as not included, and
+    // today's, read before the line is applied to it, as any other: every table
+    // of the source a clone of one table does not name read as one the run could
+    // copy now, and would.
+    since: taken.since.filter(({ objectApiName }) => {
+      const name = objectApiName.toLowerCase();
+      return !leftOut.has(name) && (tables === undefined || tables.has(name));
+    }),
     begun,
   };
 }

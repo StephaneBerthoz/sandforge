@@ -387,6 +387,56 @@ describe('clone --resume once the source moved', () => {
     expect(taken.said).toContain('may hold these personal fields as SRC holds them');
   });
 
+  it('says nothing of the tables a clone of tables does not read, whether they moved or not', async () => {
+    const words = ['--object', 'Contact'];
+    const begun = await run(words, world({ visits: [ROWS.contactOfRetail] }), {
+      stopAt: 'Contact',
+    });
+    expect(begun.code).toBe(130);
+
+    const still = world({ visits: [ROWS.contactOfRetail] });
+    const taken = await run([...words, '--resume', journalOfTheRun()], still);
+    expect(taken.code).toBeUndefined();
+    expect(taken.said).not.toContain('what changed in SRC');
+    expect(JSON.parse(printed)).not.toHaveProperty('sourceSince');
+  });
+
+  it('says nothing of a table filled since that a clone of tables does not name', async () => {
+    const words = ['--object', 'Contact'];
+    expect((await run(words, world(), { stopAt: 'Contact' })).code).toBe(130);
+
+    const moved = world({ visits: [ROWS.contactOfRetail] });
+    const taken = await run([...words, '--resume', journalOfTheRun()], moved);
+
+    expect(taken.code).toBeUndefined();
+    expect(taken.said).not.toContain('what changed in SRC');
+    expect(sentNames(taken.creates)).not.toHaveProperty('Visit__c');
+  });
+
+  it.each([
+    ['a record', RECORD],
+    ['the whole org', ['--depth', 'all', '--yes']],
+  ])(
+    'says nothing of an object a clone of %s was told to leave out, whatever became of it',
+    async (_, what) => {
+      const words = [...what, '--exclude-object', 'opportunity', '--exclude-object', 'visit__c'];
+      expect((await run(words, world(), { stopAt: 'Account' })).code).toBe(130);
+
+      const moved = world({ visits: [ROWS.contactOfEnergyOne] });
+      const taken = await run([...words, '--resume', journalOfTheRun()], moved);
+
+      expect(taken.code).toBeUndefined();
+      expect(taken.said).not.toMatch(/run reads them too: .*(Opportunity|Visit__c)/);
+      expect(sentNames(taken.creates)).not.toHaveProperty('Visit__c');
+      const { sourceSince = [] } = JSON.parse(printed) as {
+        sourceSince?: Array<{ objectApiName: string }>;
+      };
+      const named = sourceSince.map(({ objectApiName }) => objectApiName);
+      expect(named).not.toContain('Opportunity');
+      expect(named).not.toContain('Visit__c');
+    },
+  );
+
   it('takes up a clone of tables though one between them was emptied since', async () => {
     const words = ['--object', 'Account', '--object', 'Contact', '--object', 'Visit__c'];
     const begun = await run(words, world({ visits: [ROWS.contactOfRetail] }), {
