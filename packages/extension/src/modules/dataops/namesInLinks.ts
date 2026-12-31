@@ -55,8 +55,11 @@ interface Part {
 }
 
 /**
- * A link as its words, a space for what joins or parts two of them; what its
- * answers are named comes last, apart: "forms example Astrid Lindqvist | firstName | lastName".
+ * A link as its words, a space for what joins two of them and a line for each
+ * of its parts: a name goes on in the next one, "astrid/lindqvist", and what a
+ * whole answer holds between the two is no middle name of theirs,
+ * "first=Astrid&city=Malmo&last=Lindqvist". What its answers are named comes
+ * last, apart: "forms example Astrid Lindqvist | firstName | lastName".
  */
 function asWords(written: string): { words: string; parts: Part[] } {
   const parts: Part[] = [];
@@ -69,11 +72,11 @@ function asWords(written: string): { words: string; parts: Part[] } {
   };
   let from = 0;
   for (const { 0: sign, 1: name, index } of written.matchAll(PARTED)) {
-    if (index > from) read(from, index, ' ');
+    if (index > from) read(from, index, '\n');
     from = index + sign.length;
     if (name) names.push([from - 1 - name.length, from - 1]);
   }
-  if (from < written.length) read(from, written.length, ' ');
+  if (from < written.length) read(from, written.length, '\n');
   for (const [start, end] of names) read(start, end, ' | ');
   return { words: words.replace(JOINED, ' '), parts };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lettersTypedBy, plainLetters } from './lettersFolded.js';
+import { lettersTypedBy, plainLetters, withoutPoints } from './lettersFolded.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 
 /** The lower case letters of a block, without the accents Unicode takes off. */
@@ -62,5 +62,20 @@ describe('a value of the record with such a letter', () => {
     expect(foundIn('Yıldırım', 'Aylin Yildirim, YILDIRIM', false)).toEqual([]);
     expect(foundIn('Yıldırım', 'Aylin Yıldırım', false)).toEqual(['Yıldırım']);
     expect(foundIn('Þórsdóttir', 'Mrs Thorsdottir', false)).toEqual([]);
+  });
+});
+
+describe('withoutPoints', () => {
+  it('takes the points and the vowels off a text of Hebrew or of Arabic', () => {
+    expect(withoutPoints('יָעֵל כֹּהֵן')).toBe('יעל כהן');
+    expect(withoutPoints('مُحَمَّد الخَطيب')).toBe('محمد الخطيب');
+    expect(withoutPoints('محـــمد')).toBe('محمد');
+    expect(withoutPoints('أحمد إيمان آمال فاطمة منى')).toBe('احمد ايمان امال فاطمه مني');
+  });
+
+  it('leaves what joins two words, and the letters of any other language', () => {
+    for (const text of ['בן־דוד', 'がく', 'मोहन', 'Élodie', 'мой']) {
+      expect(withoutPoints(text.normalize('NFD'))).toBe(text.normalize('NFD'));
+    }
   });
 });

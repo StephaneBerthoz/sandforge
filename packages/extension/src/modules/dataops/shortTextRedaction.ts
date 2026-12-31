@@ -68,8 +68,8 @@ import { bankAccountsIn } from './bankAccounts.js';
 import { cardNumbersIn, isNamedAnIban } from './cardNumbersInText.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { encodedRead, inALink } from './encodedText.js';
-import { namesThemAgain } from './firstNameAgain.js';
-import { folded, namesThemAlone } from './firstNameAlone.js';
+import { folded } from './firstNameAlone.js';
+import { NAMES_THEM, NAMES_THEM_AGAIN } from './firstNameNoCapital.js';
 import { isFirstNameField, isLastNameField, isMiddleNameField } from './firstNameFields.js';
 import { asBareNumbers } from './dataInText.js';
 import { disguisedAddressesIn } from './disguisedAddresses.js';
@@ -507,12 +507,12 @@ function provenSpans(
         // person's, whatever the word.
         (start <= firstLetter && isBare(text.slice(end))) ||
         isBesideAnother(start, end) ||
-        (isWritten && readAlone && namesThemAlone(text, start, end)),
+        (isWritten && readAlone && NAMES_THEM(text, start, end)),
     );
     // Named once, they are named again in lower case: "Rémi: the rémi file".
     const again = theirs.length > 0 && readAlone ? stretches : [];
     for (const [start, end, isWritten] of again) {
-      if (isWritten && namesThemAgain(text, start, end)) add(start, end - start);
+      if (isWritten && NAMES_THEM_AGAIN(text, start, end)) add(start, end - start);
     }
     for (const [start, end, isWritten] of theirs) {
       add(start, end - start, isWritten ? undefined : replacementOf(value));

@@ -493,3 +493,82 @@ describe('a name a number or a word stands against', () => {
     expect(read('RobertKesselring12')).toBe('AlexAshbury12');
   });
 });
+
+describe('a first name alone in a script that has no capitals', () => {
+  const { read, found, doubts } = running([
+    ['محمد', 'الخطيب'],
+    ['יעל', 'כהן'],
+    ['美咲', '田中'],
+    ['민준', '김'],
+    ['小明', '王'],
+    ['نور', 'الحسيني'],
+    ['未来', '高橋'],
+    ['지원', '박'],
+  ]);
+
+  it.each([
+    ['اتصل محمد اليوم', 'اتصل Alex اليوم', 0],
+    ['اجتماع مع محمد.', 'اجتماع مع Alex.', 0],
+    ['התקשרה יעל', 'התקשרה Blair', 1],
+    ['יעל, בבקשה לחזור אליי', 'Blair, בבקשה לחזור אליי', 1],
+    ['美咲さんから電話。', 'Caseyさんから電話。', 2],
+    ['美咲様', 'Casey様', 2],
+    ['先日美咲と話した', '先日Caseyと話した', 2],
+    ['민준 씨 전화 요망', 'Drew 씨 전화 요망', 3],
+    ['민준이가 전화함', 'Drew이가 전화함', 3],
+    ['어제 민준에게 메일 발송', '어제 Drew에게 메일 발송', 3],
+    ['小明来电。请联系小明确认', 'Emery来电。请联系Emery确认', 4],
+    // A word as well, beside what says someone.
+    ['السيدة نور اتصلت', 'السيدة Flynn اتصلت', 5],
+    ['未来さんから電話', 'Galeさんから電話', 6],
+    ['지원 씨 전화 요망', 'Harper 씨 전화 요망', 7],
+  ])('is replaced on the records about its person, and found there: %s', (text, expected, nth) => {
+    expect(read(text, nth)).toBe(expected);
+    expect(found(text, nth)).not.toEqual([]);
+    expect(found(expected, nth)).toEqual([]);
+    // Someone else of that name, elsewhere.
+    expect(read(text)).toBe(text);
+  });
+
+  it.each([
+    ['انقطع نور الغرفة', 5],
+    ['未来の計画', 6],
+    ['기술 지원 요청', 7],
+    // The end of a word and the start of another.
+    ['大小明确', 4],
+  ])('is left to be read again where it is a word as well: %s', (text, nth) => {
+    expect(read(text, nth)).toBe(text);
+    expect(found(text, nth)).toEqual([]);
+    expect(doubts(text, nth)).not.toEqual([]);
+  });
+
+  it.each([
+    ['العنوان: شارع محمد، الرباط', 0],
+    ['住所は美咲町3丁目', 2],
+    ['민준영 고객 방문', 3],
+    ['محمود اتصل', 0],
+  ])('is no one’s in a place nor in another name: %s', (text, nth) => {
+    expect(read(text, nth)).toBe(text);
+    expect(found(text, nth)).toEqual([]);
+    expect(doubts(text, nth)).toEqual([]);
+  });
+
+  it('is replaced again in the text of another record that named its person', () => {
+    const named = '田中 美咲様より連絡。美咲様は不在';
+    expect(read(named)).toBe('Cranmore Casey様より連絡。Casey様は不在');
+    expect(read('田中美咲様より連絡。美咲様は不在')).toBe(
+      'Cranmore Casey様より連絡。Casey様は不在',
+    );
+    expect(read('김민준님 문의. 민준님께 회신')).toBe('Dunmere Drew님 문의. Drew님께 회신');
+  });
+
+  it('is left by the rules someone wrote', () => {
+    const names = new RunNames(undefined, false);
+    names.addPerson({ id: idOf(0), first: '美咲', last: '田中' }, () => ({
+      first: 'Alex',
+      last: 'Ashbury',
+    }));
+    const { foundIn } = names.around(about(0));
+    expect(foundIn('call 美咲 today', [], [], '', '', false)).toEqual([]);
+  });
+});

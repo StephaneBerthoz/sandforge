@@ -78,6 +78,14 @@ import { mayNameThem, namesNoOther, namesThemAgain } from './firstNameAgain.js';
 import { isAParticle, isNoOnesName, readsAs } from './commonLastNames.js';
 import { isSomeoneBeside, namesThemAlone, saysWillThere } from './firstNameAlone.js';
 import { firstNamesBeside } from './firstNameBeside.js';
+import {
+  givenNamesIn,
+  hasNoCapitals,
+  MAY_NAME_THEM,
+  NAMES_NO_OTHER,
+  NAMES_THEM,
+  NAMES_THEM_AGAIN,
+} from './firstNameNoCapital.js';
 import { isAFirstName } from './firstNamesKnown.js';
 import {
   beginningsOf,
@@ -420,6 +428,9 @@ function firstNameWords(value: string, fold?: Fold): string[] | undefined {
 /** The fewest letters of a first name looked for alone: "Al", "Jo" are the start of another word. */
 const ALONE_FEWEST = 3;
 
+/** Whether a first name, folded, is long enough for it: "美咲" and "רן" are whole ones. */
+const isLongEnough = (name: string): boolean => name.length >= ALONE_FEWEST || hasNoCapitals(name);
+
 /**
  * The words a value is looked for by as a first name alone, folded; undefined
  * for one no text is read for, an initial, "Info" or "Service Client".
@@ -427,7 +438,7 @@ const ALONE_FEWEST = 3;
 export function wordsOfAFirstName(value: unknown, fold?: Fold): string[] | undefined {
   if (typeof value !== 'string' || isPlaceholder(value)) return undefined;
   const words = firstNameWords(value, fold);
-  return words && words.join('').length >= ALONE_FEWEST ? words : undefined;
+  return words && isLongEnough(words.join('')) ? words : undefined;
 }
 
 /** The words of a text or of a name as names are compared by, folded, one space between two. */
@@ -1387,14 +1398,15 @@ export class RunNames {
         ) ??
           (wrote && this.matchAt(wrote, read, at, about)) ??
           matchOf(firstOf(held, ({ lasts: of }) => of.afterACivility(read, at, lasts, SURELY))) ??
-          read.calledAt(at, called, namesThemAlone) ??
+          read.calledAt(at, called, everyForm ? NAMES_THEM : namesThemAlone) ??
           (read.isStuck(at) ? undefined : matchOf(lastNameAloneAt(read, at, lasts, SURELY))),
         isFree,
       );
     }
     if (everyForm) this.takeApart(read, around, apart, soFar, found);
     if (!soFar.isEmpty) this.takeAgain(read, soFar, found, take);
-    this.takeInJapanese(read.plain, around, found, everyForm);
+    this.takeInJapanese(read.plain, around, found, everyForm, false, soFar);
+    if (everyForm) this.takeGiven(read.plain, [called, soFar.others], found);
     // "marie_dupont" is both of her names, whichever of them stands alone in it.
     if (found.some(({ alone, last, beside }) => !alone && !last && !beside)) return found;
     const whole = own?.wholeText(read, text, about) ?? this.wholeText(read, text, about);
@@ -1537,7 +1549,7 @@ export class RunNames {
         this.matchAt(this.everywhere, read, at, about, { doubtful: true, everyForm }) ??
         (wrote && this.matchAt(wrote, read, at, about, { doubtful: true })) ??
         matchOf(this.lasts.afterACivility(read, at, lasts, MAYBE)) ??
-        read.calledAt(at, called, mayNameThem) ??
+        read.calledAt(at, called, everyForm ? MAY_NAME_THEM : mayNameThem) ??
         (read.isStuck(at) ? undefined : matchOf(lastNameAloneAt(read, at, lasts, MAYBE)));
       if (!match) continue;
       const { end, replacement, alone, last, until, together } = match;
@@ -1556,6 +1568,7 @@ export class RunNames {
       wide.push(...this.apartIn(read, around, true).flatMap(({ found }) => found));
       wide.push(...this.fullInJapanese(read.plain, about));
       this.takeInJapanese(read.plain, around, wide, true, true);
+      this.takeGiven(read.plain, [called], wide, true);
     }
     if (wide.length === 0) return wide;
     const sure: ReadonlyArray<readonly [number, number]> = [
@@ -1640,7 +1653,7 @@ export class RunNames {
       );
       if (free.length === 0) continue;
       found.push(...free);
-      if (first.words.join('').length >= ALONE_FEWEST) soFar.add(first);
+      if (isLongEnough(first.words.join(''))) soFar.add(first);
       soFar.add({ words: last.last.split(' '), written: last.written, last: true });
     }
     if (found.length > already) found.sort((a, b) => a.start - b.start);
@@ -1657,6 +1670,7 @@ export class RunNames {
     found: NameFound[],
     everyForm: boolean,
     doubtful = false,
+    soFar?: NamedSoFar,
   ): void {
     if (!isInJapanese(text) && !(everyForm && isInKorean(text))) return;
     const held = [...found];
@@ -1676,6 +1690,7 @@ export class RunNames {
         first &&
         firstOf(ofWhom, ({ everywhere }) => person(everywhere, `${first}|${of.last}`, about));
       if (whole) {
+        if (first) soFar?.add({ words: [first], written: whole.first });
         const between = isInJapanese(whole.last ?? whole.whole ?? '') ? '' : ' ';
         found.push({
           start,
@@ -1698,6 +1713,39 @@ export class RunNames {
         const [from, to] = given;
         found.push({ start: from, end: to, replacement: REDACTED_VALUE_TOKEN, beside: true });
       }
+    }
+    if (found.length > held.length) found.sort((a, b) => a.start - b.start);
+  }
+
+  /**
+   * The given names of those the text is about, or has named, that one of
+   * Japanese, Chinese or Korean writes alone, "美咲さんから電話", put among what
+   * was found already (`givenNamesIn`).
+   *
+   * @param called - Their first names, those of one list before the next.
+   * @param doubtful - Whether those that may be another word are taken as well.
+   */
+  private takeGiven(
+    text: string,
+    called: readonly ByFirstWord[],
+    found: NameFound[],
+    doubtful = false,
+  ): void {
+    if (called.every(({ size }) => size === 0)) return;
+    if (!isInJapanese(text) && !isInKorean(text)) return;
+    const given = called.flatMap((names) =>
+      [...names.values()].flat().flatMap((of) => {
+        const [name = '', ...more] = of.words;
+        return more.length > 0 ? [] : [{ name: name.normalize('NFC'), of }];
+      }),
+    );
+    const held = [...found];
+    for (const { start, end, of, isSure } of givenNamesIn(text, given)) {
+      if (!isSure && !doubtful) continue;
+      if (held.some((other) => other.start < end && start < other.end)) continue;
+      const replacement = of.written || REDACTED_VALUE_TOKEN;
+      if (replacement === text.slice(start, end)) continue;
+      found.push({ start, end, replacement, alone: of.words.join(' ') });
     }
     if (found.length > held.length) found.sort((a, b) => a.start - b.start);
   }
@@ -1737,6 +1785,7 @@ export class RunNames {
     found: NameFound[],
     take: (at: number, match: Match | undefined, isFree: IsFree) => number,
   ): void {
+    const { everyForm } = read;
     const held = [...found];
     let next = 0;
     let past = 0;
@@ -1749,8 +1798,8 @@ export class RunNames {
       if (next < held.length && held[next].start < read.ends[at]) continue;
       at = take(
         at,
-        read.calledAt(at, theirs, namesThemAgain) ??
-          read.calledAt(at, others, namesNoOther) ??
+        read.calledAt(at, theirs, everyForm ? NAMES_THEM_AGAIN : namesThemAgain) ??
+          read.calledAt(at, others, everyForm ? NAMES_NO_OTHER : namesNoOther) ??
           (read.isStuck(at) ? undefined : matchOf(lastNameAgainAt(read, at, lasts))),
         isFree,
       );
@@ -1841,7 +1890,7 @@ export class RunNames {
       if (looked !== this.everywhere || kept.isNoOne) return;
       const { whole } = kept;
       best.last = { last, written: whole === undefined ? kept.last : lastOfWhole(whole) };
-      if (first.length < ALONE_FEWEST) return;
+      if (!isLongEnough(first)) return;
       const written = whole === undefined ? kept.first : firstOfWhole(whole);
       best.called = { words: first.split(' '), written };
     };
@@ -1942,7 +1991,7 @@ export class RunNames {
           best = { end, replacement: composed(kept.first, ' ', kept.last, kept) };
           const { whole } = kept;
           best.last = { last: name, written: whole === undefined ? kept.last : lastOfWhole(whole) };
-          if (first.length < ALONE_FEWEST) return;
+          if (!isLongEnough(first)) return;
           const written = whole === undefined ? kept.first : firstOfWhole(whole);
           best.called = { words: first.split(' '), written };
         });
@@ -2169,9 +2218,7 @@ function aloneOf(
       ...(isLookedFor ? {} : { titled: true }),
       ...(initials === '' ? {} : { initials }),
     },
-    ...((says === 'last' && !isTheirsByIt) ||
-    says === undefined ||
-    first.join('').length < ALONE_FEWEST
+    ...((says === 'last' && !isTheirsByIt) || says === undefined || !isLongEnough(first.join(''))
       ? {}
       : { called: { words: first, written: names[0] } }),
   };
@@ -2410,6 +2457,7 @@ class WordsOfText {
       const { words, written } = one;
       if (best && at + words.length <= best.end) continue;
       const alone = words.join(' ');
+      if (!this.everyForm && alone.length < ALONE_FEWEST) continue;
       const end = at + words.length;
       if (this.name(at, words.length) !== alone) continue;
       // Copied as read, it is written as the text has it.

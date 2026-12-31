@@ -68,7 +68,7 @@ export function wordsJoined(text: string): string[] {
   }
   read += text.slice(read.length);
   wordsJoinedIn(read, [...linksOf(read), ...underscoredIn(read)], (said) => {
-    words.push(said);
+    words.push(said.replaceAll('\n', ' '));
     return [];
   });
   return words;

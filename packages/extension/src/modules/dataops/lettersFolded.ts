@@ -95,3 +95,31 @@ export const lettersTypedBy = (typed: string): readonly string[] => TYPED_BY.get
  */
 export const plainLetters = (text: string, everyLetter: boolean): string =>
   text.replace(everyLetter ? ANY_LETTER : USUAL_LETTER, (letter) => ANY[letter]);
+
+/** The points and the vowels a text of Hebrew or of Arabic is written with or not, and the stroke that stretches a word of Arabic. */
+const POINTS =
+  /[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06dc\u06df-\u06e8\u06ea-\u06ed]|\u0640/gu;
+
+/** The letters of Arabic that people type one for the other: the alefs, the two last forms of a "ya" and of a feminine. */
+const TYPED_AS: Readonly<Record<string, string>> = {
+  أ: 'ا',
+  إ: 'ا',
+  آ: 'ا',
+  ٱ: 'ا',
+  ى: 'ي',
+  ی: 'ي',
+  ک: 'ك',
+  ة: 'ه',
+};
+const TYPED_FOR_ONE = new RegExp(`[${Object.keys(TYPED_AS).join('')}]`, 'gu');
+const IN_AN_ABJAD = /[\u0590-\u06ff]/u;
+
+/**
+ * A text of Hebrew or of Arabic without its points nor its vowels, each letter
+ * as it is typed in haste: "يَعقوب" is "يعقوب", and "أحمد" "احمد". Any other is
+ * left as it is: an accent of Hindi or of Japanese is a letter.
+ */
+export const withoutPoints = (text: string): string =>
+  IN_AN_ABJAD.test(text)
+    ? text.replace(POINTS, '').replace(TYPED_FOR_ONE, (letter) => TYPED_AS[letter])
+    : text;
