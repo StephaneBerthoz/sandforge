@@ -680,7 +680,7 @@ describe('DataSync — a lookup the target does not have', () => {
       ])
       .catch((err: unknown) => err)) as WriteCancelledError;
 
-    // Asked nothing more of the org.
+    // Sent nothing more to the org.
     expect(insert).toHaveBeenCalledTimes(1);
     expect(stopped.written).toEqual([
       { id: '001KEPT', success: true, errors: [] },

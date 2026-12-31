@@ -221,9 +221,9 @@ export interface OperationOutcome {
   heldBack?: true;
   /**
    * Set on a record refused as it was sent that the run would have sent again
-   * without what was refused, had the person not stopped it: the next run
-   * writes it, with nothing to change first. Counted as failed, apart
-   * (`SyncObjectResult.notSentAgain`).
+   * without what was refused, had the person not stopped it: no record is to
+   * change for it. Counted as failed, apart, with what the same run made again
+   * does (`SyncObjectResult.notSentAgain`).
    */
   notSentAgain?: true;
   /**
@@ -1463,11 +1463,12 @@ export class DataSync {
    *
    * A cancel that stops a write sent again is answered, not thrown:
    * `cancelled` says so, and the outcomes and notes are those of every record
-   * the writes sent. So is any other error of such a write: it only ever sent
-   * again rows already refused, so it leaves them refused, and the rows
-   * written stay written, notes and all. Thrown on, the error reported the
-   * object as one failure whole, and nothing said what the first write had put
-   * in the org.
+   * the writes sent — each row the stop left, that would have gone again, said
+   * so (`notSentAgain`), the target asked for what tells and sent nothing. So
+   * is any other error of such a write: it only ever sent again rows already
+   * refused, so it leaves them refused, and the rows written stay written,
+   * notes and all. Thrown on, the error reported the object as one failure
+   * whole, and nothing said what the first write had put in the org.
    *
    * `ownersRefused` names the owners of the source the target refused, on
    * `OwnerId`, for an id it does not have: a row refused for a lookup and
@@ -1547,21 +1548,22 @@ export class DataSync {
     // for each other form of a field the run made unreachable and one without
     // it, and one for each other value the target refuses in turn. Once
     // stopped, one more look says which of the rows it did send again would
-    // have gone once more: nothing is read of the target, nor sent.
+    // have gone once more. Nothing is sent then, but the target is still asked
+    // for what tells: the rules that refused those rows, the values it holds,
+    // what its lists take. With a rule unread, a row it refuses for good was
+    // said to be one the target may hold already.
     for (;;) {
       const forAList = (outcome: OperationOutcome, index: number): RefusedForAList => ({
         details: outcome.errorDetails,
         payload: current[index],
         left: fieldsLeft[index],
       });
-      if (!cancelledAt) {
-        await this.rules.load(
-          merged.flatMap((outcome, index) =>
-            outcome.success ? [] : (asRefused(outcome, index) ?? []),
-          ),
-        );
-        await this.lists.load(config.objectApiName, merged.map(forAList), listed);
-      }
+      await this.rules.load(
+        merged.flatMap((outcome, index) =>
+          outcome.success ? [] : (asRefused(outcome, index) ?? []),
+        ),
+      );
+      await this.lists.load(config.objectApiName, merged.map(forAList), listed);
       const failedAt: number[] = [];
       const again: Record<string, unknown>[] = [];
       /** For each row sent again, why: the fields a refusal named, or which of the other two kinds. */

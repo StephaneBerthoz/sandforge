@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { SyncObjectConfig } from '@sandforge/shared';
 import { DataSync, type DataSyncDeps, type OperationOutcome } from './DataSync.js';
+import { WriteCancelledError } from './WriteCancelledError.js';
 import { SyncRunLinks } from './syncRowPreparation.js';
 import { targetWriteFieldsOf } from './targetWriteFields.js';
 import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
@@ -329,6 +330,55 @@ describe('DataSync — a record a validation rule refuses without naming a field
       'Validation rule Title_Wanted of the target refused the row without naming a field, and ' +
         'reads none of the addresses and phone numbers the run wrote unreachable in it',
     );
+  });
+
+  describe('and the run is stopped before the row goes again', () => {
+    const TITLE_WANTED: OrgRule = {
+      ...NO_INVALID,
+      name: 'Title_Wanted',
+      message: 'A title is wanted',
+      formula: 'ISBLANK(Title)',
+    };
+    const refusedBy = ({ message }: OrgRule): OperationOutcome => ({
+      id: '',
+      success: false,
+      errors: [`FIELD_CUSTOM_VALIDATION_EXCEPTION: ${message}`],
+      errorDetails: [ValidationRulesOrg.refusal(message)],
+    });
+
+    /** What the write answered of the row, stopped once its calls refused it for `refusals`, in turn. */
+    async function stoppedAfter(...refusals: readonly OrgRule[]) {
+      const { deps, org } = ruledTarget([NO_INVALID, TITLE_WANTED], () => undefined);
+      let calls = 0;
+      const insert: DataSyncDeps['insert'] = async () => {
+        const outcome = refusedBy(refusals[calls++]);
+        if (calls < refusals.length) return [outcome];
+        throw new WriteCancelledError('Contact', [outcome]);
+      };
+      const stopped: unknown = await sync({ ...deps, insert }).catch((err: unknown) => err);
+      expect(stopped).toBeInstanceOf(WriteCancelledError);
+      return { written: (stopped as WriteCancelledError).written, calls, org };
+    }
+
+    it('asks the target for the rule that refused it, and sends nothing: one that reads its address leaves it to a next run', async () => {
+      const { written, calls, org } = await stoppedAfter(NO_INVALID);
+      expect(calls).toBe(1);
+      expect(org.asked.join('\n')).toContain('FROM ValidationRule');
+      expect(written).toEqual([{ ...refusedBy(NO_INVALID), notSentAgain: true }]);
+    });
+
+    it('counts it refused for good when that rule reads nothing the run changes, sent again before the stop or not', async () => {
+      const forGood = [
+        {
+          ...refusedBy(TITLE_WANTED),
+          errors: [expect.stringContaining('reads none of the addresses and phone numbers')],
+        },
+      ];
+      expect((await stoppedAfter(TITLE_WANTED)).written).toEqual(forGood);
+      const second = await stoppedAfter(NO_INVALID, TITLE_WANTED);
+      expect(second.calls).toBe(2);
+      expect(second.written).toEqual(forGood);
+    });
   });
 
   it('is never written without a field on words of no rule read', async () => {
