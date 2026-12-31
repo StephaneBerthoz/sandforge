@@ -53,7 +53,10 @@ import { orgsToPick } from '../../utils/orgFormatters';
  * files more for the tab to fetch before its first paint.
  */
 const loadRunNotes = loadOnce(
-  withEnglish(() => import('../../utils/runNotes'), ['runNotes', 'runResults-written']),
+  withEnglish(
+    () => import('../../utils/runNotes'),
+    ['common-rowNote', 'runNotes', 'runResults-written'],
+  ),
 );
 
 /** A line the control or the selection wrote, as it came until its words are in. */

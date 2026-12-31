@@ -2,7 +2,12 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import { readFileSync } from 'fs';
-import { pagePreloadManifest, pageRoutes, type BuiltChunk } from './src/build/pagePreload.ts';
+import {
+  pagePreloadManifest,
+  pageRoutes,
+  sharedChunkGroups,
+  type BuiltChunk,
+} from './src/build/pagePreload.ts';
 import { ENGLISH_PIECES, englishOf } from './src/i18n/englishPieces.ts';
 
 const pkg = JSON.parse(
@@ -243,6 +248,9 @@ export default defineConfig(({ mode }) => {
                        stays in it: the routes are read from there
                        (scripts/check-webview-assets.mjs). */
                     { name: 'shell', tags: ['$initial'], minShareCount: 2 },
+                    /* What nearly every page imports past it, one chunk a
+                       list: after the shell, which keeps what they share. */
+                    ...sharedChunkGroups(path.resolve(import.meta.dirname, 'src')),
                   ],
                 },
               }),

@@ -35,6 +35,7 @@ const LoadedReplayCheckpoint = lazyPart(() =>
     [
       'asCode',
       'checkpointNotes',
+      'common-rowNote',
       'frozen',
       'frozen-load',
       'orgAutomation',
@@ -70,7 +71,14 @@ const LoadedRewindRun = lazyPart(() =>
   // With the step it is at, as the take has it, and what it noted.
   withEnglish(
     () => import('./RewindRun'),
-    ['actNotes', 'monitor-liveOps', 'orgAutomation', 'removalReasons', 'runRemoval'],
+    [
+      'actNotes',
+      'common-rowNote',
+      'monitor-liveOps',
+      'orgAutomation',
+      'removalReasons',
+      'runRemoval',
+    ],
   )().then((module) => ({
     default: module.RewindRun,
   })),

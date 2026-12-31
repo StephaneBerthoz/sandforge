@@ -18,7 +18,7 @@ import { lazyPart } from '../../utils/loadOnce';
 const LoadedRunRemoval = lazyPart(() =>
   withEnglish(
     () => import('./SyncRunRemoval'),
-    ['maskingsAhead', 'orgAutomation', 'removalReasons', 'runRemoval'],
+    ['common-rowNote', 'maskingsAhead', 'orgAutomation', 'removalReasons', 'runRemoval'],
   )().then((module) => ({
     default: module.SyncRunRemoval,
   })),
@@ -46,7 +46,7 @@ const LoadedRunVerify = lazyPart(() =>
 const LoadedUnfinishedRuns = lazyPart(() =>
   withEnglish(
     () => import('./SyncUnfinishedRuns'),
-    ['maskingsAhead', 'orgAutomation', 'removalReasons', 'runRemoval'],
+    ['common-rowNote', 'maskingsAhead', 'orgAutomation', 'removalReasons', 'runRemoval'],
   )().then((module) => ({
     default: module.SyncUnfinishedRuns,
   })),
@@ -55,7 +55,7 @@ const LoadedUnfinishedRuns = lazyPart(() =>
 const LoadedSessionRuns = lazyPart(() =>
   withEnglish(
     () => import('./RealtimeSessionRuns'),
-    ['maskingsAhead', 'orgAutomation', 'removalReasons', 'runRemoval'],
+    ['common-rowNote', 'maskingsAhead', 'orgAutomation', 'removalReasons', 'runRemoval'],
   )().then((module) => ({
     default: module.RealtimeSessionRuns,
   })),

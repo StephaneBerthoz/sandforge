@@ -1,7 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { englishModuleId, pagePreloadManifest, pageRoutes } from './pagePreload';
+import {
+  SHARED_BY_PAGES,
+  englishModuleId,
+  pagePreloadManifest,
+  pageRoutes,
+  sharedChunkGroups,
+} from './pagePreload';
 import type { BuiltChunk } from './pagePreload';
 
 const ROUTER = readFileSync(join(__dirname, '..', 'PanelRouter.tsx'), 'utf8');
@@ -122,5 +128,66 @@ describe('pagePreloadManifest', () => {
     );
 
     expect(unplaced).toEqual(['the page of route "ghost" (./pages/Ghost/GhostPage)']);
+  });
+});
+
+describe('what the pages share in one chunk', () => {
+  const SRC = join(__dirname, '..');
+  const written = (file: string): string => relative(SRC, file).replace(/\\/g, '/');
+
+  /** The modules of `src` a file imports up front, followed through theirs. */
+  const upFront = (file: string, seen = new Set<string>()): Set<string> => {
+    if (seen.has(file)) return seen;
+    seen.add(file);
+    const imports = readFileSync(file, 'utf8').matchAll(
+      /^(?:import|export)\s+(?!type\b)(?:[^;'"]*?\sfrom\s+)?'(\.[^']+)'/gm,
+    );
+    for (const [, spec] of imports) {
+      const base = join(dirname(file), spec);
+      const next = [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find((path) =>
+        existsSync(path),
+      );
+      if (next) upFront(next, seen);
+    }
+    return seen;
+  };
+  const pages = pageRoutes(ROUTER).map(({ route, module }) => ({
+    route,
+    modules: new Set([...upFront(join(SRC, `${module}.tsx`))].map(written)),
+  }));
+
+  it('is what a page needs whole, one module of a list aside, or not at all', () => {
+    expect(pages).toHaveLength(18);
+    for (const [name, modules] of Object.entries(SHARED_BY_PAGES)) {
+      const lacking = pages.map((page) => ({
+        route: page.route,
+        without: modules.filter((module) => !page.modules.has(module)),
+      }));
+      const none = lacking.filter(({ without }) => without.length === modules.length);
+      const parsedForNothing = lacking.filter(
+        ({ without }) => without.length > 1 && without.length < modules.length,
+      );
+      expect(parsedForNothing, name).toEqual([]);
+      expect(none.map(({ route }) => route).sort(), name).toEqual(
+        name === 'outcomes' ? ['help'] : ['ai', 'help'],
+      );
+    }
+  });
+
+  it('is told by the path of a module, whichever slash the machine writes', () => {
+    for (const { src, slash } of [
+      { src: '/work/webview/src', slash: '/' },
+      { src: 'D:\\work\\webview\\src', slash: '\\' },
+    ]) {
+      const groups = sharedChunkGroups(src);
+      expect(groups.map(({ name }) => name)).toEqual(Object.keys(SHARED_BY_PAGES));
+      const requests = groups.find(({ name }) => name === 'requests');
+      const at = (...parts: string[]): string => [src, ...parts].join(slash);
+      expect(requests?.test(at('hooks', 'useBridgeQuery.ts'))).toBe(true);
+      // The bundler writes a module's path with forward slashes on Windows too.
+      expect(requests?.test(at('hooks', 'useBridgeQuery.ts').split('\\').join('/'))).toBe(true);
+      expect(requests?.test(at('hooks', 'useBridgeQuery.test.ts'))).toBe(false);
+      expect(requests?.test(at('utils', 'connectionWords.ts'))).toBe(false);
+    }
   });
 });

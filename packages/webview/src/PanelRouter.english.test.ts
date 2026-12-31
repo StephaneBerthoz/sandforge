@@ -26,7 +26,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import en from './i18n/locales/en.json';
-import { ENGLISH_PIECES, namespaceOf } from './i18n/englishPieces';
+import { ENGLISH_PIECES, englishOf as chunkOf, namespaceOf } from './i18n/englishPieces';
 import panelCatalogue from './i18n/panelCatalogue';
 
 const WEBVIEW_SRC = resolve(__dirname);
@@ -613,8 +613,9 @@ describe('the English a panel loads', () => {
     expect(shell.files.has(join(WEBVIEW_SRC, 'PanelApp.tsx'))).toBe(true);
     expect(shellEnglish.has('nav')).toBe(true);
     expect(sorted(Object.keys(panelCatalogue))).toEqual(sorted(shellEnglish));
+    // Less what loads apart from one: the lines only a run's results say.
     for (const [namespace, strings] of Object.entries(panelCatalogue)) {
-      expect(strings).toEqual(en[namespace as keyof typeof en]);
+      expect(strings).toEqual(chunkOf(namespace, en));
     }
   });
 

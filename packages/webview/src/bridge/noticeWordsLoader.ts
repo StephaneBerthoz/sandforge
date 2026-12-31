@@ -14,6 +14,7 @@ export const loadNoticeWords = loadOnce(
       'automation',
       'automationMute',
       'checkpoint',
+      'common-rowNote',
       'dataops',
       'dataops-acts',
       'errors-told',

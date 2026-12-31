@@ -12,3 +12,13 @@ declare module 'virtual:english-catalogue' {
     Record<string, () => Promise<{ default: Record<string, unknown> }>>
   >;
 }
+
+/**
+ * The words of `common` a panel and the sidebar start with: the namespace
+ * without its pieces, which their catalogues hold in place of the whole of it.
+ */
+declare module 'virtual:english-catalogue/common' {
+  type Common = (typeof import('./i18n/locales/en.json'))['common'];
+  const common: Omit<Common, 'rowNote'>;
+  export default common;
+}

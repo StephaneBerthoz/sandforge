@@ -31,6 +31,10 @@ export type PieceList = {
  * src/PanelRouter.english.test.ts reads which parts have to name it.
  */
 export const ENGLISH_PIECES = {
+  // The line under a refused row, and why a removal left a record: said by a
+  // run's results. The rest of `common` is what every panel starts with
+  // (panelCatalogue.ts), and stays there.
+  'common-rowNote': ['rowNote'],
   // What every tab of DataOps says of what it does: what the org runs as it
   // writes, the backups and slices it takes, what it checks and is refused.
   'dataops-acts': [

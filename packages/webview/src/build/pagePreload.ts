@@ -105,3 +105,46 @@ export function pagePreloadManifest(
   }
   return { manifest, unplaced };
 }
+
+/**
+ * What the pages share past the panel's shell, in one chunk a list where the
+ * bundler makes one a module (vite.config.ts `codeSplitting`): the modules of
+ * `src` nearly every page imports up front, with what those import.
+ *
+ * Every page that asks the extension for something fetched the same seven
+ * files for it, each a request the editor relays, and Forge, Frozen and Seed
+ * were at the 45 a page may (scripts/check-webview-assets.mjs). A list here
+ * holds only modules the same pages import: one a page needs little of is
+ * parsed there for nothing. pagePreload.test.ts reads the pages against them.
+ */
+export const SHARED_BY_PAGES: Readonly<Record<string, readonly string[]>> = {
+  // What a page says of what failed, and where it takes the reader: all but Help.
+  outcomes: [
+    'components/ui/PartBoundary.tsx',
+    'hooks/useOutcomeFocus.ts',
+    'utils/connectionWords.ts',
+  ],
+  // How a page asks the extension, and what it says of a refusal: all but Help and AI.
+  requests: [
+    'hooks/useBridgeMutation.ts',
+    'hooks/useBridgeQuery.ts',
+    'hooks/useMessageResponse.ts',
+    'utils/muteRefusal.ts',
+  ],
+};
+
+/**
+ * The groups of chunks {@link SHARED_BY_PAGES} makes, as the bundler takes
+ * them: each tells its modules by their path, written with either slash.
+ *
+ * @param src - The absolute path of the webview's `src`.
+ */
+export function sharedChunkGroups(
+  src: string,
+): Array<{ name: string; test: (moduleId: string) => boolean }> {
+  const slashed = (path: string): string => path.split('\\').join('/');
+  return Object.entries(SHARED_BY_PAGES).map(([name, modules]) => {
+    const held = new Set(modules.map((module) => `${slashed(src)}/${module}`));
+    return { name, test: (moduleId) => held.has(slashed(moduleId)) };
+  });
+}

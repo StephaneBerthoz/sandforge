@@ -69,6 +69,7 @@ const loadResults = loadOnce(() =>
       'asCode',
       'automationMute',
       'checkpointNotes',
+      'common-rowNote',
       'dataops',
       'dataops-acts',
       'dataops-people',

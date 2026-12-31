@@ -19,6 +19,7 @@ export const loadRunErrorWords = loadOnce(
     [
       'automation',
       'checkpoint',
+      'common-rowNote',
       'dataops',
       'dataops-acts',
       'refusals',

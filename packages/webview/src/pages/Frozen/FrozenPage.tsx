@@ -42,6 +42,7 @@ const LoadedFrozenLoadTab = lazyPart(() =>
       'asCode',
       'automationMute',
       'checkpointNotes',
+      'common-rowNote',
       'frozen-load',
       // The steps of a load, in the words Live Operations has for them.
       'monitor-liveOps',

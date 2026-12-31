@@ -12,7 +12,12 @@
  * their own. The path is spelled from the parent folder so that alias does
  * not bring this module back to itself. src/PanelRouter.english.test.ts
  * checks these are the namespaces the shell renders keys from.
+ *
+ * `common` is read without its pieces (englishPieces.ts), as a page's
+ * namespace is: what only results say in it, 10 kB of its 54, was parsed
+ * before any page painted.
  */
-import { a11y, bridge, commandPalette, common, errorBoundary, nav } from '../i18n/locales/en.json';
+import common from 'virtual:english-catalogue/common';
+import { a11y, bridge, commandPalette, errorBoundary, nav } from '../i18n/locales/en.json';
 
 export default { a11y, bridge, commandPalette, common, errorBoundary, nav };

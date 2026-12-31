@@ -20,6 +20,7 @@ export const SeedGenerateFlow = lazyPart(() =>
     [
       'automationMute',
       'checkpointNotes',
+      'common-rowNote',
       'grappe',
       'list',
       'maskingsAhead',
@@ -40,6 +41,7 @@ export const QuickSeedFlow = lazyPart(() =>
     [
       'automationMute',
       'checkpointNotes',
+      'common-rowNote',
       'grappe',
       'maskingsAhead',
       'orgAutomation',
@@ -60,6 +62,7 @@ export const CsvUploadWizard = lazyPart(() =>
       'anonymizationMode',
       'automationMute',
       'checkpointNotes',
+      'common-rowNote',
       'maskingsAhead',
       'orgAutomation',
       'removalReasons',
@@ -78,6 +81,7 @@ export const CloneWizard = lazyPart(() =>
       'anonymizationMode',
       'automationMute',
       'checkpointNotes',
+      'common-rowNote',
       'maskingsAhead',
       'orgAutomation',
       'pagination',
@@ -99,6 +103,7 @@ export const ScenarioFlow = lazyPart(() =>
     [
       'automationMute',
       'checkpointNotes',
+      'common-rowNote',
       'grappe',
       'home',
       'maskingsAhead',

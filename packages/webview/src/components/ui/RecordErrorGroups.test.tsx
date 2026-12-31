@@ -5,10 +5,12 @@ import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { RecordErrorGroups } from './RecordErrorGroups';
 import { loadHintWords } from '../../hooks/useHintWords';
+import { loadRunNotes } from '../../utils/useRunNotes';
 
-// The words of a hint, fetched by the first one shown, are in.
+// The words of a hint and those of a run's lines, fetched by the first shown, are in.
 beforeAll(async () => {
   await loadHintWords();
+  await loadRunNotes();
 });
 
 describe('RecordErrorGroups', () => {

@@ -26,11 +26,13 @@ describe('the pieces of the English catalogue', () => {
     }
   });
 
-  it('are of no namespace a panel starts with, and leave each of theirs something of its own', () => {
-    for (const [piece] of pieces) {
+  it('are nothing a panel starts with, and leave each of theirs something of its own', () => {
+    const start = panelCatalogue as Readonly<Record<string, object | undefined>>;
+    for (const [piece, sections] of pieces) {
       const namespace = namespaceOf(piece);
       // Held from the start, a piece of it would be built and never fetched.
-      expect(Object.keys(panelCatalogue)).not.toContain(namespace);
+      const held = sections.filter((section) => section in (start[namespace] ?? {}));
+      expect(held, piece).toEqual([]);
       // Whether a namespace is in is read from what only its own chunk holds.
       expect(Object.keys(englishOf(namespace, en) ?? {}), namespace).not.toEqual([]);
     }

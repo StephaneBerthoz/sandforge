@@ -373,11 +373,15 @@ export const PAGE_FIRST_PAINT_BUDGET = 960_000;
  * module, so Home fetched 104 files before it painted, 59 of them under
  * 1 kB, and Sync 148, 67 of them the panel bundle and what it imports up
  * front, the same for every page. What the panel bundle and the pages share
- * up front is one chunk now (vite.config.ts `shell`): Home fetches 40, and in
+ * up front is one chunk now (vite.config.ts `shell`): Home fetched 40, and in
  * a headless VS Code Home painted 160 ms sooner, Seed 130 and Sync 130
- * (medians of three windows, first open). Every page but those of
- * PAGE_FIRST_PAINT_FILES_BY_ROUTE fetches 43 or fewer, Frozen and Compare the
- * most. One limit for all, set by Sync, let Home climb back to 89.
+ * (medians of three windows, first open). One limit for all, set by Sync, let
+ * Home climb back to 89.
+ *
+ * What nearly every page imports past the shell, seven files, is two chunks
+ * (packages/webview/src/build/pagePreload.ts `SHARED_BY_PAGES`), since Forge,
+ * Frozen and Seed came to this limit: every page but those of
+ * PAGE_FIRST_PAINT_FILES_BY_ROUTE fetches 40 or fewer.
  */
 export const PAGE_FIRST_PAINT_FILES = 45;
 

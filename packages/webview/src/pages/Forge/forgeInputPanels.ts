@@ -23,7 +23,7 @@ import { lazyPart } from '../../utils/loadOnce';
 export const ForgeHistoryPanel = lazyPart(() =>
   withEnglish(
     () => import('./ForgeHistoryPanel'),
-    ['automationMute', 'orgAutomation', 'removalReasons', 'runRemoval'],
+    ['automationMute', 'common-rowNote', 'orgAutomation', 'removalReasons', 'runRemoval'],
   )().then((module) => ({ default: module.ForgeHistoryPanel })),
 );
 

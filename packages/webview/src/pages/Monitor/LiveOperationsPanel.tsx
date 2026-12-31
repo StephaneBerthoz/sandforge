@@ -351,7 +351,7 @@ const OperationRow: React.FC<OperationRowProps> = ({
 const loadStopWords = loadOnce(
   withEnglish(
     () => import('../../utils/runNotes'),
-    ['runNotes', 'runResults', 'runResults-written'],
+    ['common-rowNote', 'runNotes', 'runResults', 'runResults-written'],
   ),
 );
 

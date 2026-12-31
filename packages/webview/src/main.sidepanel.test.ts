@@ -8,6 +8,7 @@ import postcss from 'postcss';
 import ts from 'typescript';
 import { describe, it, expect } from 'vitest';
 
+import { englishOf, sectionsApart } from './i18n/englishPieces';
 import en from './i18n/locales/en.json';
 import sidepanelEnglish from './i18n/sidepanelCatalogue';
 
@@ -166,7 +167,7 @@ describe('sidebar entry', () => {
   it('carries the namespaces of the English catalogue the extension sends it in other languages', () => {
     expect(Object.keys(sidepanelEnglish).sort()).toEqual([...SIDEPANEL_LOCALE_NAMESPACES].sort());
     for (const namespace of SIDEPANEL_LOCALE_NAMESPACES) {
-      expect(sidepanelEnglish[namespace]).toEqual(en[namespace]);
+      expect(sidepanelEnglish[namespace]).toEqual(englishOf(namespace, en));
     }
   });
 
@@ -186,7 +187,10 @@ describe('sidebar entry', () => {
     expect(used.get('sidePanel.lastCheckpointTitle')).toBe('SidePanel.tsx');
     const namespaces: readonly string[] = SIDEPANEL_LOCALE_NAMESPACES;
     const outside = [...used]
-      .filter(([key]) => !namespaces.includes(key.split('.')[0]))
+      .filter(([key]) => {
+        const [namespace, section] = key.split('.');
+        return !namespaces.includes(namespace) || sectionsApart(namespace).includes(section);
+      })
       .map(([key, file]) => `${key} (${file})`);
     expect(outside).toEqual([]);
   });

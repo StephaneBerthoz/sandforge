@@ -29,7 +29,7 @@ import { lazyPart } from '../../utils/loadOnce';
 const LoadedCompliancePanel = lazyPart(() =>
   withEnglish(
     () => import('./CompliancePanel'),
-    ['dataops-acts', 'dataops-people', 'removalReasons', 'runResults'],
+    ['common-rowNote', 'dataops-acts', 'dataops-people', 'removalReasons', 'runResults'],
   )().then((module) => ({
     default: module.CompliancePanel,
   })),
@@ -47,7 +47,14 @@ const LoadedBackupPanel = lazyPart(() =>
 const LoadedCleanupPanel = lazyPart(() =>
   withEnglish(
     () => import('./CleanupPanel'),
-    ['dataops-acts', 'dataops-cleanup', 'dataops-people', 'removalReasons', 'runResults'],
+    [
+      'common-rowNote',
+      'dataops-acts',
+      'dataops-cleanup',
+      'dataops-people',
+      'removalReasons',
+      'runResults',
+    ],
   )().then((module) => ({
     default: module.CleanupPanel,
   })),
@@ -60,6 +67,7 @@ const LoadedEmptyPanel = lazyPart(() =>
     () => import('./empty/EmptyPanel'),
     [
       'checkpointNotes',
+      'common-rowNote',
       'dataops-acts',
       'dataopsEmpty',
       'maskingsAhead',

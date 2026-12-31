@@ -11,9 +11,11 @@ import type { RunRelationsProps } from './RunRelations';
  * words of a run's results.
  */
 const LoadedRunRelations = lazyPart(() =>
-  withEnglish(() => import('./RunRelations'), ['runResults-written'])().then((module) => ({
-    default: module.RunRelations,
-  })),
+  withEnglish(() => import('./RunRelations'), ['common-rowNote', 'runResults-written'])().then(
+    (module) => ({
+      default: module.RunRelations,
+    }),
+  ),
 );
 
 /** The records a run linked rather than wrote, and what someone set in its own; nothing, and nothing fetched, for a run with neither. */

@@ -11,9 +11,11 @@ import { PartSuspense } from './PartSuspense';
  * holds some: most hold none, and no page draws them before it paints.
  */
 const LoadedActNotes = lazyPart(() =>
-  withEnglish(() => import('./ActNotes'), ['actNotes', 'removalReasons'])().then((module) => ({
-    default: module.ActNotes,
-  })),
+  withEnglish(() => import('./ActNotes'), ['actNotes', 'common-rowNote', 'removalReasons'])().then(
+    (module) => ({
+      default: module.ActNotes,
+    }),
+  ),
 );
 
 /** Props for {@link ActNotesPart}. */

@@ -12,14 +12,10 @@
  * The extension answers the sidebar's request for another language with the
  * same namespaces (SIDEPANEL_LOCALE_NAMESPACES in @sandforge/shared), and the
  * sidebar entry's test checks that every key the sidebar renders is in one.
+ * `common` comes without its pieces (englishPieces.ts): the sidebar shows no
+ * run's results.
  */
-import {
-  common,
-  errorBoundary,
-  home,
-  moduleSummary,
-  nav,
-  sidePanel,
-} from '../i18n/locales/en.json';
+import common from 'virtual:english-catalogue/common';
+import { errorBoundary, home, moduleSummary, nav, sidePanel } from '../i18n/locales/en.json';
 
 export default { common, errorBoundary, home, moduleSummary, nav, sidePanel };
