@@ -72,6 +72,7 @@ import type { MuteLeaseOptions, HeldMute } from '../../forge/AutomationMuteLease
 import { muteLeaseRequests, muteLines } from '../../forge/AutomationMuteLease.js';
 import type { ApiBudget } from '../../forge/ForgeRunGate.js';
 import { CLOCK_LEEWAY_MS } from '../../forge/ForgeRunRemoval.js';
+import { CallsFoundDone } from '../../sync/callsFoundDone.js';
 import { notedCalls } from '../../sync/sessionCallsOut.js';
 import { settleUnreadJobs } from '../../sync/settledJobs.js';
 import { orgAheadOf } from '../../sync/SyncRunRestore.js';
@@ -1500,6 +1501,7 @@ export async function undoEmptyAct(
       aheadMs: async () => (await orgAheadOf(org)) - CLOCK_LEEWAY_MS,
     });
     context.onWriting?.(adds);
+    const undo = { runId: `undo of ${ask.runId}`, orgId: organizationId };
     try {
       outcome = await undoEmpty({
         org,
@@ -1507,9 +1509,10 @@ export async function undoEmptyAct(
         journal,
         // A rewind of the org waits for a call of it no answer came of.
         noted: notedCalls(
-          { by: 'emptyUndo', runId: `undo of ${ask.runId}`, orgId: async () => organizationId },
+          { by: 'emptyUndo', runId: undo.runId, orgId: async () => organizationId },
           { now },
         ),
+        before: new CallsFoundDone(undo),
         ...(context.signal ? { signal: context.signal } : {}),
         onProgress: ({ percentage, step }) => context.onProgress?.(percentage, step),
       });

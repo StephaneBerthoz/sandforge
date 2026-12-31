@@ -72,6 +72,8 @@ import type { TellsTime } from '../../../core/common/orgClock.js';
 import { refusalWords } from '../../../core/common/refusalWords.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { idLists, readRecordsById, RECORDS_PER_CALL } from '../RecordRemoval.js';
+import type { CallsFoundDone } from '../../sync/callsFoundDone.js';
+import { namedRows } from '../../sync/callsOut.js';
 import type { NotedCall } from '../../sync/sessionCallsOut.js';
 import type { UndeleteCall } from '../../sync/SyncRunUndelete.js';
 import { STATUS_LIFECYCLES, statusCategories } from '../../../core/common/platformRecords.js';
@@ -116,6 +118,8 @@ export interface EmptyUndoDeps {
   journal: EmptyJournal;
   /** Sends its calls noted while they are out, for what else reads the org. */
   noted?: NotedCall;
+  /** The calls of an undo before this one no answer came of: what this one finds of them is said there. */
+  before?: Pick<CallsFoundDone, 'found' | 'refused' | 'done' | 'forget'>;
   signal?: AbortSignal;
   onProgress?: (progress: { percentage: number; step: string }) => void;
 }
@@ -468,6 +472,7 @@ async function giveStatusesBack(
   drafted: readonly Drafted[],
   cancelled: boolean,
   notices: RunNotice[],
+  before: EmptyUndoDeps['before'],
 ): Promise<number> {
   if (drafted.length === 0) return 0;
   if (cancelled) {
@@ -485,6 +490,7 @@ async function giveStatusesBack(
         notices.push(saidOfDrafts(objectApiName, reason, record, drafted));
       } else back.set(objectApiName, (back.get(objectApiName) ?? 0) + 1);
     },
+    standing: ({ objectApiName, id }) => before?.found('update', objectApiName, [id]),
   });
   for (const [objectApiName, records] of back) {
     notices.push(statusesGivenBack(objectApiName, records));
@@ -568,7 +574,7 @@ async function draftsOfAnEarlierRun(
 
 /** Bring back what the run deleted: see the module's comment. */
 export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> {
-  const { journal, org } = deps;
+  const { journal, org, before } = deps;
   const noted: NotedCall = deps.noted ?? ((_call, send) => send());
   const head = journal.head;
   const notices: RunNotice[] = [];
@@ -616,8 +622,11 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
         const back = batch.filter((id) => inBin.has(keyOf(id)));
         for (const id of batch) {
           if (inBin.has(keyOf(id))) continue;
-          if (present.has(keyOf(id))) tally.alreadyBack++;
-          else {
+          if (present.has(keyOf(id))) {
+            tally.alreadyBack++;
+            before?.found('undelete', objectApiName, [id]);
+          } else {
+            before?.refused('undelete', objectApiName, [id]);
             tally.notInBin++;
             addReason(
               tally,
@@ -628,8 +637,10 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
         if (back.length === 0) continue;
         let answers: UndeleteAnswer[];
         try {
-          const call = { doing: 'undelete', objectApiName, rows: back.length } as const;
-          const answer = await noted(call, () => deps.undelete(back));
+          const answer = await noted(
+            { doing: 'undelete', objectApiName, rows: back.length, sent: namedRows(back) },
+            () => deps.undelete(back),
+          );
           const rows = Array.isArray(answer)
             ? (answer as UndeleteAnswer[])
             : [answer as UndeleteAnswer];
@@ -641,9 +652,14 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
         answers.forEach((answer, place) => {
           if (answer.success === true) {
             tally.undeleted++;
+            before?.done('undelete', objectApiName, [back[place]]);
             return;
           }
           const reason = reasonOf(answer);
+          // A record another call holds locked is refused for the moment only.
+          if ([NOT_IN_BIN, NOT_UNDELETABLE, OTHERS_DELETION].some((words) => words.test(reason))) {
+            before?.refused('undelete', objectApiName, [back[place]]);
+          }
           if (NOT_IN_BIN.test(reason)) {
             tally.notInBin++;
             const kept = notInBin.get(objectApiName) ?? [];
@@ -715,19 +731,25 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
   const givingBack: StatusesBackOrg = {
     ...(org.serverTime ? { serverTime: () => org.serverTime!() } : {}),
     query: (soql, options) => org.query(soql, options),
-    update: (objectApiName, records, condition) =>
-      noted({ doing: 'update', objectApiName, rows: records.length }, () =>
-        org.update(objectApiName, records, condition),
-      ),
+    update: (objectApiName, records, condition) => {
+      const ids = records.map(({ Id }) => String(Id));
+      before?.done('update', objectApiName, ids);
+      return noted(
+        { doing: 'update', objectApiName, rows: records.length, sent: namedRows(ids) },
+        () => org.update(objectApiName, records, condition),
+      );
+    },
   };
   // Stopped before the statuses are given back, the undo is not through.
   if (drafted.length > 0 && stopped()) cancelled = true;
   const leftInDraft =
     head.keepsStatuses === true
-      ? await giveStatusesBack(givingBack, drafted, cancelled, notices)
+      ? await giveStatusesBack(givingBack, drafted, cancelled, notices, before)
       : cancelled
         ? 0
         : await draftsOfAnEarlierRun(deps, start, notices);
+
+  before?.forget();
 
   // What the preview said would not come back, the run having gone through:
   // no undelete names it, and it is not back all the same.

@@ -24,7 +24,7 @@ import type { AskedBetweenJobs } from '../../../core/removal/changedBetweenJobs.
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import { tellingSendsAgain } from '../../../core/engine/sameSentTwice.js';
 import type { BulkDeleteAnswer, DeletionOrg } from '../../../core/removal/deleteRecords.js';
-import { sendNoted, type CallsOut } from '../../sync/callsOut.js';
+import { namedRows, sendNoted, type CallGoing, type CallsOut } from '../../sync/callsOut.js';
 import {
   readUnansweredCalls,
   unreadJobsOf,
@@ -180,9 +180,18 @@ export interface CallNaming {
 /** `org` with each delete named by `naming` before it goes, and a job by its id before the org has its data. */
 export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDeletes {
   // Written anew each time the network breaks the call and it goes again, dated by that send.
-  const go = async (objectApiName: string, ids: readonly string[]): Promise<void> => {
+  const go = async (
+    objectApiName: string,
+    ids: readonly string[],
+    sent?: CallGoing['sent'],
+  ): Promise<void> => {
     await naming.write(objectApiName, { at: naming.now().toISOString(), ids: [...ids] });
-    naming.callsOut?.goes({ doing: 'delete', objectApiName, rows: ids.length });
+    naming.callsOut?.goes({
+      doing: 'delete',
+      objectApiName,
+      rows: ids.length,
+      ...(sent ? { sent } : {}),
+    });
   };
   const broke = async (objectApiName: string): Promise<void> => {
     naming.onBroken();
@@ -257,10 +266,13 @@ export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDelete
         : send();
     },
     destroy: async (objectApiName, ids) => {
-      await go(objectApiName, ids);
+      // Named one by one: a resume that finds them gone knows the call for over.
+      // A Bulk API job, of more records than a note holds, is asked of the org.
+      const sent = namedRows(ids);
+      await go(objectApiName, ids, sent);
       try {
         const answer = await tellingSendsAgain(
-          () => go(objectApiName, ids),
+          () => go(objectApiName, ids, sent),
           () => org.destroy(objectApiName, ids),
         );
         naming.callsOut?.answered(objectApiName);

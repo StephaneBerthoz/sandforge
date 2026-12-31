@@ -158,8 +158,100 @@ describe('what an emptying, and its undo, leave noted for a rewind of the org', 
         objectApiName: 'Contact',
         rows: 3,
         at: new Date(clock).toISOString(),
+        sent: CONTACTS.map((id) => ({ id, fields: [], digest: '' })),
       },
     ]);
+  });
+
+  /** The method of the org the next call of goes out in a process killed meanwhile, once `start` is under way. */
+  const killedDuring = async (
+    org: MemoryEmptyOrg,
+    method: 'undelete' | 'update',
+    start: () => unknown,
+  ): Promise<void> => {
+    const sent = new Promise<void>((out) => {
+      vi.spyOn(org, method).mockImplementationOnce(() => {
+        out();
+        return new Promise(() => undefined);
+      });
+    });
+    void start();
+    await sent;
+  };
+  const undo = (org: MemoryEmptyOrg, runId: string): ReturnType<typeof undoEmptyAct> =>
+    undoEmptyAct(processOf(org), { runId, accord: {} });
+
+  it('is nothing of an undo that was killed once the next one found what its call brought back', async () => {
+    const org = contactsOrg();
+    const run = await emptyContacts(org);
+    if (!run.ran) throw new Error(run.refusal.message);
+    const { runId } = run.result;
+    await killedDuring(org, 'undelete', () => undo(org, runId));
+    // The org goes on with the call, which nothing answers any more.
+    await org.memory.undelete(CONTACTS);
+
+    const second = await undo(org, runId);
+
+    expect(second.ran && second.result.objects).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', undeleted: 0, alreadyBack: 3 }),
+    ]);
+    expect(noted()).toEqual([]);
+  });
+
+  it('stays the call the undo was killed during while the next one brings its records back itself', async () => {
+    const org = contactsOrg();
+    const run = await emptyContacts(org);
+    if (!run.ran) throw new Error(run.refusal.message);
+    const { runId } = run.result;
+    await killedDuring(org, 'undelete', () => undo(org, runId));
+
+    const second = await undo(org, runId);
+
+    expect(second.ran && second.result.status).toBe('success');
+    // Nothing says the org is through with it: it may still run.
+    expect(noted()).toEqual([
+      { by: 'emptyUndo', doing: 'undelete', objectApiName: 'Contact', rows: 3 },
+    ]);
+  });
+
+  it('is nothing of an undo killed as it gave a status back once the next one finds it given', async () => {
+    const org = contactsOrg();
+    const run = await emptyObject(org, 'Order');
+    if (!run.ran) throw new Error(run.refusal.message);
+    const { runId } = run.result;
+    await killedDuring(org, 'update', () => undo(org, runId));
+    expect(noted()).toEqual([
+      { by: 'emptyUndo', doing: 'update', objectApiName: 'Order', rows: 1 },
+    ]);
+    await org.memory.update('Order', [{ Id: SALES.activatedOrder, Status: 'Activated' }]);
+
+    const second = await undo(org, runId);
+
+    expect(second.ran && second.result.status).toBe('success');
+    expect(noted()).toEqual([]);
+  });
+
+  it('is nothing of an emptying that was killed once a resume of it found its records gone', async () => {
+    const org = contactsOrg();
+    const runId = await killedDuringItsDelete(org);
+    await org.memory.destroy('Contact', CONTACTS);
+
+    const resumed = await runEmptyAct(processOf(org), { resumeRunId: runId, accord: {} });
+
+    expect(resumed.ran && resumed.result.passes).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', deleted: 0, gone: 3 }),
+    ]);
+    expect(noted()).toEqual([]);
+  });
+
+  it('stays the delete an emptying was killed during when its resume deletes the records itself', async () => {
+    const org = contactsOrg();
+    const runId = await killedDuringItsDelete(org);
+
+    const resumed = await runEmptyAct(processOf(org), { resumeRunId: runId, accord: {} });
+
+    expect(resumed.ran && resumed.result.status).toBe('success');
+    expect(noted()).toEqual([{ by: 'empty', doing: 'delete', objectApiName: 'Contact', rows: 3 }]);
   });
 });
 

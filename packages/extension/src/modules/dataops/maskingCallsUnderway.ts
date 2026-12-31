@@ -229,8 +229,8 @@ export class MaskingCalls {
 
   /**
    * The calls of the other runs the org may still be running over an object of
-   * `parts`, in words. Their notes name no record, so the object is what tells
-   * them; an insert makes records of its own, none that a backup holds.
+   * `parts`, in words. Most of their notes name no record, so the object is what
+   * tells them; an insert makes records of its own, none that a backup holds.
    */
   private async ofOtherRuns(
     orgId: string,

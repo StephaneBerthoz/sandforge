@@ -14,9 +14,9 @@
  * other does not look. The notes go in the folder both already share, where
  * the checkpoints and what runs wrote are kept (`storageWrittenDirOf`): one file per
  * call, gone with its answer. A note holds an org's id, the id of a run, an
- * object and a count, and for a masking or a restore the Ids and a digest of
- * what each record was sent: never a value. What another machine sends is not
- * known here.
+ * object and a count; for a masking or a restore the Ids and a digest of what
+ * each record was sent, and for an emptying and its undo the Ids alone: never
+ * a value. What another machine sends is not known here.
  *
  * An update or a delete the network broke goes again of itself, three times
  * at most (`sameSentTwice.ts`): its note is dated by its last send.
@@ -76,7 +76,7 @@ export type CallerKind = keyof typeof CALLERS;
 /** What a call does to the records it is sent. */
 export type CallDoing = 'insert' | 'update' | 'delete' | 'undelete';
 
-/** A record a call writes: the fields it was sent and a digest of their values, none of an undelete. */
+/** A record a call writes: the fields it was sent and a digest of their values, none when named alone. */
 const sentRowSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/),
   fields: z.array(z.string().min(1).max(255)).max(800),
@@ -112,8 +112,16 @@ export interface CallGoing {
   doing: CallDoing;
   objectApiName: string;
   rows: number;
-  /** Of a masking or a restore, the records it writes and a digest of what each is sent. */
+  /**
+   * The records it writes: of a masking or a restore, with a digest of what
+   * each is sent; of an emptying or its undo, by their Id alone ({@link namedRows}).
+   */
   sent?: readonly SentRow[];
+}
+
+/** `ids` as a note names them, without what they are sent. */
+export function namedRows(ids: readonly string[]): SentRow[] {
+  return ids.map((id) => ({ id, fields: [], digest: '' }));
 }
 
 /** A call no answer came of. */
@@ -222,6 +230,23 @@ export function callsOutIn(orgId: string, options: CallsRead = {}): CallOut[] {
       return asked === undefined || asked.some((prefix) => name.startsWith(prefix));
     })
     .flatMap((note) => callIn(note) ?? []);
+}
+
+/** A call an attempt of a run left without an answer, and what forgets its note. */
+export type CallLeftOut = CallOut & Pick<CallNoted, 'answered'>;
+
+/** Of {@link callsOutIn}, the calls of one run, for the attempt after it to say which are over. */
+export function callsLeftOf(
+  { orgId, runId }: Pick<CallingRun, 'orgId' | 'runId'>,
+  options: CallsOutOptions = {},
+): CallLeftOut[] {
+  const run = notesPrefixOf(orgId, runId);
+  return notesOf(orgId, options)
+    .filter(({ file }) => basename(file).startsWith(run))
+    .flatMap((note) => {
+      const call = callIn(note);
+      return call ? [{ ...call, answered: () => removeQuietly(note.file) }] : [];
+    });
 }
 
 /** `call` as `readUnansweredCalls` takes it. */

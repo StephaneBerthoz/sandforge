@@ -210,6 +210,8 @@ export interface PutBackHooks {
    * @param record - The record it is said of, when it is said of one.
    */
   note: (objectApiName: string, reason: string, failed: boolean, record?: Drafted) => void;
+  /** Told of a record that has the status it had before anything was sent of it. */
+  standing?: (record: Drafted) => void;
 }
 
 /**
@@ -281,6 +283,7 @@ export async function putBackStatuses(
       typeof row.Id === 'string' ? byKey.get(row.Id.slice(0, 15)) : undefined;
     for (const row of rows) {
       const record = recordOf(row);
+      if (record !== undefined && row.Status === record.status) hooks.standing?.(record);
       if (record?.refused === undefined || row.Status !== record.status) continue;
       hooks.note(
         objectApiName,
