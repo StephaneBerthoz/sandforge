@@ -1390,8 +1390,10 @@ mask:
     `Passport 2027`. The number of any other country's
     document, or one that no such word names, is not read: `ref 12AB34567`.
     Digits a payload gives by themselves are read by the name of their key or
-    element, `<Customer_SSN__c>219456789</Customer_SSN__c>`, and never with those
-    of the next one, `<Qty>5</Qty><OrderId>7004512345</OrderId>`
+    element, `<Customer_SSN__c>219456789</Customer_SSN__c>`, and not with those
+    of the next one, `<Qty>5</Qty><OrderId>7004512345</OrderId>`, but where both
+    are the parts of a phone, `<AreaCode>212</AreaCode><Number>5550123</Number>`,
+    which goes whole
   - a phone number becomes one of the range kept for fiction after a word that
     says phone, whatever its layout, eight or nine digits run together among
     them, which stay beside any other word: `Tel: 612345679`,
