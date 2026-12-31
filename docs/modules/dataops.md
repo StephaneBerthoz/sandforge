@@ -267,7 +267,8 @@ Restore data from a previously saved backup:
   writing these records for the run -- killed during a Bulk API job that runs
   on, or cut off from a call less than ten minutes old --, the restore is
   refused before it writes (`RESTORE_CALL_UNDERWAY`), and says the job to wait
-  for or when to ask again: that call would write over the restored values. What
+  for or when to ask again, that date under `retryAt` with `--json`: that call
+  would write over the restored values. What
   an update of the run that got no answer wrote in the ten minutes after it is
   the run's, not a change since: it is put back, and the result says how many
   records were read so. A run no longer kept on this machine has no known last
@@ -316,7 +317,8 @@ What a restore does, in order:
   backup --restore` and `sandforge dataops anonymize --restore`): a masking
   killed, or cut off, during a write leaves the org to go on with it, and that
   write would mask the restored values again. Ten minutes at most: the refusal
-  says how many records and from when to ask again, and there is none once the
+  says how many records and from when to ask again (`retryAt` under `--json`,
+  beside its code), and there is none once the
   org holds what the write sent. It holds for a masking given up, resumed or in
   slices too, and for a restore killed, or cut off, as it put records back: the
   next one waits for it. So it does for a call that a Sync, a Seed run, a clone,

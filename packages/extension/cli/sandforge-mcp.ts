@@ -225,6 +225,7 @@ import {
 } from './mcpOrientation.js';
 import { saidLine, saidThrown } from './saidLine.js';
 import { makePrivateDir } from '../src/modules/checkpoint/OrgCheckpointStore.js';
+import { withComeBack } from '../src/core/common/callStillRunning.js';
 import { parseArchiveKey } from '../src/modules/checkpoint/checkpointArchive.js';
 
 // ─── The protocol ────────────────────────────────────────────────────────────
@@ -4685,7 +4686,7 @@ function resultPartsOf(
     structured: {
       exitCode: ran.code,
       ...(answer !== undefined ? { answer } : {}),
-      ...(lineRefusal !== undefined ? { refused: lineRefusal } : {}),
+      ...(lineRefusal !== undefined ? { refused: withComeBack(lineRefusal) } : {}),
     },
     answer,
     isError: !isAnswer,

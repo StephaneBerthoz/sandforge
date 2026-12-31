@@ -58,3 +58,52 @@ export function mayStillRunWords(until: string, leftMs: number): string {
 export function endsAt(leftMs: number, now: number = Date.now()): string {
   return new Date(Math.ceil((now + leftMs) / 1000) * 1000).toISOString().replace('.000Z', 'Z');
 }
+
+/** A date as the words of a wait say it. */
+const DATE = String.raw`(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)`;
+
+/**
+ * The words a wait gives its end in: a call's ({@link callEndsWords}), a Bulk
+ * API job's, whose hour of grace or priced time is not over, and those of a
+ * lock its process could not remove.
+ */
+const WAITS_UNTIL = new RegExp(
+  [
+    String.raw`\b(?:again|or) from ${DATE}`,
+    String.raw`\bfrom ${DATE}, in about \d+ minute`,
+    String.raw`\bended by ${DATE}`,
+    String.raw`\bcould not remove holds until (?:that process has ended, )?${DATE}`,
+  ].join('|'),
+  'g',
+);
+
+/**
+ * When what `message` refuses may go, as its words say it: the last of the
+ * dates it waits for, nothing when it waits for none. What a refusal says to
+ * a person is said to a script by it (`retryAt`), whoever wrote the words.
+ */
+export function comeBackAt(message: string): string | undefined {
+  let last: string | undefined;
+  for (const found of message.matchAll(WAITS_UNTIL)) {
+    const date = found.slice(1).find((each) => each !== undefined);
+    if (date !== undefined && !(Date.parse(date) <= Date.parse(last ?? ''))) last = date;
+  }
+  return last;
+}
+
+/**
+ * `refusal` with `retryAt`, when its words name the date it waits for: the
+ * last of the one it holds and of those they name.
+ */
+export function withComeBack<T extends { message: string; retryAt?: unknown }>(
+  refusal: T,
+): T & { retryAt?: string } {
+  const held = typeof refusal.retryAt === 'string' ? refusal.retryAt : undefined;
+  const said = comeBackAt(refusal.message);
+  const last =
+    said === undefined || (held !== undefined && Date.parse(held) >= Date.parse(said))
+      ? held
+      : said;
+  const { retryAt: _, ...rest } = refusal;
+  return { ...rest, ...(last !== undefined ? { retryAt: last } : {}) } as T & { retryAt?: string };
+}

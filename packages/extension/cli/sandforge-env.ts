@@ -77,6 +77,7 @@ import type {
 } from '@sandforge/shared';
 import { filterInWords } from '@sandforge/shared';
 import { typeTarget, type TypedTarget } from '../src/core/precheck/orgKindLive.js';
+import { withComeBack } from '../src/core/common/callStillRunning.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import {
   limitsOfOrg,
@@ -3314,7 +3315,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           );
     process.stderr.write(`${stopLine(stop.answer.refusal)}\n`);
     // The same refusal under `refused` too, the key every other script answers under.
-    answerJson({ ...stop.answer, refused: stop.answer.refusal });
+    answerJson({ ...stop.answer, refused: withComeBack(stop.answer.refusal) });
     endWith(stop.code);
   }
 }

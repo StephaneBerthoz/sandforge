@@ -84,6 +84,7 @@ import { confirm, typed } from './prompt.js';
 import { saidLine, saidThrown } from './saidLine.js';
 import { withKeptMark } from './stagingGate.js';
 import { onStopSignal, secondStopWords, stopExitCode, type StopSignal } from './stopSignals.js';
+import { comeBackAt } from '../src/core/common/callStillRunning.js';
 import { STOP_SETTLE_MS } from '../src/modules/automation/StepExecutor.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { previewLines, type PreviewAnswer } from './sandforge-checkpoint.js';
@@ -823,8 +824,16 @@ interface StepLine {
   status: string;
   summary?: string;
   error?: string;
+  /** When the step may go, of one refused while the org may still run a call: the date its error names. */
+  retryAt?: string;
   output?: Record<string, unknown>;
   takeBack?: string;
+}
+
+/** A step's error as the JSON says it, with the date it waits for when it names one. */
+function errorOfAStep(error: string): Pick<StepLine, 'error' | 'retryAt'> {
+  const retryAt = comeBackAt(error);
+  return { error, ...(retryAt !== undefined ? { retryAt } : {}) };
 }
 
 /**
@@ -1646,7 +1655,7 @@ async function planOrRun(
         type: result.stepType,
         status: result.status,
         ...(result.summary !== undefined ? { summary: result.summary } : {}),
-        ...(result.error !== undefined ? { error: result.error } : {}),
+        ...(result.error !== undefined ? errorOfAStep(result.error) : {}),
         ...(result.output !== undefined ? { output: result.output } : {}),
         ...(takeBack !== undefined ? { takeBack } : {}),
       });

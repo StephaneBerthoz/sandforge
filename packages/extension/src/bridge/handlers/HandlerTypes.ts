@@ -21,6 +21,7 @@ import {
   orgDisplayName,
 } from '@sandforge/shared';
 import { SaveRefusedError } from '../../adapters/fs/saveRefusal.js';
+import { withComeBack } from '../../core/common/callStillRunning.js';
 import { extractErrorMessage, extractErrorCode } from '../../core/common/extractErrorMessage.js';
 import type { Say } from '../../core/common/say.js';
 import { isAuthError, isRefusalAlone } from '../../core/common/isAuthError.js';
@@ -802,6 +803,8 @@ export function sendHandlerError(
       ...options.extraPayload,
     },
   };
+  // What its words say to wait for, for a script too: `retryAt`.
+  errMsg.payload = withComeBack(errMsg.payload);
   deps.broker.postToWebview(errMsg);
   deps.log(`[TX] ${messageType}: ${message}`);
 }

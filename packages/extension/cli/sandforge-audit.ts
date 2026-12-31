@@ -61,6 +61,7 @@ import {
   auditTrailFolderOf,
   diskAuditTrail,
 } from '../src/modules/audit/diskAuditTrail.js';
+import { withComeBack } from '../src/core/common/callStillRunning.js';
 import { pageOf } from '../src/modules/audit/auditTrail.js';
 import { orgReactionAuditWords } from '../src/modules/audit/orgReaction.js';
 import { loadsElsewhereWords } from '../src/modules/audit/loadsElsewhere.js';
@@ -965,7 +966,7 @@ export async function releaseMuteMain(args: CliArgs, deps: LeftDeps = sfDeps()):
   };
   const refused = (refusal: MuteRefusal): never => {
     process.stderr.write(`${refusedLine(refusal)}\n`);
-    json({ refused: refusal });
+    json({ refused: withComeBack(refusal) });
     process.exit(FAILED_EXIT);
   };
   let organizationId: string | undefined;

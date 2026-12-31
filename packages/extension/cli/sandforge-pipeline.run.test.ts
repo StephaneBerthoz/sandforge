@@ -180,7 +180,10 @@ describe("sandforge pipeline run, a Pre-check past the end of the org's session"
    * the error the org answers a session it no longer takes: what a Pre-check
    * past a Delay longer than the org's sessions meets first.
    */
-  async function sessionEnds(refusals: number): Promise<{ limitsAsked: () => number }> {
+  async function sessionEnds(
+    refusals: number,
+    why = 'Session expired or invalid',
+  ): Promise<{ limitsAsked: () => number }> {
     const conn = (await vi.mocked(getJsforceConnection)(
       '',
       {} as never,
@@ -196,7 +199,7 @@ describe("sandforge pipeline run, a Pre-check past the end of the org's session"
         asked += 1;
         if (left > 0) {
           left -= 1;
-          throw Object.assign(new Error('Session expired or invalid'), {
+          throw Object.assign(new Error(why), {
             errorCode: 'INVALID_SESSION_ID',
           });
         }
@@ -270,5 +273,20 @@ describe("sandforge pipeline run, a Pre-check past the end of the org's session"
         'Session expired or invalid (could not be read); Unable to fetch storage: ' +
         'INVALID_SESSION_ID: Session expired or invalid (could not be read).',
     });
+    expect(answer.steps[1]).not.toHaveProperty('retryAt');
+  });
+
+  it('gives in `retryAt` the date the error of a step says to come back at', async () => {
+    const world = new PipelineWorld(dir, [UAT, SOURCE]);
+    const at = '2026-12-29T11:17:57Z';
+    await sessionEnds(Number.POSITIVE_INFINITY, `UAT may still be writing: again from ${at}`);
+    const file = pastTheSession(world);
+
+    const run = await world.run(['run', '--file', file, '--json']);
+
+    expect(run.code).toBe(1);
+    const { steps } = JSON.parse(run.stdout) as { steps: Array<Record<string, unknown>> };
+    expect(steps[1]).toMatchObject({ status: 'failed', retryAt: at });
+    expect(steps[1]?.error).toContain(`again from ${at}`);
   });
 });

@@ -46,6 +46,7 @@ import {
   valuesOf,
 } from './backupStore.js';
 import { restoreErasureRefusal } from '../src/modules/dataops/restoreErasure.js';
+import { withComeBack } from '../src/core/common/callStillRunning.js';
 import { basename } from 'node:path';
 import { loadOrg } from './sfSession.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
@@ -2081,7 +2082,7 @@ function productionMasking(
  * @param stopped - Whether it stopped on what it could not read, no refusal saying so.
  */
 function refusedJson(refusals: readonly RunRefusal[], stopped = false): Record<string, unknown> {
-  const [first, ...also] = lostSessionFirst(refusals, stopped);
+  const [first, ...also] = lostSessionFirst(refusals, stopped).map((each) => withComeBack(each));
   return first ? { refused: first, ...(also.length > 0 ? { alsoRefused: also } : {}) } : {};
 }
 

@@ -564,6 +564,11 @@ describe('sandforge-backup in slices and filtered', () => {
       expect(stdout).toContain('RESTORE_CALL_UNDERWAY');
       expect(stdout).toContain(`--accept-unread-job ${job} says so to every command`);
       const read = org.journal.length;
+      stdout = '';
+      expect(await run(org, ...restore, '--json')).toBe(1);
+      const { refused } = JSON.parse(stdout) as { refused: Record<string, unknown> };
+      expect(refused).toMatchObject({ code: 'RESTORE_CALL_UNDERWAY' });
+      expect(refused.message).toContain(`or from ${String(refused.retryAt)}, when no job of`);
 
       expect(await run(org, ...restore, '--accept-unread-job', job)).toBeUndefined();
       expect(org.journal.length).toBeGreaterThan(read);

@@ -22,8 +22,9 @@ const NAMES_NO_REASON = /^(?:UNKNOWN|[A-Z_]+_ERROR)$/;
 
 /** `value` as a refusal, when it holds a code and its words. */
 function refusalIn(value: unknown): RunRefusal | undefined {
-  const { code, message } = (value ?? {}) as { code?: unknown; message?: unknown };
-  return typeof code === 'string' && typeof message === 'string' ? { code, message } : undefined;
+  const { code, message, retryAt } = (value ?? {}) as Record<string, unknown>;
+  if (typeof code !== 'string' || typeof message !== 'string') return undefined;
+  return { code, message, ...(typeof retryAt === 'string' ? { retryAt } : {}) };
 }
 
 /**

@@ -68,6 +68,7 @@ import {
   DATAOPS_AUTOMATION_SWITCHES,
 } from './dataOpsAutomationCli.js';
 import { lostSessionFirst } from './lostSession.js';
+import { refusalsAnswered } from './dataopsRefused.js';
 import { refusedJson, refusedLine, type RunRefusal } from './runRefused.js';
 import { loadOrg } from './sfSession.js';
 import {
@@ -870,10 +871,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   }
 
   if (args.json) {
+    // A restore refused as it began says so under its code, as one refused before does.
+    const refusals = args.restoreId ? posted.flatMap((message) => refusalsAnswered(message)) : [];
     const read = args.restoreId ? new MaskingStores(args, args.storeDir).json() : {};
-    process.stdout.write(
-      `${JSON.stringify(filtersInJson({ tool: 'sandforge-backup', posted, ...read }), null, 2)}\n`,
-    );
+    const answer = { tool: 'sandforge-backup', posted, ...read, ...refusedJson(refusals) };
+    process.stdout.write(`${JSON.stringify(filtersInJson(answer), null, 2)}\n`);
     return;
   }
   const last = posted[posted.length - 1];

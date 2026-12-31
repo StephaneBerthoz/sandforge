@@ -19,7 +19,11 @@ import type { JsonFailure } from './jsonFailure.js';
 const jsonFailureSchema = z.looseObject({
   tool: z.string(),
   exitCode: z.number().int(),
-  refused: z.strictObject({ code: z.string().min(1), message: z.string() }),
+  refused: z.strictObject({
+    code: z.string().min(1),
+    message: z.string(),
+    retryAt: z.string().optional(),
+  }),
   result: z.looseObject({ status: z.literal('failure') }).optional(),
 });
 

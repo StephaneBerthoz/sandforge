@@ -23,6 +23,8 @@
  * - for a refusal that has its code on its line, that line: on stderr under
  *   `--json`, where stdout carries the document alone; anywhere in a run's
  *   output without it;
+ * - under `--json`, `retryAt` beside the words of a refusal that name a date
+ *   to come back at, for a script to wait for (`comeBackAt`);
  * - no record Id in what it said of the refusal — its lines that say one,
  *   the last line it said on stderr, and under `--json` every word the
  *   document says under a key of a refusal, at any depth (the environment's
@@ -45,6 +47,7 @@
  * Lives under `cli/testing/`: a helper, not a suite.
  */
 
+import { comeBackAt } from '../../src/core/common/callStillRunning.js';
 import { DONE_EXIT } from '../exitCodes.js';
 import { answerFailuresInJson, noteRefusal, USAGE, type ExitingProcess } from '../jsonFailure.js';
 import { withoutRecordIds } from '../relayedLines.js';
@@ -469,6 +472,26 @@ function literal(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/**
+ * The refusals of a document whose words name a date to come back at and that
+ * give no `retryAt` for a script to wait for, by their code: at any depth, and
+ * those of a dry run that goes on, whose words are a list.
+ */
+export function datesForNoScript(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(datesForNoScript);
+  if (value === null || typeof value !== 'object') return [];
+  const { code, message, wouldBeRefused, retryAt } = value as Record<string, unknown>;
+  const words = Array.isArray(wouldBeRefused) ? wouldBeRefused.join(' ') : message;
+  const waits =
+    typeof words === 'string' &&
+    (typeof code === 'string' || Array.isArray(wouldBeRefused)) &&
+    comeBackAt(words) !== undefined;
+  return [
+    ...(waits && typeof retryAt !== 'string' ? [String(code ?? 'wouldBeRefused')] : []),
+    ...Object.values(value).flatMap(datesForNoScript),
+  ];
+}
+
 /** The ID-shaped words `withoutRecordIds` would say as counts: how many record Ids `text` holds. */
 export function recordIdsIn(text: string): number {
   const relayed = withoutRecordIds(text);
@@ -512,6 +535,9 @@ export function breachesOf(tool: string, row: RefusalRow, play: Play): string[] 
     } else {
       const { answer } = read;
       refusalWords = refusalWordsOf(answer);
+      for (const code of datesForNoScript(answer)) {
+        breaches.push(`${mode}: ${code} names a date to come back at, and gives no "retryAt"`);
+      }
       if ('tool' in answer && answer['tool'] !== tool) {
         breaches.push(`${mode}: "tool": ${JSON.stringify(answer['tool'])}, not "${tool}"`);
       }

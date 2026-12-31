@@ -49,6 +49,7 @@ import {
   type RunCheckpointRequest,
 } from '@sandforge/shared';
 import type { FrozenReplayStores } from '../src/bridge/handlers/FrozenDatasetHandler.js';
+import { withComeBack } from '../src/core/common/callStillRunning.js';
 import { frozenLoadPayloadSchema } from '../src/bridge/validatePayload.js';
 import {
   importReceivedArchive,
@@ -1739,7 +1740,7 @@ function replayAnswer(
     ...counted,
     ...(first ? { checkpointFirst: first } : {}),
     removeWith: `${again} --remove`,
-    ...(ending.refused ? { refused: ending.refused } : {}),
+    ...(ending.refused ? { refused: withComeBack(ending.refused) } : {}),
     ...(failure ? { error: failure } : {}),
     ...(ending.ended ? { ended: ending.ended } : {}),
     exit: ending.exit,

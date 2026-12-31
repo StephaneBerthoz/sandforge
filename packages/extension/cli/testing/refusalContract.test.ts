@@ -244,6 +244,31 @@ describe('what a play is held to', () => {
     ).toEqual([]);
   });
 
+  it('wants retryAt beside the words that name a date to come back at, wherever the refusal is', () => {
+    const at = '2026-12-29T11:17:57Z';
+    const message = `The org may still be running it: ask again from ${at}, in about 7 minute(s).`;
+    const said = (body: object) =>
+      breachesOf(
+        'sandforge-seed',
+        GATED,
+        playOf('real run --json', {
+          stdout: JSON.stringify({ refused: { code: GATED.code, message: MESSAGE }, ...body }),
+        }),
+      );
+
+    expect(said({ refused: { code: GATED.code, message } })).toEqual([
+      'real run --json: MAX_TOTAL_EXCEEDED names a date to come back at, and gives no "retryAt"',
+    ]);
+    expect(said({ alsoRefused: [{ code: 'CALL_UNDERWAY', message }] })).toEqual([
+      'real run --json: CALL_UNDERWAY names a date to come back at, and gives no "retryAt"',
+    ]);
+    expect(said({ refused: { code: GATED.code, message, retryAt: at } })).toEqual([]);
+    expect(said({ wouldBeRefused: [message], retryAt: at })).toEqual([]);
+    expect(said({ wouldBeRefused: [message] })).toEqual([
+      'real run --json: wouldBeRefused names a date to come back at, and gives no "retryAt"',
+    ]);
+  });
+
   it('names what the orgs were sent', () => {
     expect(
       breachesOf('sandforge-seed', GATED, playOf('real run', {}, ['sobject(Contact).create'])),

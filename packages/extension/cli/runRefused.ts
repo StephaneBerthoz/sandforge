@@ -7,13 +7,18 @@
  */
 
 import { z } from 'zod';
+import { withComeBack } from '../src/core/common/callStillRunning.js';
 import { saidLine, saidLines, saidList } from './saidLine.js';
 
 /** A refusal with its code, as a run's gate gives it. */
 export interface RunRefusal {
   code: string;
   message: string;
-  /** When the same line may go, by this machine's clock: of a refusal that waiting alone ends. */
+  /**
+   * When the same line may go, by this machine's clock: of a refusal that
+   * waiting alone ends. Read from its words when nothing else gives it, so
+   * that no date is said to a person alone (`withComeBack`).
+   */
   retryAt?: string;
   /** The Bulk API jobs it waits for that the org would not let be read: `--accept-unread-job` settles them. */
   unreadJobs?: string[];
@@ -104,19 +109,27 @@ export function previewNextLine(refusals: readonly RunRefusal[], run = 'run'): s
 /**
  * What a dry run's `--json` gives of the refusals a real run would meet: their
  * words under `wouldBeRefused`, the shape scripts read, and beside them, in
- * the same order, the code a real run is refused with for each. Nothing when
- * a real run would go.
+ * the same order, the code a real run is refused with for each; and when they
+ * would be over, `retryAt`, for those waiting ends. Nothing when a real run
+ * would go.
  */
 export function wouldBeRefusedJson(refusals: readonly RunRefusal[]): {
   wouldBeRefused?: string[];
   wouldBeRefusedCodes?: string[];
+  retryAt?: string;
 } {
-  return refusals.length > 0
-    ? {
-        wouldBeRefused: refusals.map(({ message }) => message),
-        wouldBeRefusedCodes: refusals.map(({ code }) => code),
-      }
-    : {};
+  if (refusals.length === 0) return {};
+  const { retryAt } = withComeBack({
+    message: refusals.map(({ message }) => message).join(' '),
+    retryAt: refusals
+      .flatMap((each) => each.retryAt ?? [])
+      .sort((a, b) => Date.parse(b) - Date.parse(a))[0],
+  });
+  return {
+    wouldBeRefused: refusals.map(({ message }) => message),
+    wouldBeRefusedCodes: refusals.map(({ code }) => code),
+    ...(retryAt !== undefined ? { retryAt } : {}),
+  };
 }
 
 /**
@@ -127,7 +140,7 @@ export function refusedJson(refusals: readonly RunRefusal[]): {
   refused?: RunRefusal;
   alsoRefused?: RunRefusal[];
 } {
-  const [refused, ...also] = refusals;
+  const [refused, ...also] = refusals.map((each) => withComeBack(each));
   return refused === undefined
     ? {}
     : { refused, ...(also.length > 0 ? { alsoRefused: also } : {}) };
@@ -171,8 +184,8 @@ export function refusedSummary(
       ...(source !== undefined ? { source } : {}),
       target,
       dryRun: run.dryRun === true,
-      refused,
-      ...(also.length > 0 ? { alsoRefused: also } : {}),
+      refused: withComeBack(refused),
+      ...(also.length > 0 ? { alsoRefused: also.map((each) => withComeBack(each)) } : {}),
       ...(run.apiRequests !== undefined ? { apiRequests: run.apiRequests } : {}),
       elapsedMs,
     },
@@ -204,7 +217,8 @@ export interface RefusedRemoval {
  */
 export function refusedRemovalSummary(removal: RefusedRemoval, refused: RunRefusal): string {
   const { tool, action = 'remove', summary, target, elapsedMs } = removal;
-  return `${JSON.stringify({ tool, action, summary, target, refused, elapsedMs }, null, 2)}\n`;
+  const said = withComeBack(refused);
+  return `${JSON.stringify({ tool, action, summary, target, refused: said, elapsedMs }, null, 2)}\n`;
 }
 
 /**

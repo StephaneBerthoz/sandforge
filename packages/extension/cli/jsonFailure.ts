@@ -52,6 +52,7 @@
  */
 
 import { basename, extname } from 'node:path';
+import { withComeBack } from '../src/core/common/callStillRunning.js';
 import {
   NEVER_LEFT_WORDS,
   refusedOnTheWayIn,
@@ -113,7 +114,8 @@ export interface JsonFailure {
   /** The script, as the summaries of its runs name it: `sandforge-seed`. */
   tool: string;
   exitCode: number;
-  refused: { code: string; message: string };
+  /** `retryAt`: when the same line may go, of a refusal whose words name that date. */
+  refused: { code: string; message: string; retryAt?: string };
   /** The parts of {@link DoneBefore}, of a run that had written. */
   [part: string]: unknown;
 }
@@ -313,7 +315,10 @@ export function failureAnswer(
   return {
     tool: run.tool,
     exitCode: run.exitCode,
-    refused: { code, message: withoutRecordIds(message).replace(LOCAL_PATH, A_LOCAL_PATH) },
+    refused: withComeBack({
+      code,
+      message: withoutRecordIds(message).replace(LOCAL_PATH, A_LOCAL_PATH),
+    }),
     ...done,
   };
 }

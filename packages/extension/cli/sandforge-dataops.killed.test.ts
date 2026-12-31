@@ -305,7 +305,11 @@ describe('sandforge-dataops anonymize, killed outright and resumed', () => {
       stdout = '';
       expect(await run(...restore)).toBe(1);
       expect(stdout).toContain('RESTORE_CALL_UNDERWAY');
-      expect(stdout).toMatch(/200 Contact record\(s\): .*ask again from /);
+      const { refused } = JSON.parse(stdout) as { refused: Record<string, unknown> };
+      expect(refused).toMatchObject({ code: 'RESTORE_CALL_UNDERWAY' });
+      // The date its sentence gives a person, for a script to wait for.
+      expect(refused.message).toMatch(/200 Contact record\(s\): .*ask again from /);
+      expect(refused.message).toContain(`ask again from ${String(refused.retryAt)},`);
     }
     expect(update).toHaveBeenCalledTimes(2);
 

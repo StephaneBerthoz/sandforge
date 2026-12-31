@@ -16,6 +16,14 @@ describe('refusalsAnswered', () => {
     ]);
   });
 
+  it('gives when to come back, of a refusal that names it', () => {
+    const retryAt = '2026-12-29T11:17:57Z';
+    const code = 'RESTORE_CALL_UNDERWAY';
+    expect(refusalsAnswered(error({ code, retryAt }), wroteNone)).toEqual([
+      { code, message: 'Why.', retryAt },
+    ]);
+  });
+
   it('gives what else it was refused for, after the first', () => {
     const also = [{ code: 'EMAILS_NOT_ACCEPTED', message: 'Emails.' }, { code: 'NO_WORDS' }];
     expect(

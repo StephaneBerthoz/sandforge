@@ -2027,7 +2027,10 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         message: expect.stringMatching(
           /Nothing was restored\. 3 Task record\(s\): .*ask again from \S+, in about 9 minute\(s\)/,
         ),
+        retryAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/),
       });
+      const { message, retryAt } = last('dataops:error') as Record<string, unknown>;
+      expect(message).toContain(`ask again from ${String(retryAt)},`);
       expect(last('dataops:rollback:response')).toBeUndefined();
 
       // The org ran the call: what it sent is there, and is restored at once.
