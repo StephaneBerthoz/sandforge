@@ -8,13 +8,15 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { appendFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { logger } from '../../logger.js';
-import { nodeRunJournal } from './ForgeRunJournal.js';
+import { ForgeRunJournal, nodeRunJournal } from './ForgeRunJournal.js';
+import { nodeRunFile } from './ForgeRunStore.js';
 import { RunDraws } from './runMaskingKey.js';
 
 vi.mock('../../logger.js', () => ({
@@ -142,6 +144,42 @@ describe('the key a run makes names up with', () => {
     const draws = new RunDraws(folder());
     const [one, other] = [folder(), folder()].map((dir) => path.join(dir, 'uat.ndjson'));
     expect(draws.keyOf(one!)).not.toBe(draws.keyOf(other!));
+  });
+
+  it('left behind by a disk that will not delete it changes nothing of how its run ends', async () => {
+    const storage = folder();
+    const real = nodeRunJournal(storage);
+    const held = (file: string): boolean => /keys/.test(path.relative(storage, file));
+    const journals = new ForgeRunJournal({
+      storagePath: storage,
+      appendFile: (file, content) => appendFile(file, content),
+      readLines: (file) => real.linesAt(file),
+      mkdir: async (dir) => void mkdirSync(dir, { recursive: true }),
+      // As Windows answers of a file another program holds open.
+      rm: async (file) => {
+        if (held(file)) throw Object.assign(new Error(`EBUSY: ${file}`), { code: 'EBUSY' });
+        rmSync(file, { force: true });
+      },
+      listFiles: async (dir) => heldIn(dir),
+      openRunFile: (file) => nodeRunFile(file, { draws: new RunDraws(storage) }),
+    });
+    for (const id of ['run-1', 'run-2']) {
+      await journals.begin(id, 'tgt-org', new Date());
+      const store = journals.open(id);
+      store.maskingKey();
+      store.close();
+    }
+    await journals.leaveKeyToRetry('run-1', { forgeId: 'forge-1', status: 'partial' });
+
+    const retry = { forgeId: 'forge-2', status: 'success', retryOf: 'forge-1' };
+    await expect(journals.leaveKeyToRetry('run-2', retry)).resolves.toBeUndefined();
+    await expect(journals.stop('run-2', 'success', 'forge-2')).resolves.toBeUndefined();
+    await expect(journals.end('run-1')).resolves.toBeUndefined();
+    await expect(journals.dropKeysToRetry([])).resolves.toBeUndefined();
+
+    expect(existsSync(real.pathOf('run-1'))).toBe(false);
+    expect((await real.lastEnd('run-2'))?.status).toBe('success');
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/was not deleted \(EBUSY/));
   });
 
   it('stays while the run may be taken up, out of its journal, and goes once it ended or was let go', async () => {

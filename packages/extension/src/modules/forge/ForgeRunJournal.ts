@@ -20,8 +20,10 @@ import {
   type IdMapRow,
   type RunCheckpointTaken,
 } from '@sandforge/shared';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { fileLines } from '../../core/common/fileLines.js';
 import { readKept, sayUnknownLine, sayUnread, unreadWords } from '../../core/storage/unreadKept.js';
+import { logger } from '../../logger.js';
 import {
   FOUND_AFTER_STOP,
   FOUND_OWING_KEPT,
@@ -1162,9 +1164,23 @@ export class ForgeRunJournal {
     return this.draws.leftToRetryOf(fileSegment(forgeId));
   }
 
-  /** Let go of what the run of the journal at `journalPath` made things up with. */
+  /**
+   * Let go of what the run of the journal at `journalPath` made things up
+   * with. A file the disk will not delete, held open by another program say,
+   * is logged: it changes nothing of what the run did, nor of what it says.
+   */
   private async dropDraws(journalPath: string): Promise<void> {
-    for (const file of this.draws.pathsOf(journalPath)) await this.deps.rm(file);
+    for (const file of this.draws.pathsOf(journalPath)) await this.dropDrawn(file);
+  }
+
+  private async dropDrawn(file: string): Promise<void> {
+    try {
+      await this.deps.rm(file);
+    } catch (err: unknown) {
+      logger.warn(
+        `Forge: ${file}, which a run made names up with, was not deleted (${extractErrorMessage(err)}). Delete it by hand.`,
+      );
+    }
   }
 
   /**
@@ -1203,7 +1219,7 @@ export class ForgeRunJournal {
     );
     for (const name of await this.deps.listFiles(this.draws.dir)) {
       if (this.draws.isLeftToRetry(name) && !kept.has(name)) {
-        await this.deps.rm(path.join(this.draws.dir, name));
+        await this.dropDrawn(path.join(this.draws.dir, name));
       }
     }
   }
