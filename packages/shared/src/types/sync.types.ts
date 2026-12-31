@@ -25,6 +25,7 @@ import type {
   HeldInKeys,
   NamesInTexts,
   RunDeliverability,
+  ForgePicklistValuesChanged,
 } from './forge.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
 import type { LinkedWithoutField } from './clone.types.js';
@@ -246,6 +247,13 @@ export interface SyncAnonymizationReport {
    * the one of the first and last names beside it. Absent when there is none.
    */
   personObjects?: ApiName[];
+  /**
+   * The picklists the target requires that the run emptied, a gender or a
+   * country, with the value of the list its rows were given there, whatever
+   * they held, and how many. Its `reason` is `anonymized`. A row whose field
+   * the configuration writes itself is not among them.
+   */
+  picklistValuesChanged?: ForgePicklistValuesChanged[];
   /** The values replaced, in a run. Absent from a simulation, which writes none. */
   values?: number;
   /** The fingerprint of the salt the pseudonyms are drawn with (12 hex characters). */

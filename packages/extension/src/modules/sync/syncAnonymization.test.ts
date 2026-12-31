@@ -1700,6 +1700,31 @@ describe('syncAnonymizationLines', () => {
     );
   });
 
+  it('names each picklist the target requires that it emptied, with the value given and how many records', () => {
+    const lines = syncAnonymizationLines({
+      fields: { Contact: ['Gender__c'] },
+      picklistValuesChanged: [
+        {
+          objectApiName: 'Contact',
+          field: 'Gender__c',
+          reason: 'anonymized',
+          values: [],
+          rows: 12,
+          replacedBy: 'Not said',
+          replacement: 'first',
+          firstOf: 'record-type',
+        },
+      ],
+      saltFingerprint: 'a1b2c3d4e5f6',
+      saltSource: 'file',
+    });
+
+    expect(lines).toContain(
+      '  Contact.Gender__c on 12 rows: emptied by the anonymization, replaced by "Not said", the ' +
+        'first value its record type takes: the field is required and has no default there',
+    );
+  });
+
   it('names each unique field written as read, as a key a write may match on', () => {
     const lines = syncAnonymizationLines({
       fields: { Contact: ['Phone'] },

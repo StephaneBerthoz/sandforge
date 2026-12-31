@@ -419,7 +419,7 @@ describe('SyncOrchestrator, anonymizing the personal data it writes', () => {
     expect(written[0][0].Email).toBe('qa@example.com');
   });
 
-  it('gives a country picklist the org requires the first value of its list, and keeps the one a constant writes there', async () => {
+  it('gives a country picklist the org requires the first value of its list, which it names, and keeps the one a constant writes there', async () => {
     const required = targetWriteFieldsOf({
       name: 'Contact',
       fields: [
@@ -447,14 +447,31 @@ describe('SyncOrchestrator, anonymizing the personal data it writes', () => {
     };
     const run = async (fieldMappings: SyncObjectConfig['fieldMappings']) => {
       const { orchestrator, written } = over();
-      await orchestrator.execute(config({ objects: [objectConfig({ fieldMappings })] }));
-      return written[0][0].Home_Country__c;
+      const { anonymization } = await orchestrator.execute(
+        config({ objects: [objectConfig({ fieldMappings })] }),
+      );
+      return [written[0][0].Home_Country__c, anonymization?.picklistValuesChanged];
     };
 
-    expect(await run([])).toBe('Italy');
+    const given = [
+      {
+        objectApiName: 'Contact',
+        field: 'Home_Country__c',
+        reason: 'anonymized',
+        values: [],
+        rows: 1,
+        replacedBy: 'Italy',
+        replacement: 'first',
+      },
+    ];
+    expect(await run([])).toEqual(['Italy', given]);
+    expect((await over().orchestrator.simulate(config())).anonymization).toMatchObject({
+      picklistValuesChanged: given,
+    });
+    // What the configuration writes there itself is none of the anonymization's.
     expect(
       await run([{ sourceField: 'Spain', targetField: 'Home_Country__c', type: 'constant' }]),
-    ).toBe('Spain');
+    ).toEqual(['Spain', undefined]);
 
     // The value an earlier run gave the target's copy is no conflict of a later
     // one; another someone chose there is.

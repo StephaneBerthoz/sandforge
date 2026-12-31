@@ -259,30 +259,63 @@ describe('AutopilotExecutor — the picklist values a target does not take', () 
     );
   });
 
-  it('gives a required picklist the framework empties the first value of its list, whatever it held, and counts it nowhere as a value refused', async () => {
-    const { target, result } = await copy(
-      ['Case'],
-      new RestrictedLists({ 'Case.Level__c': ['High', 'Low'] }, ['Case.Level__c']),
-      {
-        Case: [
-          field('Subject'),
-          field('Level__c', 'picklist', list(['High', 'Low'], { nillable: false })),
-        ],
-      },
-      { ...rows(), Case: [{ ...rows()['Case'][0], Level__c: 'Low' }] },
-      {
-        anonymizer: {
-          anonymize: (records: Record<string, unknown>[]) => {
-            for (const record of records) record['Level__c'] = null;
-            return records;
-          },
-        } as unknown as SmartAnonymizer,
-      },
-    );
+  describe('in a required picklist the framework empties', () => {
+    const emptying = {
+      anonymizer: {
+        anonymize: (records: Record<string, unknown>[]) => {
+          for (const record of records) record['Level__c'] = null;
+          return records;
+        },
+      } as unknown as SmartAnonymizer,
+    };
+    /** Copy a case at `level`, emptied, into a target that lists High and Low and takes `takes`. */
+    const emptied = async (level: string, takes = ['High', 'Low']) => {
+      const { target, result } = await copy(
+        ['Case'],
+        new RestrictedLists({ 'Case.Level__c': takes }, ['Case.Level__c']),
+        {
+          Case: [
+            field('Subject'),
+            field('Level__c', 'picklist', list(['High', 'Low'], { nillable: false })),
+          ],
+        },
+        { ...rows(), Case: [{ ...rows()['Case'][0], Level__c: level }] },
+        emptying,
+      );
+      return { written: target.tables['Case'], outcome: result.objectOutcomes?.['Case'] };
+    };
+    const given = (replacedBy: string) => ({
+      objectApiName: 'Case',
+      field: 'Level__c',
+      reason: 'anonymized',
+      values: [],
+      rows: 1,
+      replacedBy,
+      replacement: 'first',
+    });
 
-    expect(target.tables['Case']).toMatchObject([{ Subject: 'Broken', Level__c: 'High' }]);
-    expect(result.objectOutcomes?.['Case']).toMatchObject({ written: 1, failed: 0 });
-    expect(result.objectOutcomes?.['Case']).not.toHaveProperty('picklistValuesChanged');
+    it('writes the first value of its list, whatever it held, and names it', async () => {
+      const { written, outcome } = await emptied('Low');
+
+      expect(written).toMatchObject([{ Subject: 'Broken', Level__c: 'High' }]);
+      expect(outcome).toMatchObject({ written: 1, failed: 0 });
+      expect(outcome?.picklistValuesChanged).toEqual([given('High')]);
+    });
+
+    it('names the one written when the target refuses the first, and no value the source did not hold', async () => {
+      const { written, outcome } = await emptied('High', ['Low']);
+
+      expect(written).toMatchObject([{ Subject: 'Broken', Level__c: 'Low' }]);
+      expect(outcome?.picklistValuesChanged).toMatchObject([given('Low')]);
+    });
+
+    it('names nothing for a record that held none', async () => {
+      const { written, outcome } = await emptied('');
+
+      expect(written).toBeUndefined();
+      expect(outcome).toMatchObject({ written: 0, failed: 1 });
+      expect(outcome).not.toHaveProperty('picklistValuesChanged');
+    });
   });
 
   it('refuses a record for a required field whose list holds nothing in the target, and says which', async () => {

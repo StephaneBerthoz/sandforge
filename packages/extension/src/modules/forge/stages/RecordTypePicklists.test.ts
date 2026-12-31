@@ -1317,6 +1317,19 @@ describe('describePicklistChange', () => {
         controllingField: 'Status__c',
       }),
     ).toBe('Reason__c on 2 rows: "Old" not allowed with the value of Status__c, left out');
+    // Emptied by the run itself: the value read is not said, nor called one the target refuses.
+    expect(
+      describePicklistChange({
+        ...base,
+        values: [],
+        reason: 'anonymized',
+        replacedBy: 'North',
+        replacement: 'first',
+        recordType: 'Retail',
+      }),
+    ).toBe(
+      'Status__c on 2 rows: emptied by the anonymization, replaced by "North", the first value record type Retail allows: the field is required and has no default there',
+    );
   });
 });
 

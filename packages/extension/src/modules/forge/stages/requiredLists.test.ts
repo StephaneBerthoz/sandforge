@@ -358,16 +358,29 @@ describe('a picklist the target requires and a run emptied', () => {
     held: Record<string, unknown>[],
     reads: ConstructorParameters<typeof RequiredLists>[0],
     type?: { id: string; developerName: string },
+    recordTypes = true,
   ) => {
     const records = held.map((record) => ({ ...record }));
     const emptied = emptiedSince(records, ['Country__c', 'Region__c']);
     for (const record of records) for (const key of Object.keys(record)) record[key] = null;
-    await new RequiredLists(reads).fillEmptied('Visit__c', records, emptied, () => type, [
-      REGION,
-      COUNTRY,
-    ]);
-    return records;
+    const changes = await new RequiredLists(reads).fillEmptied(
+      'Visit__c',
+      records,
+      emptied,
+      () => type,
+      [...(recordTypes ? [{ name: 'RecordTypeId' }] : []), REGION, COUNTRY],
+    );
+    return { records, changes: [...changes] };
   };
+  /** What a record is said to have been given in `field`. */
+  const given = (field: string, replacedBy: string, more: Partial<PicklistChange> = {}) => ({
+    field,
+    reason: 'anonymized',
+    values: [],
+    replacedBy,
+    replacement: 'first',
+    ...more,
+  });
 
   it('takes the first value the record type allows, one that goes with the list that controls it', async () => {
     const recordTypePicklists = vi.fn(taken);
@@ -379,15 +392,46 @@ describe('a picklist the target requires and a run emptied', () => {
         { recordTypePicklists },
         retail,
       ),
-    ).toEqual([{ Region__c: 'Galicia', country__c: 'Spain', Name: null }]);
+    ).toEqual({
+      records: [{ Region__c: 'Galicia', country__c: 'Spain', Name: null }],
+      changes: [
+        [
+          0,
+          [
+            given('country__c', 'Spain', { recordType: 'Retail' }),
+            given('Region__c', 'Galicia', { recordType: 'Retail' }),
+          ],
+        ],
+      ],
+    });
     expect(recordTypePicklists).toHaveBeenCalledExactlyOnceWith('Visit__c', RETAIL);
   });
 
   it('takes the first of its list where the target does not say, whatever the value read', async () => {
-    expect(await filled([{ Country__c: 'France' }, { Country__c: 'Spain' }], {})).toEqual([
-      { Country__c: 'France' },
-      { Country__c: 'France' },
+    expect(await filled([{ Country__c: 'France' }, { Country__c: 'Spain' }], {})).toEqual({
+      records: [{ Country__c: 'France' }, { Country__c: 'France' }],
+      changes: [
+        [0, [given('Country__c', 'France')]],
+        [1, [given('Country__c', 'France')]],
+      ],
+    });
+  });
+
+  it('is said the first of the type the target gives a record that names none, and of the list of an object without any', async () => {
+    const changesOf = async (recordTypes: boolean) =>
+      (
+        await filled(
+          [{ Country__c: 'France' }],
+          { recordTypePicklists: taken },
+          undefined,
+          recordTypes,
+        )
+      ).changes;
+
+    expect(await changesOf(true)).toEqual([
+      [0, [given('Country__c', 'Spain', { firstOf: 'record-type' })]],
     ]);
+    expect(await changesOf(false)).toEqual([[0, [given('Country__c', 'Spain')]]]);
   });
 
   it('is left empty when it held nothing before, and asks the target nothing for it', async () => {
@@ -395,7 +439,7 @@ describe('a picklist the target requires and a run emptied', () => {
 
     expect(
       await filled([{ Country__c: null }, { Country__c: '' }, {}], { recordTypePicklists }),
-    ).toEqual([{ Country__c: null }, { Country__c: null }, {}]);
+    ).toEqual({ records: [{ Country__c: null }, { Country__c: null }, {}], changes: [] });
     expect(recordTypePicklists).not.toHaveBeenCalled();
   });
 });

@@ -120,6 +120,31 @@ describe('ForgePicklistsResult', () => {
     );
   });
 
+  it('says of a field the anonymization emptied what the rows were given, and not that the target lacks its values', () => {
+    render(
+      <ForgePicklistsResult
+        changes={[
+          {
+            objectApiName: 'Contact',
+            field: 'Gender__c',
+            reason: 'anonymized',
+            values: [],
+            rows: 2,
+            recordType: 'Retail',
+            replacedBy: 'Not said',
+            replacement: 'first',
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-results-picklists').textContent).toBe(
+      'Picklist values not written as read' +
+        'Contact.Gender__c — 2 rows: emptied by the anonymization, replaced by Not said, the ' +
+        'first value record type Retail allows: the field is required and has no default there',
+    );
+  });
+
   it('says of a plan what its run will do, and counts what reaches a person without saying it', () => {
     render(
       <ForgePicklistsResult

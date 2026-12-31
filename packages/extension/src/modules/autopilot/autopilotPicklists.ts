@@ -15,7 +15,9 @@
  * it goes in with takes (`requiredLists.ts`), or the first of its list on an
  * object without any: left out, it cost the record and what hangs from it. One
  * the describe and the record type let through and the target refuses all the
- * same goes again without it, or, in such a field, with that first value.
+ * same goes again without it, or, in such a field, with that first value. One
+ * the run's anonymization emptied takes that value too, and is counted with
+ * them, as emptied by the run.
  */
 
 import { isCopiedByThePlatform, type ForgePicklistValuesChanged } from '@sandforge/shared';
@@ -144,6 +146,8 @@ export class AutopilotPicklists {
   private readonly lists: RequiredLists;
   private readonly tally = new PicklistChangeTally();
   private readonly changes = new WeakMap<Record<string, unknown>, PicklistChange[]>();
+  /** What each record was given in the required picklists the anonymization emptied, by its id. */
+  private readonly inEmptied = new Map<string, PicklistChange[]>();
   /** What each record sent again went without, or was given, for a refusal. */
   private readonly given = new WeakMap<Record<string, unknown>, LeftOut[]>();
   private readonly unread: Array<{ objectApiName: string; why: string }> = [];
@@ -286,6 +290,7 @@ export class AutopilotPicklists {
    * picklists it emptied that the target requires: the first its record type
    * takes, the same for every record of the type (`requiredLists.ts`). Left
    * empty, a gender or a country cost the record, and what hangs from it.
+   * {@link wrote} counts what each was given.
    */
   async anonymizedWith(
     objectApiName: string,
@@ -299,13 +304,20 @@ export class AutopilotPicklists {
     );
     const emptied = emptiedSince(records, required);
     anonymize();
-    await this.lists.fillEmptied(
+    const given = await this.lists.fillEmptied(
       objectApiName,
       records,
       emptied,
       this.typesOf(objectApiName, (index) => records[index][RECORD_TYPE], recordTypeMappings),
       sets?.fields ?? [],
     );
+    for (const [index, changes] of given) this.inEmptied.set(String(records[index]['Id']), changes);
+  }
+
+  /** What a record still holds of the values given in the picklists the anonymization emptied. */
+  private givenInEmptied(record: Record<string, unknown>): PicklistChange[] {
+    const given = this.inEmptied.get(String(record['Id'])) ?? [];
+    return given.filter(({ field, replacedBy }) => record[field] === replacedBy);
   }
 
   /** The target's type each record goes in with, by its place: the source's mapped, or the one it is given. */
@@ -347,7 +359,8 @@ export class AutopilotPicklists {
 
   /** Count what was changed of a record the target took. */
   wrote(objectApiName: string, record: Record<string, unknown>): void {
-    this.tally.add(objectApiName, this.changesOf(record));
+    this.tally.add(objectApiName, [...this.changesOf(record), ...this.givenInEmptied(record)]);
+    this.inEmptied.delete(String(record['Id']));
   }
 
   /**
@@ -454,6 +467,7 @@ export class AutopilotPicklists {
     sets: TargetFieldSets | undefined,
   ): Promise<void> {
     const changes = [...this.changesOf(record)];
+    const inEmptied = this.givenInEmptied(record);
     const recordType =
       this.recordTypeNames.get(String(record[RECORD_TYPE])) ??
       (await this.givenTypeOf(objectApiName))?.developerName ??
@@ -464,7 +478,9 @@ export class AutopilotPicklists {
       const before = changes.findIndex(
         (change) => change.field === field && change.replacement === 'first',
       );
-      const [first] = before < 0 ? [] : changes.splice(before, 1);
+      // Of a value the run gave itself, the source's record held none of it.
+      const [first] =
+        before < 0 ? inEmptied.filter((given) => given.field === field) : changes.splice(before, 1);
       // The describe lists it: what refused it is the record type the record
       // goes in with, whose answer let it through.
       changes.push({

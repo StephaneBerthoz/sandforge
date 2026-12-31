@@ -292,6 +292,7 @@ export class RequiredLists {
    * @param emptied - The fields so emptied of each record, by its place ({@link emptiedSince}).
    * @param typeOf - The type a record goes in with, by its place; none known,
    *   the one the target gives a record that names none.
+   * @returns The values given, by the place of the record, for the results to name.
    */
   async fillEmptied(
     objectApiName: string,
@@ -299,20 +300,26 @@ export class RequiredLists {
     emptied: (index: number) => readonly string[],
     typeOf: (index: number) => TypeOfARecord | undefined | Promise<TypeOfARecord | undefined>,
     fields: readonly ListedField[],
-  ): Promise<void> {
-    const sent = new Map<number, { fields: readonly string[]; as: Record<string, unknown> }>();
+  ): Promise<Map<number, PicklistChange[]>> {
+    const sent = new Map<
+      number,
+      { fields: readonly string[]; as: Record<string, unknown>; type: TypeOfARecord | undefined }
+    >();
     for (const [index, record] of records.entries()) {
       const empty = emptied(index);
       if (empty.length === 0) continue;
-      const id = (await typeOf(index))?.id;
-      sent.set(index, { fields: empty, as: { ...record, [RECORD_TYPE]: id } });
+      const type = await typeOf(index);
+      sent.set(index, { fields: empty, as: { ...record, [RECORD_TYPE]: type?.id }, type });
     }
     await this.readFor(
       objectApiName,
       [...sent.values()].map(({ as }) => as),
       fields,
     );
-    for (const [index, { fields: empty, as }] of sent) {
+    const typed = !!this.describedOf(objectApiName, RECORD_TYPE);
+    const given = new Map<number, PicklistChange[]>();
+    for (const [index, { fields: empty, as, type }] of sent) {
+      const changes: PicklistChange[] = [];
       // The one that controls a list before it: which values go with its own.
       const filled = new Set<string>();
       const fill = (field: string): void => {
@@ -325,9 +332,23 @@ export class RequiredLists {
         if (!first) return;
         as[field] = first.value;
         records[index][field] = first.value;
+        changes.push({
+          field,
+          reason: 'anonymized',
+          values: [],
+          replacedBy: first.value,
+          replacement: 'first',
+          ...(typed && first.firstOf === 'record-type'
+            ? type
+              ? { recordType: type.developerName }
+              : { firstOf: first.firstOf }
+            : {}),
+        });
       };
       for (const field of empty) fill(field);
+      if (changes.length > 0) given.set(index, changes);
     }
+    return given;
   }
 
   /** Read what the record types of `payloads` take, each once. */

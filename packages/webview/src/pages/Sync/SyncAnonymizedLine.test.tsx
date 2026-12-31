@@ -40,6 +40,34 @@ describe('SyncAnonymizedLine', () => {
     expect(said).not.toContain('replaced');
   });
 
+  it('names the picklists the target requires that it emptied, with the value each record was given', () => {
+    render(
+      <SyncAnonymizedLine
+        report={{
+          ...REPORT,
+          picklistValuesChanged: [
+            {
+              objectApiName: 'Contact',
+              field: 'Gender__c',
+              reason: 'anonymized',
+              values: [],
+              rows: 12,
+              replacedBy: 'Not said',
+              replacement: 'first',
+              firstOf: 'record-type',
+            },
+          ],
+        }}
+        testId="line"
+      />,
+    );
+
+    expect(screen.getByTestId('line').textContent).toContain(
+      'Contact.Gender__c — 12 rows: emptied by the anonymization, replaced by Not said, the ' +
+        'first value its record type takes: the field is required and has no default there',
+    );
+  });
+
   it('says a salt drawn for the run alone, the match field written as read, and a classification unread', () => {
     render(
       <SyncAnonymizedLine

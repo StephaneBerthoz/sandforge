@@ -7,9 +7,11 @@
  * from it, where a clone wrote it: it takes the first value its record type
  * allows, the same for every record of the type, which says nothing of whom it
  * is about (`requiredLists.ts`). Given before a bidirectional run compares the
- * rows with the target's: an earlier run wrote that value there.
+ * rows with the target's: an earlier run wrote that value there. The run's
+ * results name the field, how many rows and the value given.
  */
 
+import type { PicklistChange } from '../forge/stages/RecordTypePicklists.js';
 import type { RequiredLists, TypeOfARecord } from '../forge/stages/requiredLists.js';
 import type { SyncRecordTypes } from './syncRecordTypes.js';
 import { listedFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
@@ -27,7 +29,11 @@ export interface EmptiedLists {
   readonly recordTypes?: () => Promise<Pick<SyncRecordTypes, 'mappings'> | undefined>;
 }
 
-/** Give each row a value in the required picklists the anonymization emptied. */
+/**
+ * Give each row a value in the required picklists the anonymization emptied.
+ *
+ * @returns What each row was given, by its place.
+ */
 export async function fillEmptiedLists({
   objectApiName,
   rows,
@@ -35,8 +41,8 @@ export async function fillEmptiedLists({
   target,
   lists,
   recordTypes,
-}: EmptiedLists): Promise<void> {
-  if (!target?.requiredLists) return;
+}: EmptiedLists): Promise<Map<number, PicklistChange[]>> {
+  if (!target?.requiredLists) return new Map();
   const typeOf = async (index: number): Promise<TypeOfARecord | undefined> => {
     const read = rows[index]['RecordTypeId'];
     if (typeof read !== 'string' || read === '') return undefined;
@@ -46,5 +52,18 @@ export async function fillEmptiedLists({
     );
     return mapped && { id: mapped.targetId, developerName: mapped.developerName };
   };
-  await lists.fillEmptied(objectApiName, rows, emptied, typeOf, listedFieldsOf(target));
+  return lists.fillEmptied(objectApiName, rows, emptied, typeOf, listedFieldsOf(target));
+}
+
+/**
+ * Of the values given, those each row still holds once the configuration's
+ * transforms and add-ons went over it: what they write there is its own.
+ */
+export function givenStillHeld(
+  given: ReadonlyMap<number, readonly PicklistChange[]>,
+  rows: readonly Readonly<Record<string, unknown>>[],
+): PicklistChange[][] {
+  return [...given].map(([index, changes]) =>
+    changes.filter(({ field, replacedBy }) => rows[index]?.[field] === replacedBy),
+  );
 }

@@ -256,7 +256,7 @@ import {
 import { describeSettledPrices } from '../forge/stages/PriceCurrencies.js';
 import type { RefusalReads } from '../forge/stages/refusalReads.js';
 import { emptiedSince, RequiredLists } from '../forge/stages/requiredLists.js';
-import { fillEmptiedLists } from './emptiedLists.js';
+import { fillEmptiedLists, givenStillHeld } from './emptiedLists.js';
 import { valuesNotListed } from './valuesNotListed.js';
 import {
   contactPointsOfResult,
@@ -7754,6 +7754,8 @@ export class SyncOrchestrator {
     // pseudonyms an earlier run wrote.
     /** Per row, its texts that may say a name the source did not give: see `textsLeftOut`. */
     let unsure: ReadonlyArray<ReadonlySet<string> | undefined> | undefined;
+    /** Per row, the values given in the required picklists the anonymization emptied. */
+    let given: Awaited<ReturnType<typeof fillEmptiedLists>> = new Map();
     if (anonymizer) {
       const target = this.deps.describeTargetFields
         ? await this.deps.describeTargetFields(objectConfig.objectApiName).catch(() => null)
@@ -7767,7 +7769,7 @@ export class SyncOrchestrator {
         mapped,
         sourceRecords,
       );
-      await fillEmptiedLists({
+      given = await fillEmptiedLists({
         objectApiName: objectConfig.objectApiName,
         rows: mapped,
         emptied,
@@ -7791,6 +7793,7 @@ export class SyncOrchestrator {
         ? withoutWhatThePlatformFills(objectConfig.objectApiName, withAddOns)
         : withAddOns;
     });
+    anonymizer?.noteGiven(objectConfig.objectApiName, givenStillHeld(given, recordsWithAddOns));
 
     let conflicts: ConflictRecord[] = [];
     let finalRecords = recordsWithAddOns;

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RecordTypePicklists } from '../../core/metadata/recordTypePicklists.js';
+import type { PicklistChange } from '../forge/stages/RecordTypePicklists.js';
 import { emptiedSince, RequiredLists } from '../forge/stages/requiredLists.js';
 import { fillEmptiedLists, type EmptiedLists } from './emptiedLists.js';
 
@@ -13,6 +14,7 @@ const target = {
   requiredLists: new Map([
     [COUNTRY, { name: COUNTRY, picklistValues: ['France', 'Spain', 'Italy'] }],
   ]),
+  fields: [{ name: 'RecordTypeId' }] as never,
 };
 
 describe('fillEmptiedLists', () => {
@@ -20,7 +22,11 @@ describe('fillEmptiedLists', () => {
   const countriesOf = async (
     types: Array<string | null>,
     over: Partial<EmptiedLists> = {},
-  ): Promise<{ countries: unknown[]; asked: Array<string | undefined> }> => {
+  ): Promise<{
+    countries: unknown[];
+    asked: Array<string | undefined>;
+    said: Array<PicklistChange | undefined>;
+  }> => {
     const asked: Array<string | undefined> = [];
     const rows: Record<string, unknown>[] = types.map((RecordTypeId) => ({
       RecordTypeId,
@@ -28,7 +34,7 @@ describe('fillEmptiedLists', () => {
     }));
     const emptied = emptiedSince(rows, target.requiredLists.keys());
     for (const row of rows) row[COUNTRY] = null;
-    await fillEmptiedLists({
+    const given = await fillEmptiedLists({
       objectApiName: 'Contact',
       rows,
       emptied,
@@ -48,13 +54,30 @@ describe('fillEmptiedLists', () => {
       }),
       ...over,
     });
-    return { countries: rows.map((row) => row[COUNTRY]), asked };
+    return {
+      countries: rows.map((row) => row[COUNTRY]),
+      asked,
+      said: rows.map((_row, index) => given.get(index)?.[0]),
+    };
   };
 
   it('gives the first value the type of the target takes, and that of its default type to a row that names none', async () => {
+    const said = (replacedBy: string, more: Partial<PicklistChange>) => ({
+      field: COUNTRY,
+      reason: 'anonymized',
+      values: [],
+      replacedBy,
+      replacement: 'first',
+      ...more,
+    });
     expect(await countriesOf([TYPE.source, TYPE.source.slice(0, 15), null])).toEqual({
       countries: ['Italy', 'Italy', 'Spain'],
       asked: [TYPE.target, undefined],
+      said: [
+        said('Italy', { recordType: 'Retail' }),
+        said('Italy', { recordType: 'Retail' }),
+        said('Spain', { firstOf: 'record-type' }),
+      ],
     });
   });
 
@@ -72,6 +95,7 @@ describe('fillEmptiedLists', () => {
     expect(await countriesOf([TYPE.source], { target: null })).toEqual({
       countries: [null],
       asked: [],
+      said: [undefined],
     });
   });
 });

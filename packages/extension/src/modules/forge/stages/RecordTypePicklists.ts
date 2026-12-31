@@ -22,6 +22,7 @@
 
 import type {
   ForgeFirstOf,
+  ForgePicklistChangeReason,
   ForgePicklistRefusal,
   ForgePicklistReplacement,
   ForgePicklistValuesChanged,
@@ -164,7 +165,7 @@ export interface PicklistChange {
   /** The field, by the name it is written under. */
   readonly field: string;
   /** Why the target would refuse the values. */
-  readonly reason: ForgePicklistRefusal;
+  readonly reason: ForgePicklistChangeReason;
   /** The values read that it would refuse. */
   readonly values: readonly string[];
   /** The record type the row goes in with, when its values were read. */
@@ -939,11 +940,13 @@ export function describePicklistChange(change: ForgePicklistValuesChanged): stri
       ? change.values.map((value) => `"${value}"`).join(', ')
       : 'an address or a phone number, not shown here,';
   const why =
-    change.reason === 'not-in-target'
-      ? 'not a value of the field in the target'
-      : change.reason === 'record-type'
-        ? `not allowed for record type ${change.recordType ?? ''}`
-        : `not allowed with the value of ${change.controllingField ?? 'its controlling field'}`;
+    change.reason === 'anonymized'
+      ? 'emptied by the anonymization'
+      : change.reason === 'not-in-target'
+        ? `${values} not a value of the field in the target`
+        : change.reason === 'record-type'
+          ? `${values} not allowed for record type ${change.recordType ?? ''}`
+          : `${values} not allowed with the value of ${change.controllingField ?? 'its controlling field'}`;
   const outcome =
     change.replacedBy === undefined
       ? change.keptInTarget
@@ -961,7 +964,7 @@ export function describePicklistChange(change: ForgePicklistValuesChanged): stri
         : change.replacement === 'decision'
           ? `replaced by "${change.replacedBy}", the default you chose for the field`
           : `replaced by "${change.replacedBy}", the default of record type ${change.recordType ?? ''}`;
-  return `${change.field} on ${rows}: ${values} ${why}, ${outcome}`;
+  return `${change.field} on ${rows}: ${why}, ${outcome}`;
 }
 
 /**

@@ -6,6 +6,7 @@ import { ValuesLeftPart } from '../../components/ui/ValuesLeftPart';
 import { useSayRefusal } from '../../hooks/useRefusalText';
 import { formatNumber } from '../../utils/formatters';
 import { PersonObjectsLine } from '../shared/PersonObjectsLine';
+import { PicklistChangeLine, picklistChangeKey } from '../shared/PicklistChangeLine';
 
 /** Props for {@link SyncAnonymizedLine}. */
 export interface SyncAnonymizedLineProps {
@@ -26,12 +27,13 @@ export interface SyncAnonymizedLineProps {
  * that is personal or a text that holds personal data, the External IDs
  * anonymized, which a later write may match on, the opt-outs written as read,
  * the objects whose Name it replaces as a person's,
+ * the picklists the target requires that it emptied, with the value given there,
  * how many people and companies
  * of the source its texts were read for, what a delta run's next one does of
  * the texts not written for a name that could not be read, the objects whose
  * classification was not read, and what the field history and the feed of the
  * records it wrote over still hold of the fields it replaced. Names of fields
- * and counts alone: no value.
+ * and counts alone: no value read.
  *
  * An object no row of which reached the anonymization — a delta read that
  * found nothing changed — had none of its fields looked at: said as such,
@@ -131,6 +133,11 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
         testId="sync-person-objects"
         className="text-text-secondary"
       />
+      {report.picklistValuesChanged?.map((change) => (
+        <p key={picklistChangeKey(change)} className="text-text-secondary">
+          <PicklistChangeLine change={change} />
+        </p>
+      ))}
       {report.namesInTexts && (
         <div className="flex flex-col gap-0.5 text-text-secondary">
           <NamesInTextsLines report={report.namesInTexts} simulation={simulated} />

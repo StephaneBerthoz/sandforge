@@ -3545,6 +3545,13 @@ export interface ForgeWrittenWithoutFields {
 export type ForgePicklistRefusal = 'not-in-target' | 'record-type' | 'controlling-value';
 
 /**
+ * Why a run did not write a picklist as it read it: the target refuses the
+ * value, or the run's own anonymization emptied a field the target requires,
+ * whose rows were given a value of its list, no made-up one being on it.
+ */
+export type ForgePicklistChangeReason = ForgePicklistRefusal | 'anonymized';
+
+/**
  * How what stands in the place of a picklist value refused was chosen:
  * `default`, the record type's default for the field; `decision`, the value the
  * user gives the field where a row leaves it empty; `first`, the first value
@@ -3562,9 +3569,9 @@ export interface ForgePicklistValuesChanged {
   objectApiName: string;
   /** API name of the field. */
   field: string;
-  /** Why the target would have refused them. */
-  reason: ForgePicklistRefusal;
-  /** The values read that it would have refused, each once. */
+  /** Why the target would have refused them, or that the run emptied the field. */
+  reason: ForgePicklistChangeReason;
+  /** The values read that it would have refused, each once; none for `anonymized`. */
   values: string[];
   /** The rows that carried one of them. */
   rows: number;

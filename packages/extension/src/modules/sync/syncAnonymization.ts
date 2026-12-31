@@ -128,6 +128,11 @@ import { namesInTextsLines } from '../dataops/namesInTexts.js';
 import { ForgeAnonymizer } from '../forge/ForgeAnonymizer.js';
 import { numberRoomOf } from '../forge/describeBounds.js';
 import {
+  PicklistChangeTally,
+  describePicklistChange,
+  type PicklistChange,
+} from '../forge/stages/RecordTypePicklists.js';
+import {
   DeterministicPseudonymizer,
   type PseudonymGenerator,
 } from '../frozendataset/DeterministicPseudonymizer.js';
@@ -900,6 +905,8 @@ export class SyncRunAnonymizer {
   private matchedBefore: ReadonlyMap<string, ReadonlySet<string>> = new Map();
   /** The texts left out of the write, by object: see {@link noteTextsLeft}. */
   private readonly textsLeft = new Map<string, number>();
+  /** What its rows were given in the required picklists it emptied: see {@link noteGiven}. */
+  private readonly given = new PicklistChangeTally();
   /** By object and field, the records whose text left as read holds personal data. */
   private readonly heldInKeys = new Map<string, Map<string, number>>();
   /** By object, the fields its selection chose that no row carries: see {@link noteLeftOut}. */
@@ -1080,6 +1087,14 @@ export class SyncRunAnonymizer {
    */
   noteTextsLeft(objectApiName: string, left: number): void {
     if (left > 0) this.textsLeft.set(objectApiName, left);
+  }
+
+  /**
+   * Note the values given in the picklists the target requires that the run
+   * emptied (`fillEmptiedLists`), per row: said with the run.
+   */
+  noteGiven(objectApiName: string, given: readonly PicklistChange[][]): void {
+    for (const changes of given) this.given.add(objectApiName, changes);
   }
 
   /** The fields of an object the run gives values of its own, once its rows went through. */
@@ -1416,6 +1431,7 @@ export class SyncRunAnonymizer {
       ...(Object.keys(externalIds).length > 0 ? { externalIds } : {}),
       ...(Object.keys(optOuts).length > 0 ? { optOuts } : {}),
       ...(personObjects.length > 0 ? { personObjects: personObjects.sort() } : {}),
+      ...(this.given.size > 0 ? { picklistValuesChanged: this.given.list() } : {}),
       ...(Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
       ...(namesInTexts
         ? {
@@ -1446,7 +1462,8 @@ const SALT_SOURCE_WORDS: Readonly<Record<SyncSaltSource, string>> = {
 /**
  * What a run says of its anonymization, as the command line prints it: the
  * fields per object, the objects that had no row to write, the match fields
- * and the keys written as read (`keysAsReadLines`), the opt-outs, the salt, and the objects whose
+ * and the keys written as read (`keysAsReadLines`), the opt-outs, the values given in the
+ * picklists the target requires that it emptied, the salt, and the objects whose
  * classification was not read; the short texts read for the personal data they hold, and what that
  * reading does not recognize. Names and counts alone.
  */
@@ -1508,6 +1525,9 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
   );
   lines.push(...choicesLeftLine(choices).map((line) => `  ${line}`));
   lines.push(...peopleByTheirFieldsLine(report.personObjects ?? []).map((line) => `  ${line}`));
+  for (const change of report.picklistValuesChanged ?? []) {
+    lines.push(`  ${change.objectApiName}.${describePicklistChange(change)}`);
+  }
   if (report.classificationUnread && report.classificationUnread.length > 0) {
     const unread = report.classificationUnread.map((objectApiName) => ({
       objectApiName,
