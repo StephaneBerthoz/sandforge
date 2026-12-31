@@ -225,4 +225,5 @@ const TITLE_AFTER =
 export const isTitleAfter = (after: string): boolean => TITLE_AFTER.test(after);
 
 /** Whether a word, folded, may be such a title. */
-export const mayBeATitleAfter = (word: string): boolean => /^(?:bey|hanim|efendi)$/.test(word);
+export const mayBeATitleAfter = (word: string): boolean => AFTER_A_NAME.has(word);
+const AFTER_A_NAME: ReadonlySet<string> = new Set(['bey', 'hanim', 'efendi']);

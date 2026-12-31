@@ -134,6 +134,9 @@ export class LastNamesOfTheRun {
   private readonly byName = new Map<string, LastName>();
   private readonly byPart = new Map<string, LastName>();
 
+  /** How many words the longest of several has, by its first one: after a civility, no more are read. */
+  private readonly longest = new Map<string, number>();
+
   /** Those of anyone by their first letters, for one its field cut. */
   private readonly byLetters = new NamesByTheirLetters(this.byName);
 
@@ -167,17 +170,26 @@ export class LastNamesOfTheRun {
     const last = words.join(' ');
     const one: LastName = {
       last,
-      get written() {
-        return typeof written === 'function' ? written() : written;
-      },
+      written: typeof written === 'function' ? null : written,
       ...(titled || isNoOnesName(words) ? { titled: true } : {}),
       ...(initials === '' ? {} : { initials }),
       ...(spelled.length === 0 ? {} : { spelled }),
     };
+    if (typeof written === 'function') Object.defineProperty(one, 'written', { get: written });
     if (id !== undefined) this.addTo(id, one);
     this.takeLogin(one);
-    for (const each of [last, ...spelled]) if (!this.byName.has(each)) this.byName.set(each, one);
+    this.takeName(last, one);
+    for (const each of spelled) this.takeName(each, one);
     for (const part of partsOf(words)) if (!this.byPart.has(part)) this.byPart.set(part, one);
+  }
+
+  private takeName(name: string, one: LastName): void {
+    if (this.byName.has(name)) return;
+    this.byName.set(name, one);
+    if (!name.includes(' ')) return;
+    const words = name.split(' ');
+    const { length } = words;
+    if (length > (this.longest.get(words[0]) ?? 1)) this.longest.set(words[0], length);
   }
 
   /** Take someone as a login may name them, by the initial of a first name of theirs and their last name. */
@@ -247,7 +259,8 @@ export class LastNamesOfTheRun {
       'titled',
     );
     if (theirs) return theirs;
-    for (let length = Math.min(MOST_WORDS, read.count - at); length > 0; length--) {
+    const most = this.longest.get(read.words[at]) ?? 1;
+    for (let length = Math.min(most, read.count - at); length > 0; length--) {
       const name = read.name(at, length);
       if (name === undefined) continue;
       const found = this.heldAt(read, at, length, name);
@@ -436,9 +449,9 @@ export function lastNameAloneAt(
   about: LastNamesLooked,
   accepts: Accepts,
 ): LastNameFound | undefined {
-  if (about.size === 0 || read.isCutBefore(at)) return undefined;
+  if (about.size === 0) return undefined;
   const isTheirs = (there: LastNameThere, { titled, initials = '' }: LastName): boolean => {
-    if (titled) return false;
+    if (titled || read.isCutBefore(at)) return false;
     // "J. Young signs": beside their initial, the word is their name, whatever it says elsewhere.
     const { text, start, end } = there;
     const isSigned = initialBeside(text, start, end, initials) !== undefined;
@@ -458,11 +471,10 @@ export function lastNameAgainAt(
   at: number,
   named: LastNamesLooked,
 ): LastNameFound | undefined {
-  if (named.size === 0 || read.isCutBefore(at)) return undefined;
+  if (named.size === 0) return undefined;
   return longestAt(read, at, named, (there, { titled }) => {
-    if (titled || there.words.some((word) => readsAs(word) !== 'name' && !isAParticle(word))) {
-      return false;
-    }
+    if (titled || read.isCutBefore(at)) return false;
+    if (there.words.some((word) => readsAs(word) !== 'name' && !isAParticle(word))) return false;
     // Joined by a hyphen, another name; and "Martin" is a first name of anyone else.
     const { text, start, end, words } = there;
     if (text.charAt(start - 1) === '-' || text.charAt(end) === '-') return false;

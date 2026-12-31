@@ -68,6 +68,9 @@ const BEFORE_THE_REST = setOf('o d l dell dall sant mac mc fitz ben bin abu ibn'
 /** The fewest letters of a last name looked for with its words run together. */
 const FEWEST_TOGETHER = 5;
 
+/** Most last names: one word, no capital within it. */
+const IN_ONE_WAY = /^\p{Lu}?\p{Ll}+$/u;
+
 /**
  * The same last name as others spell it, each by its words, folded: its words
  * run together where the record parts them, "ORourke", "Macgiolla"; and parted
@@ -82,6 +85,7 @@ export function spellingsOf(
   last: string,
   wordsOf: (name: string) => string[],
 ): ReadonlyArray<readonly string[]> {
+  if (IN_ONE_WAY.test(last)) return [];
   const words = wordsOf(last);
   if (words.length > 1) {
     const together = words.join('');

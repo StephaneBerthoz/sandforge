@@ -39,12 +39,16 @@ function holds(names: ByFirstWord, words: readonly string[]): boolean {
 /** Whom a text named, told from the others: a first name is no last name, though of the same words. */
 const whomOf = ({ words, last }: NamedInText): string => `${last ? '|' : ''}${words.join(' ')}`;
 
+const NO_ONE: ByFirstWord = new Map();
+const NO_LAST: LastNamesLooked = new Map();
+
 /** Whom a text has named so far, as the rest of it is read for them. */
 export class NamedSoFar {
-  private readonly known = new Set<string>();
-  private readonly firstsOfTheirs = new Map<string, NamedInText[]>();
-  private readonly firstsOfOthers = new Map<string, NamedInText[]>();
-  private readonly looked: LastNamesSoFar = new Map();
+  // Of most texts, no one: nothing is made for them.
+  private known?: Set<string>;
+  private firstsOfTheirs?: Map<string, NamedInText[]>;
+  private firstsOfOthers?: Map<string, NamedInText[]>;
+  private looked?: LastNamesSoFar;
   private taken = 0;
 
   /**
@@ -61,23 +65,23 @@ export class NamedSoFar {
 
   /** Whether the text named no one yet. */
   get isEmpty(): boolean {
-    return this.known.size === 0;
+    return this.known === undefined;
   }
 
   /** The first names it named of the people its record is about, those of others, and the last names. */
   get theirs(): ByFirstWord {
-    return this.firstsOfTheirs;
+    return this.firstsOfTheirs ?? NO_ONE;
   }
   get others(): ByFirstWord {
-    return this.firstsOfOthers;
+    return this.firstsOfOthers ?? NO_ONE;
   }
   get lasts(): LastNamesLooked {
-    return this.looked;
+    return this.looked ?? NO_LAST;
   }
 
   /** Note that the text names someone. */
   add(whom: NamedInText): void {
-    if (this.known.has(whomOf(whom))) return;
+    if (this.known?.has(whomOf(whom))) return;
     this.named.push(whom);
     this.takeNew();
   }
@@ -88,11 +92,12 @@ export class NamedSoFar {
     for (; this.taken < this.named.length; this.taken++) {
       const one = this.named[this.taken];
       const key = whomOf(one);
-      if (this.known.has(key)) continue;
-      this.known.add(key);
+      if (this.known?.has(key)) continue;
+      (this.known ??= new Set()).add(key);
       if (one.last) lasts.push({ last: one.words.join(' '), written: one.written });
-      else put(holds(this.called, one.words) ? this.firstsOfTheirs : this.firstsOfOthers, one);
+      else if (holds(this.called, one.words)) put((this.firstsOfTheirs ??= new Map()), one);
+      else put((this.firstsOfOthers ??= new Map()), one);
     }
-    if (lasts.length > 0) lookedUp(lasts, this.looked);
+    if (lasts.length > 0) lookedUp(lasts, (this.looked ??= new Map()));
   }
 }

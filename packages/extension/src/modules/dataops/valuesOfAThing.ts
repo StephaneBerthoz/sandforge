@@ -37,6 +37,7 @@ export function isAThing(name: string): boolean {
 type LookedFor = ReadonlyMap<KnownValue, KnownValue>;
 const read = new WeakMap<readonly KnownValue[], LookedFor>();
 const readAlone = new WeakMap<readonly KnownValue[], LookedFor>();
+const NONE: LookedFor = new Map();
 
 /**
  * The values of a record that are looked for by themselves, each as a text is
@@ -50,6 +51,7 @@ export function lookedForAlone<V extends KnownValue>(
   values: readonly V[],
   isReadWhole = true,
 ): ReadonlyMap<V, KnownValue> {
+  if (values.length === 0) return NONE as ReadonlyMap<V, KnownValue>;
   const cache = isReadWhole ? read : readAlone;
   const held = cache.get(values);
   if (held) return held as ReadonlyMap<V, KnownValue>;
