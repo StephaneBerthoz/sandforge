@@ -76,8 +76,13 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       )}
 
       {/* Title row */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center" style={{ gap: 'var(--sf-space-2)' }}>
+      {/* On a panel as narrow as the sidebar, the actions go under the title
+          rather than squeeze its line and leave by the right edge. */}
+      <div className="flex flex-wrap items-center justify-between gap-y-2">
+        <div
+          className="flex min-w-0 flex-[1_1_15rem] items-center"
+          style={{ gap: 'var(--sf-space-2)' }}
+        >
           {/* Decorative: the heading beside it says the title, which the
               icon, named by the title too, made a screen reader say twice. */}
           {icon && <Icon name={icon} className="text-lg" />}

@@ -60,7 +60,7 @@ export const TakeCheckpointNow: React.FC<TakeCheckpointNowProps> = ({
       data-testid={testId}
     >
       <History size={14} className="shrink-0 text-hue-indigo" aria-hidden="true" />
-      <p id={whyId} className="min-w-0 flex-1 text-text-primary">
+      <p id={whyId} className="min-w-48 flex-1 text-text-primary">
         {t('runResults.checkpointNow.why', { org: orgDisplayName(org) })}
       </p>
       <Button

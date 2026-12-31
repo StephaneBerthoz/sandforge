@@ -7855,6 +7855,7 @@
         "warning": "行が拒否または変更される可能性があります",
         "info": "何も拒否されません"
       },
+      "withDecided_other": "{{gaps}}、うち判断済み {{count}}",
       "source": {
         "metadata": "ターゲットのメタデータから読み取り",
         "simulation": "シミュレーションで検出",

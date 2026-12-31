@@ -8713,6 +8713,8 @@
         "warning": "Pode recusar ou mudar linhas",
         "info": "Não recusa nada"
       },
+      "withDecided_one": "{{gaps}}, {{count}} decidida",
+      "withDecided_other": "{{gaps}}, {{count}} decididas",
       "source": {
         "metadata": "Lido nos metadados do destino",
         "simulation": "Encontrado pela simulação",

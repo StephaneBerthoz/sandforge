@@ -199,6 +199,18 @@ describe('ReviewGapsTab', () => {
       expect(within(screen.getByTestId('gaps-severity-warning')).getByText('Contact')).toBeTruthy();
     });
 
+    it('says beside how many will refuse rows how many of them are decided', () => {
+      useForgeStore.getState().decideGap(REFUSED, { kind: 'ignore' });
+      render(<ReviewGapsTab />);
+      const { result } = renderHook(() => useUndecidedBlockingGaps());
+
+      expect(result.current).toBe(2);
+      expect(
+        within(screen.getByTestId('gaps-severity-blocking')).getByRole('heading', { level: 3 })
+          .textContent,
+      ).toBe('Will refuse rows (3, 1 decided)');
+    });
+
     it('says what a gap is, where it was found, its rows, its detail and what the run does left undecided', () => {
       render(<ReviewGapsTab />);
       const refused = item(REFUSED);

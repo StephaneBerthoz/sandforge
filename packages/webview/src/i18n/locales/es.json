@@ -8713,6 +8713,8 @@
         "warning": "Puede rechazar o cambiar filas",
         "info": "No rechaza nada"
       },
+      "withDecided_one": "{{gaps}}, {{count}} decidida",
+      "withDecided_other": "{{gaps}}, {{count}} decididas",
       "source": {
         "metadata": "Leído en los metadatos del destino",
         "simulation": "Encontrado por la simulación",

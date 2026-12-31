@@ -8713,6 +8713,8 @@
         "warning": "Peut refuser ou changer des lignes",
         "info": "Ne refuse rien"
       },
+      "withDecided_one": "{{gaps}}, dont {{count}} tranché",
+      "withDecided_other": "{{gaps}}, dont {{count}} tranchés",
       "source": {
         "metadata": "Lu dans les métadonnées de la cible",
         "simulation": "Trouvé par la simulation",

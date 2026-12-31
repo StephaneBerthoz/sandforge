@@ -8713,6 +8713,8 @@
         "warning": "Kann Zeilen ablehnen oder ändern",
         "info": "Lehnt nichts ab"
       },
+      "withDecided_one": "{{gaps}}, davon {{count}} entschieden",
+      "withDecided_other": "{{gaps}}, davon {{count}} entschieden",
       "source": {
         "metadata": "Aus den Metadaten des Ziels gelesen",
         "simulation": "Von der Simulation gefunden",

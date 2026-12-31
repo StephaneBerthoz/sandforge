@@ -852,6 +852,13 @@ export const ReviewGapsTab: React.FC<{
         const ofSeverity = shown.filter((gap) => severityOf(gap) === severity);
         if (ofSeverity.length === 0) return null;
         const objects = [...new Set(ofSeverity.map((gap) => gap.objectApiName))];
+        const number = formatNumber(ofSeverity.length);
+        // The row's own line counts those left to decide: 1 there, 2 here,
+        // unless the heading says how many of its own are decided.
+        const decided =
+          severity === 'blocking'
+            ? ofSeverity.filter((gap) => decisionOf(config, gap, shown) !== null).length
+            : 0;
         const heading = (
           <h3
             id={`gaps-severity-${severity}-title`}
@@ -860,7 +867,11 @@ export const ReviewGapsTab: React.FC<{
               SEVERITY_STYLES[severity],
             )}
           >
-            {t(`forgeRun.gaps.severity.${severity}`)} ({formatNumber(ofSeverity.length)})
+            {`${t(`forgeRun.gaps.severity.${severity}`)} (${
+              decided > 0
+                ? t('forgeRun.gaps.withDecided', { gaps: number, count: decided })
+                : number
+            })`}
           </h3>
         );
         const list = objects.map((object) => (
