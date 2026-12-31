@@ -29,6 +29,7 @@ import { makeConn } from './sfSession.js';
 import { main, parseArgs } from './sandforge-seed.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { ORG_REACTION_MOST, orgReactionHelp } from '../src/modules/audit/orgReaction.js';
+import { runsNotedIn } from '../src/modules/forge/storageWritten.js';
 import { SyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 import { tiedTargetOrg } from '../src/test/tiedTargetOrg.js';
 
@@ -256,6 +257,10 @@ describe('sandforge seed, what the target did after the run', () => {
       made: [{ objectApiName: 'Task', count: 3 }],
       jobs: [{ jobType: 'Queueable', status: 'Failed', count: 1, errors: 1 }],
     });
+    // The extension, which reads the note alone, is not told that it wrote accounts and nothing else.
+    const noted = runsNotedIn('00D000000000002AAA').at(-1);
+    expect(noted).toMatchObject({ action: 'seed_execute', ended: true });
+    expect(noted).not.toHaveProperty('objects');
     // No value of the org, no record id, anywhere it says it.
     const said = [stdout.join(''), stderr.join(''), JSON.stringify(entry)].join('\n');
     expect(said).not.toContain(CANARY);

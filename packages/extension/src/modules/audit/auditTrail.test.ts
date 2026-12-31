@@ -851,6 +851,35 @@ describe('noteRunWritten', () => {
     expect(wrote('partial')).toMatchObject({ ended: true });
     expect(wrote('partial')).not.toHaveProperty('objects');
   });
+
+  it.each(['made', 'late', 'untied', 'ofCalls'] as const)(
+    'does not say all that was written of a run whose read after it found records under %s',
+    (found) => {
+      const wrote = (operationId: string, count: number) => {
+        const seed = { action: 'seed_execute', orgId: SOURCE, operationId } as const;
+        noteRunBegun(seed, 0);
+        noteRunWritten({
+          ...seed,
+          outcome: 'success',
+          objects: [{ ...emptyCounts('Account'), created: 3 }],
+          orgReaction: {
+            made: [],
+            late: [],
+            untied: [],
+            jobs: [],
+            looked: 50,
+            notLooked: 0,
+            ...(count > 0 ? { [found]: [{ objectApiName: 'Task', count }] } : {}),
+          },
+        });
+        return runsNotedIn(SOURCE).find(({ id }) => id === operationId);
+      };
+
+      expect(wrote(`quiet-${found}`, 0)).toMatchObject({ ended: true, objects: ['Account'] });
+      expect(wrote(`busy-${found}`, 3)).toMatchObject({ ended: true });
+      expect(wrote(`busy-${found}`, 3)).not.toHaveProperty('objects');
+    },
+  );
 });
 
 describe('auditEntryOf', () => {

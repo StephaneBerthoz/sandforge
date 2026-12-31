@@ -428,6 +428,22 @@ export function wroteToOrg(entry: Pick<AuditLogEntry, 'action' | 'outcome'>): bo
 }
 
 /**
+ * Whether the counts of a run name every object records were written of
+ * because of it: it ended well, and the read of its org after it found none
+ * the target's automation made, or the run itself in a call no answer came
+ * for. A seed of accounts whose automation opened tasks was said to have
+ * written accounts alone, and one of its tasks could be taken for another
+ * run's.
+ */
+function countsAllWritten({
+  outcome,
+  orgReaction,
+}: Partial<Pick<WriteRun, 'outcome' | 'orgReaction'>>): boolean {
+  const { made = [], late = [], untied = [], ofCalls = [] } = orgReaction ?? {};
+  return outcome === 'success' && made.length + late.length + untied.length + ofCalls.length === 0;
+}
+
+/**
  * Note what a run created and deleted in its org, for the next storage gate
  * of that org to take off what `/limits` says until Salesforce has counted
  * it: what {@link recordWriteRun} does of every run, and a command line of a
@@ -440,7 +456,7 @@ export function wroteToOrg(entry: Pick<AuditLogEntry, 'action' | 'outcome'>): bo
  * @param now - When it ended (injected by tests).
  */
 export function noteRunWritten(
-  run: Pick<WriteRun, 'action' | 'orgId' | 'objects' | 'reached'> &
+  run: Pick<WriteRun, 'action' | 'orgId' | 'objects' | 'reached' | 'orgReaction'> &
     Partial<Pick<WriteRun, 'operationId' | 'outcome'>>,
   now: Date = new Date(),
 ): void {
@@ -454,7 +470,7 @@ export function noteRunWritten(
   noteStorageWritten(run.orgId, wrote, {
     now,
     over: [...new Set(over)],
-    whole: run.outcome === 'success',
+    whole: countsAllWritten(run),
     ...(run.operationId !== undefined ? { run: run.operationId } : {}),
     ...(run.reached !== undefined ? { reached: run.reached } : {}),
   });
