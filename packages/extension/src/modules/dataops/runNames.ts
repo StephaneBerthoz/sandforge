@@ -940,12 +940,15 @@ export class RunNames {
    * Take a person whose name one field holds whole — an assistant's, a
    * spouse's, the web name of a case —, once for each name. The texts of that
    * record are about them as well: each of their names is looked for alone there.
+   *
+   * @param isAnyones - Whether it is looked for whatever its words say, "Microsoft
+   *   Teams": of the names whoever wrote in gave, each left elsewhere is said.
    */
-  addWhole(id: string, name: unknown, written: () => string | null): void {
-    this.eachOfACouple(name, written, (one, its) => this.addWhole(id, one, its));
+  addWhole(id: string, name: unknown, written: () => string | null, isAnyones = false): void {
+    this.eachOfACouple(name, written, (one, its) => this.addWhole(id, one, its, isAnyones));
     this.taken++;
     const about = idKey(id);
-    const read = this.wholeOf(name);
+    const read = isAnyones ? wholeName(name, this.fold) : this.wholeOf(name);
     for (const one of this.othersOf(name, read, written)) {
       this.lasts.addByField(about, one);
       if (!read && !one.titled) this.lasts.add(undefined, one.last.split(' '), one.written);
