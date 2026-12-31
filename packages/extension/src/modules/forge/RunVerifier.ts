@@ -142,6 +142,13 @@ export function verifiedOrg(conn: Connection, context: string): VerifiedOrg {
  */
 export type LeftEmptyCount = number | 'some';
 
+/**
+ * On how many rows of an object a run went without a field the target refused:
+ * `'all'` when it wrote every row of the object so, `'some'` when nothing says
+ * how many.
+ */
+export type WrittenWithoutCount = LeftEmptyCount | 'all';
+
 /** What a verification needs of the run it verifies. */
 export interface RunToVerify {
   /**
@@ -201,9 +208,13 @@ export interface RunToVerify {
   leftEmptyOnSome?: Readonly<Record<string, Readonly<Record<string, LeftEmptyCount>>>>;
   /**
    * Per object, the fields rows were written again without, the target
-   * having refused them: empty on purpose in those rows, which the run said.
+   * having refused them, and on how many rows: empty on purpose in those. Not
+   * which ones, so the count answers for a lookup found empty of a record
+   * unchanged since the run, as many as it said at most, or of any record once
+   * the run wrote every row without it. The others are broken, their field
+   * named as one the run may have left so (`emptyPerhapsByTheRun`).
    */
-  writtenWithout?: Readonly<Record<string, readonly string[]>>;
+  writtenWithout?: Readonly<Record<string, Readonly<Record<string, WrittenWithoutCount>>>>;
   /**
    * Per object and field, the records whose lookup a lookup filter of the
    * target refused, which the run left empty (`lookupsLeftEmptyByFilter`):
@@ -1515,7 +1526,8 @@ export class RunVerifier {
           );
           return reading;
         }
-        const leftOut = new Set(run.writtenWithout?.[name] ?? []);
+        const dated = columns.modified !== undefined && Number.isFinite(runEnd);
+        const without = new WentWithout(run.writtenWithout?.[name], reading.changed, dated);
         /** Pointing elsewhere: broken, unless the target's automation set it. */
         const elsewhere: LinkFound[] = [];
         for (const row of sampled) {
@@ -1549,19 +1561,24 @@ export class RunVerifier {
               reading.explained.push({ recordId: id, field, expected, found, cause: 'run' });
               continue;
             }
+            const link: ForgeVerificationLink = { recordId: id, field, expected, found };
             // Written again without the field, the target having refused it:
             // empty on purpose, as the run said.
-            if (found === null && leftOut.has(field)) continue;
+            if (without.took(link)) continue;
             reading.linksChecked++;
-            const link: ForgeVerificationLink = { recordId: id, field, expected, found };
             if (found === null && !namesATask(name, field)) reading.broken.push(link);
             else elsewhere.push({ link, createdBy: row[CREATED_BY] });
           }
         }
         await this.judgeElsewhere(elsewhere, plan, explaining, reading);
-        const dated = columns.modified !== undefined && Number.isFinite(runEnd);
+        const more = without.pastItsCount();
+        reading.linksChecked += more.length;
+        reading.broken.push(...more);
         const whole = plan.whole === true && sampled.length === plan.sample.length;
-        judgeEmpty(reading, explaining, whole && dated, run.leftOutUnknown === true);
+        judgeEmpty(reading, explaining, whole && dated, {
+          unsaid: run.leftOutUnknown === true,
+          without: new Set(Object.keys(run.writtenWithout?.[name] ?? {})),
+        });
       } catch (err: unknown) {
         reading.linksUnchecked = extractErrorMessage(err);
       }
@@ -1603,20 +1620,68 @@ export class RunVerifier {
 }
 
 /**
+ * The lookups found empty that a run wrote without on purpose, on some rows of
+ * an object it does not name (`RunToVerify.writtenWithout`).
+ *
+ * One row written so once left the field unjudged on every record of the
+ * object: lookups emptied since, on records the run had written with them, read
+ * as verified. Taken for the run's are those of a run that wrote every row
+ * without the field, and those of a record nobody changed since, unless more of
+ * them are empty than the run said: a parent deleted since empties a lookup
+ * without a change of its record that is sure to show.
+ */
+class WentWithout {
+  private readonly changed: ReadonlySet<string>;
+  /** Per field written without on some rows, the lookups found empty as the run may have left them. */
+  private readonly taken = new Map<string, ForgeVerificationLink[]>();
+
+  /**
+   * @param fields - Per field, on how many rows; nothing for an object written whole.
+   * @param dated - Whether what changed since the run is known.
+   */
+  constructor(
+    private readonly fields: Readonly<Record<string, WrittenWithoutCount>> = {},
+    changed: readonly ForgeVerificationChange[],
+    private readonly dated: boolean,
+  ) {
+    this.changed = new Set(changed.map(({ recordId }) => recordKey(recordId)));
+  }
+
+  /** Whether a lookup is found empty as the run left it, for all that is known so far. */
+  took(link: ForgeVerificationLink): boolean {
+    const count = Object.hasOwn(this.fields, link.field) ? this.fields[link.field] : undefined;
+    if (link.found !== null || count === undefined) return false;
+    if (count === 'all') return true;
+    if (!this.dated || this.changed.has(recordKey(link.recordId))) return false;
+    this.taken.set(link.field, [...(this.taken.get(link.field) ?? []), link]);
+    return true;
+  }
+
+  /** Of those, the lookups of a field found empty on more records than the run said: which are its own is not known. */
+  pastItsCount(): ForgeVerificationLink[] {
+    return [...this.taken].flatMap(([field, links]) => {
+      const count = this.fields[field];
+      return typeof count === 'number' && links.length > count ? links : [];
+    });
+  }
+}
+
+/**
  * The lookups found empty that nothing explained yet, against what the run
  * said it left so without naming the records. Every record of the object read
  * and dated (`whole`), as many empty as it said, and none of those changed
  * since: they are the run's. Otherwise the count answers for none of them —
  * on a sample of a larger object it covered the lookups someone had emptied
  * since, all of them at times, and the run read as verified —: they stay
- * broken, and the reading names the fields the run may have left empty; every
- * one found so, of a run that does not say all it left out (`unsaid`).
+ * broken, and the reading names the fields the run may have left empty, those
+ * it wrote rows without (`without`) among them; every one found so, of a run
+ * that does not say all it left out (`unsaid`).
  */
 function judgeEmpty(
   reading: ObjectReading,
   explaining: Pick<Explaining, 'emptiedOnSome'>,
   whole: boolean,
-  unsaid: boolean,
+  { unsaid, without }: { unsaid: boolean; without: ReadonlySet<string> },
 ): void {
   const empty = new Map<string, ForgeVerificationLink[]>();
   for (const link of reading.broken) {
@@ -1630,7 +1695,7 @@ function judgeEmpty(
     if (whole && asLeft && said === links.length) {
       reading.broken = reading.broken.filter((link) => !links.includes(link));
       reading.explained.push(...links.map((link) => ({ ...link, cause: 'run' as const })));
-    } else if (unsaid || said !== undefined) {
+    } else if (unsaid || said !== undefined || without.has(field)) {
       perhaps.push(field);
     }
   }
@@ -1799,16 +1864,47 @@ export function lookupsLeftEmptyByTheRun(wholeOrg: boolean): Record<string, stri
 }
 
 /**
- * Per object, the fields a run wrote rows again without, as its result names
- * them (`writtenWithoutFields`): what {@link RunToVerify.writtenWithout} takes.
+ * Per object, the rows a clone wrote, for {@link writtenWithoutByObject}: those
+ * it created. Nothing for a run that wrote over records the target held, whose
+ * rows written without a field are counted among those it created.
+ */
+export function rowsCreated(
+  created: ReadonlyArray<{ objectApiName: string; count: number }>,
+  wroteOver: number,
+): ReadonlyMap<string, number> {
+  return new Map(
+    wroteOver > 0 ? [] : created.map(({ objectApiName, count }) => [objectApiName, count]),
+  );
+}
+
+/**
+ * Per object, the fields a run wrote rows again without and on how many, as its
+ * result names them (`writtenWithoutFields`): what
+ * {@link RunToVerify.writtenWithout} takes.
+ *
+ * @param written - Per object, the rows the run wrote, those it wrote over
+ *   among them; an object it says nothing of is one whose rows are not known.
  */
 export function writtenWithoutByObject(
-  rows: ReadonlyArray<{ objectApiName: string; fields: ReadonlyArray<{ field: string }> }>,
-): Record<string, string[]> {
-  const byObject: Record<string, string[]> = {};
-  for (const { objectApiName, fields } of rows) {
-    const named = (byObject[objectApiName] ??= []);
-    for (const { field } of fields) if (!named.includes(field)) named.push(field);
+  results: ReadonlyArray<{
+    objectApiName: string;
+    fields: ReadonlyArray<{ field: string; rows?: number | undefined }>;
+  }>,
+  written: ReadonlyMap<string, number> = new Map(),
+): Record<string, Record<string, WrittenWithoutCount>> {
+  const byObject: Record<string, Record<string, WrittenWithoutCount>> = {};
+  for (const { objectApiName, fields } of results) {
+    const counts = (byObject[objectApiName] ??= {});
+    for (const { field, rows } of fields) {
+      const before = counts[field] ?? 0;
+      counts[field] = typeof before !== 'number' || rows === undefined ? 'some' : before + rows;
+    }
+  }
+  for (const [objectApiName, counts] of Object.entries(byObject)) {
+    const every = written.get(objectApiName) ?? 0;
+    for (const [field, count] of Object.entries(counts)) {
+      if (every > 0 && typeof count === 'number' && count >= every) counts[field] = 'all';
+    }
   }
   return byObject;
 }

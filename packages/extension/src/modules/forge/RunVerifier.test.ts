@@ -3,6 +3,7 @@ import type { ForgeRunVerification, ForgeVerificationObject } from '@sandforge/s
 import { lookup, readBackOrg } from '../../test/readBackOrg.js';
 import {
   lookupsLeftEmptyByTheRun,
+  rowsCreated,
   RunVerifier,
   verificationTotals,
   writtenWithoutByObject,
@@ -417,6 +418,139 @@ describe('RunVerifier', () => {
 
     expect(verification.verdict).toBe('verified');
     expect(objectOf(verification, 'Contact')).toMatchObject({ linksChecked: 1, linksBroken: 0 });
+  });
+
+  describe('a lookup some rows of an object were written again without', () => {
+    /**
+     * Three contacts of one account, the first written again without it, the
+     * target having refused it there; `emptied` found without it, `changed`
+     * modified since the run.
+     */
+    async function verified(
+      emptied: readonly number[],
+      changed: readonly number[],
+      writtenWithout: RunToVerify['writtenWithout'],
+      refused: string[] = [],
+    ): Promise<ForgeRunVerification> {
+      const numbers = [1, 2, 3];
+      const target = fakeOrg({
+        Contact: {
+          fields: CONTACT_FIELDS,
+          refused,
+          rows: new Map(
+            numbers.map((n) => [
+              tid('003', n),
+              targetRow(tid('003', n), {
+                AccountId: emptied.includes(n) ? null : tid('001', 1),
+                ...(changed.includes(n) ? { LastModifiedDate: AFTER_END } : {}),
+              }),
+            ]),
+          ),
+        },
+      });
+      const source = fakeOrg({
+        Contact: {
+          fields: CONTACT_FIELDS,
+          rows: new Map(
+            numbers.map((n) => [sid('003', n), { Id: sid('003', n), AccountId: sid('001', 1) }]),
+          ),
+        },
+      });
+      return new RunVerifier({ target, source }).verify(
+        {
+          records: [{ objectApiName: 'Contact', ids: numbers.map((n) => tid('003', n)) }],
+          remapTable: Object.fromEntries([
+            [sid('001', 1), tid('001', 1)],
+            ...numbers.map((n) => [sid('003', n), tid('003', n)]),
+          ]),
+          runEndedAt: new Date(RUN_END),
+          ...(writtenWithout ? { writtenWithout } : {}),
+        },
+        NO_WAIT,
+      );
+    }
+    const onOne = writtenWithoutByObject([
+      { objectApiName: 'Contact', fields: [{ field: 'AccountId', rows: 1 }] },
+    ]);
+
+    it('leaves out the record it is empty on since the run, and counts those emptied since, the field named', async () => {
+      const asLeft = await verified([1], [], onOne);
+      expect(asLeft.verdict).toBe('verified');
+      expect(objectOf(asLeft, 'Contact')).toMatchObject({ linksChecked: 2, linksBroken: 0 });
+      expect(objectOf(asLeft, 'Contact')).not.toHaveProperty('emptyPerhapsByTheRun');
+
+      const emptiedSince = await verified([1, 2, 3], [2, 3], onOne);
+      expect(emptiedSince.verdict).toBe('partial');
+      expect(objectOf(emptiedSince, 'Contact')).toMatchObject({
+        linksChecked: 2,
+        linksBroken: 2,
+        brokenLinks: [{ recordId: tid('003', 2) }, { recordId: tid('003', 3) }],
+        emptyPerhapsByTheRun: ['AccountId'],
+      });
+    });
+
+    it('counts them all where more are empty than the run said, no record changed', async () => {
+      const verification = await verified([1, 2], [], onOne);
+
+      expect(verification.verdict).toBe('partial');
+      expect(objectOf(verification, 'Contact')).toMatchObject({
+        linksChecked: 3,
+        linksBroken: 2,
+        emptyPerhapsByTheRun: ['AccountId'],
+      });
+    });
+
+    it('counts them where nothing says whether their record changed since', async () => {
+      const verification = await verified([1], [], onOne, ['LastModifiedDate', 'SystemModstamp']);
+
+      expect(verification.verdict).toBe('partial');
+      expect(objectOf(verification, 'Contact')).toMatchObject({
+        linksBroken: 1,
+        emptyPerhapsByTheRun: ['AccountId'],
+      });
+    });
+
+    it('leaves them out whatever changed since once every row was written without it', async () => {
+      const every = writtenWithoutByObject(
+        [
+          {
+            objectApiName: 'Contact',
+            fields: [
+              { field: 'AccountId', rows: 2 },
+              { field: 'AccountId', rows: 1 },
+            ],
+          },
+        ],
+        new Map([['Contact', 3]]),
+      );
+      expect(every).toEqual({ Contact: { AccountId: 'all' } });
+
+      const verification = await verified([1, 2, 3], [2, 3], every);
+
+      expect(verification.verdict).toBe('verified');
+      expect(objectOf(verification, 'Contact')).toMatchObject({ linksChecked: 0, linksBroken: 0 });
+    });
+
+    it('counts on how many rows each field was left out, and says some of a summary that does not', () => {
+      const rows = (of: number | undefined) => [
+        { objectApiName: 'Contact', fields: [{ field: 'AccountId', rows: of }] },
+      ];
+
+      expect(writtenWithoutByObject(rows(2), new Map([['Contact', 3]]))).toEqual({
+        Contact: { AccountId: 2 },
+      });
+      expect(writtenWithoutByObject(rows(undefined), new Map([['Contact', 3]]))).toEqual({
+        Contact: { AccountId: 'some' },
+      });
+      const created = [{ objectApiName: 'Contact', count: 2 }];
+      expect(writtenWithoutByObject(rows(2), rowsCreated(created, 0))).toEqual({
+        Contact: { AccountId: 'all' },
+      });
+      // Of a run that wrote over records too, the two may be those.
+      expect(writtenWithoutByObject(rows(2), rowsCreated(created, 1))).toEqual({
+        Contact: { AccountId: 2 },
+      });
+    });
   });
 
   it('leaves out a lookup of an object and a field named in another case than the org spells them, as the run does', async () => {

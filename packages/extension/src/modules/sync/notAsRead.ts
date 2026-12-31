@@ -61,7 +61,7 @@ export function toldByTheRunFile(
   anonymizes?: boolean,
 ): ToldByTheRunFile {
   if (!run.notAsRead) return anonymizes === false ? {} : { anonymizationUnknown: true };
-  const writtenWithout: Record<string, string[]> = {};
+  const writtenWithout: Record<string, Record<string, 'some'>> = {};
   const anonymized: Record<string, string[]> = {};
   const shortTexts: Record<string, string[]> = {};
   const leftAsRead: Record<string, string[]> = {};
@@ -71,7 +71,10 @@ export function toldByTheRunFile(
     if (own.length > 0) anonymized[object] = own;
     if (texts.length > 0) shortTexts[object] = texts;
     if (fields.asRead && fields.asRead.length > 0) leftAsRead[object] = [...fields.asRead];
-    if (fields.without && fields.without.length > 0) writtenWithout[object] = [...fields.without];
+    // Its file names the fields, never on how many rows.
+    if (fields.without && fields.without.length > 0) {
+      writtenWithout[object] = Object.fromEntries(fields.without.map((name) => [name, 'some']));
+    }
   }
   return {
     ...(Object.keys(writtenWithout).length > 0 ? { writtenWithout } : {}),

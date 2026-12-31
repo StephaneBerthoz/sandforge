@@ -66,6 +66,7 @@ import {
   SyncRunVerifier,
   syncRunWrites,
   syncVerificationTotals,
+  writtenWithoutOf,
   type SyncRunToVerify,
 } from '../src/modules/sync/SyncRunVerifier.js';
 import {
@@ -145,8 +146,13 @@ const summaryResultSchema = z
             z
               .object({
                 objectApiName: z.string(),
+                success: z.number().optional(),
                 writtenWithoutFields: z
-                  .object({ fields: z.array(z.object({ field: z.string() }).loose()) })
+                  .object({
+                    fields: z.array(
+                      z.object({ field: z.string(), rows: z.number().optional() }).loose(),
+                    ),
+                  })
                   .loose()
                   .optional(),
                 lookupsLeftOut: z
@@ -182,7 +188,7 @@ interface VerifySubject {
   /** The alias the run's orgs are named by. */
   source: string;
   /** Per object, the fields its rows were written again without. */
-  writtenWithout?: Readonly<Record<string, readonly string[]>>;
+  writtenWithout?: NonNullable<SyncRunToVerify['writtenWithout']>;
   /** Per object and lookup, on how many records it could not set it, when its summary says. */
   lookupsLeftOut?: SyncRunToVerify['lookupsLeftOut'];
   /** Whether it kept the emails and phone numbers as read, when its summary says. */
@@ -269,11 +275,7 @@ function subjectOfSummary(path: string): VerifySubject {
     );
   }
   const { result, sfdmu } = said.data;
-  const writtenWithout: Record<string, string[]> = {};
-  for (const object of result.objectResults ?? []) {
-    const fields = object.writtenWithoutFields?.fields.map((f) => f.field) ?? [];
-    if (fields.length > 0) writtenWithout[object.objectApiName] = fields;
-  }
+  const writtenWithout = writtenWithoutOf(result.objectResults ?? []);
   const neutralized = result.contactPoints?.neutralized;
   // Its pseudonyms and its redacted short texts: not compared with the source.
   const anonymized = rewrittenFieldsOf(result.anonymization);

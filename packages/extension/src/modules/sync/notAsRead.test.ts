@@ -19,7 +19,7 @@ describe('toldByTheRunFile — what a run’s file says of the fields it wrote o
         Opportunity: ['NextStep'],
       },
       shortTexts: { Contact: ['Title'], Lead: ['Title'], Opportunity: ['NextStep'] },
-      writtenWithout: { Account: ['Industry'] },
+      writtenWithout: { Account: { Industry: 'some' } },
       leftAsRead: { Opportunity: ['Name'] },
     });
   });

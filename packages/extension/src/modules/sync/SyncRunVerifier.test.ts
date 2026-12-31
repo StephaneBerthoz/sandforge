@@ -11,6 +11,7 @@ import {
   syncRemapTable,
   syncRunWrites,
   syncVerificationTotals,
+  writtenWithoutOf,
 } from './SyncRunVerifier.js';
 
 /** A fake target id: the object's prefix, then a counter. */
@@ -779,6 +780,33 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
         });
       },
     );
+
+    it('counts a lookup emptied since on a record the target had taken with it, beside one it had refused it on', async () => {
+      const refusedOn = (rows: number) =>
+        writtenWithoutOf([
+          {
+            objectApiName: 'Contact',
+            success: 3,
+            writtenWithoutFields: { fields: [{ field: 'AccountId', rows }] },
+          },
+        ]);
+      const emptiedSince = {
+        target: { ...empty, [C2.t]: { AccountId: null, LastModifiedDate: AFTER } },
+      };
+      const told = { objects: [contacts({})], lookupsLeftOut: {} };
+
+      const some = await verify(emptiedSince, { ...told, writtenWithout: refusedOn(1) });
+      expect(some.verdict).toBe('partial');
+      expect(contactOf(some)).toMatchObject({
+        linksBroken: 1,
+        emptyPerhapsByTheRun: ['AccountId'],
+      });
+
+      // Every record was written without it: nobody emptied any.
+      const every = await verify(emptiedSince, { ...told, writtenWithout: refusedOn(3) });
+      expect(every.recordsVerdict).toBe('verified');
+      expect(contactOf(every)).toMatchObject({ linksBroken: 0 });
+    });
 
     it('names the lookups found empty of a run whose configuration is not known, and of none that says it', async () => {
       const unknown = await verify(

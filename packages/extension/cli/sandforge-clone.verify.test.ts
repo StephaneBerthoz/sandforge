@@ -94,7 +94,7 @@ function runSummary(
         {
           objectApiName: 'Contact',
           rows: 1,
-          fields: [{ field: 'ReportsToId', refusedBy: 'lookup-filter' }],
+          fields: [{ field: 'ReportsToId', refusedBy: 'lookup-filter', rows: 1 }],
         },
       ],
       ...result,
@@ -355,7 +355,8 @@ describe('sandforge-clone --verify', () => {
         { objectApiName: 'Account', ids: [TGT('001', 1)] },
       ]);
       expect(verified.runEndedAt).toEqual(new Date('2026-10-01T10:00:05.000Z'));
-      expect(verified.writtenWithout).toEqual({ Contact: ['ReportsToId'] });
+      // The one contact it created: every row of the object.
+      expect(verified.writtenWithout).toEqual({ Contact: { ReportsToId: 'all' } });
       expect(printed).toContain('verification: VERIFIED (2 readings of TGT)');
     });
 

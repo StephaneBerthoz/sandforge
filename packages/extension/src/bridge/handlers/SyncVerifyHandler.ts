@@ -24,6 +24,7 @@ import {
   SyncRunVerifier,
   syncRunWrites,
   syncVerificationTotals,
+  writtenWithoutOf,
 } from '../../modules/sync/SyncRunVerifier.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
 import {
@@ -163,11 +164,7 @@ export class SyncVerifyHandler implements DomainHandler {
       const configurationUnknown = config
         ? undefined
         : 'the configuration this run ran is neither in its history entry nor saved';
-      const writtenWithout: Record<string, string[]> = {};
-      for (const result of entry?.result.objectResults ?? []) {
-        const fields = (result.writtenWithoutFields?.fields ?? []).map((f) => f.field);
-        if (fields.length > 0) writtenWithout[result.objectApiName] = fields;
-      }
+      const writtenWithout = writtenWithoutOf(entry?.result.objectResults ?? []);
       const keepContactPoints =
         config?.keepContactPoints === true || entry?.result.contactPoints?.neutralized === false;
       // Its pseudonyms and its redacted short texts: not compared with the source.

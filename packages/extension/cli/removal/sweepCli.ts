@@ -681,7 +681,7 @@ export function parseRunSummary(text: string): { summary: RunSummary } | { refus
  * matched by name, or written over by `--upsert` — is never the run's to
  * remove, whichever row maps to it. Exported so it can be tested.
  */
-export function removalPlan(summary: RunSummary): ForgeRunObjectRecords[] {
+export function removalPlan(summary: Pick<RunSummary, 'result'>): ForgeRunObjectRecords[] {
   const { result } = summary;
   const plan = forgeRunCreatedRecords({
     idRemapTable: result.remapTable,

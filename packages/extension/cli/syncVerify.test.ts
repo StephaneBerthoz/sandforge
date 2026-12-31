@@ -280,7 +280,7 @@ describe('sandforge-sync --verify', () => {
       { objectApiName: 'Contact', ids: [fakeId('003', 1), fakeId('003', 2)] },
     ]);
     expect(input.run.overwritten?.[0]?.ids).toEqual([fakeId('003', 3)]);
-    expect(input.writtenWithout).toEqual({ Contact: ['Title'] });
+    expect(input.writtenWithout).toEqual({ Contact: { Title: 'some' } });
     expect(input.keepContactPoints).toBe(false);
     expect(stdout.join('')).toContain('verification: VERIFIED (2 readings of TGT)');
     expect(stdout.join('')).toContain('  written: Contact 2 created, 1 written over');
@@ -731,7 +731,7 @@ describe('sandforge-sync --verify', () => {
 
     const [{ input }] = verifierCalls;
     expect(input.anonymized).toEqual({ Contact: ['Email', 'Title'] });
-    expect(input.writtenWithout).toEqual({ Contact: ['Fax'] });
+    expect(input.writtenWithout).toEqual({ Contact: { Fax: 'some' } });
     expect(input).not.toHaveProperty('anonymizationUnknown');
     expect(stdout.join('')).toContain('1 field(s) the run anonymized: Email');
     expect(stdout.join('')).toContain('1 short text(s) the run read for personal data');

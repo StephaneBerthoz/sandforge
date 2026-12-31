@@ -67,6 +67,7 @@ import {
   RunVerifier,
   linkSampleOf,
   verificationTotals,
+  writtenWithoutByObject,
   type LeftEmptyCount,
   type RunToVerify,
   type RunVerifierDeps,
@@ -114,8 +115,11 @@ export interface SyncRunToVerify {
    * is checked against. The run's own copies win.
    */
   earlierCopies?: Readonly<Record<string, string>>;
-  /** Per object, the fields the run wrote rows again without, the target having refused them. */
-  writtenWithout?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Per object, the fields the run wrote rows again without, the target having
+   * refused them, and on how many ({@link writtenWithoutOf}).
+   */
+  writtenWithout?: NonNullable<RunToVerify['writtenWithout']>;
   /**
    * Per object, the lookups the run said it could not set though it had
    * copied the record they name, and on how many records
@@ -348,6 +352,34 @@ export function lookupsLeftOutByObject(results: readonly LookupsLeftOutOf[]): Lo
     }
   }
   return byObject;
+}
+
+/**
+ * Per object, the fields the run wrote rows again without and on how many of
+ * those it wrote: what {@link SyncRunToVerify.writtenWithout} takes, from the
+ * run's results.
+ */
+export function writtenWithoutOf(
+  results: ReadonlyArray<{
+    objectApiName: string;
+    success?: number | undefined;
+    writtenWithoutFields?:
+      | { fields: ReadonlyArray<{ field: string; rows?: number | undefined }> }
+      | undefined;
+  }>,
+): NonNullable<SyncRunToVerify['writtenWithout']> {
+  const written = new Map<string, number>();
+  for (const { objectApiName, success = Infinity } of results) {
+    written.set(objectApiName, (written.get(objectApiName) ?? 0) + success);
+  }
+  return writtenWithoutByObject(
+    results.flatMap(({ objectApiName, writtenWithoutFields }) =>
+      writtenWithoutFields && writtenWithoutFields.fields.length > 0
+        ? [{ objectApiName, fields: writtenWithoutFields.fields }]
+        : [],
+    ),
+    written,
+  );
 }
 
 /**
@@ -763,7 +795,7 @@ export class SyncRunVerifier {
         ),
       ).map(nameKey),
     );
-    const leftOut = new Set((run.writtenWithout?.[name] ?? []).map(nameKey));
+    const leftOut = new Set(Object.keys(run.writtenWithout?.[name] ?? {}).map(nameKey));
     const keys = new Set((run.matchFields ?? []).map(nameKey));
     const writes = (f: DescribedField): boolean =>
       written.has(nameKey(f.name)) &&

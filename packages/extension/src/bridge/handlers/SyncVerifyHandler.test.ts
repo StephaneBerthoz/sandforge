@@ -209,7 +209,7 @@ describe('SyncVerifyHandler — sync:verify', () => {
     expect(input.objects?.[0]?.fieldMappings).toEqual([
       { sourceField: 'Title', targetField: 'Department', type: 'rename' },
     ]);
-    expect(input.writtenWithout).toEqual({ Contact: ['Title'] });
+    expect(input.writtenWithout).toEqual({ Contact: { Title: 'some' } });
     expect(input.lookupsLeftOut).toEqual({ Contact: { AccountId: 1 } });
     expect(input.keepContactPoints).toBe(true);
     expect(
@@ -366,7 +366,7 @@ describe('SyncVerifyHandler — sync:verify', () => {
 
     const [{ input }] = verifierCalls;
     expect(input.anonymized).toEqual({ Contact: ['Email', 'Title'] });
-    expect(input.writtenWithout).toEqual({ Contact: ['Fax'] });
+    expect(input.writtenWithout).toEqual({ Contact: { Fax: 'some' } });
     expect(input).not.toHaveProperty('anonymizationUnknown');
     const [response] = posted<BaseMessage & { payload: { verification: SyncRunVerification } }>(
       'sync:verify:response',

@@ -15,11 +15,12 @@ import type { ForgeRunVerification } from '@sandforge/shared';
 import { nodeRunJournal, type ForgeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
 import {
   lookupsLeftEmptyByTheRun,
+  rowsCreated,
   writtenWithoutByObject,
   type RunToVerify,
 } from '../../src/modules/forge/RunVerifier.js';
 import { journalDirOf } from '../journalDir.js';
-import type { RunSummary } from '../removal/sweepCli.js';
+import { removalPlan, type RunSummary } from '../removal/sweepCli.js';
 import type { CliArgs } from './args.js';
 import { lookupLeftEmptySchema, writtenWithoutFieldsSchema } from './fieldsLeftEmpty.js';
 
@@ -82,7 +83,11 @@ async function choicesOf(
  */
 export async function leftOutOf(
   raw: unknown,
-  { journal, wholeOrg }: Pick<RunSummary, 'journal' | 'wholeOrg'>,
+  {
+    journal,
+    wholeOrg,
+    result,
+  }: Pick<RunSummary, 'journal' | 'wholeOrg'> & Partial<Pick<RunSummary, 'result'>>,
   journals: ForgeRunJournal = nodeRunJournal(journalDirOf()),
 ): Promise<LeftOut> {
   const choices = await choicesOf(raw, journal, journals);
@@ -95,7 +100,19 @@ export async function leftOutOf(
     ...(fieldMappings ? { fieldMappings } : {}),
     ...(choices === undefined || raw === undefined ? { leftOutUnknown: true } : {}),
     ...(written.success
-      ? { writtenWithout: writtenWithoutByObject(written.data.result.writtenWithoutFields) }
+      ? {
+          writtenWithout: writtenWithoutByObject(
+            written.data.result.writtenWithoutFields,
+            result &&
+              rowsCreated(
+                removalPlan({ result }).map(({ objectApiName, ids }) => ({
+                  objectApiName,
+                  count: ids.length,
+                })),
+                result.updatedSourceIds.length,
+              ),
+          ),
+        }
       : {}),
     ...(leftEmpty.success
       ? { leftEmptyByFilter: leftEmpty.data.result.lookupsLeftEmptyByFilter }

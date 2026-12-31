@@ -231,7 +231,8 @@ describe('forge:verify:request', () => {
     expect(run.runRecordedAt).toBeUndefined();
     expect(run.fieldExclusions).toEqual({ Contact: ['Birthdate'] });
     expect(run.fieldMappings).toEqual({ Account: { Region__c: 'Region__pc' } });
-    expect(run.writtenWithout).toEqual({ Contact: ['ReportsToId'] });
+    // The one contact it created: every row of the object.
+    expect(run.writtenWithout).toEqual({ Contact: { ReportsToId: 'all' } });
     // The run's window, which tells a record its automation created from one
     // the run did.
     expect(run.runStartedAt).toEqual(new Date('2026-10-01T07:59:00.000Z'));

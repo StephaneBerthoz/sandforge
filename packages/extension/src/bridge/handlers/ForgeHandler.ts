@@ -370,6 +370,7 @@ import {
   RunVerifier,
   verificationTotals,
   verifiedOrg,
+  rowsCreated,
   writtenWithoutByObject,
   type SourceOrg,
 } from '../../modules/forge/RunVerifier.js';
@@ -7454,7 +7455,10 @@ export class ForgeHandler implements DomainHandler {
         ...(withIds.removalStamps ? { removalStamps: withIds.removalStamps } : {}),
         ...(entry.config?.fieldExclusions ? { fieldExclusions: entry.config.fieldExclusions } : {}),
         ...(entry.config?.fieldMappings ? { fieldMappings: entry.config.fieldMappings } : {}),
-        writtenWithout: writtenWithoutByObject(entry.writtenWithoutFields ?? []),
+        writtenWithout: writtenWithoutByObject(
+          entry.writtenWithoutFields ?? [],
+          rowsCreated(forgeRunCountsCreated(entry), entry.updatedCount ?? 0),
+        ),
         // A lookup the run left empty on a lookup filter's refusal is no
         // broken lookup, nor one the target's automation set during the run.
         ...(entry.lookupsLeftEmptyByFilter
