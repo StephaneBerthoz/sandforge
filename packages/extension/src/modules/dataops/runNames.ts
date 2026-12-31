@@ -73,6 +73,7 @@ import {
 } from './commonWordNames.js';
 import { civilityBefore, mayBeAnHonorific } from './civilities.js';
 import { asATextNames } from './companyShortNames.js';
+import { isAWordToo } from './besideAWordName.js';
 import { mayNameThem, namesNoOther, namesThemAgain } from './firstNameAgain.js';
 import { isAParticle, isNoOnesName, readsAs } from './commonLastNames.js';
 import { isSomeoneBeside, namesThemAlone, saysWillThere } from './firstNameAlone.js';
@@ -102,6 +103,7 @@ import {
 } from './lastNamesOfTheRun.js';
 import { byFirstWord, NamedSoFar, type ByFirstWord } from './namedSoFar.js';
 import { isSomeoneTypedWhole, saysAPerson } from './nameOfAPerson.js';
+import { isAPatronymic, lastNamesPast } from './namesBetween.js';
 import {
   areLookedForTogether,
   isAnInitialOf,
@@ -1785,7 +1787,7 @@ export class RunNames {
     ): Kept | undefined => {
       const key = `${first}|${last}`;
       const kept = person(looked, key, about, between);
-      if (kept || !everyForm || !looked.inUse.has(key)) return kept;
+      if (kept || !read.everyForm || !looked.inUse.has(key)) return kept;
       const own = last.slice(last.lastIndexOf(' ') + 1);
       const ownAt = lastAt + last.split(' ').length - 1;
       const isSaid = doubtful || (read.isCapital(firstAt) && read.isCapital(ownAt));
@@ -1862,13 +1864,65 @@ export class RunNames {
         ) {
           end += middle.length;
         }
+        // "Зуев Владимир Иванович", whose father nobody recorded.
+        else if (
+          read.everyForm &&
+          read.joinAfter(end - 1) === 'space' &&
+          isAPatronymic(read.words[end])
+        ) {
+          end++;
+        }
         take(end, kept, [first ?? '', last], () =>
           composed(kept.last, read.between(from - 1), kept.first, kept),
         );
       }
     });
-    if (best || !everyForm || (bits & TOGETHER) === 0) return best;
-    return togetherAt(looked, read, at, about);
+    if (best || !everyForm) return best;
+    return (
+      (read.everyForm ? this.matchPast(looked, read, at, about, doubtful) : undefined) ??
+      ((bits & TOGETHER) === 0 ? undefined : togetherAt(looked, read, at, about))
+    );
+  }
+
+  /**
+   * The two names of someone with what their record does not hold between them,
+   * `Robert "Bob" Kesselring`, "Robert John Kesselring" (`namesBetween.ts`):
+   * all of it goes. None where the first word is that of someone else held,
+   * "Marie Martin Dupont" beside a Marie Martin.
+   *
+   * @param doubtful - As {@link matchAt} takes it.
+   */
+  private matchPast(
+    looked: Looked,
+    read: WordsOfText,
+    at: number,
+    about: About,
+    doubtful: boolean,
+  ): Match | undefined {
+    for (const { name: first, end: from } of namesAt(looked.begins, read, at, 'first')) {
+      let best: Match | undefined;
+      for (const { last, says } of lastNamesPast(read, from)) {
+        eachLast(looked, read, last, (name, end) => {
+          const key = `${first}|${name}`;
+          const kept = person(looked, key, about) ?? personInUse(looked, key, about);
+          if (!kept || kept.isNoOne || (best !== undefined && end <= best.end)) return;
+          const own = name.slice(name.lastIndexOf(' ') + 1);
+          const areNames = !isAWordToo(first) && readsAs(own) === 'name';
+          const areWritten = read.isCapital(at) && read.isCapital(end - 1);
+          const isSure =
+            says === 'always' ? areNames || areWritten : says === 'of names' && areNames;
+          if (!isSure && !doubtful) return;
+          best = { end, replacement: composed(kept.first, ' ', kept.last, kept) };
+          const { whole } = kept;
+          best.last = { last: name, written: whole === undefined ? kept.last : lastOfWhole(whole) };
+          if (first.length < ALONE_FEWEST) return;
+          const written = whole === undefined ? kept.first : firstOfWhole(whole);
+          best.called = { words: first.split(' '), written };
+        });
+      }
+      if (best) return best;
+    }
+    return undefined;
   }
 }
 
@@ -2157,8 +2211,9 @@ class WordsOfText {
    * @param ahead - What stands right before the text on its line, of a part of a rich text.
    * @param apart - What no name is looked for in, start and end: an address, a link.
    * @param behind - What stands right after the text on its line, likewise.
-   * @param closesQuotes - Whether an apostrophe and a space close a quote or a
-   *   plural, "'Invoice 45' Marie Dupont": rules someone wrote read them as within a name.
+   * @param everyForm - Whether every form a name is written in is read: an
+   *   apostrophe and a space close a quote or a plural, "'Invoice 45' Marie
+   *   Dupont", which rules someone wrote read as within a name.
    */
   constructor(
     private readonly text: string,
@@ -2166,13 +2221,13 @@ class WordsOfText {
     readonly ahead = '',
     apart: ReadonlyArray<readonly [number, number]> = [],
     behind = '',
-    private readonly closesQuotes = true,
+    readonly everyForm = true,
   ) {
     this.plain = withPlainSeparators(text);
     const upToItsEnd = joinedOnALine(ahead, this.plain);
     this.onItsLine = upToItsEnd.length - this.plain.length;
     this.line = joinedOnALine(upToItsEnd, behind);
-    const isKorean = closesQuotes && isInKorean(this.plain);
+    const isKorean = everyForm && isInKorean(this.plain);
     for (const match of this.plain.matchAll(isKorean ? PIECE_IN_ANY : pieceOf(this.plain))) {
       if (match[0].startsWith('&')) continue;
       this.words.push(fold(match[0]));
@@ -2250,7 +2305,7 @@ class WordsOfText {
   isCutBefore(at: number): boolean {
     if (this.joinAfter(at - 1) !== 'apostrophe' || ELIDED.test(this.words[at - 1])) return false;
     const isApart = /\s/.test(this.plain.charAt(this.starts[at] - 1));
-    return !(this.closesQuotes && isApart) || BEGINS_ONE.test(this.words[at - 1]);
+    return !(this.everyForm && isApart) || BEGINS_ONE.test(this.words[at - 1]);
   }
 
   /** The name of `length` words that starts at a word, its words joined as a name's are. */
@@ -2286,7 +2341,10 @@ class WordsOfText {
       // On its line, "Bonjour <b>Rose</b>,": a word as often, told by what stands beside it.
       const [from, to] = [this.starts[at], this.ends[end - 1]].map((each) => this.onItsLine + each);
       if (!namesThem(this.line, from, to)) continue;
-      best = { end, replacement: written || REDACTED_VALUE_TOKEN, alone, called: one };
+      // "Владимир Иванович", as one is called there, says who his father is.
+      const isOfHis = this.everyForm && this.joinAfter(end - 1) === 'space';
+      const past = isOfHis && isAPatronymic(this.words[end]) ? end + 1 : end;
+      best = { end: past, replacement: written || REDACTED_VALUE_TOKEN, alone, called: one };
     }
     return best;
   }

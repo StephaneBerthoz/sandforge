@@ -317,3 +317,89 @@ describe('a letter that holds no accent, typed as a plain keyboard has it', () =
     expect(found(text)).toEqual([]);
   });
 });
+
+describe('what a record does not hold between the two names of someone', () => {
+  const { read, found, doubts } = running([
+    ['Robert', 'Kesselring'],
+    ['Владимир', 'Зуев'],
+    ['May', 'Price'],
+    ['Marie', 'Dupont'],
+    ['Marie', 'Martin'],
+    ['Anne', 'Halvorsen', 'Sofie'],
+  ]);
+
+  it.each([
+    ['Robert "Bob" Kesselring called.', 'Alex Ashbury called.'],
+    ['Robert (Bob) Kesselring', 'Alex Ashbury'],
+    ['Robert « Bob » Kesselring', 'Alex Ashbury'],
+    ['Robert \u201cBig Bob\u201d Kesselring', 'Alex Ashbury'],
+    ["Robert 'Bob' Kesselring called", 'Alex Ashbury called'],
+    ['Robert John "Bob" Kesselring', 'Alex Ashbury'],
+    ['Robert John Kesselring called.', 'Alex Ashbury called.'],
+    ['Robert Jean-Paul Kesselring', 'Alex Ashbury'],
+    ['Robert J. K. Kesselring', 'Alex Ashbury'],
+    ['robert john kesselring', 'Alex Ashbury'],
+    ['ROBERT JOHN KESSELRING', 'Alex Ashbury'],
+    ['Robert Lindqvist Kesselring', 'Alex Ashbury'],
+    ['Robert von Kesselring', 'Alex Ashbury'],
+    ['Robert van der Kesselring', 'Alex Ashbury'],
+    ['Robert Hahn-Kesselring called', 'Alex Ashbury called'],
+    ['Звонил Владимир Иванович Зуев.', 'Звонил Blair Birchwood.'],
+    ['Зуев Владимир Иванович', 'Birchwood Blair'],
+    ['May Charlotte Price called', 'Casey Cranmore called'],
+    ['Marie Zoé Dupont', 'Drew Dunmere'],
+    ['Anne Sofie Halvorsen, Anne Karin Halvorsen', 'Flynn Fairburn, Flynn Fairburn'],
+  ])('goes with them, and is found there: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  it('is the name of their father after their first name, on their own records', () => {
+    expect(read('Владимир Иванович звонил', 1)).toBe('Blair звонил');
+    expect(read('Владимир Иванович звонил')).toBe('Владимир Иванович звонил');
+  });
+
+  it.each([
+    'Robert called Kesselring',
+    'Robert and Kesselring',
+    'ROBERT ET KESSELRING',
+    'Robert, John Kesselring',
+    'Robert\nJohn Kesselring',
+    'Robert met with Mr Quorvath (Kesselring)',
+    'In May the new price list',
+    'may (new) price',
+    'Marie et Paul Dupont',
+  ])('leaves two names that nothing says are one person’s: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(found(text)).toEqual([]);
+  });
+
+  it.each(['May Special Price', 'ROBERT CALLED KESSELRING', 'May (new) Price list'])(
+    'lists for someone to read again what may be words: %s',
+    (text) => {
+      expect(read(text)).toBe(text);
+      expect(doubts(text)).toHaveLength(1);
+    },
+  );
+
+  it('takes whoever the run holds before what may be someone’s middle name', () => {
+    expect(read('Marie Martin Dupont')).toBe('Emery Eastlake Dupont');
+    expect(read('DUPONT Marie of Marie Martin')).toBe('Dunmere Drew of Emery Eastlake');
+  });
+
+  it('is left with them by the rules someone wrote', () => {
+    const names = new RunNames();
+    for (const [nth, [first, last]] of [
+      ['Robert', 'Kesselring'],
+      ['Владимир', 'Зуев'],
+    ].entries()) {
+      names.addPerson({ id: idOf(nth), first, last }, () => ({ first: 'Alex', last: 'Ashbury' }));
+    }
+    for (const text of ['Robert "Bob" Kesselring', 'Robert John Kesselring', 'Владимир Иванович']) {
+      expect(redactText(text, { names: names.around({}), digest })).toBe(text);
+    }
+    const own = { names: names.around(about(1)), digest };
+    expect(redactText('Владимир Иванович звонил', own)).toBe('Alex Иванович звонил');
+  });
+});
