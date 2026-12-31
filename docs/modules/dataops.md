@@ -1386,8 +1386,12 @@ mask:
     `Passport No: 12AB34567`, `passeport`, `pasaporte`, `Reisepass`,
     `passaporte`, `パスポート番号`, `permis de conduire`, `Führerschein`,
     `運転免許証`. Italy's tax code and Mexico's CURP need no word. A company's
-    stays, `NIF B12345678`, and so does a year or a day after the word,
-    `Passport 2027`. The number of any other country's
+    stays, `NIF B12345678`, and so do a year, years or a day after the word,
+    `Passport 2027`, `RUN 20261231`, an amount or a count, `driving licence 10
+    000 EUR`, `Passports: 12500 issued`, and, after the word for a document,
+    fewer than six digits with no letter, `residence permit 75011 Paris`. After
+    `RUN`, a number needs its last digit after a dash, `RUN 12.345.678-5`. The
+    number of any other country's
     document, or one that no such word names, is not read: `ref 12AB34567`.
     Digits a payload gives by themselves are read by the name of their key or
     element, `<Customer_SSN__c>219456789</Customer_SSN__c>`, and not with those

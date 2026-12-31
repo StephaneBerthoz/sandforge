@@ -16,6 +16,8 @@
  */
 
 import { apiNameWords } from '../../core/precheck/PIIDetector.js';
+import { isCounted } from './amountsInText.js';
+import { dateAt } from './datesInText.js';
 import { matchesIn } from './textReading.js';
 
 /** A number a text names, and what it is: a social security number, or another that says who someone is. */
@@ -142,9 +144,15 @@ const NUMBERS: readonly NumbersOf[] = [
   { kind: 'identity', words: ['rfc'], shapes: [String.raw`[a-zñ&]{4}-?\d{6}-?[a-z\d]{3}`] },
   {
     kind: 'identity',
-    words: ['rut', 'run'],
+    words: ['rut'],
     // A company's starts at fifty millions.
-    shapes: [String.raw`[1-4]?\d\.?\d{3}\.?\d{3}-?[\dk]`],
+    shapes: [String.raw`[1-4]?\d\.?\d{3}\.?\d{3}-?[\dk]`, String.raw`[1-4]?\d\.\d{3}\.\d{3}`],
+  },
+  // "NIGHTLY RUN 20261231": the digit that checks one, after its dash, says it is no run of a machine.
+  {
+    kind: 'identity',
+    words: ['run'],
+    shapes: [String.raw`[1-4]?\d\.?\d{3}\.?\d{3}-[\dk]`],
   },
   { kind: 'identity', words: ['cui[lt]'], shapes: [String.raw`2[0-7]-?\d{8}-?\d`] },
   { kind: 'identity', words: ['cpf'], shapes: [ELEVEN_AND_TWO] },
@@ -274,7 +282,7 @@ const WORDS = new RegExp(
 );
 
 /** A look at whether a text may hold one: its digits, which most of the parts of a page have none of. */
-const DIGITS = /\d(?:[^\n]{0,4}\d){3}/;
+const DIGITS = /\d(?:[^\n]{0,4}\d){2}/;
 
 /** What stands between such a word and its number: signs, the end of a line or of a cell, "number", "n°", "is", an article, "(US)". */
 const BETWEEN = new RegExp(
@@ -318,14 +326,27 @@ const BEFORE_ITS_DIGITS = /^[A-Z]{1,3}$/;
 const DOCUMENT_LEAST_DIGITS = 5;
 const DOCUMENT_MOST_DIGITS = 16;
 const DOCUMENT_LONGEST = 18;
-/** A day written in eight digits, and a year: when a passport ends, and not its number. */
+/** The least of one with no letter: "80331 M\u00fcnchen" and "10 000 EUR" are none. */
+const DIGITS_ALONE_LEAST = 6;
+/** One of a few digits among its letters, in capitals: Germany's, "C4VK5JR7T". */
+const AMONG_ITS_LETTERS = /^(?=(?:[A-Z]*\d){3})(?=.*\d[A-Z])[A-Z\d]{8,12}$/;
+/** A day written in eight digits, whichever of its parts comes first: when a passport ends, and not its number. */
 const A_DAY =
-  /^(?:(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])(?:19|20)\d{2})$/;
+  /^(?:(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|(?:(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])|(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?:19|20)\d{2})$/;
+
+/**
+ * Whether digits past a space are more of a number of digits alone: a group of
+ * three, "123 456 789", the four a phone's layout ends on, or all the rest of
+ * it, "12 345678". "75011 2 rue Neuve" is a postcode, "12 0151 23456789" a
+ * count and a phone.
+ */
+const goesOnWith = (group: string, digitsBefore: number): boolean =>
+  /^(?:\d{3}|[1-9]\d{5,})$/.test(group) || (digitsBefore > 4 && /^\d{4}$/.test(group));
 
 /**
  * Where the number of a document that starts at `at` ends: a word of letters
  * and digits, and the words after it until it holds enough digits, "AB
- * 123456", or as long as a dash joins them, "D123-4567-8901".
+ * 123456", all of those by three, "123 456 789", or as long as a dash joins them, "D123-4567-8901".
  */
 function endOfADocument(text: string, at: number): number | undefined {
   let end = at;
@@ -335,32 +356,73 @@ function endOfADocument(text: string, at: number): number | undefined {
     DOCUMENT_WORD.lastIndex = end === at ? at : end + 1;
     const word = DOCUMENT_WORD.exec(text)?.[0];
     if (word === undefined || (end > at && !/\d/.test(word))) break;
+    const isAlone = /^\d*$/.test(written);
+    const isPastASpace = end > at && text.charAt(end) === ' ';
+    if (isPastASpace && isAlone && !goesOnWith(word, written.length)) break;
     end = DOCUMENT_WORD.lastIndex;
     digits += word.replace(/\D/g, '').length;
     written += word;
     // "AB 123456", and not "expires 2027 1231".
     if (digits === 0 && !BEFORE_ITS_DIGITS.test(word)) return undefined;
     const sign = text.charAt(end);
-    if (sign !== '-' && !(sign === ' ' && digits < DOCUMENT_LEAST_DIGITS)) break;
+    const isByThree = isAlone && /^\d{1,3}$/.test(word) && /^ \d{3}/.test(text.slice(end, end + 4));
+    const least = /^\d+$/.test(written) ? DIGITS_ALONE_LEAST : DOCUMENT_LEAST_DIGITS;
+    if (sign !== '-' && !(sign === ' ' && (digits < least || isByThree))) break;
     if (!/[a-z\d]/i.test(text.charAt(end + 1))) break;
   }
-  if (digits < DOCUMENT_LEAST_DIGITS || digits > DOCUMENT_MOST_DIGITS) return undefined;
-  if (written.length > DOCUMENT_LONGEST || A_DAY.test(written)) return undefined;
+  const least = /^\d+$/.test(written) ? DIGITS_ALONE_LEAST : DOCUMENT_LEAST_DIGITS;
+  if (digits < least && !AMONG_ITS_LETTERS.test(written)) return undefined;
+  if (digits > DOCUMENT_MOST_DIGITS || written.length > DOCUMENT_LONGEST) return undefined;
   ENDS_THERE.lastIndex = end;
   return ENDS_THERE.test(text) ? end : undefined;
 }
 
+/** Digits with nothing but the signs between their groups. */
+const DIGITS_ALONE = /^\d[\d ./\u2013\u2014-]*$/;
+/** Papers in the plural, which a count follows, "Passports: 12500 issued", and the digits from which it is a number. */
+const SEVERAL_PAPERS = /(?:ports|portes|porti|p[a\u00e4]sse|licen[cs]es)$/i;
+const NO_COUNT = 8;
+/** What counts in round figures. */
+const ROUND = /0{4}$/;
+/** How far after a number what it counts is looked for. */
+const COUNTED_REACH = 24;
+
+/**
+ * Whether digits alone after a word that names a number of someone are a day,
+ * years, an amount or a count: "RUN 20261231", "Passport 2026-2036", "driving
+ * licence 10 000 EUR", "My Passport 1000000 KB".
+ */
+function isAnotherFigure(text: string, start: number, end: number, word: string): boolean {
+  const written = text.slice(start, end);
+  if (!DIGITS_ALONE.test(written)) return false;
+  const digits = written.replace(/\D/g, '');
+  if (A_DAY.test(digits)) return true;
+  if (digits.length < NO_COUNT && SEVERAL_PAPERS.test(word)) return true;
+  const isLong = digits.length > NO_COUNT;
+  if (!isLong && dateAt(text, start, { isFirst: true, isAfterADay: false }) === end) return true;
+  if (!isLong && ROUND.test(digits)) return true;
+  return isCounted('', text.slice(end, end + COUNTED_REACH), digits.length >= NO_COUNT);
+}
+
 /** Where the number that stands right after a word starts and ends, in one of its shapes; undefined where none does. */
-function numberAfter(text: string, wordEnd: number, group: number): [number, number] | undefined {
+function numberAfter(
+  text: string,
+  wordStart: number,
+  wordEnd: number,
+  group: number,
+): [number, number] | undefined {
+  const isAPaper = NUMBERS[group].kind === 'identity';
+  const isRead = (start: number, end: number): boolean =>
+    !isAPaper || !isAnotherFigure(text, start, end, text.slice(wordStart, wordEnd));
   let at = wordEnd;
   for (let between = 0; between <= MOST_BETWEEN; between++) {
     for (const shape of SHAPES[group]) {
       shape.lastIndex = at;
       const found = shape.exec(text);
-      if (found) return [at, at + found[0].length];
+      if (found && isRead(at, at + found[0].length)) return [at, at + found[0].length];
     }
     const end = IS_A_DOCUMENT[group] ? endOfADocument(text, at) : undefined;
-    if (end !== undefined) return [at, end];
+    if (end !== undefined && isRead(at, end)) return [at, end];
     BETWEEN.lastIndex = at;
     const next = BETWEEN.exec(text)?.[0].length ?? 0;
     if (next === 0) return undefined;
@@ -430,7 +492,7 @@ export function namedNumbersIn(text: string, before: () => string = () => ''): N
       const written = word[0];
       const isAWord = !isAKey && written !== written.toUpperCase();
       if (isAWord && IN_CAPITALS_ALONE.has(written.toLowerCase())) continue;
-      const number = numberAfter(said, word.index + written.length, group);
+      const number = numberAfter(said, word.index, word.index + written.length, group);
       if (number) taken(...number, NUMBERS[group].kind);
     }
   };

@@ -208,7 +208,7 @@ function isOfAPhone(
  *
  * @param isDialled - Whether the number may be a phone as it stands ({@link MAY_BE_DIALLED}).
  */
-const isCounted = (before: string, after: string, isDialled: boolean): boolean =>
+export const isCounted = (before: string, after: string, isDialled: boolean): boolean =>
   isDialled
     ? BEFORE_A_PHONE.test(before) || AFTER_A_PHONE.some((said) => said.test(after))
     : besideItsCurrency(before, after) ||
