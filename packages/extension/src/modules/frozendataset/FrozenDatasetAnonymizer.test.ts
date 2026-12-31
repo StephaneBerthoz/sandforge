@@ -575,8 +575,12 @@ describe('FrozenDatasetAnonymizer — a field the source holds unique', () => {
   const NICKNAME = 'Contact.Nickname__c';
   const REFERENCE = 'Contact.Reference__c';
 
-  /** `count` contacts, each with a nickname and a reference of its own. */
-  function frozen(count: number, schema: RuleSchemaField[]): Array<Record<string, unknown>> {
+  /** `count` contacts of `nicknames` nicknames, each with a reference of its own. */
+  function frozen(
+    count: number,
+    schema: RuleSchemaField[],
+    nicknames = count,
+  ): Array<Record<string, unknown>> {
     const extracted = makeExtracted();
     extracted.objects = [
       {
@@ -585,7 +589,7 @@ describe('FrozenDatasetAnonymizer — a field the source holds unique', () => {
           referenceId: `Contact-${n}`,
           sourceId: to18(`003A00000${String(n).padStart(6, '0')}`),
           fields: {
-            Nickname__c: `Nick${n}`,
+            Nickname__c: `Nick${n % nicknames}`,
             Reference__c: `see ${to18(`a00A00000${String(n).padStart(6, '0')}`)}`,
           },
         })),
@@ -608,7 +612,7 @@ describe('FrozenDatasetAnonymizer — a field the source holds unique', () => {
     ['Nickname__c', 'Reference__c'].map((name) => ({ name, type: 'string', length: 40, unique }));
 
   it.each([200, 2000])(
-    'gives no two of %s records one value, where a generator draws from forty names or writes one token',
+    'gives no two of %s records one value, where a generator writes one token for all of them',
     (count) => {
       const records = frozen(count, held(true));
 
@@ -624,9 +628,9 @@ describe('FrozenDatasetAnonymizer — a field the source holds unique', () => {
   );
 
   it('writes what the generator does where the values may repeat', () => {
-    const records = frozen(200, held(false));
+    const records = frozen(200, held(false), 40);
 
-    expect(new Set(records.map((fields) => fields.Nickname__c)).size).toBeLessThanOrEqual(40);
+    expect(new Set(records.map((fields) => fields.Nickname__c)).size).toBe(40);
     expect(new Set(records.map((fields) => fields.Reference__c))).toEqual(
       new Set(['see [RECORD ID]']),
     );

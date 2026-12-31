@@ -54,6 +54,7 @@
 
 import { plainDigits, plainDigitsInPlace } from '@sandforge/shared';
 
+import { isNumberOfNoOne } from '../../core/common/numbersOfNoOne.js';
 import { apiNameWords } from '../../core/precheck/PIIDetector.js';
 import {
   IBAN_PATTERN_SOURCE,
@@ -1488,7 +1489,8 @@ export function knownValuesLeftIn<V extends KnownValue>(
 /**
  * The kinds of the numbers a redacted text still holds that prove whose they
  * are ({@link provenNumbersIn}), as redact finds them, those its tags cut
- * among them: none of the ones it writes, which are kept for fiction.
+ * among them: none of the ones it writes, which are kept for fiction or which
+ * no country gives.
  */
 export function provenNumbersLeftIn(text: string): Array<ProvenNumber['kind']> {
   if (!/\p{Nd}/u.test(text)) return [];
@@ -1507,7 +1509,9 @@ export function provenNumbersLeftIn(text: string): Array<ProvenNumber['kind']> {
     .flatMap((lines) => {
       const read = asLookedUp(lines);
       const proven = provenNumbersIn(read).filter(
-        ({ start, end }) => !digitsOf(read.slice(start, end)).includes(FICTION_PHONE_DIGITS),
+        ({ start, end }) =>
+          !digitsOf(read.slice(start, end)).includes(FICTION_PHONE_DIGITS) &&
+          !isNumberOfNoOne(read.slice(start, end)),
       );
       if (proven.length === 0) return [];
       // What redact leaves, a code or an amount, is none.

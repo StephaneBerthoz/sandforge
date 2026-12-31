@@ -25,12 +25,16 @@ import {
   addressWithin,
   eachAddress,
   eachNumber,
+  numbersOf,
 } from '../../core/common/contactPointLists.js';
+import { numberOfNoOne, numberWithin } from '../../core/common/numbersOfNoOne.js';
+import { nationalNumberOf } from '../../core/common/phoneNumbers.js';
 import { holdsLetterOrDigit, readsAs, redrawn } from '../../core/common/redrawnText.js';
 import type { NamesOfARun } from '../dataops/runNames.js';
 import { redactText, type KnownValue } from '../dataops/textRedaction.js';
 import { ValuesApart } from '../dataops/valuesApart.js';
 import type { GeneralizingGenerator } from './generalForm.js';
+import { madeUpName } from './madeUpNames.js';
 
 /** Environment variable carrying the pseudonymization salt. */
 export const FROZEN_SALT_ENV_VAR = 'SANDFORGE_FROZEN_SALT';
@@ -77,126 +81,6 @@ export class MissingSaltError extends Error {
     this.name = 'MissingSaltError';
   }
 }
-
-/** Fictional first-name pool (output vocabulary — not client data). */
-const FIRST_NAMES = [
-  'Alix',
-  'Camille',
-  'Dominique',
-  'Éloi',
-  'Faustine',
-  'Gabin',
-  'Héloïse',
-  'Ibrahim',
-  'Jasmine',
-  'Kylian',
-  'Léa',
-  'Mathis',
-  'Nour',
-  'Océane',
-  'Paul',
-  'Quitterie',
-  'Rayan',
-  'Salomé',
-  'Théo',
-  'Ursule',
-  'Victor',
-  'Wendy',
-  'Xavier',
-  'Yasmine',
-  'Zacharie',
-  'Ambre',
-  'Bastien',
-  'Chloé',
-  'Dorian',
-  'Emma',
-  'Fabien',
-  'Gabrielle',
-  'Hugo',
-  'Inès',
-  'Jules',
-  'Klara',
-  'Louis',
-  'Manon',
-  'Noé',
-  'Ophélie',
-] as const;
-
-/** Fictional last-name pool (output vocabulary — not client data). */
-const LAST_NAMES = [
-  'Arnaud',
-  'Berthelot',
-  'Chevallier',
-  'Deschamps',
-  'Etcheverry',
-  'Fontaine',
-  'Guibert',
-  'Hamonic',
-  'Imbert',
-  'Jacquin',
-  'Kermarrec',
-  'Lefebvre',
-  'Mignard',
-  'Noirot',
-  'Ollivier',
-  'Perrin',
-  'Quentin',
-  'Rochefort',
-  'Seguin',
-  'Thibault',
-  'Uberti',
-  'Vasseur',
-  'Wagner',
-  'Xuereb',
-  'Yverneau',
-  'Zimmermann',
-  'Aubry',
-  'Barbier',
-  'Charpentier',
-  'Delattre',
-  'Esnault',
-  'Fournier',
-  'Gosselin',
-  'Hervieux',
-  'Leloup',
-  'Marchand',
-  'Navarro',
-  'Pasquier',
-  'Renard',
-  'Sauvage',
-] as const;
-
-/** Company-name building blocks. */
-const COMPANY_CORES = [
-  'Aster',
-  'Boreal',
-  'Cédrat',
-  'Delta',
-  'Ellipse',
-  'Fulmen',
-  'Granit',
-  'Halcyon',
-  'Isatis',
-  'Jaspe',
-  'Kelvin',
-  'Lumen',
-  'Méridien',
-  'Noroit',
-  'Obsidienne',
-  'Pulsar',
-] as const;
-
-/** Company legal/activity suffixes. */
-const COMPANY_SUFFIXES = [
-  'Conseil',
-  'Services',
-  'Industries',
-  'Solutions',
-  'Groupe',
-  'SAS',
-  'Partenaires',
-  'Logistique',
-] as const;
 
 /** SIV letter alphabet: A-Z without I, O, Q (never used in French SIV series). */
 const SIV_LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ';
@@ -319,17 +203,6 @@ function nameKey(name: string): string {
 }
 
 /**
- * The name of `list` a digest points at, or the next one when that is the
- * value itself: a person called Manon kept her own name, or lost the whole
- * extraction to the control, which finds the original still in its field and
- * finds it again on every run with that salt.
- */
-function pickedUnlike(value: string, list: readonly string[], digest: number): string {
-  const at = digest % list.length;
-  return nameKey(list[at]) === nameKey(value) ? list[(at + 1) % list.length] : list[at];
-}
-
-/**
  * What `draw` gives, drawn again while it is the value itself: a code of two
  * digits is drawn for itself once in a hundred.
  *
@@ -413,17 +286,14 @@ export class DeterministicPseudonymizer {
       case 'clear':
         return '';
       case 'firstName':
-        return this.pick(generator, String(value), FIRST_NAMES);
       case 'lastName':
-        return this.pick(generator, String(value), LAST_NAMES);
+        return this.name(generator, String(value));
       case 'fullName':
         return this.fullName(halvesOf(String(value), held));
       case 'companyName':
-        return this.companyName(String(value));
-      case 'phoneE164': {
-        const each = (number: string): string => this.phoneE164(number);
-        return eachNumber(String(value), each, { maxLength }) ?? each(String(value));
-      }
+        return this.name(generator, String(value));
+      case 'phoneE164':
+        return this.phones(String(value), maxLength);
       case 'email': {
         const each = (address: string): string => this.email(address);
         // One value for a text that holds no address, drawn from it as it was read.
@@ -488,8 +358,8 @@ export class DeterministicPseudonymizer {
 
   /**
    * What keeps apart the values of a field no two records may hold one of,
-   * drawn with the salt: a generator picks among forty names, and draws an
-   * address or a number two values may share. One per dataset, or per run.
+   * drawn with the salt: a name, an address or a code is drawn from the value
+   * alone, and two values may share one. One per dataset, or per run.
    */
   valuesApart(): ValuesApart {
     return new ValuesApart(this.salt);
@@ -517,9 +387,18 @@ export class DeterministicPseudonymizer {
     }
   }
 
-  /** Pick one element of `list` via the base digest, never the value itself. */
-  private pick(generator: string, value: string, list: readonly string[]): string {
-    return pickedUnlike(value, list, this.digest(generator, value).readUInt32BE(0));
+  /**
+   * The name made up for one: the same for the same one, never itself, and one
+   * of its own among the billions there are (`madeUpNames.ts`).
+   */
+  private name(generator: 'firstName' | 'lastName' | 'companyName', value: string): string {
+    const stream = this.bytes(generator, value);
+    const kind = generator === 'companyName' ? 'company' : generator;
+    return drawnUnlike(
+      value,
+      () => madeUpName(kind, () => Number(stream.next().value)),
+      (drawn, held) => nameKey(drawn) === nameKey(held),
+    );
   }
 
   /**
@@ -528,18 +407,30 @@ export class DeterministicPseudonymizer {
    * "Durand" become, on whatever record.
    */
   private fullName({ first, last }: Required<HalvesOfAName>): string {
-    return `${this.pick('firstName', first, FIRST_NAMES)} ${this.pick('lastName', last, LAST_NAMES)}`;
+    return `${this.name('firstName', first)} ${this.name('lastName', last)}`;
   }
 
-  private companyName(value: string): string {
-    const digest = this.digest('companyName', value);
-    const core = COMPANY_CORES[digest.readUInt32BE(0) % COMPANY_CORES.length];
-    const names = COMPANY_SUFFIXES.map((suffix) => `${core} ${suffix}`);
-    return pickedUnlike(value, names, digest.readUInt32BE(4));
+  /**
+   * What a phone field takes: one number nobody has for each it holds
+   * (`numbersOfNoOne.ts`), the same for one number however it is typed, and
+   * with no word beside it.
+   */
+  private phones(value: string, maxLength: number | undefined): string {
+    const each = (number: string): string => this.numberOfNoOne(number);
+    const list = eachNumber(value, each, { maxLength });
+    if (list !== undefined) return list;
+    const [number = value] = numbersOf(value);
+    return numberWithin(each(number), maxLength);
+  }
+
+  /** The number nobody has that stands for one read, the same however it is typed. */
+  numberOfNoOne(number: string): string {
+    const national = nationalNumberOf(number);
+    return numberOfNoOne(national === '' ? number : national, this.salt);
   }
 
   /** Fictional ARCEP mobile range: +33 6 39 98 XX XX. */
-  private phoneE164(value: string): string {
+  private fictionalNumber(value: string): string {
     const stream = this.bytes('phoneE164', value);
     return drawnUnlike(value, () => {
       let digits = '';
@@ -550,9 +441,12 @@ export class DeterministicPseudonymizer {
     });
   }
 
-  /** The pseudonym of one address or of one number, whatever else the value may read as. */
+  /**
+   * The pseudonym of one address, or the number of the range kept for fiction
+   * drawn for one, whatever else the value may read as.
+   */
   oneOf(generator: 'email' | 'phoneE164', value: string): string {
-    return generator === 'email' ? this.email(value) : this.phoneE164(value);
+    return generator === 'email' ? this.email(value) : this.fictionalNumber(value);
   }
 
   /** The same for an address whatever its case: an email field holds it in lower case, a text as typed. */
@@ -564,8 +458,8 @@ export class DeterministicPseudonymizer {
   /**
    * The made-up name of whoever wrote in, on a web form or as an email's
    * sender, whom no record of the run names: `user-` and eight hex digits, as
-   * a made-up address begins. Drawn among the forty last names, it was that of
-   * a contact of the same run as often as not.
+   * a made-up address begins. A name of the shape of the others would say they
+   * are one of the people of the run.
    */
   sender(name: string): string {
     return this.email(name.trim()).split('@')[0];

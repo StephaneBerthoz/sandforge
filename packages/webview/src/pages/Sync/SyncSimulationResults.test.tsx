@@ -480,8 +480,8 @@ describe('SyncSimulationResults', () => {
 
     expect(screen.getByTestId('sync-simulation-rule-unreachable-Email_Format').textContent).toBe(
       'Reads Email__c, which the run writes unreachable: refused, a record goes again with an ' +
-        'address under .test or the phone number in another layout of the same fictional ' +
-        'number, then without the field, unless the target org requires it.',
+        'address under .test or a phone number kept for fiction in another layout, ' +
+        'then without the field, unless the target org requires it.',
     );
   });
 

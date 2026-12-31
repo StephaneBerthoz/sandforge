@@ -37,7 +37,7 @@ import {
   saveErrorDetail,
   type SaveErrorDetail,
 } from '../../core/common/existingRecordMatch.js';
-import { isFictionalNumber } from '../forge/stages/ContactPointNeutralizer.js';
+import { reachesNobody } from '../forge/stages/ContactPointNeutralizer.js';
 import { drawnContactPointOf, otherFormsOf } from '../forge/stages/contactPointForms.js';
 import type { FieldOfARefusal, RowsQuery } from '../forge/stages/refusalReads.js';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
@@ -473,18 +473,25 @@ export class MaskedContactPoints {
     const start =
       drawn ?? (point.kind === 'email' ? this.addressFor(original, point.maxLength) : undefined);
     if (start === undefined) return [];
-    return [...new Set([start, ...otherFormsOf(point.kind, start, point.maxLength)])].filter(
-      (form) => form !== sent && form !== original.trim() && form !== original,
+    const others = otherFormsOf(point.kind, start, point.maxLength);
+    const itsLayout = FictionalNumbers.ofTheRange(original, start);
+    if (itsLayout !== undefined) others.unshift(itsLayout);
+    return [...new Set([start, ...others])].filter(
+      (form) =>
+        form.length <= (point.maxLength ?? form.length) &&
+        form !== sent &&
+        form !== original.trim() &&
+        form !== original,
     );
   }
 
-  /** The number a phone is tried under: the one it was sent with, when that is a fictional one. */
+  /** The number a phone is tried under: the one it was sent with, when that one reaches nobody. */
   private numberFor(
     original: string,
     { maxLength }: Pick<MaskedPoint, 'maxLength'>,
     sent?: string,
   ): string | undefined {
-    if (sent !== undefined && isFictionalNumber(sent)) return sent;
+    if (sent !== undefined && reachesNobody(sent)) return sent;
     if (digitsOf(original) === '') return undefined;
     return this.numbers.over(original, maxLength);
   }

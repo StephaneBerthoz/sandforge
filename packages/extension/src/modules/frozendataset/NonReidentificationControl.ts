@@ -47,6 +47,7 @@ import { isKeptForFiction } from '../dataops/madeUpNumbers.js';
 import { ownNamesLeftIn } from '../dataops/ownNames.js';
 import { emailsIn } from '../dataops/emailsInText.js';
 import { knownValuesLeftIn, provenNumbersLeftIn } from '../dataops/textRedaction.js';
+import { keepsNoWord } from '../forge/stages/ContactPointNeutralizer.js';
 import { isGeneralFormOf, isGeneralizing } from './generalForm.js';
 import { generatorOfValue, resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import { reachesSomeone } from './schemaWords.js';
@@ -98,8 +99,8 @@ export interface NonReidentificationControlOptions {
 }
 
 const SIV_REGEX = /^[A-Z]{2}-\d{3}-[A-Z]{2}$/;
-/** One, or one for each a list held. */
-const E164_REGEX = /^\+3363998\d{4}(?:; \+3363998\d{4})*$/;
+/** Whether a phone field holds numbers that reach nobody and nothing else: one, or one for each a list held. */
+const holdsNumbersOfNobody = (value: string): boolean => value.split('; ').every(keepsNoWord);
 /** The least number that rings someone, held as a number: nine digits, its 0 dropped. */
 const LEAST_PHONE_NUMBER = 100_000_000;
 const EMAIL_REGEX = /^[a-z0-9-]+@example\.invalid(?:; [a-z0-9-]+@example\.invalid)*$/;
@@ -436,7 +437,7 @@ export class NonReidentificationControl {
     void frozen;
     const formatValidators: Partial<Record<PseudonymGenerator, (anonymized: string) => boolean>> = {
       registrationSIV: (v) => SIV_REGEX.test(v),
-      phoneE164: (v) => E164_REGEX.test(v),
+      phoneE164: holdsNumbersOfNobody,
       email: (v) => EMAIL_REGEX.test(v),
       redact: (v) =>
         emailsIn(v).every(({ addresses }) =>

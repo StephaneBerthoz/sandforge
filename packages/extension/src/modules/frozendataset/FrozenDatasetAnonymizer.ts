@@ -53,7 +53,6 @@ import {
 } from '../dataops/everyPersonalField.js';
 import { numberAsTyped } from '../dataops/madeUpNumbers.js';
 import { halvesOfEach, type HalvesOfRow } from '../dataops/personNameParts.js';
-import { isNumberOfASender, NumbersOfPeople } from '../dataops/numbersOfPeople.js';
 import { nameOfTheirRecord } from '../dataops/senderNames.js';
 import { TextsCutShort, textsCutCoverage } from '../dataops/textsCut.js';
 import { DatasetNames } from './datasetPeople.js';
@@ -162,17 +161,6 @@ export class FrozenDatasetAnonymizer {
     const objects: FrozenObjectData[] = [];
     const apart = pseudonymizer.valuesApart();
     const names = new DatasetNames(extracted, rules, pseudonymizer);
-    const numbers = new NumbersOfPeople();
-    // Ahead of every record: a case may be extracted before its contact.
-    for (const { objectApiName, records } of extracted.objects) {
-      for (const { fields } of records) {
-        for (const [field, held] of Object.entries(fields)) {
-          if (typeof held !== 'string' || isNumberOfASender(field)) continue;
-          if (resolveGenerator(rules, objectApiName, field) !== 'phoneE164') continue;
-          numbers.note(objectApiName, held, pseudonymizer.oneOf('phoneE164', held));
-        }
-      }
-    }
     for (const objectData of extracted.objects) {
       const { objectApiName } = objectData;
       const held = new Map<string, FieldTakes | undefined>(
@@ -224,7 +212,6 @@ export class FrozenDatasetAnonymizer {
           names,
           beside,
           halvesOfRow,
-          numbers,
           lostItsEnd,
         );
         // Its record type by name, beside the label: two of the object
@@ -264,9 +251,9 @@ export class FrozenDatasetAnonymizer {
   }
 
   /**
-   * What the name and the number whoever wrote in gave become: those of their
-   * record in the dataset, or a name no record of it bears. Undefined for any
-   * other field, or a rule that writes something else.
+   * What the name whoever wrote in gave becomes: that of their record in the
+   * dataset, or one no record of it bears. Undefined for any other field, or a
+   * rule that writes something else.
    */
   private ofWhoeverWroteIn(
     field: string,
@@ -274,13 +261,11 @@ export class FrozenDatasetAnonymizer {
     generator: PseudonymGenerator,
     pseudonymizer: DeterministicPseudonymizer,
     names: NamesAround | undefined,
-    numbers: NumbersOfPeople,
   ): string | undefined {
     if (typeof held !== 'string' || held.trim() === '') return undefined;
-    if (NAMES_DRAWN.has(generator) && isTypedByASender(field)) {
-      return nameOfTheirRecord(field, held, names) ?? pseudonymizer.sender(held);
-    }
-    return generator === 'phoneE164' && isNumberOfASender(field) ? numbers.of(held) : undefined;
+    return NAMES_DRAWN.has(generator) && isTypedByASender(field)
+      ? (nameOfTheirRecord(field, held, names) ?? pseudonymizer.sender(held))
+      : undefined;
   }
 
   /**
@@ -292,7 +277,6 @@ export class FrozenDatasetAnonymizer {
    * @param names - The people a redacted text may name besides the record's own.
    * @param beside - What the fields of the object's records say together.
    * @param halvesOfRow - The first and the last name a record of the object holds.
-   * @param numbers - What the people of the dataset are given for their numbers.
    * @param lostItsEnd - Told of a text cut to the length of its field.
    */
   private anonymizeRecordFields(
@@ -308,7 +292,6 @@ export class FrozenDatasetAnonymizer {
     names: DatasetNames,
     beside: FieldsBeside,
     halvesOfRow: HalvesOfRow,
-    numbers: NumbersOfPeople,
     lostItsEnd?: (field: string) => void,
   ): Record<string, unknown> {
     const out: Record<string, unknown> = {};
@@ -352,7 +335,7 @@ export class FrozenDatasetAnonymizer {
       }
       const halves = generator === 'fullName' ? halvesOfRow(sourceFields) : undefined;
       const written =
-        this.ofWhoeverWroteIn(field, value, generator, pseudonymizer, around, numbers) ??
+        this.ofWhoeverWroteIn(field, value, generator, pseudonymizer, around) ??
         pseudonymizer.pseudonymize(generator, value, lengths.get(field), halves);
       out[field] = generator === 'keep' ? written : own(field, value, written);
     }
@@ -386,7 +369,7 @@ export class FrozenDatasetAnonymizer {
   }
 }
 
-/** The generators that draw a person's name among a few. */
+/** The generators that write a first or a last name. */
 const NAMES_DRAWN: ReadonlySet<PseudonymGenerator> = new Set(['firstName', 'lastName']);
 
 /** The generators that write a value of their own in place of a name, an address or a number. */

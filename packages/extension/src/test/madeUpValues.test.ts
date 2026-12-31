@@ -152,3 +152,78 @@ describe.each(ENGINES.filter(({ engine }) => /Autopilot|in place/.test(engine)))
     });
   },
 );
+
+/** The letters of `n` in base 26, three of them: no two numbers read the same. */
+const letters = (n: number): string =>
+  [676, 26, 1].map((unit) => String.fromCharCode(97 + (Math.floor(n / unit) % 26))).join('');
+
+/** As many people, each on an account of their own: families and first names shared, no whole name twice. */
+const peopleOf = (count: number): { contacts: CompanyRow[]; accounts: CompanyRow[] } => ({
+  contacts: Array.from({ length: count }, (_, at) => ({
+    Id: id('Contact', at + 1),
+    FirstName: `Imo${letters(at % 120)}`,
+    LastName: `Tres${letters(Math.floor(at / 120))}ian`,
+    Phone: `01 98 ${String(at)
+      .padStart(6, '0')
+      .replace(/(..)(..)(..)/, '$1 $2 $3')}`,
+    AccountId: id('Account', at + 1),
+  })),
+  accounts: Array.from({ length: count }, (_, at) => ({
+    Id: id('Account', at + 1),
+    Name: `Quor${letters(at)}vath SARL`,
+  })),
+});
+
+/** The same rows in another order, the same each time. */
+const shuffled = <T>(rows: readonly T[]): T[] =>
+  rows
+    .map((row, at) => ({ row, by: Math.imul(at + 1, 2_654_435_761) >>> 0 }))
+    .sort((one, other) => one.by - other.by)
+    .map(({ row }) => row);
+
+const DRAWN = ['FirstName', 'LastName', 'Phone'];
+
+describe.each(ENGINES.filter(({ engine }) => /Sync|frozen/.test(engine)))(
+  'the people $engine writes',
+  ({ run }) => {
+    const written = async (contacts: CompanyRow[], accounts: CompanyRow[]): Promise<Written> =>
+      run(
+        new Org({
+          ...worldOf(contacts),
+          records: () => ({
+            Account: accounts.map((row) => ({ ...row })),
+            Contact: contacts.map((row) => ({ ...row })),
+            Case: [],
+          }),
+        }),
+        ['Account', 'Contact'],
+      );
+
+    it('are as many as those of the source, whatever the order they come in and however many come', async () => {
+      const { contacts, accounts } = peopleOf(12_000);
+      const all = await written(contacts, accounts);
+
+      const names = contacts.map(
+        ({ Id }) => `${of(all, Id, 'FirstName')} ${of(all, Id, 'LastName')}`,
+      );
+      expect(new Set(names).size).toBe(12_000);
+      expect(new Set(contacts.map(({ Id }) => of(all, Id, 'Phone'))).size).toBe(12_000);
+      expect(new Set(accounts.map(({ Id }) => of(all, Id, 'Name'))).size).toBe(12_000);
+      // One first name of the source is one first name of the copy, and one family one family.
+      expect(new Set(contacts.map(({ Id }) => of(all, Id, 'FirstName'))).size).toBe(120);
+      expect(new Set(contacts.map(({ Id }) => of(all, Id, 'LastName'))).size).toBe(100);
+
+      const some = shuffled(contacts).slice(0, 1_500);
+      const theirs = new Set(some.map(({ AccountId }) => AccountId));
+      const part = await written(
+        some,
+        shuffled(accounts).filter(({ Id }) => theirs.has(Id)),
+      );
+      for (const { Id, AccountId } of some) {
+        for (const name of DRAWN) expect(of(part, Id, name)).toBe(of(all, Id, name));
+        const account = String(AccountId);
+        expect(of(part, account, 'Name')).toBe(of(all, account, 'Name'));
+      }
+    });
+  },
+);

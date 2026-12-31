@@ -27,12 +27,22 @@ describe('FictionalNumbers', () => {
     expect(read.map((number) => next.over(number, 40))).toEqual(written);
   });
 
-  it('writes a number once the whole range is given', () => {
+  it('writes one no country gives once the whole range is given, two for two still', () => {
     const run = numbers();
     for (let at = 0; at < 10_000; at++) run.over(`01987${`${at}`.padStart(5, '0')}`);
+    const past = Array.from({ length: 500 }, (_, at) =>
+      run.over(`01 23 45 6${`${at}`.padStart(3, '0')}`),
+    );
 
-    expect(run.over('01 23 45 67 89', 40)).toMatch(/^06 39 98 \d\d \d\d$/);
-    expect(run.over('01 23 45 67 89', 40)).toBe(run.over('01 23 45 67 89', 40));
+    expect(new Set(past).size).toBe(500);
+    for (const number of past) expect(number).toMatch(/^\+343\d{11}$/);
+    expect(run.over('01 23 45 6000', 40)).toBe(past[0]);
+    // In a field too short for it, one of the range all the same, which another may hold.
+    expect(run.over('01 23 45 6000', 12)).toMatch(/^\+3363998\d{4}$/);
+  });
+
+  it('writes another over a number no country gives, which a Sync left', () => {
+    expect(numbers().over('+34312345678901', 40)).toMatch(/^\+3363998\d{4}$/);
   });
 
   it('writes another over a number of the range, which an earlier masking left', () => {

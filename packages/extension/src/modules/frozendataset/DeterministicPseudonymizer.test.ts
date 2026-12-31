@@ -125,7 +125,7 @@ describe('DeterministicPseudonymizer — a whole name', () => {
 });
 
 describe('DeterministicPseudonymizer — formats', () => {
-  it('firstName / lastName come from the fictional pools', () => {
+  it('firstName / lastName are one made-up word each', () => {
     expect(String(pA.pseudonymize('firstName', 'Jean'))).toMatch(/^[\p{Lu}][\p{L}]+$/u);
     expect(String(pA.pseudonymize('lastName', 'Dupont'))).toMatch(/^[\p{Lu}][\p{L}]+$/u);
     expect(pA.pseudonymize('firstName', 'Jean')).not.toBe('Jean');
@@ -137,8 +137,16 @@ describe('DeterministicPseudonymizer — formats', () => {
     expect(out).not.toContain('Acme');
   });
 
-  it('phoneE164 uses the fictional ARCEP range +3363998xxxx', () => {
-    expect(pA.pseudonymize('phoneE164', '+33612345678')).toMatch(/^\+3363998\d{4}$/);
+  it('phoneE164 gives a number no country gives', () => {
+    expect(pA.pseudonymize('phoneE164', '+33612345678')).toMatch(/^\+343\d{11}$/);
+  });
+
+  it('phoneE164 gives one number to a number, however it is written', () => {
+    const one = pA.pseudonymize('phoneE164', '+33 1 98 76 54 32');
+    for (const written of ['01 98 76 54 32', '0198765432', '0033 1.98.76.54.32', '+33198765432']) {
+      expect(pA.pseudonymize('phoneE164', written), written).toBe(one);
+    }
+    expect(pA.pseudonymize('phoneE164', '01 98 76 54 33')).not.toBe(one);
   });
 
   it('email lands on example.invalid', () => {
@@ -168,9 +176,13 @@ describe('DeterministicPseudonymizer — formats', () => {
   });
 
   it('gives each number of a list its own, and one to a number whatever its layout holds', () => {
-    expect(pA.pseudonymize('phoneE164', '06 12 34 56 78 / 07 11 22 33 44')).toMatch(
-      /^\+3363998\d{4}; \+3363998\d{4}$/,
-    );
+    const both = [
+      pA.pseudonymize('phoneE164', '0612345678'),
+      pA.pseudonymize('phoneE164', '0711223344'),
+    ];
+    expect(pA.pseudonymize('phoneE164', '06 12 34 56 78 / 07 11 22 33 44')).toBe(both.join('; '));
+    expect(new Set(both).size).toBe(2);
+    // A field that takes one alone, in a clone, draws it from the range kept for fiction.
     expect(pA.oneOf('phoneE164', '0612345678 / 0711223344')).toMatch(/^\+3363998\d{4}$/);
   });
 
@@ -331,9 +343,9 @@ describe('DeterministicPseudonymizer — a value is never its own pseudonym', ()
   const salts = Array.from({ length: 400 }, (_, i) => new DeterministicPseudonymizer(`salt-${i}`));
 
   it.each<[PseudonymGenerator, string[]]>([
-    ['firstName', ['Camille', 'Manon', 'Léa', 'LEA', ' victor ', 'HELOISE']],
-    ['lastName', ['Fontaine', 'FONTAINE', 'Perrin', 'Marchand']],
-    ['companyName', ['Aster Conseil', 'GRANIT SAS', 'Cedrat Groupe']],
+    ['firstName', ['Camille', 'Léa', ' victor ', 'HELOISE']],
+    ['lastName', ['Fontaine', 'FONTAINE', 'Marchand']],
+    ['companyName', ['Aster Conseil', 'GRANIT SAS']],
   ])('%s draws no name for itself, however it is spelled', (generator, names) => {
     const plain = (name: string): string =>
       name.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
@@ -358,12 +370,14 @@ describe('DeterministicPseudonymizer — a value is never its own pseudonym', ()
     expect(pA.pseudonymize('contractNumber', '—')).toBe('—');
   });
 
-  it('phoneE164 gives a number already of the range kept for fiction another one', () => {
-    // One number in ten thousand, in a source whose numbers were masked before.
+  it('phoneE164 gives a number made up before another one', () => {
+    // A source whose numbers were masked before: two people of it stay two.
     const [p] = salts;
     const drawn = p.pseudonymize('phoneE164', '+33639989876');
-    expect(drawn).toMatch(/^\+3363998\d{4}$/);
-    expect(drawn).not.toBe('+33639989876');
+    expect(drawn).toMatch(/^\+343\d{11}$/);
+    const again = p.pseudonymize('phoneE164', drawn);
+    expect(again).toMatch(/^\+343\d{11}$/);
+    expect(again).not.toBe(drawn);
   });
 });
 

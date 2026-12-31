@@ -454,8 +454,30 @@ describe('a masked record the org refuses for its phone or its email', () => {
     const again = await mask(numbered(10_300, 1), stars, wantsFrench, { points });
 
     expect(taken.filter(({ Phone }) => Phone === null)).toEqual([]);
-    expect(new Set(taken.map(({ Phone }) => Phone)).size).toBe(10_000);
+    // The org takes French numbers alone: past the ten thousand, two records may hold one.
+    expect(new Set(taken.map(({ Phone }) => Phone)).size).toBeGreaterThanOrEqual(9_990);
     expect(again.rows[0].Phone).toBe(taken[10_300].Phone);
+  });
+
+  it('gives each a number of its own past the ten thousand, where the org takes any', async () => {
+    const points = new MaskedContactPoints(FIELDS, MASKED, KEY);
+    const taken = new Set<unknown>();
+    for (let from = 0; from < 10_400; from += 200) {
+      const numbered = Array.from({ length: 200 }, (_, i) => ({
+        Id: contact(from + i),
+        Phone: `+33 1 2${Math.floor((from + i) / 10_000)} 45 ${pairs((from + i) % 10_000)}`,
+      }));
+      const { rows } = await mask(
+        numbered,
+        stars,
+        ({ Phone }) => (/\*/.test(String(Phone)) ? refusal(FRENCH_WORDS, 'Phone') : undefined),
+        { points },
+      );
+      for (const { Phone } of rows) taken.add(Phone);
+    }
+
+    expect(taken.size).toBe(10_400);
+    expect(taken.has(null)).toBe(false);
   });
 
   it('gives another number to a record that held one kept for fiction, as an earlier masking left it', async () => {

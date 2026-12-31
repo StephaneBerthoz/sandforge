@@ -56,6 +56,7 @@ import type {
   ForgeContactPointsReport,
 } from '@sandforge/shared';
 import { PHONE_IN_TEXT, digitsOf, numbersOf } from '../../../core/common/contactPointLists.js';
+import { isNumberOfNoOne } from '../../../core/common/numbersOfNoOne.js';
 import { contactPointOf } from '../../../core/precheck/PIIDetector.js';
 import { DeterministicPseudonymizer } from '../../frozendataset/DeterministicPseudonymizer.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
@@ -107,28 +108,37 @@ export function isFictionalNumber(value: string): boolean {
 }
 
 /**
+ * Whether a number reaches nobody: one of the range kept for fiction, or one
+ * no country gives, which a Sync and a Frozen dataset write
+ * (`numbersOfNoOne.ts`).
+ */
+export function reachesNobody(value: string): boolean {
+  return isFictionalNumber(value) || isNumberOfNoOne(value);
+}
+
+/**
  * Whether a phone field's value is written as it is
  * ({@link ContactPointNeutralizer.phone}): it holds no digit of any script,
- * so no number, or it is already a number of the range kept for fiction, which
- * reaches nobody. A run that anonymized the field kept such a value of its source,
- * and the verification of its values reads it so (`forgeMaskingVerify`):
- * not a value left. A number of another range kept for fiction is replaced
+ * so no number, or it is already a number that reaches nobody
+ * ({@link reachesNobody}). A run that anonymized the field kept such a value
+ * of its source, and the verification of its values reads it so
+ * (`forgeMaskingVerify`): not a value left. A number of another range kept for fiction is replaced
  * all the same, and counts as left when a copy still holds it.
  */
 export function keepsItsNumber(value: string): boolean {
-  return digitsOf(value) === '' || isFictionalNumber(value);
+  return digitsOf(value) === '' || reachesNobody(value);
 }
 
 /**
  * Whether a run in the mode `everything` writes a phone field's value as it
  * is ({@link ContactPointNeutralizer.numberAlone}): it is empty, or a number
- * of the range kept for fiction with no word beside it. A run that makes the
+ * that reaches nobody with no word beside it. A run that makes the
  * contact points unreachable and nothing more keeps words, which reach
  * nobody ({@link keepsItsNumber}); one that anonymizes copies none, as
  * "voir Mme Martin" names someone.
  */
 export function keepsNoWord(value: string): boolean {
-  return value.trim() === '' || (isFictionalNumber(value) && !/\p{L}/u.test(value));
+  return value.trim() === '' || (reachesNobody(value) && !/\p{L}/u.test(value));
 }
 
 /** A number of the source as the run keeps the fictional one it drew for it by: its digits, and its plus. */
@@ -153,7 +163,7 @@ export function contactPointsInText(kind: ForgeContactPointKind, text: string): 
 /** Whether a value a run left as it is holds an address, or a number, and so one that reaches no one. */
 function reachesNoOne(point: ContactPointField, value: string): boolean {
   if (!point.typed) return contactPointsInText(point.kind, value).length > 0;
-  return point.kind === 'email' ? ENDS_INVALID.test(value.trim()) : isFictionalNumber(value);
+  return point.kind === 'email' ? ENDS_INVALID.test(value.trim()) : reachesNobody(value);
 }
 
 /** A value made of a number alone: digits, a `+`, and the separators a number is written with. */
@@ -170,7 +180,7 @@ const NUMBER_ONLY = /^[\d\s.()/+-]+$/;
  * became "3363/9981234", which reads as no number kept for fiction. Null when
  * no form is that long, or when `value` holds more than a number.
  */
-function inLayoutOf(value: string, drawn: string): string | null {
+export function inLayoutOf(value: string, drawn: string): string | null {
   if (!NUMBER_ONLY.test(value)) return null;
   const subscriber = drawn.slice(3);
   const digits = value.replace(/\D/g, '');
@@ -534,8 +544,8 @@ export class ContactPointNeutralizer {
    * of the number it replaces where the fiction takes as many digits
    * (`+33 6 39 98 XX XX` for `+33 1 23 45 67 89`); otherwise with its country
    * code (`+3363998XXXX`), or in the national form (`063998XXXX`) where the
-   * field is too short for that. A number already in the range, and a value
-   * with no digit, come back as they are.
+   * field is too short for that. A number that reaches nobody already
+   * ({@link reachesNobody}), and a value with no digit, come back as they are.
    *
    * @param maxLength - The most characters the field takes; absent, no bound.
    * @returns The number to write, or null when none fits the field.
@@ -572,7 +582,7 @@ export class ContactPointNeutralizer {
   numberAlone(value: string, maxLength?: number, unique = false): string | null {
     if (keepsNoWord(value)) return this.phone(value, maxLength);
     const [number, another] = numbersOf(value);
-    if (!unique && number !== undefined && another === undefined && isFictionalNumber(number)) {
+    if (!unique && number !== undefined && another === undefined && reachesNobody(number)) {
       return this.phone(number, maxLength);
     }
     const wordsAlone = digitsOf(value) === '';
@@ -721,6 +731,7 @@ export class ContactPointNeutralizer {
           this.taken.add(fictionalKey(run));
           return run;
         }
+        if (isNumberOfNoOne(run)) return run;
         const drawn = this.drawnNumber(run, asWritten);
         if (drawn === null) {
           exhausted = true;

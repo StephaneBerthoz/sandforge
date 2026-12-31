@@ -28,10 +28,11 @@
  * field nobody changed. Determinism saves no write: a full run writes every
  * record it reads, and a delta run reads by its watermark, never by value.
  *
- * - an email address: `user-…@example.invalid`, a phone number: a number of
- *   the range kept for fiction; the contact point stage then leaves both as
- *   they are (`syncContactPoints`);
- * - a first name, a last name, a company: one of the generators' own;
+ * - an email address: `user-…@example.invalid`, a phone number: one nobody has,
+ *   its own among a hundred billion (`numbersOfNoOne`); the contact point stage
+ *   then leaves both as they are (`syncContactPoints`);
+ * - a first name, a last name, a company: one made up for it alone, among
+ *   billions (`madeUpNames`), so that two people stay two;
  * - a postal code: its first two characters, the rest zeroed; coordinates:
  *   rounded to one decimal; the street, the city, the state and the country:
  *   emptied, as a birthdate, a website and a company's numbers are — made up
@@ -122,7 +123,6 @@ import { peopleByTheirFieldsLine } from '../dataops/personObjects.js';
 import { takesOf, type FieldTakes } from '../dataops/fieldTakes.js';
 import { numberAsTyped } from '../dataops/madeUpNumbers.js';
 import { halvesHeldBy, personNamePartsOf } from '../dataops/personNameParts.js';
-import { isNumberOfASender, NumbersOfPeople } from '../dataops/numbersOfPeople.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { nameOfTheirRecord } from '../dataops/senderNames.js';
 import type { ValuesApart } from '../dataops/valuesApart.js';
@@ -583,9 +583,8 @@ export function syncAnonymizedFieldsOf(
     personalFieldsByApiName((detector ??= new PIIDetector()), fields);
   const typed = candidates.map((field) => ({ ...field, type: field.type ?? 'string' }));
   const isKey = (field: { unique?: boolean }): boolean => field.unique === true;
-  // A whole name the target holds unique: the made-up ones are few, and two
-  // people would take one. Written as read, as a key is, and said; one the
-  // org classifies is redrawn letter by letter, as it was.
+  // A whole name the target holds unique: written as read, as a key is, and
+  // said; one the org classifies is redrawn letter by letter, as it was.
   const wholeNameKeys = new Set(
     typed
       .filter((field) => isKey(field) && namesSomeoneWhole(objectApiName, field.name, typed))
@@ -710,44 +709,37 @@ function fit(value: unknown, length: number | undefined): unknown {
   return typeof value === 'string' ? withinField(value, length) : value;
 }
 
-/** The generators that draw a person's name among a few. */
+/** The generators that write a first or a last name. */
 const NAMES_DRAWN: ReadonlySet<PseudonymGenerator> = new Set(['firstName', 'lastName']);
 
-/**
- * What keeps apart the values an object's fields may hold once each
- * (`ValuesApart`), and the numbers the people of the run were given.
- */
+/** What keeps apart the values an object's fields may hold once each (`ValuesApart`). */
 export interface SyncValuesApart {
   objectApiName: string;
   apart: Pick<ValuesApart, 'of' | 'madeUp' | 'personalNumber'>;
-  numbers?: NumbersOfPeople;
 }
 
 /**
  * What the run gave whoever wrote in on the record it copies of them, for the
- * name and the number they gave: undefined for any other field, for one the
- * target holds unique, and for someone the run copies no record of.
+ * name they gave: undefined for any other field, for one the target holds
+ * unique, and for someone the run copies no record of. The number they gave is
+ * the one it writes on their record by itself, drawn from the number alone.
  */
 function asTheirRecord(
   { name, treatment, length, takes }: SyncAnonymizedField,
   held: unknown,
   names: NamesAround | undefined,
-  numbers: NumbersOfPeople | undefined,
 ): unknown {
   if (typeof treatment === 'string' || takes?.unique === true) return undefined;
-  if (NAMES_DRAWN.has(treatment.generator)) {
-    return fit(nameOfTheirRecord(name, held, names), length);
-  }
-  return treatment.generator === 'phoneE164' && isNumberOfASender(name)
-    ? fit(numbers?.of(held), length)
-    : undefined;
+  if (!NAMES_DRAWN.has(treatment.generator)) return undefined;
+  return fit(nameOfTheirRecord(name, held, names), length);
 }
 
 /**
  * What the run writes in a field for a value it holds: a long text apart,
  * which is redacted. Of a field the target holds unique, no other row's: the
- * number made up where one is required is the same for all, a name is drawn
- * from forty, and a short code is redrawn as another's now and then.
+ * number made up where one is required is the same for all, two writings of
+ * one number are given one, and a short code is redrawn as another's now and
+ * then.
  *
  * @param valueOf - What the record holds in another of its fields: the first
  *   and the last name a whole one is made of ({@link SyncAnonymizedField.halves}).
@@ -855,12 +847,9 @@ export function anonymizeSyncRow(
       continue;
     }
     const now =
-      asTheirRecord(field, held, names, own?.numbers) ??
+      asTheirRecord(field, held, names) ??
       pseudonymIn(field, held, pseudonyms, digest, own, valueOf);
     row[key] = now;
-    if (typeof field.treatment === 'object' && field.treatment.generator === 'phoneE164') {
-      own?.numbers?.note(own.objectApiName, held, now);
-    }
     // A mobile held as a number is one the row's texts may say in digits.
     const said = field.treatment === 'number' ? numberAsTyped(held) : held;
     if (typeof said === 'string') {
@@ -940,7 +929,6 @@ function textFieldsOf({ fields, texts = [] }: SyncObjectAnonymization): Readonly
 export class SyncRunAnonymizer {
   private readonly pseudonyms: DeterministicPseudonymizer;
   private readonly apart: ValuesApart;
-  private readonly numbers = new NumbersOfPeople();
   private readonly objects = new Map<string, SyncObjectAnonymization>();
   /** By object, its unique fields left as read that its rows hold: one they do not is written by nothing. */
   private readonly keysHeld = new Map<string, string[]>();
@@ -1201,7 +1189,7 @@ export class SyncRunAnonymizer {
         this.digest,
         selected.texts,
         names(at),
-        { objectApiName, apart: this.apart, numbers: this.numbers },
+        { objectApiName, apart: this.apart },
         { texts: selected.keyTexts ?? [], holds },
         lostItsEnd,
       );

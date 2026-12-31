@@ -21,7 +21,8 @@
  * - a phone number three times at most, the same number of the same range in
  *   other layouts: with the trunk prefix in brackets after the country code,
  *   spaced (`+33 (0)6 39 98 12 34`) and not (`+33(0)639981234`), then
- *   `+33639981234`.
+ *   `+33639981234`; one no country gives, which a Sync or a Frozen dataset
+ *   drew (`numbersOfNoOne`), as the one of the French range that stands for it.
  *
  * Every form refused, the row goes without the field, as it did before any
  * form was tried. A rule that puts its error on no field is read by its words
@@ -34,6 +35,7 @@ import type {
   ForgeContactPointRead,
   ForgeContactPointsReport,
 } from '@sandforge/shared';
+import { inTheRangeOfFiction, isNumberOfNoOne } from '../../../core/common/numbersOfNoOne.js';
 import type { FieldToLeaveOut } from '../../../core/common/refusedFields.js';
 import { LOCALE_DATA, isReservedEmailDomain } from '../../seed/LocaleData.js';
 
@@ -141,6 +143,11 @@ function reservedNumberOf(value: string): ReservedNumber | undefined {
   return undefined;
 }
 
+/** Whether a number is one of a range kept for fiction or left unassigned, or one no country gives. */
+function isNobodys(value: string): boolean {
+  return isNumberOfNoOne(value) || reservedNumberOf(value) !== undefined;
+}
+
 /** Digits in pairs, the first alone when they are odd: `6 39 98 12 34`. */
 function inPairs(digits: string): string {
   const head = digits.length % 2 === 1 ? [digits[0]] : [];
@@ -153,9 +160,15 @@ function inPairs(digits: string): string {
  * the same number of the same range: the trunk prefix in brackets after the
  * country code — or, where the country dials none, the first three digits —
  * spaced, then not, then the number with its country code alone. The layout
- * the value already has is left out.
+ * the value already has is left out. A number no country gives, which a format
+ * rule refuses, goes as the one kept for fiction that stands for it, then in
+ * the layouts of that one.
  */
 function phoneFormsOf(value: string): string[] {
+  if (isNumberOfNoOne(value)) {
+    const fictional = inTheRangeOfFiction(value);
+    return [fictional, ...phoneFormsOf(fictional)].slice(0, PHONE_FORMS);
+  }
   const number = reservedNumberOf(value);
   if (!number) return [];
   const { countryCode, trunkPrefix, national } = number;
@@ -230,8 +243,8 @@ function isReservedAddress(address: string): boolean {
 export function holdsAnUnreachable(kind: ForgeContactPointKind, value: unknown): boolean {
   if (typeof value !== 'string') return false;
   if (kind === 'email') return (value.match(ADDRESS_IN_TEXT) ?? []).some(isReservedAddress);
-  if (NUMBER_ONLY.test(value)) return reservedNumberOf(value) !== undefined;
-  return (value.match(PHONE_IN_TEXT) ?? []).some((run) => reservedNumberOf(run) !== undefined);
+  if (NUMBER_ONLY.test(value)) return isNobodys(value);
+  return (value.match(PHONE_IN_TEXT) ?? []).some(isNobodys);
 }
 
 /**
@@ -253,7 +266,7 @@ export function drawnContactPointOf(value: unknown): UnreachableField | undefine
   if (/^[^\s@]+@[^\s@]+$/.test(value.trim())) {
     return isReservedAddress(value.trim()) ? { kind: 'email' } : undefined;
   }
-  return reservedNumberOf(value) ? { kind: 'phone' } : undefined;
+  return isNobodys(value) ? { kind: 'phone' } : undefined;
 }
 
 /**
@@ -394,7 +407,7 @@ export function formsOutcome(
 
 /** What the other form of a field is, as a line says it. */
 function otherFormWords(kind: ForgeContactPointKind): string {
-  return kind === 'email' ? 'under .test' : 'in another layout of the same fictional number';
+  return kind === 'email' ? 'under .test' : 'as a number kept for fiction, in another layout';
 }
 
 /**

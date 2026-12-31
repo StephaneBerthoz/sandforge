@@ -2,31 +2,43 @@
  * The fictional numbers a run writes over those it reads, drawn as a clone
  * draws them (`ContactPointNeutralizer`): in the range the French regulator
  * keeps for fiction, in the layout of the number each replaces, the same for
- * the same number throughout the run, and never one for two while the range
- * lasts. What a masking in place and an Autopilot run write in a phone field,
- * and what a masking writes again where the org refused a number.
+ * the same number throughout the run, and never one for two. What a masking in
+ * place and an Autopilot run write in a phone field, and what a masking writes
+ * again where the org refused a number.
  */
 
 import { createHmac } from 'node:crypto';
 
 import { eachNumber, numbersOf } from '../../core/common/contactPointLists.js';
 import {
+  inTheRangeOfFiction,
+  isNumberOfNoOne,
+  numberOfNoOne,
+  numberWithin,
+} from '../../core/common/numbersOfNoOne.js';
+import { nationalNumberOf } from '../../core/common/phoneNumbers.js';
+import {
   ContactPointNeutralizer,
+  inLayoutOf,
   isFictionalNumber,
+  reachesNobody,
 } from '../forge/stages/ContactPointNeutralizer.js';
 
 /**
  * The fictional numbers of a run, the same for the same number, drawn with a
  * key of their own derived from the run's. The range holds ten thousand of
- * them, and a run masks more contacts than that: once each is given, the range
- * is gone through again, so that two records may hold one number rather than
- * none, which a rule may refuse.
+ * them, and a run masks more contacts than that: past them, each number read
+ * takes one no country gives (`numbersOfNoOne.ts`), its own still.
  */
 export class FictionalNumbers {
-  /** One per time the range is gone through. */
-  private readonly rounds: ContactPointNeutralizer[] = [];
+  private readonly inTheRange: ContactPointNeutralizer;
+  private readonly key: string;
 
-  constructor(private readonly key: string) {}
+  /** @param key - What the run hashes with. */
+  constructor(key: string) {
+    this.key = createHmac('sha256', key).update('fictional numbers').digest('hex');
+    this.inTheRange = new ContactPointNeutralizer(this.key);
+  }
 
   /**
    * The number written over the whole value of a phone field: a number and no
@@ -38,19 +50,10 @@ export class FictionalNumbers {
    * @returns The number, or nothing when none fits the field.
    */
   over(value: string, maxLength?: number, unique = false): string | undefined {
-    for (const round of this.rounds) {
-      const number = drawnIn(round, value, maxLength, unique);
-      if (number !== null) return number;
-    }
-    const round = new ContactPointNeutralizer(
-      createHmac('sha256', this.key)
-        .update(`fictional numbers ${this.rounds.length}`)
-        .digest('hex'),
-    );
-    const number = drawnIn(round, value, maxLength, unique);
-    if (number === null) return undefined;
-    this.rounds.push(round);
-    return number;
+    const number = this.drawnIn(value, maxLength, unique);
+    if (number !== null) return number;
+    const national = unique && /\p{L}/u.test(value) ? '' : nationalNumberOf(value);
+    return numberWithin(numberOfNoOne(national || value, this.key), maxLength) || undefined;
   }
 
   /**
@@ -67,22 +70,31 @@ export class FictionalNumbers {
     const list = eachNumber(text, (number) => this.over(number) ?? '', { maxLength });
     return list === '' ? undefined : list;
   }
-}
 
-/**
- * A number drawn for `value`. One of the range already, as an earlier masking
- * leaves it, comes back from the draw as it is, which would read as a record
- * left unmasked: it is taken, then another is drawn, from the same number
- * moved out of the range by its ninth digit from the end.
- */
-function drawnIn(
-  round: ContactPointNeutralizer,
-  value: string,
-  maxLength: number | undefined,
-  unique: boolean,
-): string | null {
-  const itself = round.numberAlone(value, maxLength, unique);
-  if (!isFictionalNumber(value)) return itself;
-  const moved = value.replace(/\d(?=(?:\D*\d){8}\D*$)/, '1');
-  return round.numberAlone(moved, maxLength, unique);
+  /**
+   * The number of the range that stands for `drawn`, one no country gives, in
+   * the layout of `value`: what is tried where the org refuses `drawn`, for a
+   * rule that takes the numbers of its own country alone. One of ten thousand,
+   * which two records may then share rather than hold none.
+   */
+  static ofTheRange(value: string, drawn: string): string | undefined {
+    if (!isNumberOfNoOne(drawn)) return undefined;
+    const fictional = inTheRangeOfFiction(drawn);
+    return inLayoutOf(value, fictional) ?? fictional;
+  }
+
+  /**
+   * A number of the range drawn for `value`. One that reaches nobody already,
+   * as an earlier masking or a Sync leaves it, comes back from the draw as it
+   * is, which would read as a record left unmasked: it is taken, then another
+   * is drawn, from the same number moved out of the range.
+   */
+  private drawnIn(value: string, maxLength: number | undefined, unique: boolean): string | null {
+    const itself = this.inTheRange.numberAlone(value, maxLength, unique);
+    if (itself === null || !reachesNobody(value)) return itself;
+    const moved = isFictionalNumber(value)
+      ? value.replace(/\d(?=(?:\D*\d){8}\D*$)/, '1')
+      : value.replace(/\d/, '1');
+    return this.inTheRange.numberAlone(moved, maxLength, unique);
+  }
 }

@@ -18,7 +18,7 @@
 
 import { digitsOf, numbersOf } from '../../core/common/contactPointLists.js';
 import { holdsMadeUpName } from '../autopilot/SmartAnonymizer.js';
-import { isFictionalNumber } from '../forge/stages/ContactPointNeutralizer.js';
+import { reachesNobody } from '../forge/stages/ContactPointNeutralizer.js';
 import type { SinceLine } from './keptSince.js';
 import { isKeptForFiction } from './madeUpNumbers.js';
 import { comparable, valueDigest } from './MaskingCheckpointStore.js';
@@ -163,7 +163,7 @@ export function bearsAMark(value: unknown): boolean {
     MARKS.some((mark) => mark.test(text)) ||
     SHAPE.test(lettersAndDigits(text)) ||
     isKeptForFiction(Number(text)) ||
-    numbersOf(text).some((one) => isFictionalNumber(one) || OF_NO_AREA.test(digitsOf(one))) ||
+    numbersOf(text).some((one) => reachesNobody(one) || OF_NO_AREA.test(digitsOf(one))) ||
     holdsMadeUpName(text)
   );
 }

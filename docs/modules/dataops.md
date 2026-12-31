@@ -854,8 +854,9 @@ mask:
   the org had refused. The result says, field by field, how many
   records hold a fictional number or another address, and how many nothing
   (`contactPoints`, their first 2,000 Ids in `contactPointIds`, in `--json`).
-  The range kept for fiction holds 10,000 numbers: past them it is gone through
-  again, and two records may hold the same one. A dry run cannot tell which
+  The range kept for fiction holds 10,000 numbers: past them, a phone takes one
+  no country gives, `+34312345678901`, its own, then, refused too, one of the
+  range that another record may hold. A dry run cannot tell which
   will be: only the org's answer does. Each try is one more update of the
   refused records, counted with the run's requests
 - **A field the org holds unique.** A passport number or a badge marked unique

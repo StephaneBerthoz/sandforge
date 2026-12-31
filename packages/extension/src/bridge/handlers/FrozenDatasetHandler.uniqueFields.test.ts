@@ -184,12 +184,11 @@ describe('FrozenDatasetHandler — a field the source describes unique', () => {
     expect(nicknames.some((name) => /^nick\d/i.test(name))).toBe(false);
   });
 
-  it('extracts what the generator draws where its values may repeat', async () => {
+  it('extracts a name for each where its values may repeat too, the same as in a unique field', async () => {
     const nicknames = await nicknamesFrozenFrom(orgWhose(false));
 
     expect(nicknames).toHaveLength(COUNT);
-    const drawn = new Set(nicknames).size;
-    expect(drawn).toBeGreaterThan(1);
-    expect(drawn).toBeLessThanOrEqual(40);
+    expect(new Set(nicknames).size).toBe(COUNT);
+    expect(nicknames).toEqual(await nicknamesFrozenFrom(orgWhose(true)));
   });
 });

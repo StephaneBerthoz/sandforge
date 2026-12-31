@@ -20,7 +20,7 @@ import {
   type ForgeContactPointKind,
 } from '@sandforge/shared';
 import { NOWHERE } from '../../core/common/contactPointLists.js';
-import { isFictionalNumber } from '../forge/stages/ContactPointNeutralizer.js';
+import { reachesNobody } from '../forge/stages/ContactPointNeutralizer.js';
 
 /** What a describe says of a field, that tells whether it holds the schema's words. */
 export interface FieldOfWords {
@@ -117,8 +117,8 @@ function isWholeNumber(number: string): boolean {
 
 /**
  * What someone can be reached at in a value: an email address, or a number
- * written to be dialled. None for one a run made up, at `example.invalid` or
- * in the range kept for fiction. A run of digits alone is a code: the schema
+ * written to be dialled. None for one a run made up, at `example.invalid`, in
+ * the range kept for fiction or one no country gives. A run of digits alone is a code: the schema
  * lists cost centers and account codes that start with 0.
  *
  * @param listed - Whether a list of the schema holds the value: a number takes
@@ -134,7 +134,7 @@ export function reachesSomeone(value: string, listed = false): ForgeContactPoint
       DIALLED.test(number) &&
       !ROUND_AMOUNT.test(number) &&
       (!listed || isWholeNumber(number)) &&
-      !isFictionalNumber(number)
+      !reachesNobody(number)
     ) {
       return 'phone';
     }

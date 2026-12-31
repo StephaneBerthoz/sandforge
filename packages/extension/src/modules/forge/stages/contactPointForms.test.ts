@@ -341,7 +341,7 @@ describe('refusedFormsLines', () => {
       'refused by the target under the first form, written under another that reaches no one, or ' +
         'without the field once every form was refused:',
       '  Contact.Email  1 under .test, 0 without it',
-      '  Contact.Phone  2 in another layout of the same fictional number, 1 without it',
+      '  Contact.Phone  2 as a number kept for fiction, in another layout, 1 without it',
     ]);
     expect(refusedFormsLines({})).toEqual([]);
     expect(refusedFormsLines(undefined)).toEqual([]);

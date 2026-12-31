@@ -883,11 +883,9 @@ describe("NonReidentificationControl — a value a field's own rule writes, equa
   });
 
   it("passes a name drawn for one person that is another's of the record", () => {
-    const assistant = Array.from({ length: 1000 }, (_, i) => `Assistant ${i}`).find(
-      (name) => pseudonymizer.pseudonymize('lastName', name) === 'Fontaine',
-    );
-    expect(assistant).toBeDefined();
-    expect(violationsOf({ Contact__c: 'Fontaine', Assistant__c: assistant })).toEqual([]);
+    // A source masked once before with the same salt holds the names the salt gives.
+    const drawn = pseudonymizer.pseudonymize('lastName', 'Durand');
+    expect(violationsOf({ Contact__c: drawn, Assistant__c: 'Durand' })).toEqual([]);
   });
 
   it('still fails a date or a name copied from another field, which its own rule did not write', () => {
