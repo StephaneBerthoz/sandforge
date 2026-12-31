@@ -148,9 +148,9 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
     posted<BaseMessage & { payload: { report: FrozenLoadReportInfo } }>('frozen:load:response')[0]
       ?.payload.report;
   const errors = (type = 'frozen:load:error') =>
-    posted<BaseMessage & { payload: { code: string; message: string } }>(type).map(
-      (m) => m.payload,
-    );
+    posted<BaseMessage & { payload: { code: string; message: string; leaves?: unknown } }>(
+      type,
+    ).map((m) => m.payload);
   /** The mapping file of the loads, as the loader opens it. */
   const loadStore = () =>
     new SasReferenceIdMappingStore(sasDir, {
@@ -313,6 +313,10 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
         'A removal of the loads this reload replaces would leave 1 of their records in the org — ' +
           'Account (1: 1 kept for records that stay under them (Contact))',
       );
+      // And by object, for the question of the removal it sends to.
+      expect(refusal?.leaves).toEqual([
+        { loadedAt: expect.any(String), objects: [{ objectApiName: 'Account', count: 1 }] },
+      ]);
       expect(refusal?.message).toContain('Nothing was written.');
       expect(refusal?.message).toContain(
         'those changed since, and what was added under them since, are deleted too when the removal is told to include them, whoever changed or made them',

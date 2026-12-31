@@ -647,21 +647,27 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({
         {...(nothingLeft ? { held: t('seed.removal.nothingLeftToConfirm') } : {})}
         onConfirm={confirmRemoval}
         title={t('runRemoval.sync.removeTitle', { org })}
-        description={`${t('seed.removal.removeDescription', { org })} ${t('seed.removal.changedRule', { org })}`}
+        description={t(
+          plan.length > 0 ? 'runRemoval.question.deletes' : 'runRemoval.question.deletesUncounted',
+          { org },
+        )}
+        details={[
+          t('seed.removal.removeDescription', { org }),
+          t('seed.removal.changedRule', { org }),
+        ]}
         confirmText={org}
         confirmLabel={removalConfirmLabel(t, plan, sweep)}
       >
+        <ForgeRunRemovalPlan
+          plan={plan}
+          linked={0}
+          stays={t('runRemoval.question.stays', { org })}
+          {...(removedOn !== undefined && !again && plan.length > 0 ? { leftBy: removedOn } : {})}
+        />
         {undoneOn !== undefined && (
-          <p data-testid="seed-removal-again-note">
+          <p className="mt-1.5" data-testid="seed-removal-again-note">
             {t('runRemoval.removeAgainNote', { date: undoneOn })}
           </p>
-        )}
-        {plan.length > 0 && (
-          <ForgeRunRemovalPlan
-            plan={plan}
-            linked={0}
-            {...(removedOn !== undefined && !again ? { leftBy: removedOn } : {})}
-          />
         )}
         <label className="flex items-center gap-2 mt-2 cursor-pointer">
           <input

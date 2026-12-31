@@ -1767,6 +1767,63 @@ describe('SyncRunRemoval', () => {
       putBack: [{ objectApiName: 'Account', count: 3 }],
     };
 
+    it('says what goes first, by object, then what comes back, then what stays, the rules under Details', () => {
+      render(<SyncRunRemoval runId="run-1" />);
+      answer('sync:removal:info', 'sync:removal:info:response', {
+        info: {
+          ...OVER,
+          created: 3,
+          left: [
+            { objectApiName: 'Contact', count: 2 },
+            { objectApiName: 'Account', count: 1 },
+          ],
+          deleted: 1,
+          bringBack: [{ objectApiName: 'Case', count: 1 }],
+        },
+      });
+      fireEvent.click(screen.getByTestId('sync-removal-remove'));
+
+      const said = screen.getByRole('dialog').textContent ?? '';
+      const order = [
+        'Deletes from DEV-SANDBOX the records below; they go to its recycle bin.',
+        'Contact: 2 records',
+        'Account: 1 record',
+        'Gives the records below, in DEV-SANDBOX, the values they held before the run.',
+        'Account: 3 records to be given back',
+        'Brings back from the recycle bin of DEV-SANDBOX the records below, which the run deleted',
+        'Case: 1 record to be brought back',
+        'Stays in DEV-SANDBOX: what someone changed since the run or added records to',
+      ].map((text) => said.indexOf(text));
+      expect(order).not.toContain(-1);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      const more = screen.getByTestId('danger-more') as HTMLDetailsElement;
+      expect(more.open).toBe(false);
+      expect(said.indexOf('is read as the target')).toBeGreaterThan(order[order.length - 1]);
+      // The order it runs in, and whose changes it cannot tell: still said.
+      expect(more.textContent).toContain('First gives the records this run wrote over');
+      expect(more.textContent).toContain('cannot be told from what the run wrote');
+    });
+
+    it('says nothing is deleted when it only gives values back, and that the rest keeps its own when none is given back', () => {
+      const { unmount } = render(<SyncRunRemoval runId="run-1" />);
+      answer('sync:removal:info', 'sync:removal:info:response', { info: OVER });
+      fireEvent.click(screen.getByTestId('sync-removal-remove'));
+      expect(screen.getByTestId('sync-removal-stays').textContent).toBe(
+        'Nothing is deleted. A record changed since the run keeps its values, unless you ' +
+          'include it below.',
+      );
+      unmount();
+
+      render(<SyncRunRemoval runId="run-1" />);
+      answer('sync:removal:info', 'sync:removal:info:response', {
+        info: { ...KEPT, overwritten: 3, putBack: [] },
+      });
+      fireEvent.click(screen.getByTestId('sync-removal-remove'));
+      expect(screen.getByTestId('sync-removal-stays').textContent).toContain(
+        'What the run wrote over keeps the values it has now.',
+      );
+    });
+
     it('says what it wrote over, offers to give it back, and names what goes back before anything is written', () => {
       render(<SyncRunRemoval runId="run-1" />);
       answer('sync:removal:info', 'sync:removal:info:response', { info: OVER });

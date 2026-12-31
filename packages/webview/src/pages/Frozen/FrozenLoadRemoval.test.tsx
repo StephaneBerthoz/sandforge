@@ -1339,6 +1339,65 @@ describe('FrozenLoadRemoval', () => {
       expect(onDismiss).toHaveBeenCalledTimes(1);
     });
 
+    it('lists what stays apart from what goes, as the refusal read it, and counts on its button what goes alone', () => {
+      // "Delete 3 records" over "Account: 1 record", the very one the refusal
+      // said stays: nothing told the list of what goes from that of what stays.
+      const leaves = [
+        { loadedAt: LOADED.loadedAt, objects: [{ objectApiName: 'Account', count: 1 }] },
+        {
+          loadedAt: '2026-09-23T10:05:00.000Z',
+          objects: [{ objectApiName: 'Contact', count: 2 }],
+        },
+      ];
+      render(
+        <FrozenLoadRemoval
+          records={LOADED}
+          onAnswered={vi.fn()}
+          reloadRefusal={{ ...refusal(), leaves }}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('frozen-reload-take-back-leaving'));
+      const plan = screen.getByTestId('forge-removal-plan');
+      expect(screen.queryByTestId('forge-removal-plan-Account')).toBeNull();
+      expect(screen.getByTestId('forge-removal-plan-Contact').textContent).toBe(
+        'Contact: 2 records',
+      );
+      expect(within(plan).getByTestId('forge-removal-stays').textContent).toBe(
+        'These stay in DEV-SANDBOX, as the refused reload said, with what was changed and ' +
+          'added since:Account: 1 record',
+      );
+      expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Delete 2 records');
+
+      // Included, they go: one list again, and the button counts them.
+      fireEvent.click(screen.getByTestId('frozen-removal-include-changed'));
+      expect(screen.getByTestId('forge-removal-plan-Account').textContent).toBe(
+        'Account: 1 record',
+      );
+      expect(screen.queryByTestId('frozen-removal-stays-Account')).toBeNull();
+      expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Delete 3 records');
+    });
+
+    it('says nothing is deleted when all that is left of the load stays', () => {
+      render(
+        <FrozenLoadRemoval
+          records={LOADED}
+          onAnswered={vi.fn()}
+          reloadRefusal={{
+            ...refusal(),
+            leaves: [{ loadedAt: LOADED.loadedAt, objects: LOADED.created }],
+          }}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('frozen-reload-take-back-leaving'));
+      expect(screen.getByRole('dialog').textContent).toContain(
+        'Deletes nothing from DEV-SANDBOX unless you include the records below: all that is ' +
+          'left of this load stays.',
+      );
+      expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Confirm');
+    });
+
     it('keeps the records changed since out of a removal asked from its own button', () => {
       render(<FrozenLoadRemoval records={LOADED} onAnswered={vi.fn()} reloadRefusal={refusal()} />);
 

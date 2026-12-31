@@ -567,12 +567,22 @@ describe('CheckpointPage', () => {
       expect(screen.getByTestId('danger-title').textContent).toBe(
         'Undo the last rewind of DEV-SB?',
       );
+      // What it does, then what stays; the rules behind the two under Details.
+      const dialog = screen.getByRole('dialog');
+      expect(dialog).toHaveTextContent(
+        'Puts DEV-SB back as the rewind found it: what it deleted comes back from the recycle bin, what it wrote over gets its values from before, and what it brought back or made again is deleted.',
+      );
+      expect(screen.getByTestId('checkpoint-undo-stays')).toHaveTextContent(
+        'Stays as it is: what anyone changed in DEV-SB since the rewind.',
+      );
+      const more = screen.getByTestId('danger-more') as HTMLDetailsElement;
+      expect(more.open).toBe(false);
       // What it keeps of others' changes, up to the write of each record.
-      expect(screen.getByRole('dialog')).toHaveTextContent(
+      expect(more).toHaveTextContent(
         'What anyone changed in DEV-SB since the rewind, or someone else while it was still writing, stays as it is: each record given its values back is checked again right before it is written, and DEV-SB refuses the write of one changed in between.',
       );
       // The margin it reads the end of the rewind with, said before it is asked.
-      expect(screen.getByTestId('checkpoint-undo-margin')).toHaveTextContent(
+      expect(more).toHaveTextContent(
         "A change made less than 10 seconds after the rewind's last write, by the user it wrote as, is taken for the rewind's own and undone with it.",
       );
       expect(

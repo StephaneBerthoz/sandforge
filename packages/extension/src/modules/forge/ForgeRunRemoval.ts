@@ -882,8 +882,12 @@ export interface RunRemovalOptions {
    * removed. Absent, the rest is removed. Either way the records of those
    * objects are never sent: each object's result says why they stay. Asked
    * nothing, a removal deleted the children, then had every parent refused.
+   * `rest` is what the removal sets out to delete of the other objects.
    */
-  onUndeletable?: (objects: readonly UndeletableObject[]) => Promise<boolean>;
+  onUndeletable?: (
+    objects: readonly UndeletableObject[],
+    rest: readonly UndeletableObject[],
+  ) => Promise<boolean>;
   /**
    * Take the records found neither in the org nor in its recycle bin for gone,
    * at the word of who runs the removal (`acceptedGone`); as not visible all
@@ -2529,16 +2533,22 @@ async function recordsRemoved(
   // Whether the user may delete each object's records, from the describes the
   // order read, before anything is written: a profile without Delete on
   // Account had the run's contacts deleted, then every account refused.
-  const undeletable = await undeletableOf(
-    session,
-    order,
-    (objectApiName, count) => count - (snapshots.get(objectApiName)?.missing.size ?? 0),
-  );
+  const inOrg = (objectApiName: string, count: number): number =>
+    count - (snapshots.get(objectApiName)?.missing.size ?? 0);
+  const undeletable = await undeletableOf(session, order, inOrg);
   const undeletableNames = new Set(undeletable.map((object) => object.objectApiName));
   // A preview asks nothing: it says which objects stay.
   if (undeletable.length > 0 && options.onUndeletable && options.previewOnly !== true) {
     if (stopped()) return untouched();
-    if (!(await options.onUndeletable(undeletable))) {
+    // The versions of a file go with it: counted beside it, twice.
+    const rest = order
+      .filter(
+        ({ objectApiName }) =>
+          !undeletableNames.has(objectApiName) && objectApiName !== FILE_VERSION,
+      )
+      .map(({ objectApiName, count }) => ({ objectApiName, records: inOrg(objectApiName, count) }))
+      .filter(({ records }) => records > 0);
+    if (!(await options.onUndeletable(undeletable, rest))) {
       return { ...untouched(), objects: [], undeletable, stoppedForUndeletable: true };
     }
   }

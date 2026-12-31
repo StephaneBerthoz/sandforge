@@ -214,9 +214,7 @@ for (const theme of THEMES) {
       });
 
       await page.getByTestId('forge-history-remove-sets-forge-sets-kept').click();
-      await expect(page.getByTestId('forge-removal-sets-again')).toContainText(
-        'duplicate record sets',
-      );
+      await expect(page.getByRole('dialog')).toContainText('duplicate record sets');
       await page.getByTestId('danger-input').fill(QA_SANDBOX.alias);
       await expect(page.getByTestId('danger-confirm-btn')).toBeDisabled();
       const held = await checkAccessibility(page);

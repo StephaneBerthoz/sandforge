@@ -4,6 +4,7 @@ import i18n from 'i18next';
 
 import type {
   FrozenControlReport,
+  FrozenLoadLeaves,
   FrozenLoadProgress,
   FrozenVerifyVerdict,
 } from '@sandforge/shared';
@@ -109,7 +110,9 @@ export function useFrozenMutation<T>(
   useMessageListener(`${requestType}:error`, (msg: BaseMessage) => {
     if (mutation.requestId === null || msg.correlationId !== mutation.requestId) return;
     const payload = (
-      msg as BaseMessage & { payload?: FrozenErrorPayload & { retryable?: boolean } }
+      msg as BaseMessage & {
+        payload?: FrozenErrorPayload & { retryable?: boolean; leaves?: FrozenLoadLeaves[] };
+      }
     ).payload;
     // A load asked to mute that could not be, and the refusals a first run
     // meets — nothing saved, no rules file, the source as the target — are
@@ -123,6 +126,7 @@ export function useFrozenMutation<T>(
         message: said,
         code: payload?.code ?? 'UNKNOWN',
         retryable: payload?.retryable ?? false,
+        ...(payload?.leaves ? { leaves: payload.leaves } : {}),
       });
       mutation.reset();
     };

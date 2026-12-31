@@ -733,24 +733,61 @@ function descriptionKey(kept: SyncRunRemovalInfo, kind: RemovalKind): string {
 }
 
 /**
- * The confirmation's account whole: with whom it reads as the target's
- * automation, what keeps a record it would, whose changes it cannot tell from
- * the run's, and what goes from under a record it keeps, for the runs that
- * wrote over or created some.
+ * The confirmation's account whole, a paragraph per rule: with whom it reads as
+ * the target's automation, what keeps a record it would, whose changes it
+ * cannot tell from the run's, and what goes from under a record it keeps, for
+ * the runs that wrote over or created some. Under Details: what goes and what
+ * stays is said first. A run that only deleted has it said in one line.
  */
-function descriptionOf(
+function detailsOf(
   t: TFunction,
   kept: SyncRunRemovalInfo,
   kind: RemovalKind,
+  bringsBack: boolean,
+  org: string,
+): string[] {
+  if (kind === 'deleted') return [];
+  return [
+    ...(bringsBack ? ['runRemoval.sync.removeBringBack'] : []),
+    descriptionKey(kept, kind),
+    'runRemoval.sync.changedRule',
+    'runRemoval.sync.sameUserRule',
+    ...(kind === 'created' ? ['runRemoval.sync.underKeptRule'] : []),
+  ].map((key) => t(key, { org }));
+}
+
+/** What the removal does to a run's records, in the order its question says it. */
+type RemovalAct = 'deletes' | 'givesBack' | 'bringsBack';
+
+/** The sentence each {@link RemovalAct} opens its list with. */
+const ACT_WORDS: Readonly<Record<RemovalAct, string>> = {
+  deletes: 'runRemoval.question.deletes',
+  givesBack: 'runRemoval.question.givesBack',
+  bringsBack: 'runRemoval.question.bringsBack',
+};
+
+/**
+ * What stays in the org, and why. Nothing is deleted by the removal of a run
+ * none of whose own records is left, but by its sweep; and what the run wrote
+ * over keeps its values where none is given back.
+ */
+function staysOf(
+  t: TFunction,
+  kept: SyncRunRemovalInfo,
+  acts: readonly RemovalAct[],
+  sweep: boolean,
   org: string,
 ): string {
+  if (!acts.includes('deletes') && acts.includes('givesBack') && !sweep) {
+    return t('runRemoval.question.keepsValues');
+  }
+  const wroteOver = kept.overwritten === undefined || kept.overwritten > 0;
   return [
-    descriptionKey(kept, kind),
-    ...(kind === 'deleted' ? [] : ['runRemoval.sync.changedRule', 'runRemoval.sync.sameUserRule']),
-    ...(kind === 'created' ? ['runRemoval.sync.underKeptRule'] : []),
-  ]
-    .map((key) => t(key, { org }))
-    .join(' ');
+    t('runRemoval.question.stays', { org }),
+    ...(wroteOver && !acts.includes('givesBack')
+      ? [t('runRemoval.question.overwrittenStays')]
+      : []),
+  ].join(' ');
 }
 
 /**
@@ -1070,6 +1107,11 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
     removing.length === 0 &&
     putBack.length === 0 &&
     bringBack.length === 0;
+  const acts: RemovalAct[] = [
+    ...(removing.length > 0 ? (['deletes'] as const) : []),
+    ...(putBack.length > 0 ? (['givesBack'] as const) : []),
+    ...(bringBack.length > 0 ? (['bringsBack'] as const) : []),
+  ];
   /** Closed: a call its list settled is no longer named by the card. */
   const closeConfirmation = (): void => {
     setConfirming(false);
@@ -1308,17 +1350,49 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
         {...(nothingLeft ? { held: t('runRemoval.sync.nothingLeftToConfirm') } : {})}
         onConfirm={confirmRemoval}
         title={t(words.removeTitle, { org })}
-        description={descriptionOf(t, kept, kind, org)}
+        // What goes, or comes back, by object, then what stays: the rules
+        // behind the two are one click away, under Details.
+        description={
+          kind === 'deleted'
+            ? t('runRemoval.sync.removeDescriptionDeleted', { org })
+            : t(acts[0] ? ACT_WORDS[acts[0]] : 'runRemoval.question.deletesUncounted', { org })
+        }
+        details={detailsOf(t, kept, kind, bringBack.length > 0, org)}
         confirmText={org}
         confirmLabel={confirmLabelOf(t, removing, putBack, bringBack, sweep)}
       >
+        {removing.length > 0 && (
+          <ForgeRunRemovalPlan
+            plan={removing}
+            linked={0}
+            {...(removedOn !== undefined && !again ? { leftBy: removedOn } : {})}
+          />
+        )}
+        {putBack.length > 0 && (
+          <div className="mt-1.5 flex flex-col gap-0.5 first:mt-0">
+            {acts[0] !== 'givesBack' && <p>{t(ACT_WORDS.givesBack, { org })}</p>}
+            <ul className="flex flex-col gap-0.5" data-testid="sync-removal-put-back">
+              {putBack.map((object) => (
+                <li
+                  key={object.objectApiName}
+                  data-testid={`sync-removal-put-back-${object.objectApiName}`}
+                  className="font-mono"
+                >
+                  {t('runRemoval.sync.putBack', {
+                    count: object.count,
+                    formatted: formatNumber(object.count),
+                    object: object.objectApiName,
+                  })}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {bringBack.length > 0 && (
-          <>
+          <div className="mt-1.5 flex flex-col gap-0.5 first:mt-0">
             {/* Said by the description of a run that only deleted. */}
-            {kind !== 'deleted' && (
-              <p data-testid="sync-removal-bring-back-note">
-                {t('runRemoval.sync.removeBringBack', { org })}
-              </p>
+            {kind !== 'deleted' && acts[0] !== 'bringsBack' && (
+              <p data-testid="sync-removal-bring-back-note">{t(ACT_WORDS.bringsBack, { org })}</p>
             )}
             <ul className="flex flex-col gap-0.5" data-testid="sync-removal-bring-back">
               {bringBack.flatMap(
@@ -1380,7 +1454,17 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
                 ],
               )}
             </ul>
-          </>
+          </div>
+        )}
+        {kind !== 'deleted' && (
+          <p className="mt-1.5" data-testid="sync-removal-stays">
+            {staysOf(t, kept, acts, sweep, org)}
+          </p>
+        )}
+        {(kept.putBackNotKept ?? 0) > 0 && (
+          <p data-testid="sync-removal-confirm-not-kept">
+            {t('runRemoval.sync.putBackNotKept', { n: formatNumber(kept.putBackNotKept ?? 0) })}
+          </p>
         )}
         {kept.writtenAgain && (
           <SyncWrittenAgain
@@ -1388,42 +1472,13 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
             testId="sync-removal-confirm-written-again"
           />
         )}
-        {(kept.putBackNotKept ?? 0) > 0 && (
-          <p data-testid="sync-removal-confirm-not-kept">
-            {t('runRemoval.sync.putBackNotKept', { n: formatNumber(kept.putBackNotKept ?? 0) })}
-          </p>
-        )}
-        {putBack.length > 0 && (
-          <ul className="flex flex-col gap-0.5" data-testid="sync-removal-put-back">
-            {putBack.map((object) => (
-              <li
-                key={object.objectApiName}
-                data-testid={`sync-removal-put-back-${object.objectApiName}`}
-                className="font-mono"
-              >
-                {t('runRemoval.sync.putBack', {
-                  count: object.count,
-                  formatted: formatNumber(object.count),
-                  object: object.objectApiName,
-                })}
-              </li>
-            ))}
-          </ul>
-        )}
-        {confirming && putBack.length + bringBack.length > 0 && (
-          <SyncMaskingsAhead runId={runId} includeChanged={includeChanged} org={org} />
-        )}
         {undoneOn !== undefined && (
-          <p data-testid="sync-removal-again-note">
+          <p className="mt-1.5" data-testid="sync-removal-again-note">
             {t('runRemoval.removeAgainNote', { date: undoneOn })}
           </p>
         )}
-        {removing.length > 0 && (
-          <ForgeRunRemovalPlan
-            plan={removing}
-            linked={0}
-            {...(removedOn !== undefined && !again ? { leftBy: removedOn } : {})}
-          />
+        {confirming && putBack.length + bringBack.length > 0 && (
+          <SyncMaskingsAhead runId={runId} includeChanged={includeChanged} org={org} />
         )}
         <RunRemovalAutomation
           read={automationRead}

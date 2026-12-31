@@ -164,7 +164,7 @@ const PANEL_QUESTIONS = [
 const HOST_ACTS = [
   'Delete the rest',
   'SandForge: some records of the run cannot be deleted',
-  'Delete the rest deletes every other record of the run, and keeps these with the records they hang from. Cancel deletes nothing.',
+  'Delete the rest deletes from {0}, into its recycle bin, at most:',
   'Removing the run from Results deletes every record it created.',
 ];
 

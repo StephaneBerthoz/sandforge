@@ -2362,6 +2362,10 @@ describe('restore confirmation for an org a refresh replaced (localized)', () =>
         { objectApiName: 'Account', records: 12 },
         { objectApiName: 'Opportunity', records: 3 },
       ],
+      rest: [
+        { objectApiName: 'Task', records: 1 },
+        { objectApiName: 'Contact', records: 24 },
+      ],
     };
 
     await expect(confirmRemovalLeavingUndeletable(asked)).resolves.toBe(true);
@@ -2369,13 +2373,30 @@ describe('restore confirmation for an org a refresh replaced (localized)', () =>
     const call = vi.mocked(vscode.window.showWarningMessage).mock.calls[0];
     expect(call[0]).toBe('SandForge: some records of the run cannot be deleted');
     expect((call[1] as { detail: string }).detail.split('\n')).toEqual([
-      'The user SandForge connects as may not delete the records of these objects in DEV, so they stay whatever you choose:',
-      '• Account: 12',
-      '• Opportunity: 3',
-      'Delete the rest deletes every other record of the run, and keeps these with the records they hang from. Cancel deletes nothing.',
+      'Delete the rest deletes from DEV, into its recycle bin, at most:',
+      '• Task: 1 record',
+      '• Contact: 24 records',
+      'These stay in DEV whatever you choose, with the records they hang from, as the user SandForge connects as may not delete them:',
+      '• Account: 12 records',
+      '• Opportunity: 3 records',
+      'Cancel deletes nothing.',
     ]);
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValue(undefined as never);
     await expect(confirmRemovalLeavingUndeletable(asked)).resolves.toBe(false);
+  });
+
+  it('names no more objects than a question lists, and nothing to delete when no other record is left', async () => {
+    const many = Array.from({ length: 14 }, (_, at) => ({
+      objectApiName: `Thing${at}__c`,
+      records: 2,
+    }));
+    await confirmRemovalLeavingUndeletable({ org: 'DEV', objects: many, rest: [] });
+
+    const call = vi.mocked(vscode.window.showWarningMessage).mock.calls[0];
+    const lines = (call[1] as { detail: string }).detail.split('\n');
+    expect(lines[0]).toContain('These stay in DEV whatever you choose');
+    expect(lines).toHaveLength(15);
+    expect(lines[13]).toBe('• and 2 more');
   });
 });
 

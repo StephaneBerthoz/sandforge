@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type {
   FrozenControlReport,
+  FrozenLoadLeaves,
   FrozenLoadProgress,
   FrozenLoadReportInfo,
   FrozenProjectConfig,
@@ -19,6 +20,8 @@ export interface FrozenChannelError {
   message: string;
   code: string;
   retryable: boolean;
+  /** Of a reload refused for what it would leave: what each load's removal would. */
+  leaves?: FrozenLoadLeaves[];
 }
 
 /** Summary of a successful extraction (details live in the manifest). */

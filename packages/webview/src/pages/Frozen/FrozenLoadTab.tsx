@@ -1787,6 +1787,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
           ? {
               reloadRefusal: {
                 message: reloadRefused.message,
+                ...(reloadRefused.leaves ? { leaves: reloadRefused.leaves } : {}),
                 onDismiss: () => setLastError(null),
               },
             }

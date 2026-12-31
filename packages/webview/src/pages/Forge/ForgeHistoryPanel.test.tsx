@@ -563,18 +563,34 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
     expect(screen.getByTestId('danger-title').textContent).toBe(
       "Delete this run's records from DEV-SANDBOX",
     );
-    expect(dialog.textContent).toContain(
+    // What goes and what stays, before anything else; the rules under Details.
+    const said = dialog.textContent ?? '';
+    const goes = said.indexOf(
+      'Deletes from DEV-SANDBOX the records below; they go to its recycle bin.',
+    );
+    const stays = said.indexOf(
+      'Stays in DEV-SANDBOX: what someone changed since the run or added records to, unless ' +
+        'you include it below, and what a record that stays depends on.',
+    );
+    expect(goes).toBeGreaterThan(-1);
+    expect(stays).toBeGreaterThan(goes);
+    expect(said.indexOf('Contact: 2 records')).toBeGreaterThan(goes);
+    expect(said.indexOf('Contact: 2 records')).toBeLessThan(stays);
+    const more = screen.getByTestId('danger-more') as HTMLDetailsElement;
+    expect(more.open).toBe(false);
+    expect(said.replace(more.textContent ?? '', '')).not.toContain("the target's automation, and");
+    expect(more.textContent).toContain(
       'Records the run linked to, which DEV-SANDBOX already held, are kept, and so is a record that records staying in DEV-SANDBOX depend on.',
     );
-    expect(dialog.textContent).toContain(
-      'A record changed since the run ended, or by someone else while it was still writing, or one that records added since depend on, is kept unless you include it below. ' +
-        "What was changed as the run wrote, or within 10 s of being created once it had ended, by a user who changed nearly all it wrote, or nearly all of one object as it wrote it, is read as the target's automation, and is deleted, the result naming that user. " +
-        'To keep one of those records, change any field of it in DEV-SANDBOX before this removal: a record changed since the run stays, whoever changed it. ' +
+    expect(more.textContent).toContain(
+      'A record changed since the run ended, or by someone else while it was still writing, or one that records added since depend on, is kept unless you include it below.' +
+        "What was changed as the run wrote, or within 10 s of being created once it had ended, by a user who changed nearly all it wrote, or nearly all of one object as it wrote it, is read as the target's automation, and is deleted, the result naming that user." +
+        'To keep one of those records, change any field of it in DEV-SANDBOX before this removal: a record changed since the run stays, whoever changed it.' +
         'What the run wrote under a record that is kept is deleted all the same, such as the lines of an order in Draft someone changed; ' +
         'the lines of an activated order stay with it.',
     );
     // Of a run removed a part at a time, the one thing its removal takes of another part.
-    expect(dialog.textContent).toContain(
+    expect(more.textContent).toContain(
       'Of a run stopped and taken up, what its other part wrote under an order or a contract of this one that is no longer a draft is deleted with it, unless someone changed it since.',
     );
     expect(
@@ -963,10 +979,10 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
       "Delete what is left of this run's records",
     );
     fireEvent.click(screen.getByTestId('forge-history-remove-sets-forge-removable'));
-    expect(screen.getByTestId('forge-removal-sets-again').textContent).toBe(
+    expect(screen.getByRole('dialog').textContent).toContain(
       'None of the records this run created is left in DEV-SANDBOX. What the last removal kept ' +
         "are the duplicate record sets DEV-SANDBOX's duplicate rules made of them, which no list " +
-        'above names: with the records changed since included below, this removal reads them ' +
+        'names: with the records changed since included below, this removal reads them ' +
         'again and deletes them.',
     );
     // Held, the org's name typed, until the records changed since are included.

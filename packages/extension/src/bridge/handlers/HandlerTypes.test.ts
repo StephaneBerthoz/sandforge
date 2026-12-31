@@ -1050,6 +1050,7 @@ describe('objectsFailureContext', () => {
 
 describe('undeletableAsker', () => {
   const objects = [{ objectApiName: 'Account', records: 12 }];
+  const rest = [{ objectApiName: 'Contact', records: 24 }];
   const orgManager = { getOrg: () => ({ alias: 'DEV' }) } as unknown as OrgManager;
 
   it('asks the window, naming the org as the user knows it, and says it in the log', async () => {
@@ -1064,10 +1065,10 @@ describe('undeletableAsker', () => {
       },
       '00D000000000001AAA',
       'sync:remove',
-    )(objects);
+    )(objects, rest);
 
     expect(answer).toBe(false);
-    expect(ask).toHaveBeenCalledWith({ org: 'DEV', objects });
+    expect(ask).toHaveBeenCalledWith({ org: 'DEV', objects, rest });
     expect(log.mock.calls[0][0]).toContain('sync:remove: the user may not delete Account (12)');
   });
 
@@ -1077,7 +1078,7 @@ describe('undeletableAsker', () => {
         { log: vi.fn(), orgManager },
         '00D000000000001AAA',
         'forge:undo',
-      )(objects),
+      )(objects, rest),
     ).toBe(true);
   });
 });

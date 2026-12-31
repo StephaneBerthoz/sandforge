@@ -48,6 +48,14 @@ interface DangerConfirmBaseProps {
    */
   children?: React.ReactNode;
   /**
+   * What else there is to know of the act, each line a paragraph: under
+   * Details, closed, below what the children show. A question of four
+   * hundred words was confirmed unread, what goes and what stays in the
+   * middle of it: the description and the children say those two, and this
+   * holds the rules behind them.
+   */
+  details?: readonly string[];
+  /**
    * What the confirmation still waits for before it can be armed — a read of
    * what it lists —, said above its buttons: the confirm button stays
    * disabled, whatever is typed, while it is given. A removal whose sweep
@@ -105,9 +113,11 @@ export const DangerConfirm: React.FC<DangerConfirmProps> = ({
   className,
   variant = 'danger',
   children,
+  details = [],
   held,
 }) => {
   const { t } = useTranslation();
+  const paragraphs = details.flatMap((text) => text.split('\n')).filter((text) => text !== '');
   const [typed, setTyped] = useState('');
   // Every opening starts empty. `handleClose` and `handleConfirm` clear the
   // field on the dialog's own exits, but a parent that closes it — a refresh
@@ -254,6 +264,21 @@ export const DangerConfirm: React.FC<DangerConfirmProps> = ({
                         >
                           {children}
                         </div>
+                      )}
+                      {paragraphs.length > 0 && (
+                        <details
+                          className="mt-3 text-xs text-text-secondary"
+                          data-testid="danger-more"
+                        >
+                          <summary className="cursor-pointer text-text-primary">
+                            {t('common.details')}
+                          </summary>
+                          {paragraphs.map((text) => (
+                            <p key={text} className="mt-1">
+                              {text}
+                            </p>
+                          ))}
+                        </details>
                       )}
                       {asksToType && (
                         <>

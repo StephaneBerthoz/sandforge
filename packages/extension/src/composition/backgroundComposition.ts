@@ -129,18 +129,42 @@ export async function confirmRemovalLeavingUndeletable(
   return choice === removeTheRest;
 }
 
-/** The lines of {@link confirmRemovalLeavingUndeletable}'s question. */
+/** A line per object with its records counted, as many as a question lists. */
+function objectLines(objects: ReadonlyArray<{ objectApiName: string; records: number }>): string[] {
+  const lines = objects
+    .slice(0, LISTED_IN_A_QUESTION)
+    .map(({ objectApiName, records }) =>
+      vscode.l10n.t('• {0}: {1}', objectApiName, recordsCounted(records)),
+    );
+  if (objects.length > LISTED_IN_A_QUESTION) {
+    lines.push(vscode.l10n.t('• and {0} more', objects.length - LISTED_IN_A_QUESTION));
+  }
+  return lines;
+}
+
+/**
+ * The lines of {@link confirmRemovalLeavingUndeletable}'s question, in the
+ * order the panel's asks it: what goes, by object, then what stays and why.
+ * It named what stays alone, and said the rest went without saying of what.
+ */
 function undeletableQuestionDetail(question: UndeletableRemovalQuestion): string {
+  const { rest } = question;
   return [
+    ...(rest.length > 0
+      ? [
+          vscode.l10n.t(
+            'Delete the rest deletes from {0}, into its recycle bin, at most:',
+            question.org,
+          ),
+          ...objectLines(rest),
+        ]
+      : []),
     vscode.l10n.t(
-      'The user SandForge connects as may not delete the records of these objects in {0}, so they stay whatever you choose:',
+      'These stay in {0} whatever you choose, with the records they hang from, as the user SandForge connects as may not delete them:',
       question.org,
     ),
-    // Names and counts alone: nothing in them to translate.
-    ...question.objects.map(({ objectApiName, records }) => `• ${objectApiName}: ${records}`),
-    vscode.l10n.t(
-      'Delete the rest deletes every other record of the run, and keeps these with the records they hang from. Cancel deletes nothing.',
-    ),
+    ...objectLines(question.objects),
+    vscode.l10n.t('Cancel deletes nothing.'),
   ].join('\n');
 }
 

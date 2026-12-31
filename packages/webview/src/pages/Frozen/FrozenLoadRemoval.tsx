@@ -6,6 +6,7 @@ import type {
   ForgeRemovalSteps,
   ForgeSweepListing,
   ForgeTargetAutomation,
+  FrozenLoadLeaves,
   FrozenLoadRecordsInfo,
   FrozenLoadReportInfo,
   FrozenReloadSweep as FrozenReloadSwept,
@@ -40,6 +41,7 @@ import { muteOffered, muteRefusedForRight } from '../../utils/muteOffer';
 import {
   ForgeRunRemovalMark,
   ForgeRunRemovalPlan,
+  RemovalCounts,
   ForgeRunRemovalResult,
   removalConfirmLabel,
   tookAllItsRecords,
@@ -124,10 +126,16 @@ interface RemovalRunWords {
   removeTitle: string;
   removeDescription: string;
   changedRule: string;
+  /** What stays, and why: the confirmation's second line, under what goes. */
+  stays: string;
+  /** What goes, of a load none of whose records is named: only a job of it is. */
+  deletesUncounted: string;
   includeChanged: string;
   sweep: string;
   sweepAloneTitle: string;
   sweepAloneDescription: string;
+  /** Of a sweep alone, what it deletes: its confirmation's first line. */
+  sweepAloneLead: string;
   sweepLoading: string;
   removing: string;
   orgGone: string;
@@ -151,10 +159,13 @@ const RUN_WORDS: Readonly<Record<FrozenRun, RemovalRunWords>> = {
     removeTitle: 'frozen.removal.removeTitle',
     removeDescription: 'frozen.removal.removeDescription',
     changedRule: 'frozen.removal.changedRule',
+    stays: 'frozen.removal.stays',
+    deletesUncounted: 'frozen.removal.deletesUncounted',
     includeChanged: 'frozen.removal.includeChanged',
     sweep: 'frozen.removal.sweep',
     sweepAloneTitle: 'frozen.removal.sweepAloneTitle',
     sweepAloneDescription: 'frozen.removal.sweepAloneDescription',
+    sweepAloneLead: 'frozen.removal.sweepAloneLead',
     sweepLoading: 'frozen.removal.sweepLoading',
     removing: 'frozen.removal.removing',
     orgGone: 'frozen.removal.orgGone',
@@ -174,10 +185,13 @@ const RUN_WORDS: Readonly<Record<FrozenRun, RemovalRunWords>> = {
     removeTitle: 'frozen.replay.removal.removeTitle',
     removeDescription: 'frozen.replay.removal.removeDescription',
     changedRule: 'frozen.replay.removal.changedRule',
+    stays: 'frozen.replay.removal.stays',
+    deletesUncounted: 'frozen.replay.removal.deletesUncounted',
     includeChanged: 'frozen.replay.removal.includeChanged',
     sweep: 'frozen.replay.removal.sweep',
     sweepAloneTitle: 'frozen.replay.removal.sweepAloneTitle',
     sweepAloneDescription: 'frozen.replay.removal.sweepAloneDescription',
+    sweepAloneLead: 'frozen.replay.removal.sweepAloneLead',
     sweepLoading: 'frozen.replay.removal.sweepLoading',
     removing: 'frozen.replay.removal.removing',
     orgGone: 'frozen.replay.removal.orgGone',
@@ -716,7 +730,15 @@ export interface FrozenLoadRemovalProps {
    * changed since included, with the removal's own typed confirmation;
    * `onDismiss` once that removal is confirmed, or cancelled from the card.
    */
-  reloadRefusal?: { message: string; onDismiss: () => void };
+  reloadRefusal?: {
+    message: string;
+    /**
+     * What the removal of each load would leave, as the refusal read it: the
+     * confirmation lists it apart from what it deletes.
+     */
+    leaves?: readonly FrozenLoadLeaves[];
+    onDismiss: () => void;
+  };
   /**
    * A replay of a checkpoint, whose loads its checkpoint's replays keep:
    * every request names it, and the card says "replay" where a load's says
@@ -899,6 +921,19 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
       : [];
   /** Nothing of the load left: the sweep alone is what the confirmation is for. */
   const sweepAlone = created === 0 && sweep;
+  // What the refused reload read of this load would stay, as long as nothing
+  // ticked takes it: asked for "all but these", the question listed the very
+  // records it keeps among those it deletes, and counted them on its button.
+  const staying =
+    includeChanged || sweep
+      ? []
+      : (reloadRefusal?.leaves?.find((left) => left.loadedAt === records.loadedAt)?.objects ?? []);
+  const going = records.created
+    .map(({ objectApiName, count }) => ({
+      objectApiName,
+      count: count - (staying.find((object) => object.objectApiName === objectApiName)?.count ?? 0),
+    }))
+    .filter(({ count }) => count > 0);
   // A sweep is confirmed once what it takes has been read, and what fires as
   // it deletes it: before, the section had read the load's objects alone and
   // could say nothing ran, and the sweep's deletes fired their flows unasked.
@@ -1160,21 +1195,46 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
               })
             : t(words.removeTitle, { org: org ?? '' })
         }
-        description={
+        // What goes, by object below, then what stays: the rules behind the
+        // two are one click away, under Details.
+        description={t(
           sweepAlone
-            ? t(callToSweep ? 'frozen.removal.callSweepDescription' : words.sweepAloneDescription, {
-                org: org ?? '',
-              })
-            : `${t(words.removeDescription, { org: org ?? '' })} ${t(words.changedRule, { org: org ?? '' })}`
-        }
+            ? callToSweep
+              ? 'frozen.removal.callSweepLead'
+              : words.sweepAloneLead
+            : going.length > 0
+              ? 'runRemoval.question.deletes'
+              : staying.length > 0
+                ? 'frozen.reloadRefused.allStay'
+                : words.deletesUncounted,
+          { org: org ?? '' },
+        )}
+        details={(sweepAlone
+          ? [callToSweep ? 'frozen.removal.callSweepDescription' : words.sweepAloneDescription]
+          : [words.removeDescription, words.changedRule]
+        ).map((key) => t(key, { org: org ?? '' }))}
         confirmText={org ?? ''}
-        confirmLabel={removalConfirmLabel(t, records.created, sweep)}
+        confirmLabel={removalConfirmLabel(t, going, sweep)}
         {...(sweepHeld !== undefined ? { held: sweepHeld } : {})}
       >
-        {!sweepAlone && (
+        {sweepAlone ? (
+          <p data-testid="frozen-removal-sweep-alone-stays">
+            {t(callToSweep ? 'frozen.removal.callSweepStays' : words.stays, { org: org ?? '' })}
+          </p>
+        ) : (
           <ForgeRunRemovalPlan
-            plan={records.created}
+            plan={going}
             linked={records.linked}
+            stays={
+              staying.length > 0 ? (
+                <>
+                  <p>{t('frozen.reloadRefused.stay', { org: org ?? '' })}</p>
+                  <RemovalCounts objects={staying} testId="frozen-removal-stays" />
+                </>
+              ) : (
+                t(words.stays, { org: org ?? '' })
+              )
+            }
             {...(removedOn !== undefined ? { leftBy: removedOn } : {})}
           />
         )}

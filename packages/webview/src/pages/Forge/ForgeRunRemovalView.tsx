@@ -342,6 +342,35 @@ function outcomeParts(
   return parts;
 }
 
+/** How many records of each object a removal's question names, a line per object. */
+export const RemovalCounts: React.FC<{
+  objects: ReadonlyArray<{ objectApiName: string; count: number }>;
+  /** Each line's test id takes it, with its object. */
+  testId: string;
+}> = ({ objects, testId }) => {
+  const { t } = useTranslation();
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {objects.map((object) => (
+        <li
+          key={object.objectApiName}
+          data-testid={`${testId}-${object.objectApiName}`}
+          className="font-mono"
+        >
+          {counted(
+            t,
+            FILE_OBJECTS.has(object.objectApiName)
+              ? 'runRemoval.removeFiles'
+              : 'runRemoval.removeObject',
+            object.count,
+            { object: object.objectApiName },
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+};
+
 /** Props for {@link ForgeRunRemovalPlan}. */
 export interface ForgeRunRemovalPlanProps {
   /** How many records of each object the removal takes, in the order it takes them. */
@@ -353,17 +382,24 @@ export interface ForgeRunRemovalPlanProps {
    * panel writes its dates: absent before any removal left some.
    */
   leftBy?: string;
+  /**
+   * What stays in the org, and why, said right under what goes: the second
+   * line of the question, before anything it can be asked to do besides.
+   */
+  stays?: React.ReactNode;
 }
 
 /**
  * What a removal would take, object by object in the order it takes them,
- * and the linked records it leaves: the counts a confirmation names — once a
- * removal left records in the org, the ones it left, and it says so.
+ * then what it leaves, the linked records among them: the counts a
+ * confirmation names — once a removal left records in the org, the ones it
+ * left, and it says so.
  */
 export const ForgeRunRemovalPlan: React.FC<ForgeRunRemovalPlanProps> = ({
   plan,
   linked,
   leftBy,
+  stays,
 }) => {
   const { t } = useTranslation();
   return (
@@ -371,27 +407,11 @@ export const ForgeRunRemovalPlan: React.FC<ForgeRunRemovalPlanProps> = ({
       {leftBy !== undefined && (
         <p data-testid="forge-removal-left-by">{t('runRemoval.removeLeftBy', { date: leftBy })}</p>
       )}
-      <ul className="flex flex-col gap-0.5">
-        {plan.map((object) => (
-          <li
-            key={object.objectApiName}
-            data-testid={`forge-removal-plan-${object.objectApiName}`}
-            className="font-mono"
-          >
-            {counted(
-              t,
-              FILE_OBJECTS.has(object.objectApiName)
-                ? 'runRemoval.removeFiles'
-                : 'runRemoval.removeObject',
-              object.count,
-              { object: object.objectApiName },
-            )}
-          </li>
-        ))}
-      </ul>
+      {plan.length > 0 && <RemovalCounts objects={plan} testId="forge-removal-plan" />}
       {mayHoldQuoteCopies(plan) && (
         <p data-testid="forge-removal-quote-copies">{t('runRemoval.removeQuoteCopies')}</p>
       )}
+      {stays !== undefined && <div data-testid="forge-removal-stays">{stays}</div>}
       {linked > 0 && (
         <p data-testid="forge-removal-linked">{counted(t, 'runRemoval.removeLinked', linked)}</p>
       )}
@@ -585,10 +605,19 @@ export const ForgeRunRemovalConfirm: React.FC<ForgeRunRemovalConfirmProps> = ({
       onClose={onClose}
       onConfirm={onConfirm}
       title={t(relationsAlone ? 'runRemoval.relations.title' : 'runRemoval.removeTitle', { org })}
+      // What goes first, by object below, then what stays: the rules behind
+      // the two are one click away, under Details.
       description={t(
-        relationsAlone ? 'runRemoval.relations.description' : 'runRemoval.removeDescription',
+        relationsAlone
+          ? 'runRemoval.relations.description'
+          : setsAgain
+            ? 'runRemoval.removeSetsAgainNote'
+            : plan.length > 0
+              ? 'runRemoval.question.deletes'
+              : 'runRemoval.question.deletesUncounted',
         { org },
       )}
+      {...(relationsAlone ? {} : { details: [t('runRemoval.removeDescription', { org })] })}
       confirmText={org}
       confirmLabel={
         relationsAlone && !(sweepOffered && sweep)
@@ -599,17 +628,10 @@ export const ForgeRunRemovalConfirm: React.FC<ForgeRunRemovalConfirmProps> = ({
         ? { held: t('runRemoval.removeSetsAgainHeld') }
         : {})}
     >
-      {again && (
-        <p data-testid="forge-removal-again-note">
-          {t('runRemoval.removeAgainNote', { date: againAfter })}
-        </p>
-      )}
-      {setsAgain && (
-        <p data-testid="forge-removal-sets-again">{t('runRemoval.removeSetsAgainNote', { org })}</p>
-      )}
       <ForgeRunRemovalPlan
         plan={plan}
         linked={linked}
+        {...(relationsAlone ? {} : { stays: t('runRemoval.question.stays', { org }) })}
         {...(run?.undo && !again && !setsAgain
           ? {
               leftBy:
@@ -617,6 +639,11 @@ export const ForgeRunRemovalConfirm: React.FC<ForgeRunRemovalConfirmProps> = ({
             }
           : {})}
       />
+      {again && (
+        <p className="mt-1.5" data-testid="forge-removal-again-note">
+          {t('runRemoval.removeAgainNote', { date: againAfter })}
+        </p>
+      )}
       <ForgeRemovalBeside forgeId={run?.forgeId} again={again} includeChanged={includeChanged} />
       <ForgeRelationsToEmpty count={relations} org={org} />
       <ForgeRemovalAutomation

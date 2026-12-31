@@ -311,7 +311,11 @@ describe('removeRunRecords — an object the user may not delete', () => {
 
     const outcome = await removeRunRecords(org, plan, options({ onUndeletable }));
 
-    expect(onUndeletable).toHaveBeenCalledWith([{ objectApiName: 'Account', records: 1 }]);
+    // With what goes, by object: the question says both.
+    expect(onUndeletable).toHaveBeenCalledWith(
+      [{ objectApiName: 'Account', records: 1 }],
+      [{ objectApiName: 'Contact', records: 2 }],
+    );
     expect(org.deletes.map((d) => d.object)).toEqual(['Contact']);
     expect(outcome.undeletable).toEqual([{ objectApiName: 'Account', records: 1 }]);
     const accounts = outcome.objects.find((o) => o.objectApiName === 'Account');
@@ -359,7 +363,11 @@ describe('removeRunRecords — an object the user may not delete', () => {
 
     const outcome = await removeRunRecords(org, withGone, options({ onUndeletable }));
 
-    expect(onUndeletable).toHaveBeenCalledWith([{ objectApiName: 'Account', records: 1 }]);
+    // With what goes, by object: the question says both.
+    expect(onUndeletable).toHaveBeenCalledWith(
+      [{ objectApiName: 'Account', records: 1 }],
+      [{ objectApiName: 'Contact', records: 2 }],
+    );
     const accounts = outcome.objects.find((o) => o.objectApiName === 'Account');
     expect(accounts).toMatchObject({ planned: 2, deleted: 0, alreadyGone: 1, refused: 1 });
     expect(accounts?.reasons).toEqual([

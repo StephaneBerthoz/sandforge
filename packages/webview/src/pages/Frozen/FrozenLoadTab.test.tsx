@@ -1909,7 +1909,17 @@ describe('FrozenLoadTab', () => {
               type: `${requestType}:error`,
               timestamp: Date.now(),
               correlationId: id,
-              payload: { message, code, retryable: false },
+              payload: {
+                message,
+                code,
+                retryable: false,
+                leaves: [
+                  {
+                    loadedAt: '2026-09-24T10:05:00.000Z',
+                    objects: [{ objectApiName: 'Account', count: 1 }],
+                  },
+                ],
+              },
             },
           }),
         );
@@ -2036,6 +2046,13 @@ describe('FrozenLoadTab', () => {
       );
       // Said once, on the card: not in the banner above as well.
       expect(screen.queryByTestId('frozen-error')).toBeNull();
+
+      // What stays, as the refusal counted it, reaches the question.
+      fireEvent.click(screen.getByTestId('frozen-reload-take-back-leaving'));
+      expect(screen.getByTestId('frozen-removal-stays-Account').textContent).toBe(
+        'Account: 1 record',
+      );
+      fireEvent.click(screen.getByTestId('danger-dismiss-btn'));
 
       fireEvent.click(screen.getByTestId('frozen-reload-take-back'));
       const dialog = screen.getByRole('dialog');

@@ -20,6 +20,7 @@ import type {
   FrozenLoadApiRequests,
   FrozenLoadAutomationInfo,
   FrozenLoadEmailsInfo,
+  FrozenLoadLeaves,
   FrozenLoadReportInfo,
   FrozenLoadStorageInfo,
   FrozenProjectConfig,
@@ -86,6 +87,7 @@ import {
 import {
   deactivatedHoldReads,
   deactivatedInPlace,
+  leavesOfLoads,
   leavesRecordsRefusal,
   leftByReloadSweeps,
 } from '../../modules/frozendataset/undeletableHold.js';
@@ -477,6 +479,12 @@ const FROZEN_TYPES = new Set([
  * removal of the loads it replaces would leave records in the org.
  */
 const REPLACE_LEAVES_RECORDS = 'REPLACE_LEAVES_RECORDS';
+
+/** What a refused reload read that each load's removal would leave, on its error. */
+const leavesSaid = (refused: {
+  error: unknown;
+  leaves?: FrozenLoadLeaves[];
+}): { leaves?: FrozenLoadLeaves[] } => (refused.leaves ? { leaves: refused.leaves } : {});
 
 /** What a removal has found once it knows what it deletes, nothing deleted yet. */
 export interface FrozenRemovalQuestion {
@@ -4063,7 +4071,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       sendHandlerError(this.deps, 'frozen:load', 'frozen:load:error', msg, notReplaced.error, {
         code: notReplaced.code,
         retryable: notReplaced.retryable,
-        extraPayload: { written: 0 },
+        extraPayload: { written: 0, ...leavesSaid(notReplaced) },
       });
       return;
     }
@@ -5176,7 +5184,11 @@ export class FrozenDatasetHandler implements DomainHandler {
         'frozen:load:preview:error',
         msg,
         notReplaced.error,
-        { code: notReplaced.code, retryable: notReplaced.retryable },
+        {
+          code: notReplaced.code,
+          retryable: notReplaced.retryable,
+          extraPayload: leavesSaid(notReplaced),
+        },
       );
       return;
     }
@@ -6314,12 +6326,13 @@ export class FrozenDatasetHandler implements DomainHandler {
     source: Pick<LoadSource, 'mappingStore' | 'config'>,
     goneFirst: readonly string[] = [],
   ): Promise<
-    | { error: unknown; code: string; retryable: boolean }
+    | { error: unknown; code: string; retryable: boolean; leaves?: FrozenLoadLeaves[] }
     | { cameAlong: NonNullable<FrozenLoadReportInfo['purge']['cameAlong']> }
     | undefined
   > {
     if (request.reload !== true || request.pilot === true) return undefined;
     let refusal: string | undefined;
+    let leaves: FrozenLoadLeaves[] | undefined;
     const cameAlong: NonNullable<FrozenLoadReportInfo['purge']['cameAlong']> = {};
     try {
       const store = source.mappingStore(new SasPathGuard());
@@ -6377,12 +6390,14 @@ export class FrozenDatasetHandler implements DomainHandler {
           }
         }
         refusal = leavesRecordsRefusal(previews, request.sweep === true, declared, stillActive);
+        leaves = leavesOfLoads(replaced, previews);
       }
     } catch (err: unknown) {
       return { error: err, code: this.errorCodeFor(err, 'LOAD_ERROR'), retryable: true };
     }
     if (refusal !== undefined) {
-      return { error: new Error(refusal), code: REPLACE_LEAVES_RECORDS, retryable: false };
+      const error = new Error(refusal);
+      return { error, code: REPLACE_LEAVES_RECORDS, retryable: false, leaves };
     }
     return Object.keys(cameAlong).length > 0 ? { cameAlong } : undefined;
   }

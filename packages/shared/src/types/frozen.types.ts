@@ -1748,6 +1748,17 @@ export interface FrozenObjectVerdict {
 }
 
 /**
+ * What a removal of one load would leave in the org, per object, with nothing
+ * included of what changed since: carried by the refusal of a reload that
+ * replaces the load (`REPLACE_LEAVES_RECORDS`).
+ */
+export interface FrozenLoadLeaves {
+  /** The load, by when it ended, as `FrozenLoadRecordsInfo` names it. */
+  loadedAt: string;
+  objects: Array<{ objectApiName: string; count: number }>;
+}
+
+/**
  * What the sas mapping says of the records of the load that wrote it, for
  * their removal: counts only — the ids stay in the sas.
  */

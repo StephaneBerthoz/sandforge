@@ -390,6 +390,43 @@ describe('DangerConfirm and the keyboard', () => {
     await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
+  it('keeps what else there is to know under Details, closed, a paragraph per line', () => {
+    // Said in the middle of four hundred words, what a removal takes and what
+    // it leaves was confirmed unread.
+    const { rerender } = render(
+      <DangerConfirm
+        open
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        title="Delete the run"
+        description="Deletes 3 records."
+        details={['What was changed since stays.\nTo keep one, change it.', 'The files go first.']}
+        confirmText="DevSandbox"
+      />,
+    );
+
+    const more = screen.getByTestId('danger-more') as HTMLDetailsElement;
+    expect(more.open).toBe(false);
+    expect(more.querySelector('summary')?.textContent).toBe('Details');
+    expect([...more.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'What was changed since stays.',
+      'To keep one, change it.',
+      'The files go first.',
+    ]);
+
+    rerender(
+      <DangerConfirm
+        open
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        title="Delete the run"
+        description="Deletes 3 records."
+        confirmText="DevSandbox"
+      />,
+    );
+    expect(screen.queryByTestId('danger-more')).toBeNull();
+  });
+
   it('leaves the keyboard where the page put it as the dialog closed', async () => {
     render(<Asking headingOnConfirm />);
     await openFrom(screen.getByRole('button', { name: 'Delete the run' }));

@@ -133,6 +133,8 @@ export interface UndeletableRemovalQuestion {
   /** The org, as the user knows it. */
   org: string;
   objects: ReadonlyArray<{ objectApiName: string; records: number }>;
+  /** The other objects of the run and what the removal sets out to delete of each. */
+  rest: ReadonlyArray<{ objectApiName: string; records: number }>;
 }
 
 /**
@@ -144,8 +146,11 @@ export function undeletableAsker(
   deps: Pick<HandlerDeps, 'infraServices' | 'orgManager' | 'log'>,
   orgId: string,
   origin: string,
-): (objects: ReadonlyArray<{ objectApiName: string; records: number }>) => Promise<boolean> {
-  return async (objects) => {
+): (
+  objects: ReadonlyArray<{ objectApiName: string; records: number }>,
+  rest: ReadonlyArray<{ objectApiName: string; records: number }>,
+) => Promise<boolean> {
+  return async (objects, rest) => {
     const named = objects.map((o) => `${o.objectApiName} (${o.records})`).join(', ');
     deps.log(
       `[WARN] ${origin}: the user may not delete ${named} in the target: those records stay`,
@@ -153,7 +158,7 @@ export function undeletableAsker(
     const ask = deps.infraServices?.confirmRemovalLeavingUndeletable;
     if (!ask) return true;
     const org = deps.orgManager.getOrg(orgId);
-    return ask({ org: orgDisplayName(org, orgId), objects });
+    return ask({ org: orgDisplayName(org, orgId), objects, rest });
   };
 }
 
