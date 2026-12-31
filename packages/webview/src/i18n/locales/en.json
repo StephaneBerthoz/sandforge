@@ -14983,6 +14983,15 @@
       "notFound": "This checkpoint is no longer kept on this machine ({{id}}).",
       "damaged": "The file of this checkpoint cannot be read ({{id}}): it can only be deleted.",
       "notHeldObjects": "The checkpoint “{{name}}” does not hold {{asked}}: a rewind is limited to objects it holds.",
+      "answeredNo": {
+        "rewind": "Production Guard asked before this rewind, as {{org}} is a sandbox marked Staging, and the answer was no.",
+        "undo": "Production Guard asked before this undo, as {{org}} is a sandbox marked Staging, and the answer was no."
+      },
+      "step": {
+        "rewindUnread": "The Rewind step “{{step}}” cannot be read: {{why}}. Open it in the pipeline and check the objects it names.",
+        "checkpointUnread": "The Checkpoint step “{{step}}” cannot be read: {{why}}. Open it in the pipeline and check its settings. Nothing was read.",
+        "otherOrg": "The checkpoint “{{name}}” is not of {{org}}, the org the Rewind step “{{step}}” names: choose a checkpoint of that org in the step."
+      },
       "store": {
         "file": "The checkpoints cannot be kept in {{path}}: it is a file, not a folder.",
         "otherOwner": "The checkpoints cannot be kept in {{path}}: another user of this machine owns it, and could read and replace the checkpoints in it.",

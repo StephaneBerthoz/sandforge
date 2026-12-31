@@ -14983,6 +14983,15 @@
       "notFound": "Este punto de control ya no se guarda en este equipo ({{id}}).",
       "damaged": "El archivo de este punto de control no se puede leer ({{id}}): solo se puede eliminar.",
       "notHeldObjects": "El punto de control «{{name}}» no guarda {{asked}}: un retroceso se limita a los objetos que guarda.",
+      "answeredNo": {
+        "rewind": "Production Guard preguntó antes de este retroceso, ya que {{org}} es un sandbox marcado como Staging, y la respuesta fue no.",
+        "undo": "Production Guard preguntó antes de deshacer este retroceso, ya que {{org}} es un sandbox marcado como Staging, y la respuesta fue no."
+      },
+      "step": {
+        "rewindUnread": "El paso Retroceso «{{step}}» no se puede leer: {{why}}. Ábralo en el pipeline y revise los objetos que nombra.",
+        "checkpointUnread": "El paso Punto de control «{{step}}» no se puede leer: {{why}}. Ábralo en el pipeline y revise su configuración. No se leyó nada.",
+        "otherOrg": "El punto de control «{{name}}» no es de {{org}}, la org que nombra el paso Retroceso «{{step}}»: elija en el paso un punto de control de esa org."
+      },
       "store": {
         "file": "Los puntos de control no se pueden guardar en {{path}}: es un archivo, no una carpeta.",
         "otherOwner": "Los puntos de control no se pueden guardar en {{path}}: pertenece a otro usuario de este equipo, que podría leer y reemplazar los puntos de control que contiene.",

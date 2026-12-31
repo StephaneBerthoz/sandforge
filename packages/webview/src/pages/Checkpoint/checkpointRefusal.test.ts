@@ -129,6 +129,22 @@ describe('a refusal of a checkpoint, on a page in French', () => {
     expect(said).not.toBe('the set could not be read back');
   });
 
+  it('says that the question asked of a sandbox marked Staging was answered no', () => {
+    const said = (act: string): string =>
+      checkpointErrorText(
+        t,
+        `The question asked before the ${act} of DEV-SB, a sandbox marked Staging, was answered ` +
+          'no. No record was read or written.',
+        'GUARD_DECLINED',
+        { orgName: ORG },
+      );
+    expect(said('rewind')).toBe(
+      'Production Guard a posé sa question avant ce retour arrière, DEV-SB étant une sandbox ' +
+        "marquée Préproduction, et la réponse a été non. Aucun enregistrement n'a été lu ni écrit.",
+    );
+    expect(said('undo')).toContain('avant cette annulation, DEV-SB étant');
+  });
+
   it('names what holds the org, its process as a number that is no count', () => {
     expect(
       checkpointErrorText(

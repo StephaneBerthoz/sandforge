@@ -14983,6 +14983,15 @@
       "notFound": "Dieser Prüfpunkt liegt nicht mehr auf diesem Rechner ({{id}}).",
       "damaged": "Die Datei dieses Prüfpunkts lässt sich nicht lesen ({{id}}): Er kann nur gelöscht werden.",
       "notHeldObjects": "Der Prüfpunkt „{{name}}“ enthält {{asked}} nicht: Ein Zurücksetzen beschränkt sich auf Objekte, die er enthält.",
+      "answeredNo": {
+        "rewind": "Production Guard hat vor diesem Zurücksetzen nachgefragt, da {{org}} eine als Staging markierte Sandbox ist, und die Antwort war Nein.",
+        "undo": "Production Guard hat vor diesem Rückgängigmachen nachgefragt, da {{org}} eine als Staging markierte Sandbox ist, und die Antwort war Nein."
+      },
+      "step": {
+        "rewindUnread": "Der Zurücksetzen-Schritt „{{step}}“ ist nicht lesbar: {{why}}. Öffnen Sie ihn in der Pipeline und prüfen Sie die Objekte, die er nennt.",
+        "checkpointUnread": "Der Prüfpunkt-Schritt „{{step}}“ ist nicht lesbar: {{why}}. Öffnen Sie ihn in der Pipeline und prüfen Sie seine Einstellungen. Es wurde nichts gelesen.",
+        "otherOrg": "Der Prüfpunkt „{{name}}“ gehört nicht zu {{org}}, der Org, die der Zurücksetzen-Schritt „{{step}}“ nennt: Wählen Sie im Schritt einen Prüfpunkt dieser Org."
+      },
       "store": {
         "file": "Die Prüfpunkte können nicht in {{path}} abgelegt werden: Das ist eine Datei, kein Ordner.",
         "otherOwner": "Die Prüfpunkte können nicht in {{path}} abgelegt werden: Er gehört einem anderen Benutzer dieses Rechners, der die Prüfpunkte darin lesen und ersetzen könnte.",

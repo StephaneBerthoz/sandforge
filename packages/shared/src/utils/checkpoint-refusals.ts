@@ -727,6 +727,28 @@ const KEPT: readonly Wording[] = [
     'checkpoint.refused.notHeldObjects',
     "The checkpoint '{{name}}' holds no {{asked}}: a rewind is limited to objects it holds.",
   ),
+  // The question asked of a sandbox marked Staging.
+  wording(
+    'checkpoint.refused.answeredNo.rewind',
+    'The question asked before the rewind of {{org}}, a sandbox marked Staging, was answered no.',
+  ),
+  wording(
+    'checkpoint.refused.answeredNo.undo',
+    'The question asked before the undo of {{org}}, a sandbox marked Staging, was answered no.',
+  ),
+  // Of a step of a pipeline.
+  wording(
+    'checkpoint.refused.step.rewindUnread',
+    'The Rewind step "{{step}}" does not read: {{why}}.',
+  ),
+  wording(
+    'checkpoint.refused.step.checkpointUnread',
+    'The Checkpoint step "{{step}}" does not read: {{why}}. Nothing was read.',
+  ),
+  wording(
+    'checkpoint.refused.step.otherOrg',
+    'The checkpoint \'{{name}}\' is not of {{org}}, the org the Rewind step "{{step}}" names.',
+  ),
   wording(
     'checkpoint.refused.store.file',
     'The checkpoints cannot be kept in {{path}}: it is a file, not a folder.',

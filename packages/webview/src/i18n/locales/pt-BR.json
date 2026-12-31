@@ -14983,6 +14983,15 @@
       "notFound": "Este ponto de verificação já não está guardado nesta máquina ({{id}}).",
       "damaged": "O arquivo deste ponto de verificação não pode ser lido ({{id}}): ele só pode ser excluído.",
       "notHeldObjects": "O ponto de verificação “{{name}}” não guarda {{asked}}: um retrocesso se limita aos objetos que ele guarda.",
+      "answeredNo": {
+        "rewind": "O Production Guard perguntou antes deste retrocesso, pois {{org}} é uma sandbox marcada como Staging, e a resposta foi não.",
+        "undo": "O Production Guard perguntou antes de desfazer este retrocesso, pois {{org}} é uma sandbox marcada como Staging, e a resposta foi não."
+      },
+      "step": {
+        "rewindUnread": "A etapa Retrocesso “{{step}}” não pode ser lida: {{why}}. Abra-a no pipeline e confira os objetos que ela nomeia.",
+        "checkpointUnread": "A etapa Ponto de verificação “{{step}}” não pode ser lida: {{why}}. Abra-a no pipeline e confira as configurações dela. Nada foi lido.",
+        "otherOrg": "O ponto de verificação “{{name}}” não é de {{org}}, a org que a etapa Retrocesso “{{step}}” nomeia: escolha na etapa um ponto de verificação dessa org."
+      },
       "store": {
         "file": "Os pontos de verificação não podem ser guardados em {{path}}: é um arquivo, não uma pasta.",
         "otherOwner": "Os pontos de verificação não podem ser guardados em {{path}}: pertence a outro usuário desta máquina, que poderia ler e substituir os pontos de verificação que ela contém.",

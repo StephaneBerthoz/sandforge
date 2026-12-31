@@ -14983,6 +14983,15 @@
       "notFound": "Ce point de contrôle n'est plus gardé sur cette machine ({{id}}).",
       "damaged": "Le fichier de ce point de contrôle ne peut pas être lu ({{id}}) : il ne peut être que supprimé.",
       "notHeldObjects": "Le point de contrôle « {{name}} » ne garde pas {{asked}} : un retour arrière se limite aux objets qu'il garde.",
+      "answeredNo": {
+        "rewind": "Production Guard a posé sa question avant ce retour arrière, {{org}} étant une sandbox marquée Préproduction, et la réponse a été non.",
+        "undo": "Production Guard a posé sa question avant cette annulation, {{org}} étant une sandbox marquée Préproduction, et la réponse a été non."
+      },
+      "step": {
+        "rewindUnread": "L'étape Retour arrière « {{step}} » n'est pas lisible : {{why}}. Ouvrez-la dans le pipeline et vérifiez les objets qu'elle nomme.",
+        "checkpointUnread": "L'étape Point de contrôle « {{step}} » n'est pas lisible : {{why}}. Ouvrez-la dans le pipeline et vérifiez ses réglages. Rien n'a été lu.",
+        "otherOrg": "Le point de contrôle « {{name}} » n'est pas de {{org}}, l'org que nomme l'étape Retour arrière « {{step}} » : choisissez dans l'étape un point de contrôle de cette org."
+      },
       "store": {
         "file": "Les points de contrôle ne peuvent pas être gardés dans {{path}} : c'est un fichier, pas un dossier.",
         "otherOwner": "Les points de contrôle ne peuvent pas être gardés dans {{path}} : il appartient à un autre utilisateur de cette machine, qui pourrait lire et remplacer les points de contrôle qu'il contient.",

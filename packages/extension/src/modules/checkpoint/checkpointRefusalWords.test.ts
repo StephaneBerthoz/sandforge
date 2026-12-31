@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import type { Connection } from 'jsforce';
 import { describe, expect, it } from 'vitest';
 import {
@@ -568,6 +570,53 @@ describe('what a rewind and its undo are refused for, as the page says it', () =
       (refused: unknown) => refused as Error,
     );
     expect(keysOf(err)).toEqual(['budget.unread']);
+  });
+});
+
+describe('what a rewind asked and a step of a pipeline refused', () => {
+  /** Where the sentences are written, put end to end where the source cuts them. */
+  const HANDLER = readFileSync(
+    path.join(__dirname, '../../bridge/handlers/CheckpointHandler.ts'),
+    'utf8',
+  ).replace(/(['"`])\s*\+\s*(['"`])/g, '');
+
+  it.each<[said: string, written: string[], key: string]>([
+    [
+      `The question asked before the rewind of ${ORG}, a sandbox marked Staging, was answered no.`,
+      ['The question asked before the ', ', a sandbox marked Staging, was answered no. '],
+      'answeredNo.rewind',
+    ],
+    [
+      `The question asked before the undo of ${ORG}, a sandbox marked Staging, was answered no.`,
+      [],
+      'answeredNo.undo',
+    ],
+    [
+      'The Rewind step "Back" does not read: Too small: expected a number.',
+      ['The Rewind step "', '" does not read: '],
+      'step.rewindUnread',
+    ],
+    [
+      `The checkpoint 'before' is not of ${ORG}, the org the Rewind step "Back" names.`,
+      ["The checkpoint '", "' is not of ", ', the org the Rewind step "', '" names. '],
+      'step.otherOrg',
+    ],
+  ])('is known: %s', (said, written, key) => {
+    for (const part of written) expect(HANDLER).toContain(part);
+    expect(keysOf({ message: `${said} No record was read or written.` })).toEqual([
+      key,
+      'nothing.done',
+    ]);
+  });
+
+  it('says of a Checkpoint step that nothing was read, in the same sentence', () => {
+    expect(HANDLER).toContain('The Checkpoint step "');
+    expect(
+      keysOf({
+        message:
+          'The Checkpoint step "Take" does not read: its configuration is not one. Nothing was read.',
+      }),
+    ).toEqual(['step.checkpointUnread']);
   });
 });
 

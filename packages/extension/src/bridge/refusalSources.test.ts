@@ -23,6 +23,7 @@ const SOURCES: readonly string[] = [
   'bridge/handlers/ForgeAsApexHandler.ts',
   'bridge/handlers/ForgeHandler.ts',
   'bridge/handlers/FrozenDatasetHandler.ts',
+  'bridge/handlers/HandlerTypes.ts',
   'bridge/handlers/MigrationHandler.ts',
   'bridge/handlers/MonitorOpsHandler.ts',
   'bridge/handlers/OrgHandler.ts',
@@ -300,6 +301,30 @@ const answersNo = (object: ts.Node): boolean =>
       property.initializer.kind === ts.SyntaxKind.FalseKeyword,
   );
 
+/** The handlers not read above that refuse a request in a sentence of theirs, by what words it. */
+const READ_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
+  [BY_ITS_CODE]: [
+    'AutomationHandler.ts',
+    'RecoveryHandler.ts',
+    'RunReactionHandler.ts',
+    'ai/inFlightCalls.ts',
+    'sentTwice.ts',
+  ],
+  'read in checkpointRefusalWords.test.ts': ['CheckpointHandler.ts'],
+  'read in dataOpsRefusalWords.test.ts': [
+    'DataOpsBackupsHandler.ts',
+    'DataOpsCleanupHandler.ts',
+    'DataOpsComplianceHandler.ts',
+    'DataOpsHandler.ts',
+    'DataOpsTemplateHandler.ts',
+    'DataOpsVerifyHandler.ts',
+    'piiScan.ts',
+  ],
+  'read in pipelineStepWords.test.ts': ['pipelineSteps.ts'],
+  'read in runTexts.test.ts': ['keptReactionRun.ts'],
+  'read in runFailureSources.test.ts': ['SeedRemovalHandler.ts', 'SyncRemovalHandler.ts'],
+};
+
 /** What a node says when it throws or sends an error, or nothing: after its code, when it gives one first. */
 function thrownBy(node: ts.Node): ts.Expression | undefined {
   if (ts.isPropertyAssignment(node) && node.name.getText() === 'message') {
@@ -400,6 +425,24 @@ function isWorded(said: string): boolean {
 describe('what a module refuses', () => {
   it.each(SOURCES)('is worded for every language of the page: %s', (file) => {
     expect(errorsOf(file).filter((said) => !isWorded(said) && !(said in NOT_WORDED))).toEqual([]);
+  });
+
+  it('is read in every handler that refuses a request in a sentence of its own', () => {
+    const handlers = readdirSync(join(SRC, 'bridge/handlers'), {
+      recursive: true,
+      encoding: 'utf8',
+    })
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => file.endsWith('.ts') && !/\.(?:test|fixtures?)\.ts$/.test(file))
+      .filter((file) => errorsOf(`bridge/handlers/${file}`).length > 0);
+    const read = SOURCES.flatMap((file) => /^bridge\/handlers\/(.*)$/.exec(file)?.[1] ?? []);
+    const elsewhere = Object.values(READ_ELSEWHERE).flat();
+    expect(
+      handlers.filter((file) => !read.includes(file) && !elsewhere.includes(file)),
+      'A page may show what these refuse in English in every language: read them in SOURCES, or ' +
+        'give what words it in READ_ELSEWHERE',
+    ).toEqual([]);
+    expect(elsewhere.filter((file) => read.includes(file) || !handlers.includes(file))).toEqual([]);
   });
 
   it.each([
