@@ -17,7 +17,7 @@ import {
 } from '../src/modules/forge/forgeAborted.js';
 import { uncertainRows, type InFlightReconciliation } from '../src/modules/forge/ForgeInFlight.js';
 import type { StoredMapping } from '../src/modules/forge/ForgeRunStore.js';
-import { maskingKeyPathOf } from '../src/modules/forge/runMaskingKey.js';
+import { drawsPathsOf } from '../src/modules/forge/runMaskingKey.js';
 import {
   lookupsOwedIn,
   lookupsSetSinceIn,
@@ -71,10 +71,10 @@ export function stoppedByJournal<D extends { result: object }>(
 
 /**
  * The journal at `path` and what a run keeps beside it from its beginning: how
- * its last part ended, and the key it makes names up with.
+ * its last part ended, the key it makes names up with, and the addresses it gave.
  */
 export function filesOfAJournal(path: string): string[] {
-  return [path, path.replace(/\.ndjson$/, '.end.json'), maskingKeyPathOf(path)];
+  return [path, path.replace(/\.ndjson$/, '.end.json'), ...drawsPathsOf(path)];
 }
 
 /** Remove what the disk took of a journal its run never began, if it took any. */

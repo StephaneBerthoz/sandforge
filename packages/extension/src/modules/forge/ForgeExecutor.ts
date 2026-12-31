@@ -5960,7 +5960,7 @@ export class ForgeExecutor {
     const bulk = await this.bulkTransportOf(config, targetOrgId);
     const madeUp = config.anonymization !== undefined || !config.keepContactPoints;
     const maskingKey = madeUp ? store?.maskingKey() : undefined;
-    const anonymizer = config.anonymization ? anonymizerOf(this.deps.anonymize, maskingKey) : null;
+    const anonymizer = config.anonymization ? anonymizerOf(this.deps, maskingKey, store) : null;
     const pricesWritten = new PricesOfTheRun();
     const state: ExecutionState = {
       ...(bulk ? { bulk } : {}),

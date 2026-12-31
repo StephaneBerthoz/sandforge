@@ -38,7 +38,11 @@ const ACME = id('001', 1);
 const OBJECTS = ['Account', 'Contact', 'Case'] as const;
 
 const FIELDS = {
-  Account: [idField, textField('Name', { type: 'string', length: 255 })],
+  Account: [
+    idField,
+    textField('Name', { type: 'string', length: 255 }),
+    textField('Description', { type: 'textarea', length: 32_000 }),
+  ],
   Contact: [
     idField,
     textField('FirstName', { type: 'string', length: 40 }),
@@ -66,7 +70,13 @@ function tables(people: number): Record<string, FakeRow[]> {
   const each = <T>(make: (at: number) => T): T[] =>
     Array.from({ length: people }, (_, at) => make(at + 1));
   return {
-    Account: [{ Id: ACME, Name: 'Brulgant Freres' }],
+    Account: [
+      {
+        Id: ACME,
+        Name: 'Brulgant Freres',
+        Description: `Billing: ${each((at) => named(at).email).join(', ')}.`,
+      },
+    ],
     Contact: each((at) => {
       const { first, last, email } = named(at);
       return { Id: id('003', at), FirstName: first, LastName: last, Email: email, AccountId: ACME };
@@ -191,6 +201,15 @@ const WAYS: Array<[string, Omit<ExecuteOptions, 'stream'>]> = [
   ['from a record', { rootObjectApiName: 'Account', rootRecordId: ACME }],
 ];
 
+/** The addresses the account's description gives, then those its contacts were written with. */
+function addressesOfTheAccount(orgs: Orgs): [said: string[], own: string[]] {
+  const [{ Description: said }] = orgs.rowsOf('Account');
+  return [
+    String(said).match(/[^\s,]+@[^\s,]+(?=[,.](?:\s|$))/g) ?? [],
+    orgs.rowsOf('Contact').map((row) => String(row['Email'])),
+  ];
+}
+
 /** A clone stopped as its cases go in, its contacts written, and its journal. */
 async function stoppedAtTheCases(orgs: Orgs, people: number, how: ExecuteOptions) {
   const journal = memoryRunFile();
@@ -247,6 +266,24 @@ describe('a clone in the mode everything taken up after its contacts', () => {
     expect(orgs.rowsOf('Contact')).toHaveLength(5);
     expectTheSameNames(orgs, 5);
   });
+
+  it.each(WAYS)(
+    'gives the contacts it had left the addresses its account gives them, %s',
+    async (_way, how) => {
+      const orgs = orgsOf(5);
+      const journal = memoryRunFile();
+      await clone(orgs, 5, { ...how, stream: { store: ForgeRunStore.open(journal) } }, 'Contact');
+      expect(orgs.rowsOf('Account')).toHaveLength(1);
+      expect(orgs.rowsOf('Contact')).toHaveLength(0);
+
+      await clone(orgs, 5, { ...how, stream: { store: ForgeRunStore.open(journal) } });
+
+      const [said, own] = addressesOfTheAccount(orgs);
+      expect(own).toHaveLength(5);
+      expect(said).toEqual(own);
+      expectTheSameNames(orgs, 5);
+    },
+  );
 
   it('writes in no text a name someone typed on a copy since, nor one a copy holds as read', async () => {
     const orgs = orgsOf(2);

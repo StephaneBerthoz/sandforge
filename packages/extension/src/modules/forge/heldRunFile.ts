@@ -1,4 +1,5 @@
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import type { AddressesPlace } from '../../core/common/keptAddresses.js';
 import type { RunFile } from './ForgeRunStore.js';
 
 /** The bytes of what is added to a journal. */
@@ -79,6 +80,11 @@ export class HeldRunFile implements RunFile {
       // Still refused: what is held is told as not written (`unwritten`).
     }
     this.held = Buffer.from(this.held.subarray(this.file.size() - before));
+  }
+
+  /** Where the addresses are kept beside the file, where the file keeps any. */
+  addresses(): AddressesPlace | undefined {
+    return this.file.addresses?.();
   }
 
   /** The key kept beside the file, where the file keeps one. */

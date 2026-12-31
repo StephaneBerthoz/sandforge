@@ -1,11 +1,20 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { addressesFile } from '../../core/common/keptAddresses.js';
 import { nodeRunJournal } from './ForgeRunJournal.js';
-import { maskingKeyBeside, maskingKeyPathOf } from './runMaskingKey.js';
+import { addressesPathOf, maskingKeyBeside, maskingKeyPathOf } from './runMaskingKey.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -77,6 +86,59 @@ describe('the key a run makes names up with', () => {
     const forgotten = await begun('run-3');
     await journals.forgetFile(journals.fileNameOf('run-3'));
     expect(existsSync(forgotten.file)).toBe(false);
+  });
+
+  it('is the one of the run whose failures a run writes again, while it is kept', async () => {
+    const storage = folder();
+    const journals = nodeRunJournal(storage);
+    const keyOf = (id: string): string | undefined => {
+      const store = journals.open(id);
+      const key = store.maskingKey();
+      store.close();
+      return key;
+    };
+    for (const id of ['run-1', 'run-2', 'run-3']) await journals.begin(id, 'tgt-org', new Date());
+    const key = keyOf('run-1');
+    const addressesOf = (id: string) => addressesFile(addressesPathOf(journals.pathOf(id)));
+    const given = { at: '00112233aabbccdd', made: 'emery@example.invalid' };
+    addressesOf('run-1').append([given]);
+
+    // A run of the panel that ended with failures drops its journal.
+    await journals.leaveKeyToRetry('run-1', { forgeId: 'forge-1', status: 'partial' });
+    await journals.end('run-1');
+    journals.drawAs({ forgeId: 'forge-1' }, 'run-2');
+    expect(keyOf('run-2')).toBe(key);
+    expect(addressesOf('run-1').read()).toEqual([]);
+    expect(addressesOf('run-2').read()).toEqual([given]);
+
+    // Its failures all written, nothing draws with it again.
+    const retry = { forgeId: 'forge-2', status: 'success', retryOf: 'forge-1' };
+    await journals.leaveKeyToRetry('run-2', retry);
+    expect(readdirSync(path.dirname(journals.pathOf('run-2'))).join()).not.toContain('retry');
+    journals.drawAs({ forgeId: 'forge-1' }, 'run-3');
+    expect(keyOf('run-3')).not.toBe(key);
+    expect(addressesOf('run-3').read()).toEqual([]);
+  });
+
+  it('is taken from the journal of a run stopped before its end, and goes with the history of its run', async () => {
+    const journals = nodeRunJournal(folder());
+    for (const id of ['run-1', 'run-2']) await journals.begin(id, 'tgt-org', new Date());
+    const store = journals.open('run-1');
+    const key = store.maskingKey();
+    store.close();
+    await journals.stop('run-1', 'cancelled', 'forge-1');
+    journals.drawAs({ forgeId: 'forge-1', journalId: 'run-1' }, 'run-2');
+    const retried = journals.open('run-2');
+    expect(retried.maskingKey()).toBe(key);
+    retried.close();
+
+    await journals.leaveKeyToRetry('run-2', { forgeId: 'forge-2', status: 'partial' });
+    const left = (): string[] =>
+      readdirSync(path.dirname(journals.pathOf('run-1'))).filter((name) => /retry/.test(name));
+    await journals.dropKeysToRetry(['forge-1', 'forge-2']);
+    expect(left()).toHaveLength(1);
+    await journals.dropKeysToRetry(['forge-1']);
+    expect(left()).toEqual([]);
   });
 
   it('is made by no one who only reads the journals', async () => {

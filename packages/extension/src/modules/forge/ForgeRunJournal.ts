@@ -78,7 +78,10 @@ import { runPlanDirOf } from './sample/samplePlanStore.js';
 import { relationWritesSum } from '../../core/common/directRelations.js';
 import { addedInMemory } from './addedInMemory.js';
 import { JournalUnwrittenError } from './forgeAborted.js';
-import { maskingKeyPathOf } from './runMaskingKey.js';
+import { carryDraws, drawsPathsOf } from './runMaskingKey.js';
+
+/** What the files left to a retry of what a run made things up with end with. */
+const LEFT_TO_RETRY = /\.retry\.(?:key|addresses)$/;
 
 /** Publications whose answer never came a run is dated by, the last of them: a read each. */
 const PUBLICATIONS_READ = 5;
@@ -1051,7 +1054,7 @@ export class ForgeRunJournal {
     await this.deps.appendFile(filePath, line);
     await this.deps.rm(endPathOf(filePath));
     await this.deps.appendFile(endPathOf(filePath), line);
-    if (status === 'success') await this.deps.rm(maskingKeyPathOf(filePath));
+    if (status === 'success') await this.dropDraws(filePath);
   }
 
   /** A part resuming the run begins: its last part's end no longer stands. */
@@ -1154,13 +1157,63 @@ export class ForgeRunJournal {
     return { wrote: wrote.ids, ...(stamped ? { stamped } : {}) };
   }
 
+  /** What a run leaves its key and its addresses under for the one that runs its failures again. */
+  private leftToRetryOf(forgeId: string): string {
+    return path.join(this.dir, `${fileSegment(forgeId)}.retry`);
+  }
+
+  private async dropDraws(journalPath: string): Promise<void> {
+    for (const file of drawsPathsOf(journalPath)) await this.deps.rm(file);
+  }
+
+  /**
+   * Leave the key of a run that did not write everything, and the addresses it gave, to the one that runs
+   * its failures again, its own journal dropped or not; a retry that wrote all
+   * that was left has no use for the one it was left.
+   */
+  async leaveKeyToRetry(
+    journalId: string,
+    { forgeId, status, retryOf }: { forgeId: string; status: string; retryOf?: string },
+  ): Promise<void> {
+    if (status !== 'success') {
+      carryDraws(this.filePath(journalId), this.leftToRetryOf(forgeId));
+    } else if (retryOf !== undefined) await this.dropDraws(this.leftToRetryOf(retryOf));
+  }
+
+  /**
+   * Have the run `journalId`, which writes again what `retried` could not, make
+   * names, addresses and numbers up as that one did.
+   */
+  drawAs(retried: { forgeId: string; journalId?: string }, journalId: string): void {
+    const own = this.filePath(journalId);
+    if (carryDraws(this.leftToRetryOf(retried.forgeId), own)) return;
+    // Of a run stopped before its end, whose journal is kept with it.
+    if (retried.journalId !== undefined) {
+      carryDraws(this.filePath(retried.journalId), own);
+    }
+  }
+
+  /** Drop the keys left to retry the runs that `named`, the history, names no longer. */
+  async dropKeysToRetry(named: readonly string[]): Promise<void> {
+    const kept = new Set(
+      named.flatMap((forgeId) =>
+        drawsPathsOf(this.leftToRetryOf(forgeId)).map((file) => path.basename(file)),
+      ),
+    );
+    for (const name of await this.deps.listFiles(this.dir)) {
+      if (LEFT_TO_RETRY.test(name) && !kept.has(name)) {
+        await this.deps.rm(path.join(this.dir, name));
+      }
+    }
+  }
+
   /** Drop the journal of a run that ended: the run history holds what it created. */
   async end(journalId: string): Promise<void> {
     const filePath = this.filePath(journalId);
     await this.deps.rm(filePath);
     await this.deps.rm(endPathOf(filePath));
     await this.deps.rm(checkpointPathOf(filePath));
-    await this.deps.rm(maskingKeyPathOf(filePath));
+    await this.dropDraws(filePath);
     // What the removals of its parts left, and stamped, goes with it.
     const prefix = `${path.basename(filePath).replace(/\.ndjson$/, '')}.part`;
     for (const name of await this.deps.listFiles(this.dir)) {
@@ -1206,7 +1259,7 @@ export class ForgeRunJournal {
       await this.deps.rm(filePath);
       await this.deps.rm(endPathOf(filePath));
       await this.deps.rm(checkpointPathOf(filePath));
-      await this.deps.rm(maskingKeyPathOf(filePath));
+      await this.dropDraws(filePath);
     }
   }
 

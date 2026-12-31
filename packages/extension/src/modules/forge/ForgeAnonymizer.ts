@@ -10,6 +10,7 @@
  * modules that share it: DataOps draws its personas from the same registry.
  */
 
+import type { ForgeRunStore } from './ForgeRunStore.js';
 import { createHmac, randomBytes } from 'node:crypto';
 
 import type { ForgeAnonymizationCategory, ForgeGraph, PiiClassification } from '@sandforge/shared';
@@ -25,6 +26,7 @@ import {
   namesAnIdentityNumber,
 } from '@sandforge/shared';
 import {
+  type AddressBook,
   NOWHERE,
   addressesOf,
   asAddress,
@@ -619,6 +621,11 @@ export class ForgeAnonymizer {
     if (address) registry.addresses.own(address.held, record, address.made);
   }
 
+  /** The addresses it gives, for the part that takes the run up to give them again. */
+  get addresses(): AddressBook {
+    return this.smartAnonymizer.getPersonaRegistry().addresses;
+  }
+
   /** What the mode `everything` anonymizes a field for (`everythingKindOf`), read once for all its rows. */
   private everythingKind(
     objectApiName: string,
@@ -1208,11 +1215,13 @@ export interface AnonymizerOfARun {
  *   same with it. A run that keeps no journal has none.
  */
 export function anonymizerOf(
-  injected: AnonymizerOfARun['anonymize'] | undefined,
+  { anonymize: injected }: { anonymize?: AnonymizerOfARun['anonymize'] },
   key: string | undefined,
+  journal?: Pick<ForgeRunStore, 'keepAddresses'>,
 ): AnonymizerOfARun {
   if (injected) return { anonymize: injected };
   const anonymizer = new ForgeAnonymizer(undefined, key);
+  journal?.keepAddresses(anonymizer.addresses);
   return {
     anonymize: (request) => anonymizer.anonymize(request),
     carryOnFrom: (copy) => anonymizer.carryOnFrom(copy),

@@ -376,7 +376,7 @@ describe('a clone its journal stopped', () => {
     expect(removalNotKept(journal, full).message).toContain('Nothing was deleted');
   });
 
-  it('drops with a journal its run let go how its part ended and the key it made names up with', () => {
+  it('drops with a journal its run let go how its part ended, the key it made names up with and the addresses it gave', () => {
     const folder = mkdtempSync(join(tmpdir(), 'sandforge-dropped-journal-'));
     try {
       const path = join(folder, 'run-1.ndjson');
@@ -385,6 +385,7 @@ describe('a clone its journal stopped', () => {
         'run-1.ndjson',
         'run-1.end.json',
         'run-1.key',
+        'run-1.addresses',
       ]);
       for (const file of files) writeFileSync(file, 'x');
       dropJournal(path);

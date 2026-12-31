@@ -4,10 +4,19 @@ import type { ForgeRelationFilled, ForgeRelationWrites } from '@sandforge/shared
 import type { CallNoted, CallsOut } from '../sync/callsOut.js';
 import type { ReadClock } from '../sync/clockReadings.js';
 import { tellingSendsAgain } from '../../core/engine/sameSentTwice.js';
+import type { AddressBook } from '../../core/common/contactPointLists.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import {
+  addressesFile,
+  addressesInMemory,
+  keepAddresses,
+  type AddressesPlace,
+} from '../../core/common/keptAddresses.js';
+import { logger } from '../../logger.js';
 import { ForgeJournalRefusedError } from './forgeAborted.js';
 import { HeldRunFile, bytesOf } from './heldRunFile.js';
 import { JournalClock } from './journalClock.js';
-import { maskingKeyBeside } from './runMaskingKey.js';
+import { addressesPathOf, maskingKeyBeside } from './runMaskingKey.js';
 import { statusSentLine } from './statusSent.js';
 import { UpdatesKept, type UpdateKept } from './updatesSent.js';
 import type { PendingFkUpdate } from './stages/BatchWriter.js';
@@ -47,6 +56,8 @@ export interface RunFile {
   close(): void;
   /** The key the run makes names, addresses and numbers up with, kept beside the file: see `runMaskingKey.ts`. */
   maskingKey?(): string | undefined;
+  /** Where the addresses it gave are kept, beside the file too: see `keptAddresses.ts`. */
+  addresses?(): AddressesPlace | undefined;
 }
 
 /**
@@ -88,7 +99,12 @@ export function nodeRunFile(filePath: string, options: { readOnly?: true } = {})
       return buffer.subarray(0, got);
     },
     close: () => closeSync(fd),
-    ...(options.readOnly ? {} : { maskingKey: () => maskingKeyBeside(filePath) }),
+    ...(options.readOnly
+      ? {}
+      : {
+          maskingKey: () => maskingKeyBeside(filePath),
+          addresses: () => addressesFile(addressesPathOf(filePath)),
+        }),
   };
 }
 
@@ -97,6 +113,7 @@ export function memoryRunFile(initial = ''): RunFile & { text(): string } {
   let bytes = Buffer.from(initial, 'utf8');
   let size = bytes.length;
   let key: string | undefined;
+  const addresses = addressesInMemory();
   return {
     size: () => size,
     append: (text) => {
@@ -112,6 +129,7 @@ export function memoryRunFile(initial = ''): RunFile & { text(): string } {
     read: (offset, length) => Buffer.from(bytes.subarray(offset, Math.min(size, offset + length))),
     close: () => {},
     maskingKey: () => (key ??= randomBytes(32).toString('hex')),
+    addresses: () => addresses,
     text: () => bytes.subarray(0, size).toString('utf8'),
   };
 }
@@ -1735,6 +1753,7 @@ export class ForgeRunStore {
     upsertField?: string,
     platformPosts?: readonly string[],
   ): string {
+    this.keepGiven();
     this.clock?.wrote();
     this.callsSent++;
     const callId = `${Math.max(0, this.parts - 1)}.${this.callsSent}`;
@@ -1890,8 +1909,26 @@ export class ForgeRunStore {
     return this.file.maskingKey();
   }
 
+  /** Keeps the addresses given since the last call: see {@link keepAddresses}. */
+  private keepGiven: () => void = () => undefined;
+
+  /**
+   * Have `book` give again the addresses the parts before this one gave, and
+   * keep beside the journal those it gives, before each call that writes them.
+   */
+  keepAddresses(book: AddressBook): void {
+    const place = this.file.addresses();
+    if (!place) return;
+    this.keepGiven = keepAddresses(book, place, (why) => {
+      logger.warn(
+        `Forge: the addresses the run gave were not kept beside its journal (${extractErrorMessage(why)})`,
+      );
+    });
+  }
+
   /** Write what is held, and let the file go. */
   close(): void {
+    this.keepGiven();
     this.settleReads();
     this.flush();
     this.file.retry();

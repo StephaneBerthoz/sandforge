@@ -3609,8 +3609,12 @@ export class ForgeHandler implements DomainHandler {
               runUserId,
               retryOf,
             );
+        const retriedRun = resume ? undefined : retryOf;
         store = await begun
-          .then(() => journal.open(id))
+          .then(() => {
+            if (retriedRun) journal.drawAs({ forgeId: retriedRun, ...retriedJournal }, id);
+            return journal.open(id);
+          })
           .catch((err: unknown) => {
             // Said below: no run writes to an org without its journal.
             logger.warn(`Forge run journal not started: ${extractErrorMessage(err)}`);
@@ -4036,6 +4040,7 @@ export class ForgeHandler implements DomainHandler {
               ...checkpoint,
               ...(dryRun && earlierCopies ? { earlierCopies } : {}),
             };
+      if (store && journalId) await this.runJournal?.leaveKeyToRetry(journalId, result);
       if ('journalId' in inJournal && !dryRun) {
         // Lookups it could not set are what a part taking it up is for.
         const status = owesLookups ? 'failure' : 'success';
@@ -6569,6 +6574,7 @@ export class ForgeHandler implements DomainHandler {
           .filter((journalId): journalId is string => journalId !== undefined)
           .map((journalId) => journal.fileNameOf(journalId)),
       );
+      await journal.dropKeysToRetry(history.map((entry) => entry.forgeId));
       const unnamed = (await journal.endedFiles()).filter((file) => !named.has(file));
       if (unnamed.length === 0 || (await this.removalPlans?.readsWhole()) === false) return;
       for (const file of unnamed) {

@@ -1,8 +1,14 @@
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ForgeHandler } from './ForgeHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import type { BaseMessage, ForgeConfig, ForgeGraph, ForgeExecutionResult } from '@sandforge/shared';
 import type { ForgeOrchestrator } from '../../modules/forge/ForgeOrchestrator.js';
+import { nodeRunJournal } from '../../modules/forge/ForgeRunJournal.js';
+import type { ExecuteOptions } from '../../modules/forge/ForgeExecutor.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 
@@ -405,5 +411,54 @@ describe('forge:execute, retrying a run', () => {
 
     expect(execute).toHaveBeenCalledTimes(2);
     expect(posted('forge:execute:error')).toEqual([]);
+  });
+
+  it('makes names up as the run it retries did, whose journal went as it ended, and as no other run', async () => {
+    const storage = mkdtempSync(join(tmpdir(), 'sandforge-retry-'));
+    try {
+      const drawnWith: Array<string | undefined> = [];
+      const ends: Array<Partial<ForgeExecutionResult>> = [
+        {},
+        { forgeId: 'forge-other' },
+        { forgeId: 'forge-retry', status: 'success' },
+      ];
+      execute.mockImplementation(async (_graph, _config, options?: ExecuteOptions) => {
+        drawnWith.push(options?.stream?.store?.maskingKey?.());
+        return pastRun(ends.shift());
+      });
+      handler.setForgeOrchestrator(
+        {
+          execute,
+          on: vi.fn().mockReturnValue(vi.fn()),
+          abort: vi.fn(),
+          pause: vi.fn(),
+          resume: vi.fn(),
+          clearDiscoveryCache: vi.fn(),
+        } as unknown as ForgeOrchestrator,
+        { runJournal: nodeRunJournal(storage) },
+      );
+      const run = { graph: createGraph(), config: createConfig() };
+      const retryKeys = (): string[] =>
+        readdirSync(storage, { recursive: true, encoding: 'utf8' }).filter((name) =>
+          name.endsWith('.retry.key'),
+        );
+
+      await handler.handle(buildMsg('wv-first', run));
+      await handler.handle(
+        buildMsg('wv-other', { ...run, config: { ...run.config, recordId: '001000000000124' } }),
+      );
+      expect(retryKeys()).toHaveLength(2);
+      await handler.handle(buildMsg('wv-retry', { ...run, retryOf: 'forge-partial' }));
+
+      expect(posted('forge:execute:error')).toEqual([]);
+      const [first, other, again] = drawnWith;
+      expect(first).toMatch(/^[0-9a-f]{64}$/);
+      expect(other).not.toBe(first);
+      expect(again).toBe(first);
+      // Its failures written, nothing is left to retry it for.
+      expect(retryKeys()).toHaveLength(1);
+    } finally {
+      rmSync(storage, { recursive: true, force: true });
+    }
   });
 });
