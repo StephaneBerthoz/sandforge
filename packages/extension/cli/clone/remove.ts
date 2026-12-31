@@ -74,10 +74,7 @@ import {
   removalStatus,
   removalStatusWithSweep,
 } from '../../src/modules/forge/removalOutcome.js';
-import {
-  previewedRemovalStatus,
-  takenByRemoval,
-} from '../../src/modules/forge/previewedRemoval.js';
+import { previewedRemovalStatus } from '../../src/modules/forge/previewedRemoval.js';
 import {
   SWEEP_LOOK_BOUND,
   listedAsAsked,
@@ -229,6 +226,7 @@ import {
   type OtherPartsLeft,
   type OtherPartsUnread,
 } from './otherPartsLeft.js';
+import { goesByRemovalRead, readRemoval } from './removalRead.js';
 import {
   relationsFilledOption,
   relationsPlanLines,
@@ -641,10 +639,14 @@ export function removalLines(
  * the removal of that part's summary, or of this one once its own are gone,
  * for a part an earlier removal was asked for and left (`partsLeft`).
  * Exported so it can be tested.
+ *
+ * @param goes - Once that removal is read, whether it takes the record of the
+ *   run of a key, the first fifteen characters of its id.
  */
 export function otherPartsSweepLines(
   run: Pick<RunInParts, 'parts' | 'part' | 'earlier'> | undefined,
   listing?: Pick<ForgeSweepListing, 'otherParts'>,
+  goes?: (key: string) => boolean,
 ): string[] {
   const asked = new Set(run?.earlier?.partsRemoved ?? []);
   return partsBeside(run).flatMap((other) => {
@@ -652,14 +654,17 @@ export function otherPartsSweepLines(
       .filter(({ part }) => part === other.part)
       .flatMap(({ objects }) => objects)
       .reduce((sum, object) => sum + object.count, 0);
-    const left = idsOf(stillLeft(other.created, run?.earlier?.removalLeft)).length + hanging;
+    const ids = idsOf(stillLeft(other.created, run?.earlier?.removalLeft));
+    const left = ids.length + hanging;
     if (left === 0) return [];
+    const kept = goes ? ids.filter((id) => !goes(id.slice(0, 15))).length : 0;
     return [
       `a sweep of this summary leaves the ${left} record(s) of the run's part ${other.part} ` +
         `(its summary's "part"), the run's own, never the target's automation's: ` +
         (asked.has(other.part)
           ? 'an earlier --remove of that part left them, which the removal of this summary ' +
-            'deletes once its own records are gone'
+            'deletes once its own records are gone' +
+            (kept > 0 ? `, but for ${kept} it would keep (--preview says why)` : '')
           : "--remove of that part's summary deletes them"),
     ];
   });
@@ -1948,6 +1953,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   if (args.sweepList) {
     // What a sweep would delete, read and said; nothing is deleted, the
     // run's own records included.
+    let asked: SweepParts | undefined;
     const listing = await listSweep(
       givenBackHere(dates.reading(sweepOrgOf(conn, 'sandforge clone --sweep-list'))),
       await cliSweepInput(conn, args.target, summary, created, await sweepTies(), {
@@ -1956,7 +1962,13 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       }),
       earlier?.removalSpans ?? [],
       { includeChanged: args.includeChanged, ...sweepClassOptions(args) },
+      (parts) => {
+        asked = parts;
+      },
     );
+    // The sweep of the same line goes with the removal, which takes what an
+    // earlier one left of another part: read here for what it would keep of it.
+    const goes = leftByOtherParts.length > 0 ? await goesWithRemoval(asked?.wouldTake) : undefined;
     // Read before a sweep, with what --sweep-late and --sweep-untied would
     // take: on stderr with --json, stdout carrying the listing alone. Said
     // only without it, a list read before a sweep lost the warning that what
@@ -1968,7 +1980,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       target: args.target,
     });
     if (hint !== undefined) say(hint);
-    for (const line of otherPartsSweepLines(ofTheRun, listing)) say(line);
+    for (const line of otherPartsSweepLines(ofTheRun, listing, goes)) say(line);
     if (args.json) {
       process.stdout.write(
         JSON.stringify(
@@ -1993,7 +2005,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     // A list a sweep would be refused for, or would leave some of, ends as
     // that sweep does: ending 0, it read as a list of what would go. So does
     // one of a run the org may still write for, or that another part holds.
-    const others = otherPartsLeftOf(inParts, summary.journal) ?? otherPartsUnread;
+    const others = otherPartsLeftOf(inParts, summary.journal, goes) ?? otherPartsUnread;
     const also = [
       ...(whileItWrites('success') === 'success' ? [] : ['the org may still write for the run']),
       ...(others ? ['another part of the run holds records, or may'] : []),
@@ -2154,6 +2166,32 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       // A sweep alone has no entry of the removal's to name its mute.
       ...(!takesRecords && mutedAutomation ? { muted: auditMutedOf(mutedAutomation) } : {}),
     });
+  }
+
+  /** What the removal would take, read before a list ends as the sweep that goes with it does. */
+  async function goesWithRemoval(
+    wouldTake: SweepParts['wouldTake'] | undefined,
+  ): Promise<(key: string) => boolean> {
+    const taken = partsTaken(itsParts, {
+      plan,
+      span: await spanOfTheRun(summary),
+      ofItsSummary: ofTheRun !== undefined,
+      stamps: earlier?.removalStamps ?? {},
+      created,
+    });
+    const read = await readRemoval(
+      givenBackHere(dates.reading(removalOrg(conn, 'sandforge clone --sweep-list'))),
+      {
+        taken,
+        inParts: itsParts,
+        earlier,
+        runUserId: summary.result.runUserId,
+        wouldTake,
+        relations: relationsFilledOption(toEmpty, summary, ofTheRun ? [] : itsParts?.parts),
+        includeChanged: args.includeChanged,
+      },
+    );
+    return goesByRemovalRead(taken, created, read);
   }
 
   /** What the run would remove said, and what earlier removals left that it does not read as a change. */
@@ -2556,9 +2594,8 @@ export interface CloneRemovalPreview {
   callsUnderway?: ForgeCallUnderway[];
   /**
    * Of a run cut and taken up, previewed by one of its summaries: what its
-   * other parts hold as this is read, which a removal of this one leaves but
-   * for what it says it takes with it. It ends partial for them, as this
-   * preview does.
+   * other parts would still hold once a removal of this one ran, those it
+   * takes with it left out. It ends partial for them, as this preview does.
    */
   otherPartsLeft?: OtherPartsLeft;
   /**
@@ -2850,21 +2887,31 @@ async function previewRemoval(
   const inParts = await partsReadOf(summary, journals, held);
   const otherPartsLeft = otherPartsLeftOf(inParts, summary.journal);
   const otherPartsUnread = otherPartsUnreadOf(summary, inParts);
-  const others = otherPartsLeft ?? otherPartsUnread;
+  /** What the run's other parts hold once a removal ran, `left` what it leaves them, and what deletes it. */
+  const besideNotes = (left: OtherPartsLeft | undefined): string[] => [
+    ...otherPartsLeftLines(left, words),
+    ...otherPartsUnreadLines(otherPartsUnread, words),
+  ];
   /** What a removal has nothing to take of: this part alone, once another holds records, or may. */
-  const nothingOf = (words: string): void => {
-    notes.push(...nothingToTake(ofThisPartAlone(words, others)));
+  const nothingOf = (said: string): void => {
+    notes.push(...besideNotes(otherPartsLeft));
+    notes.push(...nothingToTake(ofThisPartAlone(said, otherPartsLeft ?? otherPartsUnread)));
   };
-  const itsOthers = {
-    ...(otherPartsLeft ? { otherPartsLeft } : {}),
+  const itsOthers = (left: OtherPartsLeft | undefined) => ({
+    ...(left ? { otherPartsLeft: left } : {}),
     ...(otherPartsUnread ? { otherPartsUnread } : {}),
-  };
-  notes.push(...otherPartsLeftLines(otherPartsLeft, words));
-  notes.push(...otherPartsUnreadLines(otherPartsUnread, words));
+  });
   if (created.length === 0 && !filledSome && !args.sweep) {
     nothingOf(NOTHING_CREATED);
     answer(
-      { planned: 0, objects: [], userNames: {}, ...itsJobs, ...itsCalls, ...itsOthers },
+      {
+        planned: 0,
+        objects: [],
+        userNames: {},
+        ...itsJobs,
+        ...itsCalls,
+        ...itsOthers(otherPartsLeft),
+      },
       [],
       undefined,
       false,
@@ -2936,7 +2983,14 @@ async function previewRemoval(
   if (!takesRecords && !args.sweep) {
     nothingOf('nothing left of the run to delete');
     answer(
-      { planned: 0, objects: [], userNames: {}, ...itsJobs, ...itsCalls, ...itsOthers },
+      {
+        planned: 0,
+        objects: [],
+        userNames: {},
+        ...itsJobs,
+        ...itsCalls,
+        ...itsOthers(otherPartsLeft),
+      },
       [],
       undefined,
       false,
@@ -3032,7 +3086,14 @@ async function previewRemoval(
   if (!takesRecords) {
     nothingOf(created.length === 0 ? NOTHING_CREATED : 'nothing left of the run to delete');
     answer(
-      { planned: 0, objects: [], userNames: {}, ...itsJobs, ...itsCalls, ...itsOthers },
+      {
+        planned: 0,
+        objects: [],
+        userNames: {},
+        ...itsJobs,
+        ...itsCalls,
+        ...itsOthers(otherPartsLeft),
+      },
       refusals,
       org.id,
     );
@@ -3056,7 +3117,7 @@ async function previewRemoval(
   const runSpan = await spanOfTheRun(summary, journals);
   // The parts of the run the removal would take as one, each read against its
   // own span: see `partsTaken`.
-  const { first, withParts, alongside } = partsTaken(inParts, {
+  const taken = partsTaken(inParts, {
     plan,
     span: runSpan,
     ofItsSummary: ofTheRun !== undefined,
@@ -3065,35 +3126,16 @@ async function previewRemoval(
   });
   let outcome: RunRemovalOutcome;
   try {
-    outcome = await removeRunRecords(
+    outcome = await readRemoval(
       givenBackHere(dates.reading(removalOrg(conn, 'sandforge clone --remove --preview'))),
-      first.plan,
       {
-        ...first.span,
-        ...(earlier
-          ? { removalStamps: earlier.removalStamps, removalSpans: earlier.removalSpans }
-          : {}),
-        ...(first.laterParts ? { laterParts: first.laterParts } : {}),
-        ...(first.ofPart ? { ofPart: first.ofPart } : {}),
-        ...(withParts.length > 0 ? { withParts: withParts.map(({ taken }) => taken) } : {}),
-        ...countedByPartsOf(inParts),
-        // The run's other parts, as the removal hands them over: the
-        // opportunity whose quote a part synced may be another's, and the
-        // lines the platform copied onto that quote are counted then, as the
-        // removal takes them. Live, the resume's preview had none, and its
-        // removal deleted them.
-        ...(alongside.length > 0 ? { otherParts: alongside } : {}),
-        // The user the run wrote as, as the removal is given it: what it
-        // takes beside the run's records — the sets the target's duplicate
-        // rules made of them — is said as the removal would take it.
-        ...(summary.result.runUserId ? { runUserId: summary.result.runUserId } : {}),
-        ...(wouldTake ? { automationMade: wouldTake } : {}),
-        ...relationsFilledOption(toEmpty, summary, ofTheRun ? [] : inParts?.parts),
+        taken,
+        inParts,
+        earlier,
+        runUserId: summary.result.runUserId,
+        wouldTake,
+        relations: relationsFilledOption(toEmpty, summary, ofTheRun ? [] : inParts?.parts),
         includeChanged: args.includeChanged,
-        previewOnly: true,
-        previewHeld: true,
-        sayTakenUnderKept: true,
-        readWhoChanged: true,
         signal: stop.signal,
       },
     );
@@ -3108,7 +3150,11 @@ async function previewRemoval(
     process.exit(stopExitCode(stoppedBy ?? 'SIGINT'));
   }
   const undeletable = outcome.undeletable ?? [];
-  if (parts) sweepListing = listedAsAsked(parts, takenByRemoval(created, outcome));
+  const goes = goesByRemovalRead(taken, created, outcome);
+  if (parts) sweepListing = listedAsAsked(parts, goes);
+  // What the removal takes of the run's other parts is not what they hold once it ran.
+  const leftBeside = otherPartsLeftOf(inParts, summary.journal, goes);
+  notes.push(...besideNotes(leftBeside));
   if (undeletable.length > 0 && !args.leaveUndeletable) {
     const named = undeletable.map((o) => `${o.objectApiName} (${o.records} records)`).join(', ');
     refusals.push({
@@ -3136,7 +3182,7 @@ async function previewRemoval(
       ...(withPlan ? { alreadyHeld: heldRecordsStaying(summary) } : {}),
       ...itsJobs,
       ...itsCalls,
-      ...itsOthers,
+      ...itsOthers(leftBeside),
       ...(outcome.relations ? { relations: outcome.relations } : {}),
     },
     refusals,

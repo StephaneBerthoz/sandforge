@@ -53,6 +53,18 @@ describe('otherPartsLeftOf', () => {
     expect(otherPartsLeftOf({ ...run, earlier: { removalLeft: [] } }, JOURNAL)).toBeUndefined();
   });
 
+  it('leaves out what a removal read, and never begun, would take of the other parts', () => {
+    const run = { parts: [CUT, part(1, [])], part: 1 };
+    const goes = (key: string): boolean => key !== CASES[1].slice(0, 15);
+
+    expect(otherPartsLeftOf(run, JOURNAL, goes)).toEqual({
+      journal: JOURNAL,
+      records: 1,
+      parts: [{ part: 0, objects: [{ objectApiName: 'Case', records: 1 }] }],
+    });
+    expect(otherPartsLeftOf(run, JOURNAL, () => true)).toBeUndefined();
+  });
+
   it('tells nothing of the part removed, of a run of one part, nor of a removal of the journal', () => {
     const resume = part(1, []);
     expect(otherPartsLeftOf({ parts: [CUT, resume], part: 0 }, JOURNAL)).toBeUndefined();

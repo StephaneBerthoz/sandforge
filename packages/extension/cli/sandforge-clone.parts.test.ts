@@ -774,6 +774,83 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     expect(left()).toEqual({});
   });
 
+  /** How `--remove <file> --preview --json` ends at `time`, and what it says of the run's other parts. */
+  async function previewEnds(
+    file: string,
+    time: string,
+  ): Promise<{ exit: unknown; others: CloneRemovalPreview['otherPartsLeft']; notes: string[] }> {
+    setClock(time);
+    stdout = [];
+    stderr = [];
+    process.exitCode = undefined;
+    await run(['--remove', file, '--target', 'TGT', '--preview', '--json']);
+    const { preview, notes } = JSON.parse(stdout.join('')) as {
+      preview: CloneRemovalPreview;
+      notes: string[];
+    };
+    return { exit: process.exitCode ?? 0, others: preview.otherPartsLeft, notes };
+  }
+
+  describe('the cut part, then what a removal of the resume would do with what it left', () => {
+    it('its preview and its --sweep-list count none of it as held, which the removal takes up, and end as it does, exit 0', async () => {
+      const { s1, s2 } = theRun();
+      await remove(s1, at('10:05:00'));
+      expect(left()).toMatchObject({ Opportunity: 1, Account: 1 });
+
+      // It said the cut part still held the two, and that a removal would end
+      // partial for them, exit 3, under the note that said they went with it.
+      const previewed = await previewEnds(s2, at('10:06:00'));
+      expect(previewed).toMatchObject({ exit: 0, others: undefined });
+      expect(previewed.notes.join('\n')).not.toContain('that no removal has deleted');
+      expect(previewed.notes).toContain(
+        "with them, 2 record(s) of the run's part 0 an earlier --remove of that part left, read " +
+          'against that part, once these are gone',
+      );
+      expect(stderr.join('\n')).not.toContain('another part of the run holds records');
+
+      setClock(at('10:07:00'));
+      stderr = [];
+      const listed = await run(['--remove', s2, '--target', 'TGT', '--sweep-list', '--json']);
+      expect(listed).toBeUndefined();
+      expect(stderr.join('\n')).not.toContain('another part of the run holds records');
+      expect(left()).toMatchObject({ Opportunity: 1, Account: 1, Quote: 1 });
+
+      const resumed = await remove(s2, at('10:08:00'));
+      expect(resumed).toMatchObject({ exit: undefined, result: { status: 'success' } });
+      expect(resumed.result).not.toHaveProperty('otherPartsLeft');
+      expect(left()).toEqual({});
+    });
+
+    it('they count what it would keep of it, changed since, and end as it does, exit 3', async () => {
+      const { s1, s2 } = theRun();
+      await remove(s1, at('10:05:00'));
+      setClock(at('10:05:30'));
+      org.edit('Account', ACCOUNT.target, { Name: 'Edited' }, COLLEAGUE);
+      const ACCOUNT_LEFT = {
+        journal,
+        records: 1,
+        parts: [{ part: 0, objects: [{ objectApiName: 'Account', records: 1 }] }],
+      };
+
+      const previewed = await previewEnds(s2, at('10:06:00'));
+      expect(previewed).toMatchObject({ exit: 3, others: ACCOUNT_LEFT });
+      expect(previewed.notes.join('\n')).toContain('still holds 1 record(s) that no removal');
+
+      await sweepListOf(s2, at('10:07:00'));
+      expect(stderr).toContain(
+        "a sweep of this summary leaves the 2 record(s) of the run's part 0 (its summary's " +
+          "\"part\"), the run's own, never the target's automation's: an earlier --remove of " +
+          'that part left them, which the removal of this summary deletes once its own records ' +
+          'are gone, but for 1 it would keep (--preview says why)',
+      );
+
+      const resumed = await remove(s2, at('10:08:00'));
+      expect(resumed.exit).toBe(3);
+      expect(resumed.result).toMatchObject({ status: 'partial', otherPartsLeft: ACCOUNT_LEFT });
+      expect(left()).toEqual({ Account: 1 });
+    });
+  });
+
   it('the resume, then the journal: the journal takes the rest, and its preview says it would', async () => {
     const { s2 } = theRun();
 
@@ -1147,7 +1224,8 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     expect(stderr).toContain(
       "a sweep of this summary leaves the 1 record(s) of the run's part 1 (its summary's " +
         "\"part\"), the run's own, never the target's automation's: an earlier --remove of that " +
-        'part left them, which the removal of this summary deletes once its own records are gone',
+        'part left them, which the removal of this summary deletes once its own records are ' +
+        'gone, but for 1 it would keep (--preview says why)',
     );
   });
 

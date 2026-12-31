@@ -1729,7 +1729,8 @@ export interface RunRemovalOutcome {
    * The records of each of those parts that went with the ones deleted, which
    * locked them (`ForgeUndoObjectResult.tookOfOtherParts`), in the same order,
    * by the first fifteen letters of their ids: that part has as many fewer
-   * left. Absent when none did.
+   * left. Absent when none did. Set with {@link preview} too, of those that
+   * would go.
    */
   otherPartsTook?: string[][];
   /**
@@ -2969,6 +2970,7 @@ async function recordsRemoved(
     /** The run's records the preview would not send: they stay, and hold their parents. */
     const notSent = new Set<string>();
     const kept = new Set<string>();
+    const ofOtherParts = new Set<string>();
     let held: PreviewReading['held'];
     if (options.previewHeld === true) {
       const previewed: PreviewedRemoval = {
@@ -3022,6 +3024,7 @@ async function recordsRemoved(
       stopped,
       copiesOf,
       kept,
+      ofOtherParts,
       underKept,
       underOthers,
       ...(parents ? { parents } : {}),
@@ -3041,6 +3044,13 @@ async function recordsRemoved(
       ...(kept.size > 0 ? { previewKept: kept } : {}),
       ...(held && held.madeByAutomation.size > 0
         ? { previewMadeByAutomation: held.madeByAutomation }
+        : {}),
+      ...(ofOtherParts.size > 0
+        ? {
+            otherPartsTook: (otherPartSpans ?? []).map(({ records: theirs }) =>
+              [...ofOtherParts].filter((key) => theirs.has(key)),
+            ),
+          }
         : {}),
     };
   }
@@ -3586,6 +3596,8 @@ interface PreviewReading {
   };
   /** The keys of the run's records it keeps one by one, which it fills as it goes. */
   kept?: Set<string>;
+  /** The keys of the records of the run's other parts that go along with one it sends, which it fills as it goes. */
+  ofOtherParts?: Set<string>;
   /** The run's own records under those it keeps as changed: see {@link RunRemovalOptions.sayTakenUnderKept}. */
   underKept: UnderKept;
   /** Those under the records of the run's other parts changed since them. */
@@ -3854,6 +3866,7 @@ async function previewOf(
             if (namedAlong.has(taken)) continue;
             namedAlong.add(taken);
             named.set(taken, under);
+            if (named === theirs) reading.ofOtherParts?.add(taken);
           }
         }
       }

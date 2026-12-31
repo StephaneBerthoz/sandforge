@@ -38,6 +38,9 @@ export interface OtherPartsLeft {
  *
  * @param run - The run in its parts, `part` the one being removed.
  * @param journal - Where its journal is.
+ * @param goes - Of a removal read and never begun, whether it takes the record
+ *   of the run of a key, the first fifteen characters of its id: what it takes
+ *   of the other parts is not what they still hold once it ran.
  */
 export function otherPartsLeftOf(
   run:
@@ -48,13 +51,17 @@ export function otherPartsLeftOf(
       }
     | undefined,
   journal: string | undefined,
+  goes: (key: string) => boolean = () => false,
 ): OtherPartsLeft | undefined {
   if (run?.part === undefined || journal === undefined) return undefined;
   const parts = run.parts.flatMap(({ part, created }) => {
     if (part === run.part) return [];
     const objects = stillLeft(created, run.earlier?.removalLeft)
-      .filter(({ ids }) => ids.length > 0)
-      .map(({ objectApiName, ids }) => ({ objectApiName, records: ids.length }));
+      .map(({ objectApiName, ids }) => ({
+        objectApiName,
+        records: ids.filter((id) => !goes(id.slice(0, 15))).length,
+      }))
+      .filter(({ records }) => records > 0);
     return objects.length > 0 ? [{ part, objects }] : [];
   });
   if (parts.length === 0) return undefined;
