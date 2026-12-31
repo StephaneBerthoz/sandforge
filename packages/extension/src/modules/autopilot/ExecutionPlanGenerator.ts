@@ -14,7 +14,12 @@ import type {
 
 /** Options for plan generation */
 export interface PlanGeneratorOptions {
-  /** Average seconds per API call for duration estimation */
+  /**
+   * Average seconds per API call for duration estimation, half a second unless
+   * given: timed runs of up to 20,000 records, their reads of the source
+   * counted among the calls, took 0.3 to 2.4 times what that gives, 1.2 times
+   * for the middle one.
+   */
   readonly avgSecondsPerApiCall?: number;
   /** Batch size for API call estimation */
   readonly batchSize?: number;

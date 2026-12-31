@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { DependencyGraphBuilder } from './DependencyGraphBuilder.js';
 import { ExecutionPlanGenerator } from './ExecutionPlanGenerator.js';
 import type {
   AutopilotGraph,
@@ -237,6 +238,37 @@ describe('ExecutionPlanGenerator', () => {
     const plan = generator.generate(graph, framework, summary);
 
     expect(plan.estimatedDurationSec).toBe(3.5);
+  });
+
+  it('takes half a second for each read, insert and update of a batch', () => {
+    const durationOf = (objectApiName: string, referenceTo: string) => {
+      const graph = new DependencyGraphBuilder().build(
+        new Map([
+          [
+            objectApiName,
+            {
+              name: objectApiName,
+              fields: [
+                {
+                  name: 'ParentId',
+                  type: 'reference',
+                  nillable: true,
+                  referenceTo: [referenceTo],
+                  relationshipName: 'Parent',
+                },
+              ],
+            },
+          ],
+        ]),
+        new Map([[objectApiName, 4000]]),
+      );
+      return generator.generate(graph, framework, summary).estimatedDurationSec;
+    };
+
+    // Twenty batches of 200, each read then inserted.
+    expect(durationOf('Lead', 'Campaign')).toBe(20);
+    // And each updated once every account is in, for the parent of each.
+    expect(durationOf('Account', 'Account')).toBe(30);
   });
 
   it('should pass through cycle resolutions from the graph', () => {
