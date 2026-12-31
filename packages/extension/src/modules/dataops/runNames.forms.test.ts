@@ -206,3 +206,64 @@ describe('someone the record a text hangs on points at', () => {
     expect(read('Robert called', other)).toBe('Robert called');
   });
 });
+
+describe('a name of China or of Korea, its last name of one letter with the given one right after it', () => {
+  const { read, found, doubts } = running([
+    ['伟', '王'],
+    ['민준', '김'],
+    ['娜', '李'],
+    ['小明', '张'],
+    ['太郎', '森'],
+    ['江', '张'],
+    ['서연', '이'],
+  ]);
+
+  it.each<[number, string, string]>([
+    [0, '客户王伟来电，要求退款。', '客户Ashbury Alex来电，要求退款。'],
+    [0, '王伟 退款', 'Ashbury Alex 退款'],
+    [0, '备注：王伟来电', '备注：Ashbury Alex来电'],
+    [0, '王 伟', 'Ashbury Alex'],
+    [0, '王伟先生', 'Ashbury Alex先生'],
+    [1, '김민준 고객님 전화 요망', 'Birchwood Blair 고객님 전화 요망'],
+    [1, '김민준님이 전화했습니다', 'Birchwood Blair님이 전화했습니다'],
+    [1, '김 민준 고객', 'Birchwood Blair 고객'],
+    [1, '담당 김 부장님, 김씨', '담당 Birchwood 부장님, Birchwood씨'],
+    [2, '李娜说', 'Cranmore Casey说'],
+    [3, '请联系张小明。', '请联系Dunmere Drew。'],
+    [4, '森太郎から電話', 'Eastlake Emeryから電話'],
+    [4, '森太郎様', 'Eastlake Emery様'],
+  ])('is replaced on the records of person %i, and found there: %s', (nth, text, expected) => {
+    expect(read(text, nth)).toBe(expected);
+    expect(found(text, nth)).not.toEqual([]);
+    expect(found(expected, nth)).toEqual([]);
+  });
+
+  it.each([
+    [0, '国王酒店，王国，王先令'],
+    [2, '李子和桃子'],
+    // A district named as he is, a wood, a guest.
+    [5, '上海张江区'],
+    [4, '森林の写真'],
+    [1, '김치 주문, 손님, 날씨'],
+  ])('leaves what is no name on the records of person %i: %s', (nth, text) => {
+    expect(read(text, nth)).toBe(text);
+    expect(found(text, nth)).toEqual([]);
+  });
+
+  it('is their last name before a role, but for what says which one of a customer as often', () => {
+    expect(read('김 부장님, 이서연 씨, 이씨')).toBe('Birchwood 부장님, Garrick Gale 씨, Garrick씨');
+    expect(read('이 고객님 전화')).toBe('이 고객님 전화');
+    expect(doubts('이 고객님 전화')).toHaveLength(1);
+    expect(read('이 고객님 전화', 6)).toBe('Garrick 고객님 전화');
+    expect(read('손님, 날씨, 아저씨')).toBe('손님, 날씨, 아저씨');
+  });
+
+  it.each(['客户王伟来电', '请联系张小明。', '森太郎から電話', '김민준에게 전화'])(
+    'stays in the text of another record, for someone to read again: %s',
+    (text) => {
+      expect(read(text)).toBe(text);
+      expect(found(text)).toEqual([]);
+      expect(doubts(text)).toHaveLength(1);
+    },
+  );
+});

@@ -101,6 +101,13 @@ const HONORIFICS =
 /** The same, where a text is read for each of them. */
 export const HONORIFIC = new RegExp(HONORIFICS, 'gu');
 
+/** With those of China and of Korea that the rules someone wrote do not read, "王经理", "김 부장님", "김민준 씨". */
+export const HONORIFIC_IN_ANY = new RegExp(
+  `${HONORIFICS}|老师|经理|主管|师傅|太太|医生|律师|阿姨|` +
+    '(?:고객|선생|사장|대표|부장|차장|과장|대리|팀장|교수|박사|원장|여사|씨)?님|씨|여사',
+  'gu',
+);
+
 /** An honorific in latin letters: "Sato-san", "Sato san", "Suzuki sensei". */
 const HONORIFIC_AFTER =
   /^(?:-[Ss]an|-[Ss]ama|(?:[^\S\r\n]|-)(?:san|sama|sensei|senpai))(?![\p{L}\p{M}])/u;

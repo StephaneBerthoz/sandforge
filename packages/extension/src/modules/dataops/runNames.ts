@@ -78,7 +78,13 @@ import { isAParticle, isNoOnesName, readsAs } from './commonLastNames.js';
 import { isSomeoneBeside, namesThemAlone, saysWillThere } from './firstNameAlone.js';
 import { firstNamesBeside } from './firstNameBeside.js';
 import { isAFirstName } from './firstNamesKnown.js';
-import { beginningsOf, isInJapanese, lastNamesInJapanese } from './japaneseNames.js';
+import {
+  beginningsOf,
+  fullNamesInJapanese,
+  isInJapanese,
+  isInKorean,
+  lastNamesInJapanese,
+} from './japaneseNames.js';
 import { namedApartIn, type NameApart, type NameThere } from './labelledNames.js';
 import { otherLastNamesOf } from './lastNamesInUse.js';
 import { initialBeside, initialsOf, namesJoinedTo, type PartBeside } from './lastNameParts.js';
@@ -139,6 +145,12 @@ const PIECE_IN_JAPANESE = new RegExp(
   'gu',
 );
 const pieceOf = (text: string): RegExp => (isInJapanese(text) ? PIECE_IN_JAPANESE : PIECE);
+
+/** And in one of Korean, where the rules someone wrote read a latin name as one word with what it is called by, "Lindqvist님". */
+const PIECE_IN_ANY = new RegExp(
+  PIECE_IN_JAPANESE.source.replaceAll(JAPANESE, String.raw`${JAPANESE}\p{Script=Hangul}`),
+  'gu',
+);
 
 /** The most words a first name, and a last name, is looked for in: past it, a value is no name. */
 const FIRST_WORDS = 4;
@@ -262,6 +274,8 @@ interface Looked {
   readonly together: Map<string, Whole>;
   /** The names of several words as an address or a file writes them, "jean|levorlatin", each with what `people` has them by. */
   readonly inOneWord: Map<string, string>;
+  /** The first letter of each last name written in those of Japan, China or Korea. */
+  readonly letters: Set<string>;
   /** Those with another last name than the one held, "lucia|ferrandiz" (`lastNamesInUse.ts`), each with all those `people` has them by. */
   readonly inUse: Map<string, readonly string[]>;
 }
@@ -545,24 +559,29 @@ function isTheirs(sender: Whole, name: string, address: unknown): boolean {
   return read !== undefined && isNamedByTheirAddress(read.firsts, read.lasts, address);
 }
 
+/** No letter of Japan, China or Korea comes before it, those a decomposed one is made of apart. */
+const BEFORE_THOSE_LETTERS = 0x10ff;
+
 const lookedForNoOne = (): Looked => ({
   people: new Map(),
   begins: new Map(),
   goesOn: new Set(),
   together: new Map(),
   inOneWord: new Map(),
+  letters: new Set(),
   inUse: new Map(),
 });
 
 /** Have a text read for the names that begin with the first word of each of the two. */
 function beginWith(looked: Looked, { firsts, lasts, last: held }: Whole): void {
-  const { begins, goesOn, together, inOneWord, inUse } = looked;
+  const { begins, goesOn, together, inOneWord, inUse, letters } = looked;
   const add = (word: string, bit: number): void => {
     const bits = begins.get(word) ?? 0;
     if ((bits & bit) === 0) begins.set(word, bits | bit);
   };
   add(firsts[0], 1 << (firsts.length - 1));
   add(lasts[0], 1 << (FIRST_WORDS + lasts.length - 1));
+  if (lasts[0].charCodeAt(0) > BEFORE_THOSE_LETTERS) letters.add(lasts[0].normalize('NFC')[0]);
   for (const words of [firsts, lasts]) {
     for (let at = 1; at < words.length; at++) goesOn.add(words[at]);
   }
@@ -1319,7 +1338,7 @@ export class RunNames {
     }
     if (everyForm) this.takeApart(read, around, apart, soFar, found);
     if (!soFar.isEmpty) this.takeAgain(read, soFar, found, take);
-    this.takeInJapanese(read.plain, around, found);
+    this.takeInJapanese(read.plain, around, found, everyForm);
     // "marie_dupont" is both of her names, whichever of them stands alone in it.
     if (found.some(({ alone, last, beside }) => !alone && !last && !beside)) return found;
     const whole = own?.wholeText(read, text, about) ?? this.wholeText(read, text, about);
@@ -1476,7 +1495,11 @@ export class RunNames {
       });
       at = end - 1;
     }
-    if (everyForm) wide.push(...this.apartIn(read, around, true).flatMap(({ found }) => found));
+    if (everyForm) {
+      wide.push(...this.apartIn(read, around, true).flatMap(({ found }) => found));
+      wide.push(...this.fullInJapanese(read.plain, about));
+      this.takeInJapanese(read.plain, around, wide, true, true);
+    }
     if (wide.length === 0) return wide;
     const sure: ReadonlyArray<readonly [number, number]> = [
       ...this.read(text, apart, around, [], '', '', everyForm).map(
@@ -1567,21 +1590,26 @@ export class RunNames {
   }
 
   /**
-   * The last names a text of Japanese holds, whose words nothing parts: "佐藤様
-   * から" (`lastNamesInJapanese`). Put among what was found already.
+   * The last names a text of Japanese, Chinese or Korean holds, whose words
+   * nothing parts: "佐藤様から" (`lastNamesInJapanese`). Put among what was
+   * found already.
    */
   private takeInJapanese(
     text: string,
     { about, held: ofWhom, lasts }: LookedAround,
     found: NameFound[],
+    everyForm: boolean,
+    doubtful = false,
   ): void {
-    if (!isInJapanese(text)) return;
+    if (!isInJapanese(text) && !(everyForm && isInKorean(text))) return;
     const held = [...found];
     const names = lastNamesInJapanese(text, {
       about: lasts.map((of) => ({ last: of.last.normalize('NFC'), of, titled: of.titled })),
       isGiven: (given, { last }) =>
         ofWhom.some(({ everywhere }) => everywhere.people.has(`${folded(given)}|${last}`)),
       held: (last) => firstOf(ofWhom, (each) => each.lasts.named(folded(last))),
+      everyForm,
+      doubtful,
     });
     for (const { start, end: past, of, given } of names) {
       const end = given?.[1] ?? past;
@@ -1596,7 +1624,10 @@ export class RunNames {
           start,
           end,
           replacement: composed(whole.last, between, whole.first, whole),
-          ...(given ? { halves: [text.slice(start, past), text.slice(...given)] } : {}),
+          // "王" alone is a king as well: no half of 王伟 is looked for.
+          ...(given && past - start > 1
+            ? { halves: [text.slice(start, past), text.slice(...given)] }
+            : {}),
         });
         continue;
       }
@@ -1612,6 +1643,26 @@ export class RunNames {
       }
     }
     if (found.length > held.length) found.sort((a, b) => a.start - b.start);
+  }
+
+  /**
+   * The full names of anyone it holds that a text of these letters writes in
+   * one, "请联系张小明": of whom the text is not about, they may be words of it.
+   */
+  private fullInJapanese(text: string, about: About): NameFound[] {
+    if (!isInJapanese(text) && !isInKorean(text)) return [];
+    const { people, letters } = this.everywhere;
+    if (letters.size === 0) return [];
+    const keyFor = (last: string, given: string): string => `${folded(given)}|${folded(last)}`;
+    return fullNamesInJapanese(
+      text,
+      (letter) => letters.has(letter),
+      (last, given) => people.has(keyFor(last, given)),
+    ).flatMap(({ start, middle, end }) => {
+      const key = keyFor(text.slice(start, middle), text.slice(middle, end));
+      const who = person(this.everywhere, key, about);
+      return who ? [{ start, end, replacement: composed(who.last, ' ', who.first, who) }] : [];
+    });
   }
 
   /**
@@ -2070,7 +2121,8 @@ class WordsOfText {
     const upToItsEnd = joinedOnALine(ahead, this.plain);
     this.onItsLine = upToItsEnd.length - this.plain.length;
     this.line = joinedOnALine(upToItsEnd, behind);
-    for (const match of this.plain.matchAll(pieceOf(this.plain))) {
+    const isKorean = closesQuotes && isInKorean(this.plain);
+    for (const match of this.plain.matchAll(isKorean ? PIECE_IN_ANY : pieceOf(this.plain))) {
       if (match[0].startsWith('&')) continue;
       this.words.push(folded(match[0]));
       this.starts.push(match.index);

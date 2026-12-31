@@ -91,7 +91,7 @@ const LINE = /[\r\n]+/;
 const BESIDE = 3;
 
 /** One letter, an initial; in Japanese, a name. */
-const INITIAL = /^[^\u3005\u3040-\u30ff\u3400-\u9fff]$/;
+const INITIAL = /^[^\u3005\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]$/;
 
 /** Stands for the edge of a line beside a word. */
 const EDGE = '';
@@ -356,7 +356,8 @@ function wordsHolding(
   return held;
 }
 
-const IN_JAPANESE = /[\u3005\u3040-\u30ff\u3400-\u9fff]/;
+/** In letters of Japan, China or Korea, which part no words. */
+const IN_JAPANESE = /[\u3005\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]/;
 
 /** Whether a stretch of a text, told in their order, is over none of some others. */
 function outOf(others: readonly Stretch[]): (stretch: Stretch) => boolean {
