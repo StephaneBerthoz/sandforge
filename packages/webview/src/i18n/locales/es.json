@@ -1170,6 +1170,7 @@
         "picklistDefault": "reemplazado por \"{{quotedValue}}\", el valor predeterminado del tipo de registro {{type}}",
         "picklistFirstOfType": "reemplazado por \"{{quotedValue}}\", el primer valor que permite el tipo de registro {{type}}, pues el campo es obligatorio y no tiene valor predeterminado",
         "picklistFirst": "reemplazado por \"{{quotedValue}}\", el primer valor de su lista, pues el campo es obligatorio y no tiene valor predeterminado",
+        "picklistChosen": "reemplazado por \"{{quotedValue}}\", el valor predeterminado que eligió para el campo",
         "inAnotherCurrency": "escritos en otra divisa",
         "rowsInCurrency_one": "{{count}} fila en {{currency}} escrita en {{into}}",
         "rowsInCurrency_other": "{{count}} filas en {{currency}} escritas en {{into}}",

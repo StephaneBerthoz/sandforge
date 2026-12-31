@@ -1036,6 +1036,7 @@
         "picklistDefault": "レコードタイプ {{type}} のデフォルト値 \"{{quotedValue}}\" に置き換え",
         "picklistFirstOfType": "項目が必須でデフォルト値がないため、レコードタイプ {{type}} で使用できる最初の値 \"{{quotedValue}}\" に置き換え",
         "picklistFirst": "項目が必須でデフォルト値がないため、リストの最初の値 \"{{quotedValue}}\" に置き換え",
+        "picklistChosen": "この項目に選んだデフォルト値 \"{{quotedValue}}\" に置き換え",
         "inAnotherCurrency": "別の通貨で書き込み",
         "rowsInCurrency_other": "{{currency}} の {{count}} 行を {{into}} で書き込み",
         "currencyDecided": "決定のとおり",

@@ -196,6 +196,10 @@ const PICKLISTS: readonly Wording[] = [
     'replaced by "{{quotedValue}}", the first value of its list: the field is required and has no ' +
       'default there',
   ),
+  wording(
+    'monitor.liveOps.part.picklistChosen',
+    'replaced by "{{quotedValue}}", the default you chose for the field',
+  ),
 ];
 
 /** The rates amounts are converted at, and the dates of those rates. */

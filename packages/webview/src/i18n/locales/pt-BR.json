@@ -1170,6 +1170,7 @@
         "picklistDefault": "substituído por \"{{quotedValue}}\", o padrão do tipo de registro {{type}}",
         "picklistFirstOfType": "substituído por \"{{quotedValue}}\", o primeiro valor que o tipo de registro {{type}} permite, pois o campo é obrigatório e não tem padrão",
         "picklistFirst": "substituído por \"{{quotedValue}}\", o primeiro valor da lista, pois o campo é obrigatório e não tem padrão",
+        "picklistChosen": "substituído por \"{{quotedValue}}\", o valor padrão que você escolheu para o campo",
         "inAnotherCurrency": "gravados em outra moeda",
         "rowsInCurrency_one": "{{count}} linha em {{currency}} gravada em {{into}}",
         "rowsInCurrency_other": "{{count}} linhas em {{currency}} gravadas em {{into}}",

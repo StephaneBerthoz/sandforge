@@ -1170,6 +1170,7 @@
         "picklistDefault": "remplacée par \"{{quotedValue}}\", la valeur par défaut du type d'enregistrement {{type}}",
         "picklistFirstOfType": "remplacée par \"{{quotedValue}}\", la première valeur que permet le type d'enregistrement {{type}}, le champ étant obligatoire et sans valeur par défaut",
         "picklistFirst": "remplacée par \"{{quotedValue}}\", la première valeur de sa liste, le champ étant obligatoire et sans valeur par défaut",
+        "picklistChosen": "remplacée par \"{{quotedValue}}\", la valeur par défaut que vous avez choisie pour le champ",
         "inAnotherCurrency": "écrits dans une autre devise",
         "rowsInCurrency_one": "{{count}} ligne en {{currency}} écrite en {{into}}",
         "rowsInCurrency_other": "{{count}} lignes en {{currency}} écrites en {{into}}",

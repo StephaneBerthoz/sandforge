@@ -1170,6 +1170,7 @@
         "picklistDefault": "ersetzt durch \"{{quotedValue}}\", den Standardwert des Datensatztyps {{type}}",
         "picklistFirstOfType": "ersetzt durch \"{{quotedValue}}\", den ersten für den Datensatztyp {{type}} zulässigen Wert, da das Feld erforderlich ist und dort keinen Standardwert hat",
         "picklistFirst": "ersetzt durch \"{{quotedValue}}\", den ersten Wert seiner Liste, da das Feld erforderlich ist und dort keinen Standardwert hat",
+        "picklistChosen": "ersetzt durch \"{{quotedValue}}\", den Standardwert, den Sie für das Feld gewählt haben",
         "inAnotherCurrency": "in einer anderen Währung geschrieben",
         "rowsInCurrency_one": "{{count}} Zeile in {{currency}} in {{into}} geschrieben",
         "rowsInCurrency_other": "{{count}} Zeilen in {{currency}} in {{into}} geschrieben",

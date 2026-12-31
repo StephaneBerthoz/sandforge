@@ -215,6 +215,7 @@ const PICKLISTS: readonly NoteWritten[] = [
         recordType: 'Retail',
       }),
       picked({ replacedBy: 'Cold', replacement: 'first' }),
+      picked({ replacedBy: 'Cold', replacement: 'decision' }),
     ]),
     'picklistsChanged',
     'fieldOnRows',
@@ -229,6 +230,10 @@ const PICKLISTS: readonly NoteWritten[] = [
     'picklistValues',
     'picklistNotThere',
     'picklistFirst',
+    'fieldOnRows',
+    'picklistValues',
+    'picklistNotThere',
+    'picklistChosen',
   ),
 ];
 

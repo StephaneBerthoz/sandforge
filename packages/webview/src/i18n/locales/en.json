@@ -1170,6 +1170,7 @@
         "picklistDefault": "replaced by \"{{quotedValue}}\", the default of record type {{type}}",
         "picklistFirstOfType": "replaced by \"{{quotedValue}}\", the first value record type {{type}} allows, as the field is required and has no default there",
         "picklistFirst": "replaced by \"{{quotedValue}}\", the first value of its list, as the field is required and has no default there",
+        "picklistChosen": "replaced by \"{{quotedValue}}\", the default you chose for the field",
         "inAnotherCurrency": "written in another currency",
         "rowsInCurrency_one": "{{count}} row in {{currency}} written in {{into}}",
         "rowsInCurrency_other": "{{count}} rows in {{currency}} written in {{into}}",
