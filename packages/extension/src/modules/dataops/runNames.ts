@@ -73,6 +73,7 @@ import {
 } from './commonWordNames.js';
 import { civilityBefore, mayBeAnHonorific } from './civilities.js';
 import { asATextNames } from './companyShortNames.js';
+import { saysJoined, type SaysJoined } from './compoundWords.js';
 import { isAWordToo } from './besideAWordName.js';
 import { mayNameThem, namesNoOther, namesThemAgain } from './firstNameAgain.js';
 import { isAParticle, isNoOnesName, readsAs } from './commonLastNames.js';
@@ -2249,8 +2250,13 @@ export class RunNames {
       replacement: () => string,
     ): void => {
       // "Will Müller-Dupont" may be the name he took, or that of another: the
-      // rules someone wrote leave it, unless the text is about him.
-      if (!everyForm && !isAbout(kept) && read.isJoinedToAName(at, end)) return;
+      // rules someone wrote leave it, unless the text is about him. "Please
+      // grant long-term access" is no one's.
+      const joined = isAbout(kept) ? undefined : read.joinedTo(at, end);
+      if (joined !== undefined) {
+        const says = everyForm ? read.saysJoined(last, at, end, joined) : 'words';
+        if (says === 'words' || (says === 'doubt' && !doubtful)) return;
+      }
       if (best !== undefined && end <= best.end) return;
       best = { end, replacement: replacement() };
       // The first word of what an address does not say is someone's may be a tool's.
@@ -3058,8 +3064,12 @@ class WordsOfText {
     );
   }
 
-  /** Whether a hyphen joins another name to them, and not a thing: "Müller-Vertrag". */
-  isJoinedToAName = (at: number, end: number): boolean => this.joinedTo(at, end) !== undefined;
+  /** What the names of someone, the words from `at` to `end`, say before the word a hyphen joins to them (`compoundWords.ts`). */
+  saysJoined(last: string, at: number, end: number, joined: PartBeside): SaysJoined {
+    const word = (nth: number): string => this.plain.slice(this.starts[nth], this.ends[nth]);
+    const [, first = ''] = this.plain.slice(joined.start, joined.end).split(/[-\s]/);
+    return saysJoined(last, [word(at), word(end - 1)], first);
+  }
 
   private capitals: boolean | undefined;
 

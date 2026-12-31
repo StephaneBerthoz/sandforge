@@ -1068,6 +1068,65 @@ describe('a contact typed for a service, a role, a room or a place', () => {
   });
 });
 
+describe('a last name that is a word, with another word a hyphen joins to it', () => {
+  const { read, found, doubts } = running([
+    ['Grant', 'Long'],
+    ['Bill', 'Long'],
+    ['Will', 'Short'],
+    ['Mark', 'Short'],
+    ['Will', 'Best'],
+    ['Hope', 'Long'],
+    ['Will', 'Double'],
+    ['Marc', 'Petit'],
+  ]);
+  const white = running([['Pierre', 'Blanc']]);
+
+  it.each([
+    'Please grant long-term access to the vendor',
+    'we bill long-distance calls apart',
+    'the plug will short-circuit the board',
+    'colors will best-match the original',
+    'Please mark short-dated stock',
+    'I hope long-term customers',
+    'Will double-check',
+    'un petit marc-de-café',
+    'will long-poll',
+    'will price-match',
+  ])('stays, letter for letter, in the text of another: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(found(text)).toEqual([]);
+    expect(doubts(text)).toEqual([]);
+  });
+
+  it('stays in French as well, "une pierre blanc-cassé"', () => {
+    const text = 'une pierre blanc-cassé';
+    expect(white.read(text)).toBe(text);
+    expect([...white.found(text), ...white.doubts(text)]).toEqual([]);
+  });
+
+  it.each(['Grant Long-Term Access', 'GRANT LONG-TERM ACCESS', 'grant long-smith called'])(
+    'stays where it may be someone, listed to read again: %s',
+    (text) => {
+      expect(read(text)).toBe(text);
+      expect(found(text)).toEqual([]);
+      expect(doubts(text)).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ['Grant Long-Smith called', 'Alex Ashbury called'],
+    ['Will Short-Hahn', 'Casey Cranmore'],
+  ])('goes with the name joined to it: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+  });
+
+  it('goes in the texts about its person', () => {
+    expect(read('Grant Long-Term Care', 0)).not.toContain('Long');
+    expect(found('Grant Long-Term Care', 0)).not.toEqual([]);
+  });
+});
+
 describe('a name that is a word as well, in the texts about whoever has it', () => {
   const run = running([
     ['Robert', 'White'],

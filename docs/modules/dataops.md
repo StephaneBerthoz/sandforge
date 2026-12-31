@@ -2205,19 +2205,20 @@ values** ([To read again](#verifying-a-masking)), never by the control of a froz
 dataset, a Sync, an Autopilot plan or a replay, which list nothing: what may be
 someone's name, and that nothing proves is.
 
-| Whose text                                                                      | For example                     |
-| ------------------------------------------------------------------------------- | ------------------------------- |
-| someone else's, each name in a cell or on a line of its own                     | `<td>Marie</td><td>Dupont</td>` |
-| someone else's, the names joined to other words                                 | `CV-Marie-Dupont.pdf`           |
-| someone else's, a last name two people share                                    | `Marie and Paul Dupont`         |
-| someone else's, a third word between or after the two                           | `Marie Hahn Dupont`             |
-| someone else's, a full name written in one, for 王伟                            | `王伟来电`                      |
-| someone else's, two words that may be someone, for a contact named Green Field  | `Green Field`                   |
-| someone else's, a title that is a word before a name that is one, for Ana Price | `General Price`                 |
-| Ana White's own, the word where it may be the name                              | `a White shirt`                 |
-| Ana White's own, the word before an answer, as a call is written down           | `White: no, she refuses`        |
-| Nancy's own, a town                                                             | `Livraison à Nancy`             |
-| Marie Dupont's own, a last name alone in a link, or spelled a letter at a time  | `D U P O N T`                   |
+| Whose text                                                                               | For example                     |
+| ---------------------------------------------------------------------------------------- | ------------------------------- |
+| someone else's, each name in a cell or on a line of its own                              | `<td>Marie</td><td>Dupont</td>` |
+| someone else's, the names joined to other words                                          | `CV-Marie-Dupont.pdf`           |
+| someone else's, a last name two people share                                             | `Marie and Paul Dupont`         |
+| someone else's, a third word between or after the two                                    | `Marie Hahn Dupont`             |
+| someone else's, a full name written in one, for 王伟                                     | `王伟来电`                      |
+| someone else's, two words that may be someone, for a contact named Green Field           | `Green Field`                   |
+| someone else's, a title that is a word before a name that is one, for Ana Price          | `General Price`                 |
+| someone else's, a last name that is a word with another word joined to it, for Ana Price | `Ana Price-Match offer`         |
+| Ana White's own, the word where it may be the name                                       | `a White shirt`                 |
+| Ana White's own, the word before an answer, as a call is written down                    | `White: no, she refuses`        |
+| Nancy's own, a town                                                                      | `Livraison à Nancy`             |
+| Marie Dupont's own, a last name alone in a link, or spelled a letter at a time           | `D U P O N T`                   |
 
 **Left, and listed nowhere**: read the texts before you share the copy.
 
