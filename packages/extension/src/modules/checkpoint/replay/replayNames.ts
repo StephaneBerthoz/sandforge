@@ -12,6 +12,7 @@
  * those people and companies among them, than the names kept: no name is past
  * the bound.
  */
+import { atOnce, type RecordByRecord } from '../../../core/common/recordByRecord.js';
 import type { NamesAround } from '../../dataops/textRedaction.js';
 import type { ForgeAnonymizer, PIIFieldInfo } from '../../forge/ForgeAnonymizer.js';
 import { NamesOfTheRun, type AnonymizedAs } from '../../forge/namesOfTheRun.js';
@@ -34,6 +35,12 @@ export interface ReplayNamed {
 /** The Id a record's key ends with (`replayReferenceIdOf`). */
 const idOf = (referenceId: string): string => referenceId.slice(referenceId.lastIndexOf('-') + 1);
 
+/** Whom the records of a replay point at, as it takes their names. */
+type PeopleOfTheReplay = Pick<ReplayPeople, 'named' | 'pointedAtBy' | 'between'>;
+
+/** The names around a record of an object, by its place in the list given. */
+type NamesOfEach = (object: ReplayNamed) => (row: number) => NamesAround | undefined;
+
 /**
  * What the free text of each record is read for.
  *
@@ -44,8 +51,17 @@ const idOf = (referenceId: string): string => referenceId.slice(referenceId.last
 export function replayNamesOf(
   anonymizer: Pick<ForgeAnonymizer, 'anonymize'>,
   objects: readonly ReplayNamed[],
-  people?: Pick<ReplayPeople, 'named' | 'pointedAtBy' | 'between'>,
-): (object: ReplayNamed) => (row: number) => NamesAround | undefined {
+  people?: PeopleOfTheReplay,
+): NamesOfEach {
+  return atOnce(replayNaming(anonymizer, objects, people));
+}
+
+/** {@link replayNamesOf}, one record after the other: see `recordByRecord.ts`. */
+export function* replayNaming(
+  anonymizer: Pick<ForgeAnonymizer, 'anonymize'>,
+  objects: readonly ReplayNamed[],
+  people?: PeopleOfTheReplay,
+): RecordByRecord<NamesOfEach> {
   const keys = new Set(
     objects.flatMap(({ records }) => records.map(({ referenceId }) => referenceId)),
   );
@@ -83,10 +99,10 @@ export function replayNamesOf(
       })),
     ]),
   );
-  for (const [object, rows] of sources) names.take(asOf(object), rows);
+  for (const [object, rows] of sources) yield* names.taking(asOf(object), rows);
   const setUp = new Set([...keys].map((key) => idKey(idOf(key))));
   for (const { objectApiName, selected, rows } of people?.named ?? []) {
-    names.take(
+    yield* names.taking(
       {
         objectApiName,
         selected,

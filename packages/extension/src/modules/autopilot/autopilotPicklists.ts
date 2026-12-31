@@ -296,14 +296,14 @@ export class AutopilotPicklists {
     objectApiName: string,
     records: readonly Record<string, unknown>[],
     recordTypeMappings: readonly RecordTypeMapping[] | undefined,
-    anonymize: () => void,
+    anonymize: () => Promise<unknown>,
   ): Promise<void> {
     const sets = await this.setsOf(objectApiName);
     const required = [...(sets?.picklistFields ?? [])].flatMap(([name, field]) =>
       field.required && !NOT_CHECKED.has(name) ? [name] : [],
     );
     const emptied = emptiedSince(records, required);
-    anonymize();
+    await anonymize();
     const given = await this.lists.fillEmptied(
       objectApiName,
       records,

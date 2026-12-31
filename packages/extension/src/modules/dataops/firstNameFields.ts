@@ -3,9 +3,12 @@
  * the same person, by its API name: a person's name is looked for in a text
  * otherwise than their first name is, and drawn otherwise.
  *
- * Pure: an API name in, a yes or a no out. It imports nothing: the modules a
- * text is read by reach Autopilot's, which reads a list of it as it loads.
+ * Pure: an API name in, a yes or a no out. It imports nothing but what keeps an
+ * answer, which imports nothing itself: the modules a text is read by reach
+ * Autopilot's, which reads a list of it as it loads.
  */
+
+import { onceOfEachName } from './readOnce.js';
 
 /**
  * The words of a field's API name that say it holds a first name, as the
@@ -105,8 +108,12 @@ export const WHICH_FIRST_NAME: ReadonlySet<string> = new Set([
  *   in it.
  */
 export function isFirstNameField(apiName: string, alsoNoName?: ReadonlySet<string>): boolean {
-  return holdsOnly(apiName, FIRST_NAME_WORDS, alsoNoName);
+  return alsoNoName
+    ? holdsOnly(apiName, FIRST_NAME_WORDS, alsoNoName)
+    : holdsAFirstNameAlone(apiName);
 }
+
+const holdsAFirstNameAlone = onceOfEachName((apiName) => holdsOnly(apiName, FIRST_NAME_WORDS));
 
 /**
  * Whether a field's API name says a first name at all, whatever stands beside
@@ -129,9 +136,7 @@ export function isOtherFirstNameField(apiName: string): boolean {
 }
 
 /** Whether a field holds a middle name and nothing else, by its API name: `MiddleName`, `Middle_Name__c`. */
-export function isMiddleNameField(apiName: string): boolean {
-  return holdsOnly(apiName, MIDDLE_NAME_WORDS);
-}
+export const isMiddleNameField = onceOfEachName((apiName) => holdsOnly(apiName, MIDDLE_NAME_WORDS));
 
 /** Whether a field's API name says, by one of `words`, what it holds, and no other name beside ({@link NO_NAME_WORDS}). */
 function holdsOnly(apiName: string, words: RegExp, alsoNoName?: ReadonlySet<string>): boolean {

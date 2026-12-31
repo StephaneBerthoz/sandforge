@@ -81,7 +81,7 @@ import {
   type FitBudget,
 } from '../forge/fitBudget.js';
 import { countedStorageBytes, formatMBPast, runRequestsEstimate } from '../forge/ForgeRunGate.js';
-import { yieldToEventLoop } from '../forge/GraphDiscoveryService.js';
+import { yieldToEventLoop } from '../../core/common/recordByRecord.js';
 import {
   PERSON_ACCOUNT_FLAG,
   STANDARD_PRICEBOOK_FLAG,

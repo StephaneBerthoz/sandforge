@@ -167,6 +167,12 @@ import {
 import { FeedPostsOfTheRun, tellOfIn } from '../../core/common/feedPostsOfTheRun.js';
 import { OBJECTS_TOLD_OF } from '../../core/common/whatPostsTellOf.js';
 import { isHeldByAKey, recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
+import {
+  forEachRecord,
+  lettingOthersAnswer,
+  StoppedBetweenRecords,
+  type RecordByRecord,
+} from '../../core/common/recordByRecord.js';
 import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
 import {
   StandardAmounts,
@@ -3042,7 +3048,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         offset += advance;
         after = next;
         const kept = this.leaveToThePlatform(objectApiName, batch, edges);
-        await this.anonymizePage(objectApiName, kept, rules);
+        if (!(await this.anonymizePage(objectApiName, kept, rules))) {
+          state.notSent = totalRecords;
+          return finish();
+        }
         rows.push(...kept);
         if (last) break;
       }
@@ -3117,7 +3126,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       const batch = this.leaveToThePlatform(objectApiName, read, edges);
 
       // 2. Anonymize, then make the emails and phone numbers left unreachable
-      await this.anonymizePage(objectApiName, batch, rules);
+      if (!(await this.anonymizePage(objectApiName, batch, rules))) {
+        state.notSent = this.ofThePlan(objectApiName, totalRecords - offset);
+        break;
+      }
 
       // 3. Remap, link and insert
       await this.writeBatch(objectApiName, batch, edges, state);
@@ -3136,12 +3148,35 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * Anonymize a page of records in place, the encrypted fields read masked
    * left out: by the rules, then their emails and phone numbers, and last,
    * where the run reads them, their texts of one line, which are given what
-   * the record ends with.
+   * the record ends with. The process is given back between two records.
+   *
+   * @returns Whether the page can be written: false once the run is stopped,
+   *   some of its records anonymized and others not.
    */
   private async anonymizePage(
     objectApiName: ApiName,
     rows: Record<string, unknown>[],
     rules: AnonymizationRule[],
+  ): Promise<boolean> {
+    const each = <T>(work: RecordByRecord<T>): Promise<T> =>
+      lettingOthersAnswer(work, async () => {
+        if (await this.checkPause()) throw new StoppedBetweenRecords();
+      });
+    try {
+      await this.anonymizeEach(objectApiName, rows, rules, each);
+    } catch (err: unknown) {
+      if (err instanceof StoppedBetweenRecords) return false;
+      throw err;
+    }
+    return true;
+  }
+
+  /** {@link anonymizePage}, each of its passes over the records done by `each`. */
+  private async anonymizeEach(
+    objectApiName: ApiName,
+    rows: Record<string, unknown>[],
+    rules: AnonymizationRule[],
+    each: <T>(work: RecordByRecord<T>) => Promise<T>,
   ): Promise<void> {
     await this.readMasked?.takeOutOf(objectApiName, rows, () =>
       this.creatableFieldsOf(objectApiName),
@@ -3150,16 +3185,21 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     const redactTexts = await this.oneLineTexts?.take(objectApiName, rows);
     const { describeFields, anonymizer } = this.deps;
     const onTarget = await onTheTargetsUniqueFields(rules, objectApiName, describeFields);
-    await this.picklists.anonymizedWith(objectApiName, rows, this.recordTypeMappings, () => {
-      anonymizer.anonymize(rows, onTarget, objectApiName);
-    });
-    await this.neutralizeContactPoints(objectApiName, rows);
-    redactTexts?.();
+    await this.picklists.anonymizedWith(objectApiName, rows, this.recordTypeMappings, () =>
+      each(
+        forEachRecord(rows, (row) => {
+          anonymizer.anonymize([row], onTarget, objectApiName);
+        }),
+      ),
+    );
+    const neutralize = await this.neutralizerOf(objectApiName, rows);
+    if (neutralize) await each(forEachRecord(rows, neutralize));
+    if (redactTexts) await each(redactTexts());
     wroteOver();
   }
 
   /**
-   * Neutralize the emails and phone numbers of a page of records, in place:
+   * What neutralizes the emails and phone numbers of a page's records, in place:
    * every address under `.invalid`, every number a fictional one. A run into
    * a sandbox whose record-triggered flows email and text the contacts they
    * are written for copied real people, reachable from the sandbox: a
@@ -3168,17 +3208,15 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * or whose target cannot be described: the fields are found by the
    * target's types.
    */
-  private async neutralizeContactPoints(
+  private async neutralizerOf(
     objectApiName: ApiName,
     rows: Record<string, unknown>[],
-  ): Promise<void> {
+  ): Promise<((row: Record<string, unknown>) => void) | undefined> {
     const { contactPoints } = this;
     const describe = this.deps.describeFields;
-    if (!contactPoints || !describe || rows.length === 0) return;
+    if (!contactPoints || !describe || rows.length === 0) return undefined;
     const fields = await describe(objectApiName).catch(() => undefined);
-    if (!fields) return;
-    const neutralize = contactPoints.forObject(objectApiName, fields);
-    if (neutralize) for (const row of rows) neutralize(row);
+    return (fields && contactPoints.forObject(objectApiName, fields)) ?? undefined;
   }
 
   /**

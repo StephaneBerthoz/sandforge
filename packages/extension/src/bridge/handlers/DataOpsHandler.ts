@@ -92,6 +92,7 @@ import {
 } from './automaticMaskingPlans.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { inTurn } from '../../core/common/recordByRecord.js';
 import {
   LIVE_ROWS,
   archivedAmong,
@@ -6721,7 +6722,12 @@ export class DataOpsHandler implements DomainHandler {
             const rows = held.map(asRead);
             const around = await people.of(safeObj, rows, rulesOf);
             return (
-              around && rows.map((row) => maskedBy(engine, row, rulesOf(row), lengths, around(row)))
+              around &&
+              inTurn(
+                rows,
+                (row) => maskedBy(engine, row, rulesOf(row), lengths, around(row)),
+                halted,
+              )
             );
           },
         });
@@ -6738,7 +6744,8 @@ export class DataOpsHandler implements DomainHandler {
           redacted: async (rows, rules) => {
             const around = await people.of(safeObj, rows, () => rules);
             return (
-              around && rows.map((row) => engine.anonymize([row], rules, lengths, around(row))[0])
+              around &&
+              inTurn(rows, (row) => engine.anonymize([row], rules, lengths, around(row))[0], halted)
             );
           },
         });
@@ -6780,14 +6787,19 @@ export class DataOpsHandler implements DomainHandler {
           // Each row by the rules its kind of account can hold: see `maskedFields`.
           const rulesOfEach = records.map(rulesOf);
           const around = await people.of(safeObj, records, rulesOf);
-          if (!around) {
-            // Stopped as it read whom their texts are about: no row is counted, a resume masks them.
+          const ofEach =
+            around &&
+            (await inTurn(
+              records,
+              (record, index) =>
+                maskedBy(engine, record, rulesOfEach[index], lengths, around(record)),
+              () => stop.signal.aborted,
+            ));
+          if (!ofEach) {
+            // Stopped as it read whom their texts are about, or masked them: no row is counted, a resume masks them.
             cancelled = stop.signal.aborted;
             return true;
           }
-          const ofEach = records.map((record, index) =>
-            maskedBy(engine, record, rulesOfEach[index], lengths, around(record)),
-          );
           texts.writing(ofEach);
           const anonymized = ofEach.map(({ masked }) => masked);
           invited.read(records);

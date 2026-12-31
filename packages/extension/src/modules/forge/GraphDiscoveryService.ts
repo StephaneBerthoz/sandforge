@@ -13,6 +13,7 @@ import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
 import { optOutsOf, personalFieldFactsOf } from './personalFieldFacts.js';
 import { personalFieldsWithKeys } from './uniquePersonalFields.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { yieldToEventLoop } from '../../core/common/recordByRecord.js';
 import { ARCHIVED_ACTIVITIES } from '../../core/removal/tableIds.js';
 import { logger } from '../../logger.js';
 import { isExcludedFromCopy } from './excludedObjects.js';
@@ -355,16 +356,6 @@ function countStatementOf(
     ...(all ? { options: { all } } : {}),
   };
 }
-
-/**
- * Yield to the event loop. `setImmediate` is Node-only — fall back to
- * `setTimeout(0)` so the suite stays portable across jsdom / browser-like
- * environments that the webview tests may run in.
- */
-export const yieldToEventLoop: () => Promise<void> =
-  typeof setImmediate === 'function'
-    ? () => new Promise<void>((resolve) => setImmediate(resolve))
-    : () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 /** Raised inside the walk when the signal fires while an org call is pending. */
 export class DiscoveryCancelled extends Error {

@@ -4,7 +4,7 @@ import { canonicalRecordId } from '../core/common/existingRecordMatch.js';
 import { field, ID, lookup, type CompanyField, type CompanyRow } from './companyTexts.js';
 import { deleteWhatRunsWrote, ENGINES, Org, type World, type Written } from './everyEngine.js';
 
-vi.mock('../logger.js', () => ({
+vi.mock('../core/common/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 

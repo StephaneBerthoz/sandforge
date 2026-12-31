@@ -20,6 +20,7 @@ import type {
   SyncConfig,
 } from '@sandforge/shared';
 
+import { inTurn } from '../core/common/recordByRecord.js';
 import { personalFieldsByApiName, PIIDetector } from '../core/precheck/PIIDetector.js';
 import { AutopilotExecutor } from '../modules/autopilot/AutopilotExecutor.js';
 import { ComplianceEngine } from '../modules/autopilot/ComplianceEngine.js';
@@ -42,8 +43,7 @@ import { ForgeExecutor, type ForgeExecutorDeps } from '../modules/forge/ForgeExe
 import { runAnonymization } from '../modules/forge/ForgeAnonymizer.js';
 import { DeterministicPseudonymizer } from '../modules/frozendataset/DeterministicPseudonymizer.js';
 import { peopleOfADataset } from '../modules/frozendataset/datasetPeople.js';
-import { FrozenDatasetAnonymizer } from '../modules/frozendataset/FrozenDatasetAnonymizer.js';
-import { NonReidentificationControl } from '../modules/frozendataset/NonReidentificationControl.js';
+import { frozenAndControlled } from '../modules/frozendataset/frozenAndControlled.js';
 import { parsePseudonymRules } from '../modules/frozendataset/rulesFile.js';
 import { draftRules } from '../modules/frozendataset/rulesDraft.js';
 import type { ExtractedDataset } from '../modules/frozendataset/types.js';
@@ -74,6 +74,9 @@ export interface World {
 /** The org the records are read in. */
 export class Org {
   readonly rows: Record<string, CompanyRow[]>;
+
+  /** The object of each record an engine sent to its target, or wrote in its file. */
+  readonly sent: string[] = [];
 
   constructor(readonly world: World) {
     this.rows = world.records();
@@ -131,12 +134,19 @@ export function deleteWhatRunsWrote(): void {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 }
 
+/** The signal of a run nobody cancels. */
+const never = (): AbortSignal => new AbortController().signal;
+
 const waves = (org: Org, objects: readonly string[]): string[][] =>
   org.world.waves
     .map((wave) => wave.filter((name) => objects.includes(name)))
     .filter((wave) => wave.length > 0);
 
-async function clone(org: Org, objects: readonly string[]): Promise<Written> {
+async function clone(
+  org: Org,
+  objects: readonly string[],
+  stop: AbortSignal = never(),
+): Promise<Written> {
   const node = (objectApiName: string): ForgeGraphNode => {
     const fields = org.world.fields[objectApiName];
     const personal = personalFieldsOfMode(
@@ -187,8 +197,9 @@ async function clone(org: Org, objects: readonly string[]): Promise<Written> {
     describeFields: async (_org, name) => [...(await org.describe(name)).fields],
     queryRecords: async (alias, soql) => (alias === 'src' ? org.read(soql) : []),
     countRecords: async (_org, soql) => org.read(soql.replace('COUNT()', 'Id')).length,
-    insertRecords: async (_org, _object, rows) =>
+    insertRecords: async (_org, name, rows) =>
       rows.map((row) => {
+        org.sent.push(name);
         const id = `a0T${String(target.size + 1).padStart(12, '0')}AAA`;
         target.set(id, row);
         return { id, success: true, errors: [] };
@@ -197,17 +208,19 @@ async function clone(org: Org, objects: readonly string[]): Promise<Written> {
       rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
     isObjectCreatable: async () => true,
   };
-  const { remapTable } = await new ForgeExecutor(deps).execute(
-    graph,
-    'src',
-    'tgt',
-    () => undefined,
-    { anonymization: runAnonymization(true, graph, {}, () => [], 'everything') },
-  );
+  const executor = new ForgeExecutor(deps);
+  stop.addEventListener('abort', () => executor.abort());
+  const { remapTable } = await executor.execute(graph, 'src', 'tgt', () => undefined, {
+    anonymization: runAnonymization(true, graph, {}, () => [], 'everything'),
+  });
   return new Map(Object.entries(remapTable).map(([from, to]) => [from, target.get(to) ?? {}]));
 }
 
-async function sync(org: Org, objects: readonly string[]): Promise<Written> {
+async function sync(
+  org: Org,
+  objects: readonly string[],
+  stop: AbortSignal = never(),
+): Promise<Written> {
   const KEY = 'Ext_Id__c';
   const keys = new Map<string, string>();
   for (const [name, rows] of Object.entries(org.rows)) {
@@ -248,8 +261,9 @@ async function sync(org: Org, objects: readonly string[]): Promise<Written> {
     dataSync: new DataSync({
       insert: refused,
       update: refused,
-      upsert: async (_object, _key, records) =>
+      upsert: async (name, _key, records) =>
         records.map((record) => {
+          org.sent.push(name);
           const id = keys.get(String(record[KEY]))!;
           written.set(id, { ...record });
           return { id, success: true, errors: [], created: true };
@@ -283,13 +297,18 @@ async function sync(org: Org, objects: readonly string[]): Promise<Written> {
       salt: async () => ({ salt: SALT, source: 'secretStorage' }),
       names: { describe: org.describe, query: org.query, queryMore: refused },
     },
+    signal: stop,
   }).execute(config);
   // Every name was read: it leaves out a text that may say one it could not.
   expect(anonymization?.namesInTexts?.unread).toBeUndefined();
   return written;
 }
 
-async function autopilot(org: Org, objects: readonly string[]): Promise<Written> {
+async function autopilot(
+  org: Org,
+  objects: readonly string[],
+  stop: AbortSignal = never(),
+): Promise<Written> {
   const describes = new Map<ApiName, ObjectDescribeResult>();
   for (const name of org.objects) {
     describes.set(name as ApiName, (await org.describe(name)) as unknown as ObjectDescribeResult);
@@ -320,6 +339,7 @@ async function autopilot(org: Org, objects: readonly string[]): Promise<Written>
     querySource: async (soql) => org.read(soql),
     insert: async (name, records) =>
       records.map((record, at) => {
+        org.sent.push(name);
         written.set(org.rows[name][at].Id, { ...record });
         return { id: `a0T${String(++next).padStart(12, '0')}AAA`, success: true, errors: [] };
       }),
@@ -331,14 +351,18 @@ async function autopilot(org: Org, objects: readonly string[]): Promise<Written>
     [],
     rules,
     new Map(objects.map((name) => [name, org.rows[name].length])),
-    undefined,
+    stop,
     new Map(),
     { sourceDescribes: describes },
   );
   return written;
 }
 
-async function replay(org: Org, objects: readonly string[]): Promise<Written> {
+async function replay(
+  org: Org,
+  objects: readonly string[],
+  stop: AbortSignal = never(),
+): Promise<Written> {
   const dir = mkdtempSync(join(tmpdir(), 'sandforge-every-engine-'));
   dirs.push(dir);
   const opened = openCheckpointStore({ root: join(dir, 'store'), locksDir: join(dir, 'locks') });
@@ -374,6 +398,7 @@ async function replay(org: Org, objects: readonly string[]): Promise<Written> {
     username: 'replayer@example.com.uat',
     targetName: 'UAT',
     salt: SALT,
+    between: () => stop.throwIfAborted(),
   });
   if ('refusal' in converted) throw new Error(converted.refusal.message);
   const written: Written = new Map();
@@ -381,13 +406,19 @@ async function replay(org: Org, objects: readonly string[]): Promise<Written> {
     for (const { Id } of org.rows[objectApiName] ?? []) {
       const key = replayReferenceIdOf(objectApiName, Id);
       const record = records.find(({ referenceId }) => referenceId === key);
-      if (record) written.set(Id, record.fields);
+      if (!record) continue;
+      org.sent.push(objectApiName);
+      written.set(Id, record.fields);
     }
   }
   return written;
 }
 
-async function frozen(org: Org, objects: readonly string[]): Promise<Written> {
+async function frozen(
+  org: Org,
+  objects: readonly string[],
+  stop: AbortSignal = never(),
+): Promise<Written> {
   const extracted: ExtractedDataset = {
     asOf: '2026-08-01T00:00:00Z',
     unboundedObjects: [],
@@ -423,25 +454,26 @@ async function frozen(org: Org, objects: readonly string[]): Promise<Written> {
   const people = await peopleOfADataset(extracted, rules, {
     describe: async (name) => (await org.describe(name)).fields,
     query: async (soql) => org.read(soql),
-    stopped: () => false,
+    stopped: () => stop.aborted,
   });
   const pseudonymizer = new DeterministicPseudonymizer(SALT);
   const read = { ...extracted, people };
-  const dataset = new FrozenDatasetAnonymizer().anonymize({
+  const { frozen: dataset, report } = await frozenAndControlled({
     extracted: read,
     rules,
     pseudonymizer,
     datasetVersion: '1.0.0',
     schema: new Map(objects.map((name) => [name, org.world.fields[name]])),
+    author: 'a test',
+    signal: stop,
   });
-  const control = new NonReidentificationControl().run(read, dataset, rules, { pseudonymizer });
-  expect(control.checks.flatMap(({ violations }) => violations)).toEqual([]);
+  expect(report.checks.flatMap(({ violations }) => violations)).toEqual([]);
   return new Map(
     dataset.objects.flatMap(({ objectApiName, records }) =>
-      records.map(({ fields }, at): [string, Record<string, unknown>] => [
-        org.rows[objectApiName][at].Id,
-        fields,
-      ]),
+      records.map(({ fields }, at): [string, Record<string, unknown>] => {
+        org.sent.push(objectApiName);
+        return [org.rows[objectApiName][at].Id, fields];
+      }),
     ),
   );
 }
@@ -461,7 +493,11 @@ async function automaticRules(org: Org, objects: readonly string[]) {
   return template.rules;
 }
 
-async function inPlace(org: Org, objects: readonly string[]): Promise<Written> {
+async function inPlace(
+  org: Org,
+  objects: readonly string[],
+  stop: AbortSignal = never(),
+): Promise<Written> {
   const rules = await automaticRules(org, objects);
   // Each told what its field takes, as a run tells it.
   const rulesOf = (name: string): RuleOnItsField[] =>
@@ -496,14 +532,21 @@ async function inPlace(org: Org, objects: readonly string[]): Promise<Written> {
     automatic: {},
     about: 'run-1',
     log: vi.fn(),
+    halted: () => stop.aborted,
   });
   for (const name of order) {
     const around = await people.of(name, org.rows[name], () => rulesOf(name));
-    const masked = org.rows[name].map(
+    const masked = await inTurn(
+      org.rows[name],
       (row) => engine.anonymize([row], rulesOf(name), lengthsOf(org, name), around?.(row))[0],
+      () => stop.aborted,
     );
+    if (!masked) break;
     // Written over the records, where the next object finds them.
-    org.rows[name].forEach((row, at) => Object.assign(row, masked[at]));
+    org.rows[name].forEach((row, at) => {
+      org.sent.push(name);
+      Object.assign(row, masked[at]);
+    });
   }
   expect(people.notRead).toEqual([]);
   return new Map(objects.flatMap((name) => org.rows[name].map((row) => [row.Id, row])));
@@ -512,7 +555,8 @@ async function inPlace(org: Org, objects: readonly string[]): Promise<Written> {
 /** The engines, each reading the records of the org and giving what it wrote of them. */
 export const ENGINES: ReadonlyArray<{
   engine: string;
-  run: (org: Org, objects: readonly string[]) => Promise<Written>;
+  /** The records it writes; `stop` cancels it. */
+  run: (org: Org, objects: readonly string[], stop?: AbortSignal) => Promise<Written>;
   /** What it writes over a long text, which it reads for no name. */
   overALongText?: string;
 }> = [

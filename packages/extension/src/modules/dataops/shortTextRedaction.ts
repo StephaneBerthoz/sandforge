@@ -87,14 +87,14 @@ import {
   asLookedUp,
   heldPhonesIn,
   isContactPointValue,
-  isLookedForAsWritten,
+  isHeldAsWritten,
   isMadeOfNames,
   isPlaceholder,
   isSomeoneOf,
   numbersApartFrom,
   ownDigitsOf,
   phonesInALineOf,
-  phonesOf,
+  phonesHeldBy,
   phoneWrittenInALink,
   replacementOf,
   saysAWordOf,
@@ -112,6 +112,7 @@ import {
   type RedactionOptions,
 } from './textRedaction.js';
 import { apartFrom, changed, countUpTo, type Change } from './textReading.js';
+import { onceOfEach } from './readOnce.js';
 import { addressesIn, linksOf } from './webAddresses.js';
 import { withoutAccents, type WordsAsWritten } from './wordsAsWritten.js';
 import { joinedRead, withWordsCut } from './wordsCut.js';
@@ -161,21 +162,6 @@ function numberProof(
 }
 
 /**
- * What is read of a value, read once: a record's values are looked for in
- * each of its texts, the same ones.
- */
-function once<T extends boolean | WordsAsWritten>(
-  read: (value: KnownValue) => T,
-): (value: KnownValue) => T {
-  const kept = new WeakMap<KnownValue, T>();
-  return (value) => {
-    const held = kept.get(value) ?? read(value);
-    kept.set(value, held);
-    return held;
-  };
-}
-
-/**
  * Whether a value of the record is a first or a middle name, by the field it says it
  * came from, and of one word — "Jean-Pierre" is one. A value of several words
  * is looked for alone whatever its field's name says, as before 1.91.0: no
@@ -183,21 +169,24 @@ function once<T extends boolean | WordsAsWritten>(
  * `Prenom_Patronyme__c`, `FirstName_LN__c`, left the whole name to the rule
  * of a first name, which kept it in the text.
  */
-const isGivenName = once(
-  (value) =>
+const isGivenName = onceOfEach(
+  (value: KnownValue) =>
     value.field !== undefined &&
     (isFirstNameField(value.field) || isMiddleNameField(value.field)) &&
     !/\s/.test(value.original.trim()),
 );
 
+/** Whether a value is a whole address or a phone number ({@link isContactPointValue}). */
+const isAContactPoint = onceOfEach(({ original }: KnownValue) => isContactPointValue(original));
+
 /** Whether a value is a placeholder, "Unknown" ({@link isPlaceholder}). */
-const holdsPlaceholder = once(({ original }) => isPlaceholder(original));
+const holdsPlaceholder = onceOfEach(({ original }: KnownValue) => isPlaceholder(original));
 
 /** A value as its words are looked for. */
-const wordsIn = once(({ original, asWritten }) => wordsOf(original, asWritten));
+const wordsIn = onceOfEach(({ original, asWritten }: KnownValue) => wordsOf(original, asWritten));
 
 /** Whether a value is of several words, "Marie Dupont": what a link that holds it is about. */
-const isOfSeveralWords = once(({ original }) => /\S\s+\S/.test(original.trim()));
+const isOfSeveralWords = onceOfEach(({ original }: KnownValue) => /\S\s+\S/.test(original.trim()));
 
 /** The first and the last name of the record, by the fields they come from, looked for run together. */
 function ownNamesOf(known: readonly KnownValue[]): ReturnType<typeof ownTogether> {
@@ -211,7 +200,7 @@ const isAnAddress = ({ original }: KnownValue): boolean =>
   original.includes('@') && /^\s*[^\s@]+@[^\s@]+\s*$/.test(original);
 
 /** Whether a value holds the digits of a phone, eight or more. */
-const holdsANumber = once(({ original }) => phoneDigits(original).length >= 8);
+const holdsANumber = onceOfEach(({ original }: KnownValue) => phoneDigits(original).length >= 8);
 
 /** The particles of a name, in lower case: "Dean de Martinez", "Anna van der Berg". */
 const PARTICLES = 'de|del|della|des|di|du|da|das|dos|van|von|der|den|ter|ten|zu';
@@ -310,7 +299,7 @@ interface NameBeside {
  */
 function namesBeside(values: readonly KnownValue[]): NameBeside[] {
   return values
-    .filter((value) => !isContactPointValue(value.original) && !holdsPlaceholder(value))
+    .filter((value) => !isAContactPoint(value) && !holdsPlaceholder(value))
     .flatMap((value): NameBeside[] => {
       const name = value.original.trim();
       if (name === '') return [];
@@ -430,13 +419,13 @@ function provenSpans(
   const words: KnownValue[] = [];
   const givenNames: KnownValue[] = [];
   for (const value of known) {
-    for (const { key, prefix } of phonesOf(value.original)) phones.set(key, prefix);
-    if (!isLookedForAsWritten(value.original)) continue;
+    for (const { key, prefix } of phonesHeldBy(value)) phones.set(key, prefix);
+    if (!isHeldAsWritten(value)) continue;
     (isGivenName(value) ? givenNames : words).push(value);
   }
   for (const { start, end, digits } of phonesInLinks(text, links)) {
     const theirs = known.flatMap((value) =>
-      phonesOf(value.original).map(
+      phonesHeldBy(value).map(
         ({ key, prefix }) => [key, { prefix, replacement: replacementOf(value) }] as const,
       ),
     );
@@ -716,8 +705,8 @@ export function redactShortText(text: string, options: ShortTextOptions): string
     phonesIn: (line) => {
       const phones = (): Map<string, string> =>
         new Map(
-          known.flatMap(({ original }) =>
-            phonesOf(original).map(({ key, prefix }) => [key, prefix] as const),
+          known.flatMap((value) =>
+            phonesHeldBy(value).map(({ key, prefix }) => [key, prefix] as const),
           ),
         );
       return (phonesInALine ??= phonesInALineOf(phones()))(line);

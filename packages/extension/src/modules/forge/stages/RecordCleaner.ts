@@ -18,6 +18,7 @@
 import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
 import type { IdRemapper } from '../IdRemapper.js';
 import { exclusiveFieldsToDrop } from '@sandforge/shared';
+import { atOnce, forEachRecord, type RecordByRecord } from '../../../core/common/recordByRecord.js';
 import { targetDescribesNoField } from '../../../core/metadata/describesNoField.js';
 import { lookupsAtObjectsLeftOut } from '../excludedObjects.js';
 import {
@@ -558,6 +559,13 @@ const NO_CURRENCY_FIELDS: ReadonlyMap<string, number | undefined> = new Map();
  * (target-org name lookup), applied by the caller right after this stage.
  */
 export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] {
+  return atOnce(cleaningNodeRecords(input));
+}
+
+/** {@link cleanNodeRecords}, one record after the other: see `recordByRecord.ts`. */
+export function* cleaningNodeRecords(
+  input: CleanNodeRecordsInput,
+): RecordByRecord<CleanedRecord[]> {
   const {
     objectApiName,
     records,
@@ -705,7 +713,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
   };
   const targetPicklists = picklistFields ?? new Map<string, PicklistField>();
 
-  return records.map((r) => {
+  const cleanedOf = (r: Record<string, unknown>): CleanedRecord => {
     // Identify orphan FKs from the ORIGINAL record (pre-remap) so we
     // don't confuse already-remapped target IDs with unmapped sources.
     const nullifiedFks: NullifiedFk[] = [];
@@ -1129,5 +1137,8 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
       ...(userLookups.kept + userLookups.leftEmpty > 0 ? { userLookups } : {}),
       ...(drawn.length > 0 ? { contactPointsDrawn: drawn } : {}),
     };
-  });
+  };
+  const cleanedRecords: CleanedRecord[] = [];
+  yield* forEachRecord(records, (record) => cleanedRecords.push(cleanedOf(record)));
+  return cleanedRecords;
 }

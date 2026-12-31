@@ -63,6 +63,7 @@ import { isNotFound } from './ForgeMetadataDiff.js';
 import { isNeverCopied, isNeverCopiedWhenPicked } from './excludedObjects.js';
 import type { ChildRelationship } from './GraphDiscoveryService.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { lettingOthersAnswer } from '../../core/common/recordByRecord.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
 import { StandardAmounts } from '../../core/common/standardPriceAmounts.js';
@@ -207,7 +208,7 @@ import {
   unreachableFieldsOf,
 } from './stages/ContactPointNeutralizer.js';
 import {
-  cleanNodeRecords,
+  cleaningNodeRecords,
   describeTargetFieldSets,
   intersect,
   settledTargetFieldSets,
@@ -415,6 +416,7 @@ import {
   type FileToCopy,
 } from './stages/FileCopier.js';
 import {
+  type AnonymizerOfARun,
   fieldsAnonymizedOn,
   type ForgeAnonymizeRequest,
   madeUpWith,
@@ -3039,7 +3041,7 @@ interface ExecutionState {
   /** Counts the rows an order lacks when the run gives it its status: see `ShortOfRows`. */
   readonly shortOfRows: ShortOfRows;
   /** Anonymizes a node's rows before insert; `null` when the run anonymizes nothing. */
-  readonly anonymize: ((request: ForgeAnonymizeRequest) => Record<string, unknown>[]) | null;
+  readonly anonymize: AnonymizerOfARun['rows'] | null;
   /**
    * Makes the email addresses and phone numbers of every row unreachable
    * before it is written, and counts them; `null` when the run keeps them as
@@ -5646,7 +5648,7 @@ export class ForgeExecutor {
    * @param write - Upserted, the personal key a page goes by goes as read; a
    *   field the target holds unique takes a pseudonym per value (`uniquePersonalFields.ts`).
    */
-  private anonymizeRows(
+  private async anonymizeRows(
     state: ExecutionState,
     objectApiName: string,
     rows: Record<string, unknown>[],
@@ -5654,7 +5656,7 @@ export class ForgeExecutor {
     fieldInfos: FieldInfo[],
     rename: Record<string, string>,
     write: AnonymizedWrite = {},
-  ): Record<string, unknown>[] {
+  ): Promise<Record<string, unknown>[]> {
     const anonymization = state.config.anonymization;
     if (!state.anonymize || !anonymization) return rows;
     this.deps.sourcesSeen?.(objectApiName, sources);
@@ -5674,7 +5676,7 @@ export class ForgeExecutor {
     sayPeopleNotInThePlan(state, anonymization, objectApiName, selected, fieldInfos);
     const as = anonymizedAs(anonymization, objectApiName, selected, fieldInfos, rename, write);
     const names = state.names?.of(as, sources);
-    return state.anonymize({
+    const asked: ForgeAnonymizeRequest = {
       ...as,
       records: rows,
       // A mapping may put one personal field onto another the source also
@@ -5692,7 +5694,8 @@ export class ForgeExecutor {
       lostItsEnd: state.anonymizedAsWritten.cut.of(objectApiName, rename),
       ...(names ? { names } : {}),
       choiceOf: requiredChoicesOf(write, fieldInfos, sources),
-    });
+    };
+    return state.anonymize(asked, () => this.waitIfPaused());
   }
 
   /** How the run's names are read in the source, before it writes: see `NamesOfTheRun`. */
@@ -6088,7 +6091,7 @@ export class ForgeExecutor {
       readAtItsTurn: new Map(),
       statusChildrenRead: new Map(),
       shortOfRows: new ShortOfRows((id) => state.remapper.get(id), store),
-      anonymize: anonymizer?.anonymize ?? null,
+      anonymize: anonymizer?.rows ?? null,
       contactPoints,
       detectedPersonalFields: new Map<string, string[]>(),
       anonymizedAsWritten: new AnonymizedAsWritten(),
@@ -19544,7 +19547,8 @@ export class ForgeExecutor {
         anonymize: state.anonymize
           ? async (name, payload, source, fields, map, write) => {
               await state.names?.parentsOf(name, [source], fields);
-              return this.anonymizeRows(state, name, [payload], [source], fields, map, write)[0];
+              const [rows, sources] = [[payload], [source]];
+              return (await this.anonymizeRows(state, name, rows, sources, fields, map, write))[0];
             }
           : undefined,
         writtenByTheRun: (objectApiName) => state.anonymizedAsWritten.fieldsOf(objectApiName),
@@ -19753,7 +19757,7 @@ export class ForgeExecutor {
           : undefined;
       const readNotWritten = (id: string): boolean =>
         remapper.get(id) === undefined && state.idsRead.has(id);
-      const cleanedRecords = cleanNodeRecords({
+      const cleaning = cleaningNodeRecords({
         objectApiName: node.objectApiName,
         records: toWrite,
         // Or one the run may still read, by the object its id is of.
@@ -19832,6 +19836,7 @@ export class ForgeExecutor {
         ...(currencies ? { currencies } : {}),
         ...(parentCurrencies ? { parentCurrencies } : {}),
       });
+      const cleanedRecords = await lettingOthersAnswer(cleaning, () => this.waitIfPaused());
       // An email's relation goes tied to a record the target holds, or not at all.
       await leaveUntied(node.objectApiName, cleanedRecords, state, {
         query: (soql) => this.deps.queryRecords(targetOrgId, soql),
@@ -19912,7 +19917,7 @@ export class ForgeExecutor {
       const sources = cleanedRecords.map((c) => c.source);
       await state.names?.parentsOf(node.objectApiName, sources, fieldInfos);
       const given = new GivenInEmptied();
-      recordsToInsert = this.anonymizeRows(
+      recordsToInsert = await this.anonymizeRows(
         state,
         node.objectApiName,
         recordsToInsert,

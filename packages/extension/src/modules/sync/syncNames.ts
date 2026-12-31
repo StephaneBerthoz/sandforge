@@ -27,6 +27,11 @@ import {
   mayPassByTheNextRun,
   pagesAskedAgain,
 } from '../../core/common/passingFailure.js';
+import {
+  atOnce,
+  lettingOthersAnswer,
+  type RecordByRecord,
+} from '../../core/common/recordByRecord.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import {
   ABOUT_A_MESSAGE,
@@ -292,11 +297,15 @@ export class SyncNames {
   }
 
   /** Take the names of an object's rows, as the source holds them, once each. */
-  private take(
+  private take(config: SyncObjectConfig, named: Named, sources: readonly Row[]): void {
+    atOnce(this.taking(config, named, sources));
+  }
+
+  private *taking(
     config: SyncObjectConfig,
     { person, company, whole, byName }: Named,
     sources: readonly Row[],
-  ): void {
+  ): RecordByRecord<void> {
     if (!person && !company && whole.length === 0) return;
     const { fieldMappings, excludedFields } = config;
     const readFor = (source: Row, name: string): unknown =>
@@ -355,6 +364,7 @@ export class SyncNames {
           );
         } else this.names.addWhole(id, readFor(source, field), written);
       }
+      yield undefined;
     }
   }
 
@@ -473,7 +483,7 @@ export class SyncNames {
         for await (const page of pages) {
           if (stopped()) break;
           this.readAheadOf.set(objectApiName, Boolean(config.where?.trim()));
-          this.take(config, named, page);
+          await lettingOthersAnswer(this.taking(config, named, page));
           if (both) people.hold(objectApiName, page);
           else if (ofCompany !== undefined) people.holdCompanies(page);
           rows += page.length;

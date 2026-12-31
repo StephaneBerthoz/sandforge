@@ -369,12 +369,12 @@ describe('FrozenDatasetHandler — rules drafted from the org', () => {
 
   it('approves the proposed keeps with who and when, and the extraction keeps their values', async () => {
     vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
-    const real = FrozenDatasetAnonymizer.prototype.anonymize;
+    const real = FrozenDatasetAnonymizer.prototype.anonymizing;
     let frozen: FrozenDataset | undefined;
     const anonymize = vi
-      .spyOn(FrozenDatasetAnonymizer.prototype, 'anonymize')
-      .mockImplementation(function (this: FrozenDatasetAnonymizer, options) {
-        frozen = real.call(this, options);
+      .spyOn(FrozenDatasetAnonymizer.prototype, 'anonymizing')
+      .mockImplementation(function* (this: FrozenDatasetAnonymizer, options) {
+        frozen = yield* real.call(this, options);
         return frozen;
       });
     onTestFinished(() => anonymize.mockRestore());
@@ -442,12 +442,12 @@ describe('FrozenDatasetHandler — rules drafted from the org', () => {
 
   it("extracts a redacted text within its field's length as the describe gives it, the classified value and the record id it repeats taken out", async () => {
     vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
-    const real = FrozenDatasetAnonymizer.prototype.anonymize;
+    const real = FrozenDatasetAnonymizer.prototype.anonymizing;
     let frozen: FrozenDataset | undefined;
     const anonymize = vi
-      .spyOn(FrozenDatasetAnonymizer.prototype, 'anonymize')
-      .mockImplementation(function (this: FrozenDatasetAnonymizer, options) {
-        frozen = real.call(this, options);
+      .spyOn(FrozenDatasetAnonymizer.prototype, 'anonymizing')
+      .mockImplementation(function* (this: FrozenDatasetAnonymizer, options) {
+        frozen = yield* real.call(this, options);
         return frozen;
       });
     onTestFinished(() => anonymize.mockRestore());

@@ -36,6 +36,7 @@ import {
   personContactsSoql,
 } from '../../core/common/platformRecords.js';
 import { CURRENCY_FIELD } from '../../core/common/recordCurrencies.js';
+import type { TextsUnsure } from './syncAnonymization.js';
 import { columnGroups } from '../../core/common/wideRead.js';
 import { personAccountFieldOf } from '../dataops/personAccountMasking.js';
 import { notSentAsRead } from './FieldMapping.js';
@@ -471,7 +472,7 @@ export interface AccountsGivenInput {
   anonymize?: (
     rows: Record<string, unknown>[],
     sources: Record<string, unknown>[],
-  ) => ReadonlyArray<ReadonlySet<string> | undefined> | undefined;
+  ) => Promise<TextsUnsure>;
 }
 
 /**
@@ -485,10 +486,10 @@ export interface AccountsGivenInput {
  * Under a run that anonymizes, each value is the one the account's own rule
  * gives it; a field no rule of the account changes takes the contact's.
  */
-export function accountsGiven(input: AccountsGivenInput): {
+export async function accountsGiven(input: AccountsGivenInput): Promise<{
   given: PersonAccountGiven[];
   kept: number;
-} {
+}> {
   const { config, ties, rowAt, asRead, account, target, anonymize } = input;
   const taken = target.updatable ?? target.creatable;
   const left = new Set(
@@ -547,7 +548,7 @@ export function accountsGiven(input: AccountsGivenInput): {
       Object.fromEntries([...from].map(([field, name]) => [field, raw[name]])),
     );
     const masked = read.map((row) => ({ ...row }));
-    const unsure = anonymize(
+    const unsure = await anonymize(
       masked,
       given.map(({ source }) => source),
     );

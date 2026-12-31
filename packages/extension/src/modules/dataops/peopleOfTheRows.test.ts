@@ -647,3 +647,39 @@ describe('textsFirst', () => {
     expect(order()).toEqual([]);
   });
 });
+
+describe('the name of a person, taken ahead of their record', () => {
+  it('is drawn without their texts, which say nothing of it and are read once their turn comes', async () => {
+    const contact = [...PERSON('Contact'), rule('Contact', 'Description', 'redact')];
+    const cases = [caseOf(1, 'Dean Martinez called', { ContactId: DEAN })];
+    const { subjects, engine, nameOf } = peopleOf(orgOf(cases), [
+      { objectApiName: 'Case', rules: TEXT },
+      { objectApiName: 'Contact', rules: contact },
+    ]);
+    const ahead = vi.spyOn(engine, 'anonymizeAhead');
+
+    const [subject] = await subjects(readOf(cases));
+
+    const { FirstName, LastName } = nameOf(DEAN, 'Dean', 'Martinez');
+    expect(subject).toBe(`${String(FirstName)} ${String(LastName)} called`);
+    expect(ahead).toHaveBeenCalled();
+    const asked = ahead.mock.calls.flatMap(([, rules]) => rules.map((of) => of.fieldApiName));
+    expect(asked).not.toContain('Description');
+  });
+
+  it('is the one their record is written with where their first name is read as a text', async () => {
+    const contact = [rule('Contact', 'FirstName', 'redact'), rule('Contact', 'LastName', 'fake')];
+    const cases = [caseOf(1, 'Dean Martinez called', { ContactId: DEAN })];
+    const { subjects, engine } = peopleOf(orgOf(cases), [
+      { objectApiName: 'Case', rules: TEXT },
+      { objectApiName: 'Contact', rules: contact },
+    ]);
+    const [subject] = await subjects(readOf(cases));
+    const [record] = engine.anonymize(
+      [{ Id: DEAN, FirstName: 'Dean', LastName: 'Martinez' }],
+      contact,
+    );
+    expect(record!['LastName']).not.toBe('Martinez');
+    expect(subject).toBe(`${String(record!['FirstName'])} ${String(record!['LastName'])} called`);
+  });
+});

@@ -52,6 +52,7 @@ import { isAuthError } from '../../core/common/isAuthError.js';
 import { isNetworkError } from '../../core/common/isNetworkError.js';
 import { refusedOnTheWayOf } from '../../core/common/orgNotReached.js';
 import { TimeoutError } from '../../core/engine/TimeoutManager.js';
+import { yieldToEventLoop } from '../../core/common/recordByRecord.js';
 import { logger } from '../../logger.js';
 import {
   DiscoveryCancelled,
@@ -59,7 +60,6 @@ import {
   MB_PER_RECORD,
   SECONDS_PER_RECORD,
   untilCancelled,
-  yieldToEventLoop,
   type DiscoveryOptions,
   type DiscoveryProgressEvent,
   type GraphDiscoveryDeps,

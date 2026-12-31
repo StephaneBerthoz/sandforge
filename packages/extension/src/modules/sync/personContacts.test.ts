@@ -291,8 +291,8 @@ describe('accountsGiven', () => {
       ...over,
     });
 
-  it('gives an account it created what its write did not carry, by the account’s names', () => {
-    const { given: rows, kept } = given(ada({ Notes__c: null, Unknown__c: 'x' }));
+  it('gives an account it created what its write did not carry, by the account’s names', async () => {
+    const { given: rows, kept } = await given(ada({ Notes__c: null, Unknown__c: 'x' }));
 
     expect(kept).toBe(0);
     expect(rows.map(({ record }) => record)).toEqual([
@@ -305,11 +305,11 @@ describe('accountsGiven', () => {
     });
   });
 
-  it('writes over no account an insert found in the target, and over one an update did, empty fields too', () => {
+  it('writes over no account an insert found in the target, and over one an update did, empty fields too', async () => {
     const found = [tie({ written: undefined })];
-    expect(given(ada(), { ties: found })).toEqual({ given: [], kept: 1 });
+    expect(await given(ada(), { ties: found })).toEqual({ given: [], kept: 1 });
 
-    const { given: rows } = given(ada({ Notes__c: null }), {
+    const { given: rows } = await given(ada({ Notes__c: null }), {
       ties: found,
       config: objectConfig('Contact', { operation: 'update' }),
     });
@@ -382,42 +382,42 @@ describe('accountsGiven', () => {
     expect(none('a2')).toBe(false);
   });
 
-  it('gives none the configuration leaves out of the account, maps elsewhere or matches it on', () => {
+  it('gives none the configuration leaves out of the account, maps elsewhere or matches it on', async () => {
     const account = objectConfig('Account', {
       operation: 'upsert',
       externalIdField: 'Key__pc',
       excludedFields: ['Level__pc'],
     });
 
-    expect(given(ada(), { account }).given).toEqual([]);
+    expect((await given(ada(), { account })).given).toEqual([]);
   });
 
-  it('gives an amount with the currency it is in, and never a currency by itself', () => {
+  it('gives an amount with the currency it is in, and never a currency by itself', async () => {
     const priced = {
       creatable: new Set(['Budget__pc', 'CurrencyIsoCode']),
       updatable: new Set(['Budget__pc', 'CurrencyIsoCode']),
     };
     const row = { Id: ADA_CONTACT, AccountId: ADA, CurrencyIsoCode: 'EUR' };
 
-    expect(given({ ...row, Budget__c: 12 }, { target: priced }).given[0].record).toEqual({
+    expect((await given({ ...row, Budget__c: 12 }, { target: priced })).given[0].record).toEqual({
       Id: 'a1',
       Budget__pc: 12,
       CurrencyIsoCode: 'EUR',
     });
-    expect(given(row, { target: priced }).given).toEqual([]);
+    expect((await given(row, { target: priced })).given).toEqual([]);
   });
 
-  it('writes what the account’s rule makes of a value, drops a text that may name someone, and keeps the contact’s own rule', () => {
+  it('writes what the account’s rule makes of a value, drops a text that may name someone, and keeps the contact’s own rule', async () => {
     const read = ada({ Notes__c: 'Ada called', Mentor__c: null });
     const sent = { ...read, Key__c: 'set by a rule' };
 
-    const { given: rows } = given(read, {
+    const { given: rows } = await given(read, {
       config: objectConfig('Contact', {
         transformRules: [{ field: 'Key__c', type: 'constant', config: {} }] as never,
       }),
       rowAt: () => ({ source: read, record: sent }),
       asRead: () => read,
-      anonymize: (accounts) => {
+      anonymize: async (accounts) => {
         for (const one of accounts) {
           if ('Level__pc' in one) one.Level__pc = 'masked';
           if ('Key__pc' in one) one.Key__pc = 'masked';

@@ -85,6 +85,7 @@ import {
   type OrgQueue,
 } from '../../../core/common/sameOwners.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
+import { forEachRecord, lettingOthersAnswer } from '../../../core/common/recordByRecord.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../../core/common/soqlValidator.js';
 import { qualifiedRecordTypeName } from '../../../core/metadata/recordTypeNames.js';
 import { PIIDetector } from '../../../core/precheck/PIIDetector.js';
@@ -93,7 +94,7 @@ import { hiddenNamesAmong } from '../../dataops/hiddenNames.js';
 import { KeysHolding } from '../../dataops/keysHolding.js';
 import { TextsCutShort } from '../../dataops/textsCut.js';
 import type { FieldInfo } from '../../forge/ForgeExecutor.js';
-import { ForgeAnonymizer } from '../../forge/ForgeAnonymizer.js';
+import { ForgeAnonymizer, type ForgeAnonymizeRequest } from '../../forge/ForgeAnonymizer.js';
 import { numberRoomOf } from '../../forge/describeBounds.js';
 import { isNotFound } from '../../forge/ForgeMetadataDiff.js';
 import { ContactPointNeutralizer } from '../../forge/stages/ContactPointNeutralizer.js';
@@ -123,7 +124,7 @@ import {
 } from './replayClassification.js';
 import { KeysAsHeld } from './replayKeysAsHeld.js';
 import { replayMaskingOf, type ReplayMasking } from './replayMasking.js';
-import { replayNamesOf, type ReplayNamed } from './replayNames.js';
+import { replayNaming, type ReplayNamed } from './replayNames.js';
 import { peopleOfAReplay, type ReplayPeople } from './replayPeople.js';
 import {
   holdsFileContent,
@@ -903,6 +904,8 @@ export interface ReplayConversionInput extends ReplaySource {
   identityKeys?: Readonly<Record<string, readonly string[]>>;
   /** The key the contact points and the masked values are drawn with; random unless a test names one. */
   salt?: string;
+  /** Asked between two records it masks: throws where the replay was cancelled. */
+  between?: () => void;
 }
 
 /** A record on its way, before what its lookups name is known to go. */
@@ -1483,7 +1486,10 @@ export async function checkpointToDataset(
     keysHeld.note(objectApiName, list);
     if (choices.contactPoints === 'neutralized') {
       const neutralize = neutralizer.forObject(objectApiName, infos);
-      if (neutralize) for (const record of list) neutralize(record.fields);
+      if (neutralize) {
+        const each = ({ fields }: { fields: Record<string, unknown> }): void => neutralize(fields);
+        await lettingOthersAnswer(forEachRecord(list, each), input.between);
+      }
     }
     if (anonymizer === undefined || detector === undefined) continue;
     const hiddenIn = (shown: readonly string[]): string[] =>
@@ -1536,12 +1542,13 @@ export async function checkpointToDataset(
   }
   const namesOf =
     anonymizer && mode === 'everything'
-      ? replayNamesOf(anonymizer, toMask, input.people)
+      ? await lettingOthersAnswer(replayNaming(anonymizer, toMask, input.people), input.between)
       : undefined;
   for (const object of toMask) {
     const { objectApiName, fields, records: asRead, list, redact, texts, keys } = object;
     const names = namesOf?.(object);
-    const anonymized = anonymizer?.anonymize({
+    if (!anonymizer) continue;
+    const request: ForgeAnonymizeRequest = {
       objectApiName,
       records: list.map((record) => record.fields),
       asRead: (row, field) => [asRead[row]?.fields[field]],
@@ -1560,9 +1567,10 @@ export async function checkpointToDataset(
           .get(objectApiName)
           ?.fields.find((field) => field.name === name)
           ?.picklistValues?.find(({ active }) => active)?.value,
-    });
+    };
+    const anonymized = await lettingOthersAnswer(anonymizer.anonymizing(request), input.between);
     list.forEach((record, index) => {
-      record.fields = anonymized?.[index] ?? record.fields;
+      record.fields = anonymized[index] ?? record.fields;
     });
   }
 
@@ -1688,6 +1696,7 @@ export type ReplayConvertInput = ReplaySource &
     targetName: string;
     identityKeys?: ReplayConversionInput['identityKeys'];
     salt?: string;
+    between?: ReplayConversionInput['between'];
   };
 
 /** The survey, the other org's reads and the conversion, one after the other. */
@@ -1714,6 +1723,7 @@ export async function convertCheckpoint(
     ...(people ? { people } : {}),
     ...(input.identityKeys !== undefined ? { identityKeys: input.identityKeys } : {}),
     ...(input.salt !== undefined ? { salt: input.salt } : {}),
+    ...(input.between ? { between: input.between } : {}),
   });
   const requests = target.requests + (people?.requests ?? 0);
   return { ...converted, target: { ...target, requests }, survey };

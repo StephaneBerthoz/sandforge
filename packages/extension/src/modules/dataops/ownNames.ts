@@ -15,8 +15,15 @@
 
 import { namesSomeoneWhole } from './everyPersonalField.js';
 import { isFirstNameField, isLastNameField } from './firstNameFields.js';
+import { onceOfEach } from './readOnce.js';
 import { RunNames, type NamesOfARun } from './runNames.js';
-import { asRedactReadIt, namesReadIn, type KnownValue, type NamesAround } from './textRedaction.js';
+import {
+  asRedactReadIt,
+  namesReadIn,
+  type KnownValue,
+  type NameFound,
+  type NamesAround,
+} from './textRedaction.js';
 
 /** The id the record stands under, of the length of one: whom its texts are about. */
 const ITS_ID = 'the-own-record!';
@@ -38,8 +45,11 @@ export function ownNamesOf(values: readonly KnownValue[]): NamesAround | undefin
   return names.empty ? undefined : names.around({ Id: ITS_ID });
 }
 
-/** The names a record's values hold, as those of a run are, under {@link ITS_ID}. */
-function namesHeldBy(values: readonly KnownValue[]): RunNames {
+/**
+ * The names a record's values hold, as those of a run are, under {@link ITS_ID}:
+ * read once for all the texts of the record, which are given one same list.
+ */
+const namesHeldBy = onceOfEach((values: readonly KnownValue[]): RunNames => {
   const names = new RunNames();
   const lasts = values.filter(isLast);
   for (const first of lasts.length > 0 ? values.filter(isFirst) : []) {
@@ -54,7 +64,13 @@ function namesHeldBy(values: readonly KnownValue[]): RunNames {
     names.addWhole(ITS_ID, original, () => masked);
   }
   return names;
-}
+});
+
+/** Its first and last names, and each name one field holds whole in a list of its own. */
+const namesAmong = onceOfEach((values: readonly KnownValue[]) => ({
+  parts: values.filter((value) => isFirst(value) || isLast(value)),
+  wholes: values.filter(isWhole).map((value) => [value]),
+}));
 
 /** What a text is read for where the run holds the name of no one: companies alone. */
 type CompaniesAlone = NamesAround & { withoutItsOwn: true };
@@ -98,20 +114,20 @@ export function ownNamesLeftIn<V extends KnownValue>(
 ): V[] {
   const rest = asRedactReadIt(text, values, values, encoded);
   const whole = asRedactReadIt(text, values, [], encoded);
-  const areLeft = (some: readonly V[]): boolean => {
+  const areLeft = (some: readonly KnownValue[]): boolean => {
     const names = ownNamesOf(some);
     if (!names) return false;
-    const isIn = (read: string, isAlone: boolean): boolean =>
-      namesReadIn(read, names, encoded).some(
-        ({ alone, last, beside }) => !alone && !beside && (last !== undefined) === isAlone,
-      );
+    const found = namesReadIn(rest, names, encoded);
+    const isIn = (read: readonly NameFound[], isAlone: boolean): boolean =>
+      read.some(({ alone, last, beside }) => !alone && !beside && (last !== undefined) === isAlone);
     // A last name alone is one by what stands beside it: "Mme Ashfield long
     // call" says no Mme Long once the name it was given is out of it.
-    return isIn(rest, false) || (isIn(rest, true) && isIn(whole, true));
+    return (
+      isIn(found, false) || (isIn(found, true) && isIn(namesReadIn(whole, names, encoded), true))
+    );
   };
-  const parts = values.filter((value) => isFirst(value) || isLast(value));
-  return [
-    ...(areLeft(parts) ? parts : []),
-    ...values.filter((value) => isWhole(value) && areLeft([value])),
-  ];
+  const { parts, wholes } = namesAmong(values);
+  const left = (some: readonly KnownValue[]): V[] =>
+    areLeft(some) ? values.filter((value) => some.includes(value)) : [];
+  return [...left(parts), ...wholes.flatMap(left)];
 }

@@ -3720,12 +3720,12 @@ describe('FrozenDatasetHandler', () => {
 
     it('records in the manifest the encrypted fields it did not keep, read masked, and holds none of their masks', async () => {
       vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
-      const real = FrozenDatasetAnonymizer.prototype.anonymize;
+      const real = FrozenDatasetAnonymizer.prototype.anonymizing;
       let frozen: FrozenDataset | undefined;
       const anonymize = vi
-        .spyOn(FrozenDatasetAnonymizer.prototype, 'anonymize')
-        .mockImplementation(function (this: FrozenDatasetAnonymizer, options) {
-          frozen = real.call(this, options);
+        .spyOn(FrozenDatasetAnonymizer.prototype, 'anonymizing')
+        .mockImplementation(function* (this: FrozenDatasetAnonymizer, options) {
+          frozen = yield* real.call(this, options);
           return frozen;
         });
       onTestFinished(() => anonymize.mockRestore());
@@ -4121,12 +4121,12 @@ describe('FrozenDatasetHandler', () => {
 
     it("keeps a restricted picklist's value with no rule, says so, and no longer asks a value for it", async () => {
       vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
-      const real = FrozenDatasetAnonymizer.prototype.anonymize;
+      const real = FrozenDatasetAnonymizer.prototype.anonymizing;
       let frozen: FrozenDataset | undefined;
       const anonymize = vi
-        .spyOn(FrozenDatasetAnonymizer.prototype, 'anonymize')
-        .mockImplementation(function (this: FrozenDatasetAnonymizer, options) {
-          frozen = real.call(this, options);
+        .spyOn(FrozenDatasetAnonymizer.prototype, 'anonymizing')
+        .mockImplementation(function* (this: FrozenDatasetAnonymizer, options) {
+          frozen = yield* real.call(this, options);
           return frozen;
         });
       onTestFinished(() => anonymize.mockRestore());
@@ -4157,12 +4157,12 @@ describe('FrozenDatasetHandler', () => {
       // manifest and the command line said it, and clearing one meant
       // editing the rules file by hand.
       vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
-      const real = FrozenDatasetAnonymizer.prototype.anonymize;
+      const real = FrozenDatasetAnonymizer.prototype.anonymizing;
       let frozen: FrozenDataset | undefined;
       const anonymize = vi
-        .spyOn(FrozenDatasetAnonymizer.prototype, 'anonymize')
-        .mockImplementation(function (this: FrozenDatasetAnonymizer, options) {
-          frozen = real.call(this, options);
+        .spyOn(FrozenDatasetAnonymizer.prototype, 'anonymizing')
+        .mockImplementation(function* (this: FrozenDatasetAnonymizer, options) {
+          frozen = yield* real.call(this, options);
           return frozen;
         });
       onTestFinished(() => anonymize.mockRestore());

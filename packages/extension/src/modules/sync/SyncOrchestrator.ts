@@ -277,6 +277,7 @@ import {
   syncAnonymizes,
   syncMatchedOn,
   type SyncAnonymizationDeps,
+  type TextsUnsure,
 } from './syncAnonymization.js';
 import { NamesAwaited } from './namesAwaited.js';
 import { settleTextsOwed, textsOwedAfter } from './textsOwed.js';
@@ -290,6 +291,7 @@ import {
   type CurrencyChange,
   type RunCurrencies,
 } from '../../core/common/recordCurrencies.js';
+import { lettingOthersAnswer } from '../../core/common/recordByRecord.js';
 import { currencyOfNewRelations } from '../../core/common/relationCurrency.js';
 import {
   anonymizedWithOf,
@@ -7350,10 +7352,14 @@ export class SyncOrchestrator {
                       objectConfig.fieldMappings,
                       objectConfig.excludedFields,
                     ),
-                  anonymize: (rows, of) => {
+                  // A cancel is read once they are, by what gives them.
+                  anonymize: async (rows, of) => {
                     const account = run.account ?? accountUpdateOf(objectConfig);
+                    const key = syncMatchedOn(account);
                     const by = run.anonymizer;
-                    return by?.anonymize(account, target, syncMatchedOn(account), rows, of);
+                    return (
+                      by && lettingOthersAnswer(by.anonymizing(account, target, key, rows, of))
+                    );
                   },
                 }
               : {}),
@@ -7723,6 +7729,27 @@ export class SyncOrchestrator {
   }
 
   /**
+   * Anonymize an object's rows in place, the process given back between two of
+   * them: a pause holds it there, and a cancel ends the run before it writes
+   * any of them.
+   */
+  private anonymizeRows(
+    by: SyncRunAnonymizer,
+    objectConfig: SyncObjectConfig,
+    target: TargetWriteFields | null,
+    rows: Record<string, unknown>[],
+    sources: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  ): Promise<TextsUnsure> {
+    return lettingOthersAnswer(
+      by.anonymizing(objectConfig, target, syncMatchedOn(objectConfig), rows, sources),
+      async () => {
+        await this.deps.pauseGate?.whilePaused(this.deps.signal);
+        if (this.deps.signal?.aborted) throw new WriteCancelledError(objectConfig.objectApiName);
+      },
+    );
+  }
+
+  /**
    * Read one object and make its records what the write is handed: the rows
    * left to the platform set aside, mapped, transformed, with their add-ons,
    * and on a bidirectional run of an upsert or an update every conflict with
@@ -7862,13 +7889,7 @@ export class SyncOrchestrator {
         : null;
       await anonymizer.namesFor(objectConfig, target, mapped, sourceRecords);
       const emptied = emptiedSince(mapped, target?.requiredLists?.keys() ?? []);
-      unsure = anonymizer.anonymize(
-        objectConfig,
-        target,
-        syncMatchedOn(objectConfig),
-        mapped,
-        sourceRecords,
-      );
+      unsure = await this.anonymizeRows(anonymizer, objectConfig, target, mapped, sourceRecords);
       given = await fillEmptiedLists({
         objectApiName: objectConfig.objectApiName,
         rows: mapped,

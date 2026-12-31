@@ -127,6 +127,7 @@ import {
   type Piece,
   type Reading,
 } from './textReading.js';
+import { onceOfEach } from './readOnce.js';
 import { addressesIn, linksOf } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 import { isWithinAWord, joinedRead, mayBeCut, withWordsCut } from './wordsCut.js';
@@ -685,6 +686,8 @@ interface Known {
   forms: OtherForms;
   /** Whose the addresses and the numbers are ({@link RedactionOptions.isTheirs}). */
   isTheirs: ((written: string) => boolean) | undefined;
+  /** What each part read so far becomes, by all its reading depends on ({@link readOnce}). */
+  read: Map<string, readonly Change[]>;
 }
 
 /** What a text may write a name or an address by, besides its letters: what it cannot is not looked for in it. */
@@ -845,7 +848,7 @@ function sharingTheirStart(piece: string): string[] {
  */
 export function phonesOf(value: string): PhoneParts[] {
   const trimmed = plainDigits(value).trim();
-  if (trimmed.length > PHONE_VALUE_LENGTH) return [];
+  if (trimmed.length > PHONE_VALUE_LENGTH || digitsOf(trimmed).length < 8) return [];
   const pieces = withPlainSeparators(trimmed).replace(EXTENSIONS, '').split(LISTED);
   const numbers: string[] = [];
   for (const piece of pieces) {
@@ -983,11 +986,28 @@ export function saysAWordOf({ field }: KnownValue): SaysAWord | undefined {
   return isLastNameField(field) ? saysTheirWord : undefined;
 }
 
+/** What is told of a value of the record, once for all its texts: a placeholder, the phones it holds, its words. */
+const isUnknown = onceOfEach(({ original }: KnownValue) => isPlaceholder(original.trim()));
+export const phonesHeldBy = onceOfEach(({ original }: KnownValue) => phonesOf(original.trim()));
+export const isHeldAsWritten = onceOfEach(({ original }: KnownValue) =>
+  isLookedForAsWritten(original.trim()),
+);
+const wordsHeldBy = onceOfEach((value: KnownValue) =>
+  isHeldAsWritten(value) ? wordsOf(value.original.trim(), value.asWritten) : undefined,
+);
+const wordsOfItsName = onceOfEach(({ original, asWritten }: KnownValue) =>
+  wordsOf(original.trim(), asWritten),
+);
+/** The same, whatever its capitals: a verification looks for it so. */
+const wordsLeftOf = onceOfEach((value: KnownValue) =>
+  value.asWritten && wordsHeldBy(value) ? wordsOf(value.original.trim()) : wordsHeldBy(value),
+);
+
 /** Whether a value names someone in a field of a kind, and is no placeholder. */
 const isOfAField =
   (isIts: (field: string) => boolean) =>
-  ({ field, original }: KnownValue): boolean =>
-    field !== undefined && isIts(field) && !isPlaceholder(original);
+  (value: KnownValue): boolean =>
+    value.field !== undefined && isIts(value.field) && !isUnknown(value);
 
 const NOTHING = (): string => '';
 
@@ -1012,6 +1032,7 @@ function knownOf({
         )
       : [],
     forms: formsOf('', new Map(), false),
+    read: new Map(),
     emails: new Map(),
     phones: new Map(),
     words: [],
@@ -1030,20 +1051,18 @@ function knownOf({
   };
   for (const value of names ? [...own, ...names.companies] : own) {
     const original = value.original.trim();
-    if (original.length < 2 || original === value.masked || isPlaceholder(original)) continue;
+    if (original.length < 2 || original === value.masked || isUnknown(value)) continue;
     const replacement =
       nameOfTheirRecord(value.field, original, names, encoded) ?? replacementOf(value);
     if (EMAIL_VALUE.test(original)) {
       known.emails.set(original.toLowerCase(), replacement);
       continue;
     }
-    for (const { key, prefix } of phonesOf(original)) {
+    for (const { key, prefix } of phonesHeldBy(value)) {
       known.phones.set(key, { prefix, replacement });
     }
-    if (isLookedForAsWritten(original)) {
-      const words = wordsOf(original, value.asWritten);
-      known.words.push({ words, replacement, saysAWord: saysAWordOf(value) });
-    }
+    const words = wordsHeldBy(value);
+    if (words) known.words.push({ words, replacement, saysAWord: saysAWordOf(value) });
   }
   return known;
 }
@@ -1055,11 +1074,8 @@ function knownOf({
  *
  * @param encoded - Whether it is read as {@link RedactionOptions.encoded} says.
  */
-export function namesCompany(
-  written: string,
-  { original, short, asWritten }: KnownValue,
-  encoded = false,
-): boolean {
+export function namesCompany(written: string, company: KnownValue, encoded = false): boolean {
+  const { original, short } = company;
   const whole = original.trim();
   // "<b>Quorvath</b> Reliures", "Quor<wbr>vath": as redact reads it, over the tags and the cuts of its words.
   const readings = encoded
@@ -1069,7 +1085,10 @@ export function namesCompany(
     const apart = linksAndAddressesOf(text, encoded);
     const stands = (at: number): boolean => !apart.some(([start, end]) => at >= start && at < end);
     if (whole.length >= 3 && !isPlaceholder(whole)) {
-      for (const { index } of wordsOf(whole, asWritten).in(text)) if (stands(index)) return true;
+      const words = wordsOfItsName(company);
+      if (words.mayStandIn(withoutAccents(text))) {
+        for (const { index } of words.in(text)) if (stands(index)) return true;
+      }
     }
     return short !== undefined && shortNamesIn(text, short, encoded).some(([at]) => stands(at));
   });
@@ -1435,11 +1454,12 @@ export function numbersApartFrom(text: string, { held, ibans, cards }: Surer): N
  * Whether a text holds one value of the record where redact would find it.
  *
  * @param text - Its spaces and hyphens written as such ({@link withPlainSeparators}).
+ * @param plain - The same through {@link withoutAccents}.
  * @param encoded - Whether it is read as {@link RedactionOptions.encoded} says.
  */
-function holdsValue(text: string, value: KnownValue, encoded: boolean): boolean {
+function holdsValue(text: string, plain: string, value: KnownValue, encoded: boolean): boolean {
   const original = value.original.trim();
-  if (original.length < 2 || original === value.masked || isPlaceholder(original)) return false;
+  if (original.length < 2 || original === value.masked || isUnknown(value)) return false;
   if (EMAIL_VALUE.test(original)) {
     const address = original.toLowerCase();
     return (
@@ -1450,11 +1470,12 @@ function holdsValue(text: string, value: KnownValue, encoded: boolean): boolean 
         ))
     );
   }
-  const phones = new Map(phonesOf(original).map(({ key, prefix }) => [key, prefix]));
+  const phones = new Map(phonesHeldBy(value).map(({ key, prefix }) => [key, prefix]));
   if (heldPhonesIn(text, phones).length > 0) return true;
-  if (!isLookedForAsWritten(original)) return false;
+  const words = wordsLeftOf(value);
+  if (!words?.mayStandIn(plain)) return false;
   const saysAWord = saysAWordOf(value);
-  for (const { index, found } of wordsOf(original).in(text)) {
+  for (const { index, found } of words.in(text)) {
     if (!saysAWord?.(text, index, index + found.length)) return true;
   }
   return false;
@@ -1476,14 +1497,15 @@ export function knownValuesLeftIn<V extends KnownValue>(
   values: readonly V[],
   encoded = false,
 ): V[] {
-  const plain = withoutPseudonyms(text, values, encoded);
   const readings = [
-    plain,
+    withoutPseudonyms(text, values, encoded),
     ...(encoded && text.includes('<')
       ? linesReadIn(withoutWritten(text, values, encoded), true).map(asLookedUp)
       : []),
-  ];
-  return values.filter((value) => readings.some((read) => holdsValue(read, value, encoded)));
+  ].map((read) => ({ read, plain: withoutAccents(read) }));
+  return values.filter((value) =>
+    readings.some(({ read, plain }) => holdsValue(read, plain, value, encoded)),
+  );
 }
 
 /**
@@ -1671,6 +1693,40 @@ function changesInPlain(
   digest: (input: string) => string,
 ): readonly Change[] {
   if (written.trim() === '') return [];
+  return readOnce(written, known, () => readInPlain(written, known, digest));
+}
+
+/**
+ * What a part of a text becomes, read once for the same words in the same
+ * place: the tags of an email say "MsoNormal" and one style hundreds of times,
+ * and a text that names someone is read again for their first name alone, which
+ * changes nothing in what comes after the last one it named. All a reading
+ * depends on besides is the same for the whole of a text.
+ */
+function readOnce(
+  written: string,
+  { named, ahead, behind, before, forms: { cut, disguised, login }, read }: Known,
+  reading: () => readonly Change[],
+  kind: 'part' | 'tag' = 'part',
+): readonly Change[] {
+  // What names a number is asked of a part that may hold one: `=?` opens a word an email encodes.
+  const label = kind === 'part' && /\p{N}|=\?/u.test(written) ? before() : '';
+  // Whom the text named before it: the list only grows.
+  const around = [ahead.length, behind.length, label.length];
+  const place = [kind, named.length, cut, disguised, login, ...around].join();
+  const key = `${place}:${ahead}${behind}${label}${written}`;
+  const held = read.get(key);
+  if (held) return held;
+  const changes = reading();
+  read.set(key, changes);
+  return changes;
+}
+
+function readInPlain(
+  written: string,
+  known: Known,
+  digest: (input: string) => string,
+): readonly Change[] {
   const { decoded, text, back } = readable(written, known.encoded);
   const changes = changesIn(text, decoded, known, digest);
   const joined = known.forms.cut ? joinedRead(decoded) : undefined;
@@ -2132,6 +2188,15 @@ function changesInTag(
     known.forms = forms;
     return shifted(changes, at);
   }
+  if (!tag.includes('=')) return [];
+  return readOnce(tag, known, () => readInAttributes(tag, known, digest), 'tag');
+}
+
+function readInAttributes(
+  tag: string,
+  known: Known,
+  digest: (input: string) => string,
+): readonly Change[] {
   const values = known.encoded ? ANY_ATTRIBUTE_VALUE : ATTRIBUTE_VALUE;
   return [...tag.matchAll(values)].flatMap(
     ({ 1: equals, 2: doubleQuoted, 3: singleQuoted, 4: bare, index }) => {

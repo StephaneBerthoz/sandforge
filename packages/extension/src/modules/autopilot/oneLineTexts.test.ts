@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiName, AutopilotAnonymizationRule } from '@sandforge/shared';
+import { atOnce } from '../../core/common/recordByRecord.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
@@ -101,7 +102,8 @@ function runOver({ objects, rows, fields = FIELDS, parentIds = new Map(), counts
   /** The rows of an object as the run writes them. */
   const written = async (texts: OneLineTexts, objectApiName: string): Promise<Row[]> => {
     const page = (rows[objectApiName] ?? []).map((row) => ({ ...row }));
-    const redact = await texts.take(objectApiName, page);
+    const redacting = await texts.take(objectApiName, page);
+    const redact = (): void => atOnce(redacting());
     run.anonymizer.anonymize(page, rules, objectApiName as ApiName);
     redact();
     return page;

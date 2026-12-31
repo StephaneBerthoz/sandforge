@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import { cpuCostOf } from '../../test/cpuTime.js';
 import type { DescribedField, DescribedObject } from './DataQualityScanner.js';
 import {
   detectPersonalData,
+  detectPersonalDataIn,
   erasureMethodOf,
   isFilledValue,
   planErasure,
@@ -73,6 +75,24 @@ describe('personal data fields', () => {
       detectedBy: 'content',
       pattern: 'email_content',
     });
+  });
+
+  it('names the same with the process given back between two records', async () => {
+    const page = '<p class="MsoNormal">The parcel left the <b>warehouse</b> on time.</p>'.repeat(
+      400,
+    );
+    const records = Array.from({ length: 200 }, (_, at) => ({
+      Id: `003${String(at + 1).padStart(12, '0')}AAA`,
+      Notes__c: `${page}wrote from someone${at}@example.com`,
+    }));
+    const asked = [new PIIDetector(), 'Contact', contact.fields, records] as const;
+
+    const { result, worked, longest } = await cpuCostOf(() => detectPersonalDataIn(...asked));
+
+    expect(result).toEqual(detectPersonalData(...asked));
+    expect(result.map((d) => d.field.name)).toContain('Notes__c');
+    // Read in one go, all of it but the reading of the names.
+    expect(longest).toBeLessThan(worked / 2);
   });
 
   it('looks for an address in email fields and a number in phone fields, by their type', () => {

@@ -33,6 +33,7 @@ import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import { asATextNames, shortNameOf } from './companyShortNames.js';
 import { everythingKindOf, READ_ALONE } from './everyPersonalField.js';
 import { RECORD_NOT_VISIBLE } from './parentsOfTexts.js';
+import { onceOfEachName } from './readOnce.js';
 import {
   AccountsOfRecords,
   lookupsAtCompanies,
@@ -67,8 +68,10 @@ export function readsOfCompanies(
 }
 
 /** Whether a field names the company of its record in full words: a lead's, the one a web case gives. */
-export const namesItsCompany = (fieldName: string): boolean =>
-  everythingKindOf('', { name: fieldName, type: 'string' }, READ_ALONE) === 'company_name';
+export const namesItsCompany = onceOfEachName(
+  (fieldName) =>
+    everythingKindOf('', { name: fieldName, type: 'string' }, READ_ALONE) === 'company_name',
+);
 
 /**
  * What the texts of a record are read for, with the company one of its own

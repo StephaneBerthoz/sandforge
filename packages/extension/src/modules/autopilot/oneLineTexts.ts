@@ -36,6 +36,7 @@ import type {
 } from '@sandforge/shared';
 
 import type { SoqlQuery } from '../../core/common/platformRecords.js';
+import { forEachRecord, type RecordByRecord } from '../../core/common/recordByRecord.js';
 import {
   everythingEmpties,
   everythingKindOf,
@@ -427,8 +428,12 @@ export class OneLineTexts {
    * @returns What redacts their texts of one line, called once the run has
    *   written over everything else: a text is given what the record ends with.
    */
-  async take(objectApiName: string, rows: Record<string, unknown>[]): Promise<() => void> {
-    if (rows.length === 0) return () => {};
+  async take(
+    objectApiName: string,
+    rows: Record<string, unknown>[],
+  ): Promise<() => RecordByRecord<void>> {
+    const nothing = (): RecordByRecord<void> => forEachRecord([], () => {});
+    if (rows.length === 0) return nothing;
     const { as, texts, keys, asTexts, empties } = await this.objectOf(objectApiName);
     const sources = rows.map((row) => ({ ...row }));
     const around = this.names.of(as, sources);
@@ -439,13 +444,13 @@ export class OneLineTexts {
       ({ nameOfAddress, method, unique }) =>
         nameOfAddress !== undefined && method === 'fake' && unique !== true,
     );
-    if (texts.length + keys.length + senders.length === 0) return () => {};
+    if (texts.length + keys.length + senders.length === 0) return nothing;
     const keysRead = this.read.keys.of(objectApiName, keys);
     const lostItsEnd = this.read.cut.of(objectApiName);
     const digest = (input: string): string =>
       createHmac('sha256', this.key).update(input).digest('hex');
-    return () => {
-      rows.forEach((written, at) => {
+    return () =>
+      forEachRecord(rows, (written, at) => {
         const original = sources[at];
         // Whoever wrote in takes the name of the record the run copies of them.
         for (const { fieldApiName: name, fieldLength } of senders) {
@@ -471,7 +476,6 @@ export class OneLineTexts {
         redactShortTexts(texts, written, written, { ...known, lostItsEnd });
         readKeys(keysRead, written, known);
       });
-    };
   }
 
   /**

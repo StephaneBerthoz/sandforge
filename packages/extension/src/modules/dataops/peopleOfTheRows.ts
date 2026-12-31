@@ -38,6 +38,7 @@
 import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { lettingOthersAnswer, type RecordByRecord } from '../../core/common/recordByRecord.js';
 import { askedAgain, mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import type { PagedReads } from '../../core/common/soqlQueryHelper.js';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
@@ -122,6 +123,16 @@ interface People extends MaskedObject {
   /** Whether they are named by the `Name` of their record, on an object an admin added. */
   byTheirName?: true;
 }
+
+/**
+ * The rules a person's record is masked by, but those of its texts, which say
+ * nothing of its name: a contact of fourteen texts had each redacted once more
+ * for its name alone, 18 seconds for 1,500 of them before the first was masked.
+ */
+const overTheName = (people: People, row: Row): RuleOnItsField[] =>
+  people
+    .rulesOf(row)
+    .filter(({ fieldApiName, method }) => method !== 'redact' || fieldApiName === 'FirstName');
 
 /** Whether rules mask the last name of a record, by which its person is named with their first name or without. */
 function masksAPerson(fields: ReadonlyArray<{ field: string; redacts: boolean }>): boolean {
@@ -356,7 +367,7 @@ export class PeopleOfTheRows {
     /** A row, with whom and what it points at. */
     const withLookups = (row: Row): Row => ({ ...lookups.get(idKey(String(row['Id']))), ...row });
     try {
-      if (own) this.take(own, await this.withFirstNames(own, rows));
+      if (own) await this.take(own, await this.withFirstNames(own, rows));
       const atPeople = (await this.lookupsAt(objectApiName, people)).map(({ field }) => field);
       const atCompanies = await this.companies.lookupsOf(objectApiName);
       lookups = await this.lookupsOf(objectApiName, texts, [
@@ -537,7 +548,7 @@ export class PeopleOfTheRows {
       if (its.length === 0) continue;
       const filter = where?.trim() ? `(${assertSoqlWhere(where.trim())}) AND ` : '';
       const from = assertSoqlIdentifier(objectApiName);
-      this.take(
+      await this.take(
         each,
         await this.inParts(
           objectApiName,
@@ -570,15 +581,22 @@ export class PeopleOfTheRows {
   }
 
   /** Take the names of people as the org holds them, with what the run writes over them. */
-  private take(people: People, rows: readonly Row[]): void {
+  private async take(people: People, rows: readonly Row[]): Promise<void> {
+    await lettingOthersAnswer(this.taking(people, rows), () => {
+      if (this.reads.halted?.() === true) throw new StoppedShort();
+    });
+  }
+
+  private *taking(people: People, rows: readonly Row[]): RecordByRecord<void> {
     for (const row of rows) {
+      yield undefined;
       const id = row['Id'];
       if (!mayBeAnId(id) || this.known.has(idKey(id))) continue;
       this.known.add(idKey(id));
       this.notMasked?.hold(people.objectApiName, [row]);
       let masked: Row | undefined;
       const written = (field: string): string | null => {
-        masked ??= this.reads.engine.anonymizeAhead(row, people.rulesOf(row), people.lengths);
+        masked ??= this.reads.engine.anonymizeAhead(row, overTheName(people, row), people.lengths);
         const value = masked[field];
         return value === null || value === undefined ? null : String(value);
       };

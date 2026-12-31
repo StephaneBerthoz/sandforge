@@ -808,7 +808,8 @@ Before execution, the Review step shows:
 - **Pause** and **Stop the run** on the Simulate & run step, and on Quick Sync's run.
   Stop the run means what Live Operations' Cancel means: the run stops before its
   next object or batch, and what it wrote stays in the target org; it asks
-  first. The results and the run's history entry then count what it wrote out of
+  first. While a run anonymizes, it is heard between two records, and those being
+  anonymized are not sent; the rest of VS Code answers there too. The results and the run's history entry then count what it wrote out of
   what it had read, and say which object it stopped before. Pause holds the run before its next object, or its next batch of
   records -- a batch already sent, or a Bulk API job already closed, finishes
   first -- and nothing is written until **Resume**. A paused run is resumed

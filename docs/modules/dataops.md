@@ -815,7 +815,8 @@ mask:
   again, anonymized
 - **A run that stops before the end says what it left.** A cancel -- the
   Masking tab's **Stop the run** while the run masks, or Live Operations',
-  where it is listed -- honoured between two batches, or before the first
+  where it is listed -- honoured between two batches, between two records of
+  the batch it is masking, which then writes none of them, or before the first
   write while it counts, waits on Production Guard or takes its backup; the org's daily API requests reaching 95%, past which
   the run makes no further call; an error; records the org refuses. The run
   then ends partial -- failed when it masked nothing -- and says, per object,

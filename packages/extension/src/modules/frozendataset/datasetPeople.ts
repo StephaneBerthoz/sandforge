@@ -40,6 +40,7 @@ import {
   RunNames,
   type NamesOfARun,
 } from '../dataops/runNames.js';
+import { atOnce, type RecordByRecord } from '../../core/common/recordByRecord.js';
 import { linksAndAddressesOf, namesCompany, type KnownValue } from '../dataops/textRedaction.js';
 import { halvesOfEach, type HalvesOfRow } from '../dataops/personNameParts.js';
 import { halvesOf, type DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
@@ -222,6 +223,15 @@ const keysOf = (value: string | null): string[] =>
     ]),
   ].filter((key) => key !== undefined);
 
+/** What a dataset names someone by. */
+type NamedInADataset = Pick<ExtractedDataset, 'objects' | 'people'>;
+
+/** Whom a control looks for in the texts, and what the dataset writes for each name. */
+interface PeopleLookedFor {
+  held: PeopleOfTheRun;
+  writtenFor: ReadonlyMap<string, Set<string>>;
+}
+
 /** The names of the people and of the companies of a dataset, as its texts are read for them. */
 export class DatasetNames {
   /** Everyone read: how many is bounded as they are ({@link peopleOfADataset}). */
@@ -241,10 +251,25 @@ export class DatasetNames {
   }> = [];
 
   constructor(
-    { objects, people }: Pick<ExtractedDataset, 'objects' | 'people'>,
+    dataset: NamedInADataset,
     private readonly rules: PseudonymRulesFile,
     private readonly pseudonymizer: DeterministicPseudonymizer,
   ) {
+    atOnce(this.taking(dataset));
+  }
+
+  /** The same, taken one record after the other: see `recordByRecord.ts`. */
+  static *read(
+    dataset: NamedInADataset,
+    rules: PseudonymRulesFile,
+    pseudonymizer: DeterministicPseudonymizer,
+  ): RecordByRecord<DatasetNames> {
+    const names = new DatasetNames({ objects: [] }, rules, pseudonymizer);
+    yield* names.taking(dataset);
+    return names;
+  }
+
+  private *taking({ objects, people }: NamedInADataset): RecordByRecord<void> {
     for (const { objectApiName, records } of objects) {
       const halvesOfRow = halvesOfEach(
         objectApiName,
@@ -254,12 +279,14 @@ export class DatasetNames {
         if (PEOPLE_OBJECTS.includes(objectApiName)) this.take(objectApiName, fields, true);
         else this.takeWhole(objectApiName, fields, halvesOfRow);
         this.takeCompany(objectApiName, fields, true);
+        yield undefined;
       }
     }
     for (const { objectApiName, rows } of people?.named ?? []) {
       for (const row of rows) {
         this.take(objectApiName, row, false);
         this.takeCompany(objectApiName, row, false);
+        yield undefined;
       }
     }
     // The account of a case, for the texts of its comments.
@@ -374,8 +401,12 @@ export class DatasetNames {
    * for them, and what the dataset writes for each, by the keys they are found
    * by: worked out for the first text a control reads.
    */
-  private get people(): { held: PeopleOfTheRun; writtenFor: ReadonlyMap<string, Set<string>> } {
-    if (this.looked) return this.looked;
+  private get people(): PeopleLookedFor {
+    return this.looked ?? atOnce(this.lookingForThem());
+  }
+
+  /** Work them out one person after the other, before the first text is read. */
+  *lookingForThem(): RecordByRecord<PeopleLookedFor> {
     // An address is looked for as such: the formats of the dataset say it.
     const held = new PeopleOfTheRun(true, Infinity, { apart: linksAndAddressesOf });
     const writtenFor = new Map<string, Set<string>>();
@@ -392,11 +423,12 @@ export class DatasetNames {
         for (const each of made) others.add(each);
         writtenFor.set(key, others);
       }
+      yield undefined;
     }
     return (this.looked = { held, writtenFor });
   }
 
-  private looked?: { held: PeopleOfTheRun; writtenFor: ReadonlyMap<string, Set<string>> };
+  private looked?: PeopleLookedFor;
 
   /**
    * Whether a redacted text still says a name its source said, and it was to

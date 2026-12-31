@@ -64,6 +64,11 @@ import { hiddenNamesOf, NAME_HIDDEN } from '../dataops/hiddenNames.js';
 import { isFirstNameField, isOtherFirstNameField } from '../dataops/firstNameFields.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
 import { askedAgain, pagesAskedAgain } from '../../core/common/passingFailure.js';
+import {
+  atOnce,
+  lettingOthersAnswer,
+  type RecordByRecord,
+} from '../../core/common/recordByRecord.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import type { AnonymizedWrite } from './anonymizedAsWritten.js';
 import { personaPartOf } from '../autopilot/SmartAnonymizer.js';
@@ -645,6 +650,11 @@ export class NamesOfTheRun {
    * Take the names of an object's rows, as the source holds them, once each.
    */
   take(as: AnonymizedAs, sources: readonly SourceRow[]): void {
+    atOnce(this.taking(as, sources));
+  }
+
+  /** {@link take}, one record after the other: see `recordByRecord.ts`. */
+  *taking(as: AnonymizedAs, sources: readonly SourceRow[]): RecordByRecord<void> {
     const names = nameFieldsOf(as);
     const { person, company, whole } = names;
     if (!person && !company && whole.length === 0) return;
@@ -725,6 +735,7 @@ export class NamesOfTheRun {
           this.names.addSender(recordsOfTheMessage(source), source[field], written, address);
         } else this.names.addWhole(id, source[field], written);
       }
+      yield undefined;
     }
   }
 
@@ -757,7 +768,7 @@ export class NamesOfTheRun {
   /** {@link take}, of rows whose copies the run before may have written: what these are named, first. */
   private async takeCopied(as: AnonymizedAs, sources: readonly SourceRow[]): Promise<void> {
     await this.copies?.readFor(as.objectApiName, madeUpFieldsOf(as), sources);
-    this.take(as, sources);
+    await lettingOthersAnswer(this.taking(as, sources));
   }
 
   /**

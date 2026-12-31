@@ -31,6 +31,7 @@ import {
 import {
   choicesLeftOf,
   detectPersonalData,
+  detectPersonalDataIn,
   holdsText,
   isFilledValue,
   isWrittenByPeople,
@@ -148,11 +149,9 @@ async function inventoryObject(
   // What an erasure writes over by the words of an API name alone, `Tel__c` or
   // a `Mobile__c` of type Number, is listed with what the detector names; the
   // mode `everything` reads those words for itself, and says which hold a number.
-  const detect = (records?: Array<Record<string, unknown>>): PersonalDataField[] => {
-    const found = detectPersonalData(detector, objectApiName, described.fields, records);
-    return everything ? found : withFieldsNamedForAPerson(found, described.fields);
-  };
-  const byNameAndType = detect();
+  const named = (found: PersonalDataField[]): PersonalDataField[] =>
+    everything ? found : withFieldsNamedForAPerson(found, described.fields);
+  const byNameAndType = named(detectPersonalData(detector, objectApiName, described.fields));
   const classified = orgClassification?.fields;
   // The checkboxes that say something of a person, which an erasure unticks too.
   const unticked = untickedFieldsOf(objectApiName, described.fields, classified);
@@ -164,14 +163,14 @@ async function inventoryObject(
       : [];
   // The fields the org classifies are sampled too: how many records fill
   // them is said of them as of the others.
-  const named = new Set([
+  const toSample = new Set([
     ...notNamed(byNameAndType).map((d) => d.field.name),
     ...byNameAndType.map((d) => d.field.name),
     ...described.fields.filter((f) => classified?.has(f.name.toLowerCase())).map((f) => f.name),
     ...unticked.map((d) => d.field.name),
   ]);
   const sampled = described.fields.filter(
-    (f) => (holdsText(f) && isWrittenByPeople(f)) || named.has(f.name),
+    (f) => (holdsText(f) && isWrittenByPeople(f)) || toSample.has(f.name),
   );
 
   let sample: Array<Record<string, unknown>> = [];
@@ -183,7 +182,9 @@ async function inventoryObject(
   }
 
   const nameOrOrg = withOrgClassification(
-    sampleError ? byNameAndType : detect(sample),
+    sampleError
+      ? byNameAndType
+      : named(await detectPersonalDataIn(detector, objectApiName, described.fields, sample)),
     described.fields,
     classified,
   );

@@ -10,6 +10,7 @@ import {
   type SubjectIdentifierKind,
 } from '@sandforge/shared';
 
+import { inTurn } from '../../core/common/recordByRecord.js';
 import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
 import type { FieldDescribe, PIIDetector, PIIField } from '../../core/precheck/PIIDetector.js';
 import { PERSONA_FIELD_MAP } from '../autopilot/SmartAnonymizer.js';
@@ -113,27 +114,26 @@ export function isWrittenByPeople(field: DescribedField): boolean {
 }
 
 /**
- * The records as the detector reads their values: only the fields people
- * write. The org's own values — a photo URL, an id — are strings of capitals
- * and digits that the detector's bank-account pattern takes for an IBAN:
- * measured on a sandbox, `PhotoUrl` read as one on every contact sampled. A
+ * A record as the detector reads its values: only the fields people write.
+ * The org's own values — a photo URL, an id — are strings of capitals and
+ * digits that the detector's bank-account pattern takes for an IBAN: measured
+ * on a sandbox, `PhotoUrl` read as one on every contact sampled. A
  * text is read in every form it writes an address or a number in, one a link
  * escapes among them (`textAsRead.ts`): a run that anonymizes everything
  * replaces it there.
  */
 function valuesPeopleWrote(
   fields: readonly DescribedField[],
-  records: ReadonlyArray<Record<string, unknown>>,
-): Array<Record<string, unknown>> {
-  const written = fields.filter(isWrittenByPeople).map((f) => f.name);
-  return records.map((record) => {
+): (record: Readonly<Record<string, unknown>>) => Record<string, unknown> {
+  const written = fields.filter((f) => holdsValue(f) && isWrittenByPeople(f)).map((f) => f.name);
+  return (record) => {
     const values: Record<string, unknown> = {};
     for (const name of written) {
       const value = record[name];
       values[name] = typeof value === 'string' ? asItReads(value) : value;
     }
     return values;
-  });
+  };
 }
 
 /**
@@ -150,14 +150,43 @@ export function detectPersonalData(
   detector: Pick<PIIDetector, 'detectPII'>,
   objectApiName: string,
   fields: readonly DescribedField[],
-  records?: Array<Record<string, unknown>>,
+  records: ReadonlyArray<Record<string, unknown>> = [],
+): PersonalDataField[] {
+  return detectedIn(detector, objectApiName, fields, records.map(valuesPeopleWrote(fields)));
+}
+
+/**
+ * The same, the process given back between two of the records: those of two
+ * hundred emails of 60 KB held it 400 milliseconds in one go.
+ */
+export async function detectPersonalDataIn(
+  detector: Pick<PIIDetector, 'detectPII'>,
+  objectApiName: string,
+  fields: readonly DescribedField[],
+  records: ReadonlyArray<Record<string, unknown>>,
+): Promise<PersonalDataField[]> {
+  const read = valuesPeopleWrote(fields);
+  const values = await inTurn(
+    records,
+    (record) => read(record),
+    () => false,
+  );
+  return detectedIn(detector, objectApiName, fields, values ?? []);
+}
+
+/** The fields the detector names, from what people wrote in some records, if any. */
+function detectedIn(
+  detector: Pick<PIIDetector, 'detectPII'>,
+  objectApiName: string,
+  fields: readonly DescribedField[],
+  values: Array<Record<string, unknown>>,
 ): PersonalDataField[] {
   const candidates = fields.filter(holdsValue);
   const byName = new Map(candidates.map((f) => [f.name, f]));
   const found = detector.detectPII(
     objectApiName,
     candidates.map(toDetectorField),
-    records && records.length > 0 ? valuesPeopleWrote(candidates, records) : undefined,
+    values.length > 0 ? values : undefined,
   );
   return found.piiFields.flatMap((detection) => {
     const field = byName.get(detection.fieldApiName);

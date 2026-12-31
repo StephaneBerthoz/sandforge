@@ -101,6 +101,7 @@ import {
 } from '../../core/precheck/unreadClassification.js';
 import { withinField } from '../../core/common/contactPointLists.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { atOnce, type RecordByRecord } from '../../core/common/recordByRecord.js';
 import { namesAPostalCode } from '../dataops/addressWords.js';
 import {
   everythingEmpties,
@@ -921,6 +922,9 @@ function textFieldsOf({ fields, texts = [] }: SyncObjectAnonymization): Readonly
   );
 }
 
+/** Per row, its texts that may say a name the source did not give the run; nothing when it gave them all. */
+export type TextsUnsure = ReadonlyArray<ReadonlySet<string> | undefined> | undefined;
+
 /**
  * The anonymization of one run, or of one simulation: its salt, read once,
  * the source's classification of every object, read once, and what each
@@ -1164,7 +1168,18 @@ export class SyncRunAnonymizer {
     matchField: string | readonly string[],
     rows: Record<string, unknown>[],
     sources: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
-  ): ReadonlyArray<ReadonlySet<string> | undefined> | undefined {
+  ): TextsUnsure {
+    return atOnce(this.anonymizing(objectConfig, target, matchField, rows, sources));
+  }
+
+  /** {@link anonymize}, one row after the other: see `recordByRecord.ts`. */
+  *anonymizing(
+    objectConfig: SyncObjectConfig,
+    target: AnonymizedTarget | null | undefined,
+    matchField: string | readonly string[],
+    rows: Record<string, unknown>[],
+    sources: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
+  ): RecordByRecord<TextsUnsure> {
     const selected = this.selectionOf(objectConfig, target, matchField);
     this.noteKeysHeld(objectConfig.objectApiName, selected.keysAsRead ?? [], rows);
     const names = this.names.of(objectConfig, selected.fields, sources);
@@ -1193,6 +1208,7 @@ export class SyncRunAnonymizer {
         { texts: selected.keyTexts ?? [], holds },
         lostItsEnd,
       );
+      yield undefined;
     }
     return unsure;
   }

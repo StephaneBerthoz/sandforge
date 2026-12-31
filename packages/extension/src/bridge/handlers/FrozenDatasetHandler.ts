@@ -280,7 +280,6 @@ import {
   CustomMetadataCalloutMockDetector,
   DeterministicPseudonymizer,
   EMPTY_RULES_FILE,
-  FrozenDatasetAnonymizer,
   FrozenDatasetExtractor,
   FrozenDatasetLoader,
   FrozenDatasetWriter,
@@ -292,7 +291,6 @@ import {
   LoadGuardError,
   LoadRecordsExceededError,
   MissingSaltError,
-  NonReidentificationControl,
   PostLoadVerifier,
   ReloadTakesAlongError,
   SELECTION_FILE_NAME,
@@ -303,6 +301,7 @@ import {
   assertLoadTier,
   TargetRecordTypeIdResolver,
   VolumetryBudgetExceededError,
+  frozenAndControlled,
   frozenDatasetDigest,
   holdsSchemaWords,
   lacksItsWords,
@@ -419,6 +418,7 @@ import { readReplayAnnex } from '../../modules/checkpoint/replay/replayAnnex.js'
 import {
   convertCheckpoint,
   type ReplayConversion,
+  type ReplayConvertInput,
   type ReplayTarget,
 } from '../../modules/checkpoint/replay/checkpointToDataset.js';
 import { replaySinceAudit } from '../../modules/checkpoint/replay/replayPredates.js';
@@ -1341,9 +1341,13 @@ interface LoadSource {
   mappingStore(guard: SasPathGuard): SasReferenceIdMappingStore;
   /**
    * What it loads, and what the audit trail calls it: the dataset with its
-   * manifest and folder, or the checkpoint converted (`convertCheckpoint`).
+   * manifest and folder, or the checkpoint converted (`convertCheckpoint`),
+   * `between` two records of which a cancelled load throws.
    */
-  read(guard: SasPathGuard): Promise<{
+  read(
+    guard: SasPathGuard,
+    between?: () => void,
+  ): Promise<{
     dataset: FrozenDataset;
     manifest?: FrozenManifest;
     datasetDir?: string;
@@ -2796,8 +2800,9 @@ export class FrozenDatasetHandler implements DomainHandler {
       config,
       sasDir: () => folder.dir,
       mappingStore,
-      read: async () => {
-        replay.converted ??= await this.convertReplay(replay, choices, targetOrgId, config);
+      read: async (_guard, between) => {
+        const into = { orgId: targetOrgId, between, identityKeys: config.identityKeys };
+        replay.converted ??= await this.convertReplay(replay, choices, into);
         if (reads === 'load' || reads === 'preview') {
           const { folder } = kept;
           const read = { folder, checkpoint, choices, target, converted: replay.converted };
@@ -2938,8 +2943,7 @@ export class FrozenDatasetHandler implements DomainHandler {
   private async convertReplay(
     replay: ReplayLoad,
     choices: CheckpointReplayChoices,
-    targetOrgId: string,
-    { identityKeys }: Pick<FrozenProjectConfig, 'identityKeys'>,
+    into: Pick<ReplayConvertInput, 'orgId' | 'identityKeys' | 'between'>,
   ): Promise<{ conversion: ReplayConversion; target: ReplayTarget }> {
     const kept = replay.checkpoint;
     if (kept === undefined) throw new Error('The checkpoint of the replay was not read');
@@ -2949,7 +2953,6 @@ export class FrozenDatasetHandler implements DomainHandler {
       annex: kept.annex,
       choices,
       access: this.buildTargetOrgAccess(),
-      orgId: targetOrgId,
       organizationId: replay.target.organizationId,
       runningUserId: replay.target.runningUserId,
       tier: replay.target.tier,
@@ -2960,12 +2963,12 @@ export class FrozenDatasetHandler implements DomainHandler {
       readClassification: async (objects) =>
         readOrgClassification(
           toolingReadOf(
-            await getJsforceConnection(targetOrgId, this.deps.orgRegistry, this.deps.orgManager),
+            await getJsforceConnection(into.orgId, this.deps.orgRegistry, this.deps.orgManager),
           ),
           objects,
         ),
       targetName: replay.target.name,
-      ...(identityKeys !== undefined ? { identityKeys } : {}),
+      ...into,
     });
     if ('refusal' in converted) {
       throw new ReplayRefused(converted.refusal.code, converted.refusal.message, {
@@ -3479,16 +3482,14 @@ export class FrozenDatasetHandler implements DomainHandler {
               schema,
               this.deps.infraServices?.piiDetector ?? new PIIDetector(),
             );
-            const frozen = new FrozenDatasetAnonymizer().anonymize({
+            const { frozen, report } = await frozenAndControlled({
               extracted,
               rules: effective,
               pseudonymizer,
               datasetVersion,
               schema,
-            });
-            const report = new NonReidentificationControl().run(extracted, frozen, effective, {
               author,
-              pseudonymizer,
+              signal,
             });
             return {
               extracted,
@@ -4240,7 +4241,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       const guard = new SasPathGuard();
       const sasDir = await newSasDir(source.sasDir(guard), this.deps, { replay });
       sasMark = sasMarkOf(sasDir);
-      const { dataset, manifest, datasetDir, label } = await source.read(guard);
+      const { dataset, manifest, datasetDir, label } = await source.read(guard, stopIfCancelled);
       datasetLabel = label;
 
       // The first entry guard before anything is read of the target: an org

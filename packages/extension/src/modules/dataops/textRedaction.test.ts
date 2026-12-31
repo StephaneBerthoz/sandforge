@@ -1360,6 +1360,24 @@ describe('knownValuesLeftIn', () => {
   });
 });
 
+describe('a part of a rich text written twice', () => {
+  it('is read each time with what names it: a cell after a word, the element, the attribute', () => {
+    const number = '219456789';
+    const redacted = (text: string): string => redactText(text, { digest, encoded: true });
+
+    for (const [text, first] of [
+      [`<td>Room</td><td>${number}</td><td>SSN</td><td>${number}</td>`, number],
+      [`<td>SSN</td><td>${number}</td><td>Room</td><td>${number}</td>`, '[SSN]'],
+      [`<room>${number}</room><ssn>${number}</ssn>`, number],
+      [`<a room="${number}">x</a><a ssn="${number}">y</a>`, number],
+    ]) {
+      const second = first === number ? '[SSN]' : number;
+      let at = 0;
+      expect(redacted(text)).toBe(text.replaceAll(number, () => (at++ === 0 ? first : second)));
+    }
+  });
+});
+
 describe('what the detector’s content patterns find', () => {
   /** A value each content pattern of the detector names, as a text may hold it. */
   const SAMPLES: Record<string, string> = {

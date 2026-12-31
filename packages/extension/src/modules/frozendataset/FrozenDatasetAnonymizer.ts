@@ -35,6 +35,7 @@ import {
   DeterministicPseudonymizer,
   type PseudonymGenerator,
 } from './DeterministicPseudonymizer.js';
+import { atOnce, type RecordByRecord } from '../../core/common/recordByRecord.js';
 import { isValidSalesforceId18, withRecordIdsReplaced } from '../../core/common/salesforceId.js';
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { takesOf, type FieldTakes } from '../dataops/fieldTakes.js';
@@ -106,6 +107,11 @@ export interface AnonymizeOptions {
 export class FrozenDatasetAnonymizer {
   /** Transform the extraction into a frozen dataset. */
   anonymize(options: AnonymizeOptions): FrozenDataset {
+    return atOnce(this.anonymizing(options));
+  }
+
+  /** {@link anonymize}, one record after the other: see `recordByRecord.ts`. */
+  *anonymizing(options: AnonymizeOptions): RecordByRecord<FrozenDataset> {
     const { rules, pseudonymizer } = options;
 
     // A query answers a file field with the address of its bytes in the source
@@ -160,7 +166,7 @@ export class FrozenDatasetAnonymizer {
 
     const objects: FrozenObjectData[] = [];
     const apart = pseudonymizer.valuesApart();
-    const names = new DatasetNames(extracted, rules, pseudonymizer);
+    const names = yield* DatasetNames.read(extracted, rules, pseudonymizer);
     for (const objectData of extracted.objects) {
       const { objectApiName } = objectData;
       const held = new Map<string, FieldTakes | undefined>(
@@ -198,7 +204,8 @@ export class FrozenDatasetAnonymizer {
       const beside = fieldsBesideInRecords(objectApiName, rows);
       const halvesOfRow = halvesOfEach(objectApiName, rows);
       const lostItsEnd = textsCut.of(objectApiName);
-      const records: FrozenRecord[] = objectData.records.map((record) => {
+      const records: FrozenRecord[] = [];
+      for (const record of objectData.records) {
         const fields = this.anonymizeRecordFields(
           objectData.objectApiName,
           record.fields,
@@ -219,7 +226,7 @@ export class FrozenDatasetAnonymizer {
         // nothing to tell which the record had, and the load was refused.
         const recordTypeId = record.fields.RecordTypeId;
         const rt = typeof recordTypeId === 'string' ? rtById.get(recordTypeId) : undefined;
-        return {
+        records.push({
           referenceId: record.referenceId,
           fields,
           ...(rt
@@ -231,8 +238,9 @@ export class FrozenDatasetAnonymizer {
               }
             : {}),
           ...posts.of(record.sourceId),
-        };
-      });
+        });
+        yield undefined;
+      }
       objects.push({ objectApiName: objectData.objectApiName, records });
     }
 

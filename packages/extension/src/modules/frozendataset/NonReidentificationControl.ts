@@ -51,6 +51,7 @@ import { keepsNoWord } from '../forge/stages/ContactPointNeutralizer.js';
 import { isGeneralFormOf, isGeneralizing } from './generalForm.js';
 import { generatorOfValue, resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import { reachesSomeone } from './schemaWords.js';
+import { atOnce, type RecordByRecord } from '../../core/common/recordByRecord.js';
 import { holdsRecordId, isValidSalesforceId18 } from '../../core/common/salesforceId.js';
 import type { ExtractedDataset, ExtractedRecord, FrozenDataset, FrozenRecord } from './types.js';
 
@@ -144,6 +145,16 @@ export class NonReidentificationControl {
     rules: PseudonymRulesFile,
     options: NonReidentificationControlOptions = {},
   ): NonReidentificationReport {
+    return atOnce(this.running(extracted, frozen, rules, options));
+  }
+
+  /** {@link run}, one record after the other: see `recordByRecord.ts`. */
+  *running(
+    extracted: ExtractedDataset,
+    frozen: FrozenDataset,
+    rules: PseudonymRulesFile,
+    options: NonReidentificationControlOptions = {},
+  ): RecordByRecord<NonReidentificationReport> {
     // All referenceIds of the dataset — structural link values are exempt
     // from the clear-empty check (they are joins, not residue).
     const referenceIds = new Set<string>();
@@ -169,7 +180,8 @@ export class NonReidentificationControl {
     );
 
     const { pseudonymizer } = options;
-    const names = pseudonymizer && new DatasetNames(extracted, rules, pseudonymizer);
+    const names = pseudonymizer && (yield* DatasetNames.read(extracted, rules, pseudonymizer));
+    if (names) yield* names.lookingForThem();
 
     // Objects the anonymizer left out whole — those that hold files —
     // are absent on purpose: the manifest names them, and nothing of theirs
@@ -193,7 +205,7 @@ export class NonReidentificationControl {
           continue;
         }
         const recordType = sourceRecord.fields.RecordTypeId;
-        this.checkSubstitution(
+        yield* this.checkSubstitution(
           objectData.objectApiName,
           sourceRecord,
           target.record,
@@ -204,6 +216,7 @@ export class NonReidentificationControl {
           pseudonymizer,
           names,
         );
+        yield undefined;
       }
     }
 
@@ -222,10 +235,11 @@ export class NonReidentificationControl {
           rules,
           violations['no-residual-id'],
         );
+        yield undefined;
       }
     }
 
-    this.checkFormats(extracted, frozen, rules, frozenByRef, violations.formats);
+    yield* this.checkFormats(extracted, frozen, rules, frozenByRef, violations.formats);
 
     const checks = (['substitution', 'clear-empty', 'formats', 'no-residual-id'] as const).map(
       (name) => ({
@@ -253,7 +267,7 @@ export class NonReidentificationControl {
    * @param pseudonymizer - What wrote the dataset, when the caller has it.
    * @param names - The people and the companies its texts were read for, when the caller has it.
    */
-  private checkSubstitution(
+  private *checkSubstitution(
     objectApiName: string,
     source: ExtractedRecord,
     frozen: FrozenRecord,
@@ -263,7 +277,7 @@ export class NonReidentificationControl {
     beside: FieldsBeside,
     pseudonymizer: DeterministicPseudonymizer | undefined,
     names: DatasetNames | undefined,
-  ): void {
+  ): RecordByRecord<void> {
     for (const [field, original] of Object.entries(source.fields)) {
       if (field === 'Id' || original === null || original === undefined || original === '') {
         continue;
@@ -337,6 +351,8 @@ export class NonReidentificationControl {
       if (typeof text !== 'string' || text === '') continue;
       if (resolveGenerator(rules, objectApiName, field) !== 'redact') continue;
       known ??= knownValuesOf(objectApiName, source.fields, frozen.fields, rules, beside);
+      // A long text is read in several ways, each as long as its masking was.
+      yield undefined;
       const left = new Set([
         ...knownValuesLeftIn(text, known, true),
         ...ownNamesLeftIn(text, known, true),
@@ -352,7 +368,10 @@ export class NonReidentificationControl {
       }
       const said = source.fields[field];
       if (typeof said !== 'string') continue;
-      if (names?.isLeftIn(source.fields, said, text, known)) {
+      yield undefined;
+      const isSomeoneLeft = names?.isLeftIn(source.fields, said, text, known);
+      yield undefined;
+      if (isSomeoneLeft) {
         violations.push({
           check: 'substitution',
           objectApiName,
@@ -427,13 +446,13 @@ export class NonReidentificationControl {
   }
 
   /** Check 3 — pseudonym formats are conserved. */
-  private checkFormats(
+  private *checkFormats(
     extracted: ExtractedDataset,
     frozen: FrozenDataset,
     rules: PseudonymRulesFile,
     frozenByRef: ReadonlyMap<string, { objectApiName: string; record: FrozenRecord }>,
     violations: ControlViolation[],
-  ): void {
+  ): RecordByRecord<void> {
     void frozen;
     const formatValidators: Partial<Record<PseudonymGenerator, (anonymized: string) => boolean>> = {
       registrationSIV: (v) => SIV_REGEX.test(v),
@@ -447,6 +466,7 @@ export class NonReidentificationControl {
 
     for (const objectData of extracted.objects) {
       for (const sourceRecord of objectData.records) {
+        yield undefined;
         const target = frozenByRef.get(sourceRecord.referenceId);
         if (!target) {
           continue;

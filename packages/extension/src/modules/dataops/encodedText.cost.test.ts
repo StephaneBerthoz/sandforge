@@ -3,7 +3,7 @@
  * it may write a name in: next to nothing where it writes none, and no more a
  * character however often a text repeats what one begins with.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cpuTimer } from '../../test/cpuTime.js';
 import { RunNames } from './runNames.js';
 import { redactShortText } from './shortTextRedaction.js';
@@ -137,5 +137,42 @@ describe('redactText, the forms a name is written in', () => {
       redactShortText(text, { known: KNOWN, names, digest, machines: true });
       expect(worked(), JSON.stringify(unit)).toBeLessThan(4_000);
     }
+  });
+});
+
+describe('redactText, a rich text that says the same again and again', () => {
+  const paragraph =
+    '<p class="MsoNormal"><span style="font-size:11.0pt">The parcel left the warehouse.</span></p>';
+  /** An email that names someone, then their first name alone, `times` paragraphs apart. */
+  const email = (times: number): string =>
+    `<p>From: Qaaaande Zaaavath</p>${paragraph.repeat(times)}<p>Kind regards, Qaaaande</p>`;
+
+  it('is read once for each thing it says, and gives it wherever it is said', () => {
+    const names = around();
+    const read = vi.fn(names.foundIn);
+    const readingsOf = (times: number): number => {
+      read.mockClear();
+      const redacted = redactText(email(times), {
+        names: { ...names, foundIn: read },
+        digest,
+        machines: true,
+      });
+      expect(redacted).toBe(
+        `<p>From: Rory Hale</p>${paragraph.repeat(times)}<p>Kind regards, Rory</p>`,
+      );
+      return read.mock.calls.length;
+    };
+
+    expect(readingsOf(400)).toBeLessThanOrEqual(readingsOf(4));
+  });
+
+  it('is written over at each place it says a name', () => {
+    const line = '<p class="MsoNormal">Qaaaande Zaaavath, zq@acme.example, 01 98 76 54 32</p>';
+    const redacted = redactText(line.repeat(50), { names: around(), digest, machines: true });
+
+    const [first] = redacted.split('</p>');
+    expect(first).toMatch(/^<p class="MsoNormal">Rory Hale, /);
+    expect(first).not.toMatch(/acme|98 76/);
+    expect(redacted).toBe(`${first}</p>`.repeat(50));
   });
 });

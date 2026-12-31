@@ -761,6 +761,36 @@ describe('runErasure', () => {
     expect(done).toEqual([]);
   });
 
+  it('hears a cancel between two records it makes values up for, and writes none of them', async () => {
+    const conn = org();
+    const [jane] = found;
+    const records = Array.from({ length: 200 }, (_, at) => ({
+      ...jane,
+      Id: `003${String(at + 1).padStart(12, '0')}AAA`,
+    }));
+    conn.query.mockResolvedValue({ totalSize: records.length, records } as never);
+    const prepared = await prepareErasure(conn, new PIIDetector(), 'anonymize', [
+      { objectApiName: 'Contact', ids: records.map(({ Id }) => Id) },
+    ]);
+    const cancel = new AbortController();
+    const engine = new AnonymizationEngine(undefined, 'k');
+    const { anonymize } = engine;
+    let made = 0;
+    vi.spyOn(engine, 'anonymize').mockImplementation((...asked) => {
+      const until = performance.now() + 3;
+      while (performance.now() < until);
+      if (++made === 10) setImmediate(() => cancel.abort());
+      return anonymize.apply(engine, asked);
+    });
+
+    const done = await runErasure(conn, engine, prepared, undefined, cancel.signal);
+
+    expect(cancel.signal.aborted).toBe(true);
+    expect(made).toBeLessThan(100);
+    expect(conn.update).not.toHaveBeenCalled();
+    expect(done).toEqual([]);
+  });
+
   it('asked again once stopped, reads the records again and erases what someone typed on them in between', async () => {
     const [jane, john] = targets[0].ids;
     const held = new Map(found.map((row) => [row.Id, { ...row }]));

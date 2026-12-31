@@ -40,6 +40,12 @@ import {
   personaPartOf,
   takesNoText,
 } from '../autopilot/SmartAnonymizer.js';
+import {
+  atOnce,
+  forEachRecord,
+  lettingOthersAnswer,
+  type RecordByRecord,
+} from '../../core/common/recordByRecord.js';
 import { halfOfAName } from '../../core/precheck/fieldsReadTogether.js';
 import {
   apiNameWords,
@@ -739,6 +745,11 @@ export class ForgeAnonymizer {
    *   not mutated, and none gains a field, nor loses its `Id`.
    */
   anonymize(request: ForgeAnonymizeRequest): Record<string, unknown>[] {
+    return atOnce(this.anonymizing(request));
+  }
+
+  /** {@link anonymize}, one row after the other: see `recordByRecord.ts`. */
+  *anonymizing(request: ForgeAnonymizeRequest): RecordByRecord<Record<string, unknown>[]> {
     const redact = request.redact ?? [];
     const texts = request.texts ?? [];
     const named = request.fields.length + redact.length + texts.length;
@@ -749,7 +760,7 @@ export class ForgeAnonymizer {
       Id: request.sourceIds[index] ?? '',
     }));
     const { objectApiName, everything } = request;
-    const anonymized = this.anonymizeRecords(
+    const anonymized = yield* this.anonymizingRecords(
       keyed,
       request.fields,
       rules,
@@ -778,7 +789,8 @@ export class ForgeAnonymizer {
       ? ofCategory('phone').filter((field) => !isHeldAsANumber(field))
       : [];
     const uniqueFields = request.fields.filter((field) => field.unique === true);
-    return anonymized.map((row, index) => {
+    const rows: Record<string, unknown>[] = [];
+    for (const [index, row] of anonymized.entries()) {
       const original = request.records[index];
       const written: Record<string, unknown> = { ...row };
       for (const field of uniqueFields) {
@@ -821,8 +833,10 @@ export class ForgeAnonymizer {
       // because the target lacks it or it was left out, stays out of it. The
       // org refused the whole record for a birthdate emptied so.
       for (const name of Object.keys(written)) if (!(name in original)) delete written[name];
-      return written;
-    });
+      rows.push(written);
+      yield undefined;
+    }
+    return rows;
   }
 
   /**
@@ -1175,6 +1189,19 @@ export class ForgeAnonymizer {
     objectApiName: string,
     everything?: boolean,
   ): Record<string, unknown>[] {
+    return atOnce(
+      this.anonymizingRecords(records, piiFields, categoryRules, objectApiName, everything),
+    );
+  }
+
+  /** {@link anonymizeRecords}, one record after the other. */
+  private *anonymizingRecords(
+    records: Record<string, unknown>[],
+    piiFields: PIIFieldInfo[],
+    categoryRules: Record<ForgeAnonymizationCategory, AnonymizationMethod>,
+    objectApiName: string,
+    everything?: boolean,
+  ): RecordByRecord<Record<string, unknown>[]> {
     // Convert category rules to per-field AnonymizationRule[]
     const rules: AutopilotAnonymizationRule[] = piiFields.map((field) => {
       const category = this.categoryOf(objectApiName, field, everything);
@@ -1205,13 +1232,24 @@ export class ForgeAnonymizer {
 
     // Clone records to avoid mutation
     const cloned = records.map((r) => ({ ...r }));
-    return this.smartAnonymizer.anonymize(cloned, rules, objectApiName);
+    yield* forEachRecord(cloned, (record) => {
+      this.smartAnonymizer.anonymize([record], rules, objectApiName);
+    });
+    return cloned;
   }
 }
 
 /** What a run anonymizes with: see {@link anonymizerOf}. */
 export interface AnonymizerOfARun {
   anonymize: (request: ForgeAnonymizeRequest) => Record<string, unknown>[];
+  /**
+   * The same, the process given back between two rows, for those a run writes:
+   * `between` holds it while the run is paused, and throws once it is cancelled.
+   */
+  rows: (
+    request: ForgeAnonymizeRequest,
+    between: () => Promise<void>,
+  ) => Promise<Record<string, unknown>[]>;
   /** Absent for one injected, which draws nothing for the run. */
   carryOnFrom?: (copy: CopyOfAPerson) => void;
 }
@@ -1248,11 +1286,12 @@ function anonymizerOf(
   key: string | undefined,
   journal?: Pick<ForgeRunStore, 'keepAddresses'>,
 ): AnonymizerOfARun {
-  if (injected) return { anonymize: injected };
+  if (injected) return { anonymize: injected, rows: async (request) => injected(request) };
   const anonymizer = new ForgeAnonymizer(undefined, key);
   journal?.keepAddresses(anonymizer.addresses);
   return {
     anonymize: (request) => anonymizer.anonymize(request),
+    rows: (request, between) => lettingOthersAnswer(anonymizer.anonymizing(request), between),
     carryOnFrom: (copy) => anonymizer.carryOnFrom(copy),
   };
 }

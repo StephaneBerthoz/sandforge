@@ -12,6 +12,7 @@ import type { ObjectClassification } from '../../core/precheck/readOrgClassifica
 import { describesNoField } from '../../core/metadata/describesNoField.js';
 import { readOrgClassification } from '../../core/precheck/readOrgClassification.js';
 import { leftWithWhatItHangsFrom } from '../../core/common/changedSinceSent.js';
+import { inTurn } from '../../core/common/recordByRecord.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { KeptAbove, type AboveOrg } from '../../core/removal/keptAbove.js';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
@@ -39,7 +40,7 @@ import {
 } from './RecordRemoval.js';
 import {
   choicesLeftOf,
-  detectPersonalData,
+  detectPersonalDataIn,
   hiddenClassifiedFields,
   holdsValue,
   isFilledValue,
@@ -116,7 +117,7 @@ async function prepareAnonymization(
   const read = await readRecordsById(reads, object.name, valueFields, ids);
   const detected = withOrgClassification(
     withFieldsNamedForAPerson(
-      detectPersonalData(detector, object.name, object.fields, read),
+      await detectPersonalDataIn(detector, object.name, object.fields, read),
       object.fields,
     ),
     object.fields,
@@ -457,7 +458,8 @@ function neverChangedCounts({
  * @param engine - The DataOps anonymizer.
  * @param prepared - What {@link prepareErasure} planned.
  * @param onObject - Told as each object is done.
- * @param signal - A cancel, honoured before each object and each call.
+ * @param signal - A cancel, honoured before each object and each call, and
+ *   between two records it makes values up for.
  * @param key - What a number or an address made up for a refused record is drawn with.
  * @param tooling - The org's Tooling reads: the validation rule that refuses a
  *   record without naming one of its fields is read there.
@@ -475,13 +477,19 @@ export async function runErasure(
   texts?: ErasedTexts,
 ): Promise<Array<{ objectApiName: string; counts: WriteCounts }>> {
   // Each record's made-up values first: the texts of every other take them.
-  const madeUp = new Map(
-    prepared.flatMap((object) =>
-      object.records && !object.plan.refused
-        ? [[object, engine.anonymize(object.records, erasureRules(object))] as const]
-        : [],
-    ),
-  );
+  const madeUp = new Map<PreparedErasure, Record<string, unknown>[]>();
+  for (const object of prepared) {
+    if (!object.records || object.plan.refused) continue;
+    const rules = erasureRules(object);
+    const masked = await inTurn(
+      object.records,
+      (record) => engine.anonymize([record], rules)[0],
+      () => signal?.aborted === true,
+    );
+    // Stopped here, it wrote nothing.
+    if (!masked) return [];
+    madeUp.set(object, masked);
+  }
   const people = texts && peopleErased(prepared, key, madeUp);
   const done = texts && people ? await texts.writeHanging(conn, people, onObject, signal) : [];
   const refusing =
