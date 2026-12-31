@@ -329,8 +329,10 @@ describe('FrozenPage', () => {
       expect(screen.queryByTestId('frozen-first-screen')).toBeNull();
       const selection = within(screen.getByTestId('frozen-status-strip'))
         .getAllByTestId('kpi-card')
-        .find((card) => card.textContent?.includes('Selection'));
+        .find((card) => card.textContent?.includes('Root records selected'));
       expect(selection && within(selection).getByTestId('kpi-value').textContent).toBe('3');
+      // "1" over "18 / 500": two figures, neither with its unit.
+      expect(selection?.textContent).toContain('120 records in all, of the 2,500 allowed');
     });
 
     // A verification kept for an org outlives the dataset folder: its verdict
@@ -2638,7 +2640,11 @@ describe('FrozenPage', () => {
     it('leads with the dataset and its date as the panel writes dates, and leaves the salt to Extract', () => {
       useFrozenStore.setState({ status: statusFixture() });
       render(<FrozenPage />);
-      expect(cardLabels()).toEqual(['Frozen dataset', 'Selection', 'Last verification']);
+      expect(cardLabels()).toEqual([
+        'Frozen dataset',
+        'Root records selected',
+        'Last verification',
+      ]);
       expect(screen.getByTestId('frozen-status-strip').textContent).not.toContain('abc123def456');
       const dataset = within(screen.getByTestId('frozen-status-strip')).getAllByTestId(
         'kpi-card',

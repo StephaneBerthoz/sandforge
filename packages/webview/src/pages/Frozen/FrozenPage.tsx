@@ -348,7 +348,11 @@ export const FrozenPage: React.FC = () => {
             value={status?.selection ? formatNumber(status.selection.rootCount) : '—'}
             subtitle={
               status?.selection
-                ? `${status.selection.total} / ${formatNumber(status.selection.budgetMax)}`
+                ? t('frozen.status.ofBudget', {
+                    count: status.selection.total,
+                    formatted: formatNumber(status.selection.total),
+                    budget: formatNumber(status.selection.budgetMax),
+                  })
                 : t('frozen.status.noSelection')
             }
           />

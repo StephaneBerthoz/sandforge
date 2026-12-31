@@ -256,6 +256,21 @@ describe('FrozenLoadTab', () => {
     expect(guards).not.toContain('Sandbox only');
   });
 
+  it('says what the orgs listed as protected change, none included', () => {
+    // "0 protected orgs" under "Safety checks" read as a protection missing.
+    render(tab());
+    const guards = screen.getByTestId('frozen-guards');
+    expect(guards.textContent).toContain('No other org refused: none is listed as protected');
+    expect(guards.textContent).not.toMatch(/\b0\b/);
+
+    act(() =>
+      useFrozenStore.setState((state) => ({
+        config: { ...state.config, protectedOrgIds: ['org-a', 'org-b'] } as typeof state.config,
+      })),
+    );
+    expect(guards.textContent).toContain('Refuses 2 other orgs, listed as protected');
+  });
+
   describe('the last load, and taking it back', () => {
     // One mapping per sas, a load into a second org replaced the first org's,
     // and the card offered only the load the sas held last.

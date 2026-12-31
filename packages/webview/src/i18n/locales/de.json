@@ -9804,7 +9804,9 @@
       "recordsFrozenOn_one": "{{count}} Datensatz, eingefroren am {{date}}",
       "recordsFrozenOn_other": "{{count}} Datensätze, eingefroren am {{date}}",
       "noDataset": "Noch kein Dataset eingefroren",
-      "selection": "Auswahl",
+      "selection": "Ausgewählte Stammdatensätze",
+      "ofBudget_one": "{{formatted}} Datensatz insgesamt, von {{budget}} erlaubten",
+      "ofBudget_other": "{{formatted}} Datensätze insgesamt, von {{budget}} erlaubten",
       "noSelection": "Noch keine Auswahl",
       "lastVerify": "Letzte Prüfung",
       "verifiedLoadRemoved": "{{org}}: Datensätze des geprüften Ladevorgangs wurden am {{date}} gelöscht",
@@ -9938,8 +9940,9 @@
     "guards": {
       "title": "Sicherheitsprüfungen",
       "sandboxOnly": "Nie eine Produktions-Org",
-      "protectedEnvs_one": "{{count}} geschützte Org",
-      "protectedEnvs_other": "{{count}} geschützte Orgs",
+      "protectedNone": "Keine weitere Org abgelehnt: Keine ist als geschützt aufgeführt",
+      "protectedEnvs_one": "Lehnt {{formatted}} weitere Org ab, die als geschützt aufgeführt ist",
+      "protectedEnvs_other": "Lehnt {{formatted}} weitere Orgs ab, die als geschützt aufgeführt sind",
       "mocksConfigured": "Prüft, dass das Ziel seine Callouts mockt",
       "mocksNotConfigured": "Prüft nicht, dass das Ziel seine Callouts mockt"
     },

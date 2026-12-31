@@ -533,6 +533,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
     orgs.find((o) => o.id === effectiveTarget),
     effectiveTarget,
   );
+  const protectedOrgs = config?.protectedOrgIds?.length ?? 0;
   const loadsIntoTarget = (status?.loadRecords ?? []).filter(
     (load) => load.orgId === effectiveTarget,
   );
@@ -926,10 +927,15 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
               <ShieldCheck className="w-3 h-3 mr-1" />
               {t('frozen.guards.sandboxOnly')}
             </Badge>
-            <Badge variant={(config?.protectedOrgIds?.length ?? 0) > 0 ? 'success' : 'default'}>
-              {t('frozen.guards.protectedEnvs', {
-                count: config?.protectedOrgIds?.length ?? 0,
-              })}
+            {/* The orgs the configuration adds to those every load refuses: "0
+                protected orgs" read as a protection that was off. */}
+            <Badge variant={protectedOrgs > 0 ? 'success' : 'default'}>
+              {protectedOrgs > 0
+                ? t('frozen.guards.protectedEnvs', {
+                    count: protectedOrgs,
+                    formatted: formatNumber(protectedOrgs),
+                  })
+                : t('frozen.guards.protectedNone')}
             </Badge>
             <Badge variant={status?.mockDetectionConfigured ? 'success' : 'warning'}>
               {status?.mockDetectionConfigured

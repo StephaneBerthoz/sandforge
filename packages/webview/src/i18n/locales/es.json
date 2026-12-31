@@ -9804,7 +9804,9 @@
       "recordsFrozenOn_one": "{{count}} registro, congelado el {{date}}",
       "recordsFrozenOn_other": "{{count}} registros, congelados el {{date}}",
       "noDataset": "Ningún dataset congelado aún",
-      "selection": "Selección",
+      "selection": "Registros raíz seleccionados",
+      "ofBudget_one": "{{formatted}} registro en total, de {{budget}} permitidos",
+      "ofBudget_other": "{{formatted}} registros en total, de {{budget}} permitidos",
       "noSelection": "Ninguna selección aún",
       "lastVerify": "Última verificación",
       "verifiedLoadRemoved": "{{org}}: se eliminaron registros de la carga verificada el {{date}}",
@@ -9938,8 +9940,9 @@
     "guards": {
       "title": "Controles de seguridad",
       "sandboxOnly": "Nunca una org de producción",
-      "protectedEnvs_one": "{{count}} org protegida",
-      "protectedEnvs_other": "{{count}} orgs protegidas",
+      "protectedNone": "Ninguna otra org rechazada: ninguna figura como protegida",
+      "protectedEnvs_one": "Rechaza {{formatted}} org más, que figura como protegida",
+      "protectedEnvs_other": "Rechaza {{formatted}} orgs más, que figuran como protegidas",
       "mocksConfigured": "Comprueba que el destino simula sus callouts",
       "mocksNotConfigured": "No comprueba que el destino simule sus callouts"
     },

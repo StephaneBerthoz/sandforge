@@ -8867,7 +8867,8 @@
       "records_other": "{{count}} レコード",
       "recordsFrozenOn_other": "{{count}} レコード（{{date}} に凍結）",
       "noDataset": "凍結データセットなし",
-      "selection": "セレクション",
+      "selection": "選択したルートレコード",
+      "ofBudget_other": "全体で {{formatted}} レコード（上限 {{budget}}）",
       "noSelection": "セレクションなし",
       "lastVerify": "最終検証",
       "verifiedLoadRemoved": "{{org}}: 検証したロードのレコードは {{date}} に削除されています",
@@ -8996,7 +8997,8 @@
     "guards": {
       "title": "安全チェック",
       "sandboxOnly": "本番組織には書き込まない",
-      "protectedEnvs_other": "保護組織 {{count}} 件",
+      "protectedNone": "ほかに拒否する組織なし: 保護対象として登録された組織はありません",
+      "protectedEnvs_other": "保護対象として登録された他の {{formatted}} 組織を拒否",
       "mocksConfigured": "ターゲットがコールアウトをモックしているか確認する",
       "mocksNotConfigured": "ターゲットがコールアウトをモックしているか確認しない"
     },

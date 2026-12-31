@@ -9804,7 +9804,9 @@
       "recordsFrozenOn_one": "{{count}} record, frozen on {{date}}",
       "recordsFrozenOn_other": "{{count}} records, frozen on {{date}}",
       "noDataset": "No dataset frozen yet",
-      "selection": "Selection",
+      "selection": "Root records selected",
+      "ofBudget_one": "{{formatted}} record in all, of the {{budget}} allowed",
+      "ofBudget_other": "{{formatted}} records in all, of the {{budget}} allowed",
       "noSelection": "No selection yet",
       "lastVerify": "Last verification",
       "verifiedLoadRemoved": "{{org}}: records of the load verified were deleted on {{date}}",
@@ -9938,8 +9940,9 @@
     "guards": {
       "title": "Safety checks",
       "sandboxOnly": "Never a production org",
-      "protectedEnvs_one": "{{count}} protected org",
-      "protectedEnvs_other": "{{count}} protected orgs",
+      "protectedNone": "No other org refused: none is listed as protected",
+      "protectedEnvs_one": "Refuses {{formatted}} other org, listed as protected",
+      "protectedEnvs_other": "Refuses {{formatted}} other orgs, listed as protected",
       "mocksConfigured": "Checks the target mocks its callouts",
       "mocksNotConfigured": "Does not check the target mocks its callouts"
     },

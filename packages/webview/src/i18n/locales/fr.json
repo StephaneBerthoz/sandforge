@@ -9804,7 +9804,9 @@
       "recordsFrozenOn_one": "{{count}} enregistrement, figé le {{date}}",
       "recordsFrozenOn_other": "{{count}} enregistrements, figés le {{date}}",
       "noDataset": "Aucun jeu de données figé pour l'instant",
-      "selection": "Sélection",
+      "selection": "Enregistrements racines sélectionnés",
+      "ofBudget_one": "{{formatted}} enregistrement en tout, sur {{budget}} permis",
+      "ofBudget_other": "{{formatted}} enregistrements en tout, sur {{budget}} permis",
       "noSelection": "Aucune sélection",
       "lastVerify": "Dernière vérification",
       "verifiedLoadRemoved": "{{org}} : des enregistrements du chargement vérifié ont été supprimés le {{date}}",
@@ -9938,8 +9940,9 @@
     "guards": {
       "title": "Contrôles de sécurité",
       "sandboxOnly": "Jamais une org de production",
-      "protectedEnvs_one": "{{count}} org protégée",
-      "protectedEnvs_other": "{{count}} orgs protégées",
+      "protectedNone": "Aucune autre org refusée : aucune n'est déclarée protégée",
+      "protectedEnvs_one": "Refuse {{formatted}} autre org, déclarée protégée",
+      "protectedEnvs_other": "Refuse {{formatted}} autres orgs, déclarées protégées",
       "mocksConfigured": "Vérifie que la cible simule ses callouts",
       "mocksNotConfigured": "Ne vérifie pas que la cible simule ses callouts"
     },
