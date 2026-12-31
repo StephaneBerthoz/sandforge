@@ -49,6 +49,7 @@ import {
   isSomeoneAfter,
 } from './firstNameAlone.js';
 import { isAFirstName } from './firstNamesKnown.js';
+import { isAStreetsTitle, isTitleAfter, titleBefore, type SaidByATitle } from './titlesOfPeople.js';
 
 /** A last name where it stands in a text. */
 export interface LastNameThere {
@@ -64,6 +65,8 @@ export interface LastNameThere {
   isOwned?: boolean;
   /** What stood right before the text, of a rich text cut at its tags: "Mme " before "<b>Petit</b>". */
   ahead?: string;
+  /** Whether the titles no text is read for by the rules someone wrote call it too (`titlesOfPeople`). */
+  everyTitle?: boolean;
 }
 
 /** A word joined by a hyphen to a name, before it or after: a part of another one. */
@@ -257,6 +260,25 @@ function civilityBeforeAFirstName(before: string, capital: boolean): Civility | 
   return civilityBefore(before.slice(0, first.index)) === 'sure' ? 'sure' : undefined;
 }
 
+/** The title before a last name, or before a first name and it: "Capt. Tor Lindqvist". */
+function titleOf(
+  { text, start, end, words }: LastNameThere,
+  { before, after }: Beside,
+  capital: boolean,
+): SaidByATitle | undefined {
+  const name = text.slice(start, end);
+  const title = titleBefore(before, name, after);
+  if (title !== undefined || !capital) {
+    // "The general manager", a service typed as a last name.
+    const isAThing = title === 'weak' && words.some((word) => isAWordOfWork(word));
+    return isAThing ? undefined : title;
+  }
+  const first = NAME_BEFORE.exec(before);
+  if (!first || !isAFirstName(folded(first[1]))) return undefined;
+  const says = titleBefore(before.slice(0, first.index), first[1], after);
+  return says === 'sure' || says === 'written' ? 'sure' : undefined;
+}
+
 /**
  * What a last name says after a civility: a person of that name, whoever it
  * is; undefined where no civility stands there.
@@ -265,17 +287,24 @@ function civilityBeforeAFirstName(before: string, capital: boolean): Civility | 
  */
 export function saysAfterACivility(there: LastNameThere, its: boolean): SaysThere | undefined {
   const { text, start, end, words } = there;
-  const { before, after } = besideOf(there);
-  if (isHonorificAfter(after)) return 'person';
+  const beside = besideOf(there);
+  const { before, after } = beside;
+  if (isHonorificAfter(after) || (there.everyTitle && isTitleAfter(after))) return 'person';
   const reads = lastNameReadsAs(words);
   const capital = hasItsCapital(text.slice(start, end), words);
-  const civility = civilityBefore(before) ?? civilityBeforeAFirstName(before, capital);
+  const civility =
+    civilityBefore(before) ??
+    civilityBeforeAFirstName(before, capital) ??
+    (there.everyTitle ? titleOf(there, beside, capital) : undefined);
   if (civility === undefined) return undefined;
   if (reads === 'small' && !capital) return undefined;
   if (its && (capital || reads === 'name')) {
     return reads === 'small' && goesOnAsAnotherName(words, after) ? undefined : 'person';
   }
   if (goesOnAsAnotherName(words, after)) return undefined;
+  // "12 rue du Docteur Roux", on the case of someone else: the street is no one's.
+  if (there.everyTitle && isAStreetsTitle(before)) return undefined;
+  if (civility === 'unsure') return capital || reads === 'name' ? 'either' : undefined;
   if (civility === 'sure' || reads === 'name') return 'person';
   if (capital) return civility === 'written' ? 'person' : 'either';
   // "Sr. boucher" typed in haste, and "Miss long delays" a verb.

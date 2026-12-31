@@ -14,12 +14,16 @@
  * - the one they were born with, beside the other: "Marchadier née Poulain".
  *
  * Each is looked for right beside their whole first name alone, in any text:
- * by itself it is another's as often.
+ * by itself it is another's as often. The same last name spelled with an
+ * apostrophe or a space the record has not, or without the one it has,
+ * "ORourke" and "O'Rourke", is theirs wherever the one held is
+ * ({@link spellingsOf}).
  *
  * Pure: a last name as its record holds it, the others it is written as.
  */
 
 import { isAParticle, isNoOnesName, readsAs } from './commonLastNames.js';
+import { isAFirstName } from './firstNamesKnown.js';
 
 const setOf = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
 
@@ -54,6 +58,49 @@ const ONE_NAME = /^\p{Lu}[\p{L}\p{M}'\u2019]*\p{Ll}[\p{L}\p{M}'\u2019]*[)\]}>]?$
 /** The fewest letters of one, and the most a last name gives. */
 const FEWEST = 3;
 const MOST = 16;
+
+/** Where the capitals of a last name written in one word part it: "O|Rourke", "Mac|Giolla", "De|La|Tour". */
+const BY_CAPITALS = /(?<=\p{Ll}\p{M}*)(?=\p{Lu})|(?<=\p{Lu}\p{M}*)(?=\p{Lu}\p{M}*\p{Ll})/u;
+
+/** What stands before an apostrophe or a space of a last name, besides its particles: "O'Rourke", "Mc Kenna". */
+const BEFORE_THE_REST = setOf('o d l dell dall sant mac mc fitz ben bin abu ibn');
+
+/** The fewest letters of a last name looked for with its words run together. */
+const FEWEST_TOGETHER = 5;
+
+/**
+ * The same last name as others spell it, each by its words, folded: its words
+ * run together where the record parts them, "ORourke", "Macgiolla"; and parted
+ * where the record runs them together, "O'Hanlon" of OHanlon, told by the
+ * capitals it has. None that is a first name or a word as well, "Daniel" of
+ * D'Aniel, "Open" of O'Pen.
+ *
+ * @param last - As {@link otherLastNamesOf} takes it.
+ * @param wordsOf - The words of a name, folded.
+ */
+export function spellingsOf(
+  last: string,
+  wordsOf: (name: string) => string[],
+): ReadonlyArray<readonly string[]> {
+  const words = wordsOf(last);
+  if (words.length > 1) {
+    const together = words.join('');
+    const isTheirs =
+      together.length >= FEWEST_TOGETHER &&
+      /^\p{L}+$/u.test(together) &&
+      words.slice(0, -1).every((word) => isAParticle(word) || BEFORE_THE_REST.has(word)) &&
+      !isAFirstName(together) &&
+      readsAs(together) === 'name';
+    return isTheirs ? [[together]] : [];
+  }
+  const parts = last
+    .trim()
+    .split(BY_CAPITALS)
+    .flatMap((part) => wordsOf(part));
+  if (parts.length < 2 || parts.join('') !== words[0]) return [];
+  const isOne = (word: string): boolean => isAParticle(word) || BEFORE_THE_REST.has(word);
+  return parts.slice(0, -1).every(isOne) && parts.at(-1)!.length >= FEWEST ? [parts] : [];
+}
 
 /** The names of a last name, each with its particles before it: "de la tour", "kervran". */
 function namesOf(words: readonly string[]): string[][] {
@@ -96,8 +143,9 @@ export function otherLastNamesOf(
   last: string,
   wordsOf: (name: string) => string[],
 ): ReadonlyArray<readonly string[]> {
+  const spelled = spellingsOf(last, wordsOf);
   // Most last names are of one word.
-  if (/^[\p{L}\p{M}]*$/u.test(last)) return [];
+  if (/^[\p{L}\p{M}]*$/u.test(last)) return spelled;
   const held = wordsOf(last).join(' ');
   const parts = last.trim().split(NOTE);
   const read = parts.flatMap((part, nth) => {
@@ -111,7 +159,7 @@ export function otherLastNamesOf(
       !AFTER_IT.has(word);
     return isANote && !isAName ? [] : [words];
   });
-  const others = new Map<string, readonly string[]>();
+  const others = new Map(spelled.map((words) => [words.join(' '), words]));
   const take = (words: readonly string[]): void => {
     const name = words.join(' ');
     const own = words.at(-1) ?? '';

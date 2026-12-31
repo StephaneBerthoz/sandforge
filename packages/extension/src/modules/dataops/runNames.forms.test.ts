@@ -611,7 +611,7 @@ describe('a name with the ending of its role in the sentence, or a letter joined
     ['Договор Зуева подписан', 'Договор Ashbury подписан', 0],
     ['Zadzwonić do Łukasza', 'Zadzwonić do Blair', 1],
     ['Sprawa Wiśniewskiego', 'Sprawa Birchwood', 1],
-    ['Κύριε Παπαδόπουλε, καλημέρα', 'Κύριε Cranmore, καλημέρα', 2],
+    ['Αίτημα Παπαδόπουλου', 'Αίτημα Cranmore', 2],
     ['נשלח ליעל', 'נשלח לDrew', 3],
     ['الرد للخطيب', 'الرد لEastlake', 4],
   ])('is replaced alone on the records about its person: %s', (text, expected, nth) => {
@@ -653,5 +653,183 @@ describe('a name with the ending of its role in the sentence, or a letter joined
     }));
     const { foundIn } = names.around(about(0));
     expect(foundIn('Письмо от Владимира Зуева.', [], [], '', '', false)).toEqual([]);
+  });
+});
+
+describe('the last name of anyone after a title', () => {
+  const { read, found, doubts } = running([
+    ['Robert', 'Kesselring'],
+    ['Jan', 'Wiśniewski'],
+    ['Пётр', 'Кузнецов'],
+    ['Νίκος', 'Παπαδόπουλος'],
+    ['İbrahim', 'Yıldırım'],
+    ['Jana', 'Nováková'],
+    ['Amy', 'Price'],
+    ['Luc', 'Morgan'],
+  ]);
+
+  it.each([
+    ['Capt. Kesselring called', 'Capt. Ashbury called'],
+    ['Escalated to Col. Kesselring', 'Escalated to Col. Ashbury'],
+    ['seen with Sgt Kesselring', 'seen with Sgt Ashbury'],
+    ['Le capitaine Kesselring a signé', 'Le capitaine Ashbury a signé'],
+    ['Termin bei Rechtsanwalt Kesselring', 'Termin bei Rechtsanwalt Ashbury'],
+    ['Herr Dr. med. Kesselring', 'Herr Dr. med. Ashbury'],
+    ['Reunión con el Lic. Kesselring', 'Reunión con el Lic. Ashbury'],
+    ['Falei com o Eng. Kesselring', 'Falei com o Eng. Ashbury'],
+    ['Ordine della sig.ra Kesselring', 'Ordine della sig.ra Ashbury'],
+    ['Capt. Tor Kesselring called', 'Capt. [REDACTED] Ashbury called'],
+    ['Pan Wiśniewski dzwonił', 'Pan Birchwood dzwonił'],
+    ['Rozmowa z panem Wiśniewskim', 'Rozmowa z panem Birchwood'],
+    ['p. Wiśniewski prosi o kontakt', 'p. Birchwood prosi o kontakt'],
+    ['г-н Кузнецов звонил', 'г-н Cranmore звонил'],
+    ['Письмо господину Кузнецову', 'Письмо господину Cranmore'],
+    ['κ. Παπαδόπουλος', 'κ. Dunmere'],
+    ['Ο κύριος Παπαδόπουλος τηλεφώνησε', 'Ο κύριος Dunmere τηλεφώνησε'],
+    ['Sayın YILDIRIM, merhaba', 'Sayın Eastlake, merhaba'],
+    ['Yıldırım Bey aradı', 'Eastlake Bey aradı'],
+    ['paní Nováková volala', 'paní Fairburn volala'],
+    ['Lt. Price signed', 'Lt. Garrick signed'],
+    ['Le colonel Price a appelé', 'Le colonel Garrick a appelé'],
+  ])('is replaced in the text of another record, and found there: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  it.each([
+    '12 avenue du Général Kesselring, Paris',
+    'Place du Colonel Kesselring',
+    'ul. Kapitana Kesselring 4',
+    'Major-Kesselring-Straße 4',
+    'General Price list 2026',
+    'Major Price increase in May',
+    'Col. Price, Col. Quantity',
+    'Captain Morgan 70 cl',
+    'non-stick pan Kesselring 28 cm',
+    'see p. 12',
+    'г. Москва, ул. Кузнецова',
+  ])('leaves a street, a thing and a brand: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(found(text)).toEqual([]);
+  });
+
+  it.each([
+    'General Price called',
+    'Coach Price will see you',
+    'pan Kesselring volal',
+    'г. Кузнецов',
+  ])('is left to be read again where it may be a thing or a town: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(doubts(text)).not.toEqual([]);
+  });
+
+  it('is left after these titles by the rules someone wrote', () => {
+    const names = new RunNames(undefined, false);
+    names.addPerson({ id: idOf(0), first: 'Robert', last: 'Kesselring' }, () => ({
+      first: 'Alex',
+      last: 'Ashbury',
+    }));
+    const { foundIn } = names.around(about());
+    expect(foundIn('Capt. Kesselring called', [], [], '', '', false)).toEqual([]);
+    expect(foundIn('Mr Kesselring called', [], [], '', '', false)).toHaveLength(1);
+  });
+});
+
+describe('a last name written without its apostrophe or its space, or with one its record has not', () => {
+  const { read, found } = running([
+    ['Sean', "O'Rourke"],
+    ['Fiona', 'Mac Giolla'],
+    ['Anne', 'De La Tourette'],
+    ['Pat', 'OHanlon'],
+    ['Luca', "D'Agostini"],
+    ['Tim', 'De Long'],
+  ]);
+
+  it.each([
+    ['Mr ORourke called', 'Mr Ashbury called'],
+    ['MR OROURKE CALLED', 'MR Ashbury CALLED'],
+    ['Sean ORourke called', 'Alex Ashbury called'],
+    ['Mr MacGiolla', 'Mr Birchwood'],
+    ['Mme Delatourette a appelé', 'Mme Cranmore a appelé'],
+    ["Mr O'Hanlon called", 'Mr Dunmere called'],
+    ["Pat O'Hanlon called", 'Drew Dunmere called'],
+    ['Sig. Dagostini', 'Sig. Eastlake'],
+  ])('is replaced in the text of another record, and found there: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  it.each([
+    ['ORourke rang back', 'Ashbury rang back', 0],
+    ['orourke_contract.pdf', 'ashbury_contract.pdf', 0],
+    ['MacGiolla file', 'Birchwood file', 1],
+    ["Letter from O'Hanlon", 'Letter from Dunmere', 3],
+  ])('is replaced alone on the records about its person: %s', (text, expected, nth) => {
+    expect(read(text, nth).toLowerCase()).toBe(expected.toLowerCase());
+    expect(found(text, nth)).not.toEqual([]);
+    expect(read(text)).toBe(text);
+  });
+
+  it.each([
+    'Mr Delongeville called',
+    'the delong setting',
+    'the rourke case',
+    'Mac Mini and Giolla',
+  ])('leaves another name and any other word: %s', (text) => {
+    expect(read(text)).toBe(text);
+  });
+});
+
+describe('the first name of a couple', () => {
+  const { read, found } = running([
+    ['Odile & Marc', 'Vasseur'],
+    ['Jean et Anne', 'Kervran'],
+    ['Will and May', 'Quorvath'],
+    ['Jean Marc', 'Loubet'],
+    ['Research & Development', 'Brannock'],
+  ]);
+
+  it.each([
+    ['Odile Vasseur a appelé', 'Alex Ashbury a appelé'],
+    ['Vu avec Marc Vasseur', 'Vu avec Alex Ashbury'],
+    ['Odile et Marc Vasseur sont venus', 'Alex Ashbury sont venus'],
+    ['Marc & Odile Vasseur', 'Alex Ashbury'],
+    ['Vasseur Odile', 'Ashbury Alex'],
+    ['Courrier de Jean & Anne Kervran', 'Courrier de Blair Birchwood'],
+  ])('is replaced beside their last name in any text, and found there: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  it.each([
+    ['Odile a appelé', 'Alex a appelé', 0],
+    ['Rappeler Marc demain', 'Rappeler Alex demain', 0],
+    ['Odile et Marc sont venus', 'Alex sont venus', 0],
+    ['Bonjour Anne,', 'Bonjour Blair,', 1],
+  ])('is replaced alone on the records about them: %s', (text, expected, nth) => {
+    expect(read(text, nth)).toBe(expected);
+    expect(found(text, nth)).not.toEqual([]);
+    expect(read(text)).toBe(text);
+  });
+
+  it('is read of a name held whole, that of whoever wrote in among them', () => {
+    const names = new RunNames();
+    const written = (): string => 'Alex Ashbury';
+    names.addSender(['500000000000001AAA'], 'Odile & Marc Vasseur', written);
+    names.addWhole('500000000000001AAA', 'Capt. Robert Kesselring', () => 'Blair Birchwood');
+    const options = { names: names.around(about()), digest, machines: true };
+    expect(redactText('Marc a appelé, Odile Vasseur aussi', options)).toBe(
+      'Alex a appelé, Alex Ashbury aussi',
+    );
+    expect(redactText('Robert Kesselring called', options)).toBe('Blair Birchwood called');
+  });
+
+  it('leaves the half of a name of two words, a service and the words they also are', () => {
+    expect(read('Marc a appelé', 3)).toBe('Marc a appelé');
+    expect(read('The development of the site', 4)).toBe('The development of the site');
+    expect(read('It will arrive in May 2026', 2)).toBe('It will arrive in May 2026');
   });
 });

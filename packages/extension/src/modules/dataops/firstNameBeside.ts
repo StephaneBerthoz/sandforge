@@ -23,6 +23,7 @@ import { isAPlaceToo, isAVerbToo, joinsAList } from './commonWordNames.js';
 import { BESIDE_REACH, folded } from './firstNameAlone.js';
 import { isAFirstName } from './firstNamesKnown.js';
 import { opensASentence } from './lastNameAlone.js';
+import { titleBefore } from './titlesOfPeople.js';
 
 /** A first name with its capital, two joined by a hyphen among them. */
 const FIRST = String.raw`(\p{Lu}[\p{L}\p{M}]*(?:-\p{Lu}?[\p{L}\p{M}]+)?)`;
@@ -80,10 +81,16 @@ const startsASentenceToo = (word: string): boolean =>
   isAVerbToo(word) || isOfTheCalendar(word) || readsAs(word) === 'small';
 
 /** The first name right before a last name that starts at `start`; undefined for none. */
-function firstNameBefore(text: string, start: number): FirstNameBeside | undefined {
+function firstNameBefore(
+  text: string,
+  start: number,
+  everyTitle: boolean,
+): FirstNameBeside | undefined {
   const before = text.slice(Math.max(0, start - BESIDE_REACH), start);
   const read = BEFORE.exec(before);
   if (!read || civilityBefore(before) !== undefined) return undefined;
+  // "Seen with Sgt Lindqvist": a title no list of first names knows.
+  if (everyTitle && titleBefore(before, '', '') !== undefined) return undefined;
   const parts = folded(read[1]).split('-');
   const ahead = before.slice(0, read.index);
   const opens = opensASentence(ahead);
@@ -122,9 +129,18 @@ function firstNameAfter(text: string, start: number, end: number): FirstNameBesi
   return [end + between.length, end + all.length];
 }
 
-/** The first names beside a last name, before it and after it: see the module's comment. */
-export function firstNamesBeside(text: string, start: number, end: number): FirstNameBeside[] {
-  const before = firstNameBefore(text, start);
+/**
+ * The first names beside a last name, before it and after it: see the module's comment.
+ *
+ * @param everyTitle - Whether a title is told by every one known (`titlesOfPeople`).
+ */
+export function firstNamesBeside(
+  text: string,
+  start: number,
+  end: number,
+  everyTitle = false,
+): FirstNameBeside[] {
+  const before = firstNameBefore(text, start, everyTitle);
   if (before) return [before];
   const after = firstNameAfter(text, start, end);
   return after ? [after] : [];

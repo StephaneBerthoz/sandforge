@@ -110,7 +110,7 @@ import {
   lastNamesInJapanese,
 } from './japaneseNames.js';
 import { namedApartIn, type NameApart, type NameThere } from './labelledNames.js';
-import { otherLastNamesOf } from './lastNamesInUse.js';
+import { otherLastNamesOf, spellingsOf } from './lastNamesInUse.js';
 import { initialBeside, initialsOf, namesJoinedTo, type PartBeside } from './lastNameParts.js';
 import { lettersTypedBy, plainLetters, withoutPoints } from './lettersFolded.js';
 import {
@@ -157,6 +157,8 @@ import {
   type NameFound,
   type NamesAround,
 } from './textRedaction.js';
+import { mayBeATitleAfter, titleIn } from './titlesOfPeople.js';
+import { firstNamesOfACouple, wholeNamesOfACouple } from './couplesFirstNames.js';
 
 /** The most people a run keeps the names of, and the most companies: under 200 MB each. */
 export const RUN_NAMES_MOST = 200_000;
@@ -442,7 +444,9 @@ function wordsOfName(name: string, fold: Fold = folded): string[] {
  */
 function firstNameWords(value: string, fold?: Fold): string[] | undefined {
   const words = wordsOfName(value, fold);
-  while (words.length > 1 && TITLE.test(words[0])) words.shift();
+  const isTitle = (word: string): boolean =>
+    TITLE.test(word) || (fold === folded && isAnyTitle(word));
+  while (words.length > 1 && isTitle(words[0])) words.shift();
   // "John Q." is John: an initial is read between the two names of any person.
   while (words.length > 1 && words[words.length - 1].length === 1) words.pop();
   if (words.length === 0 || words.length > FIRST_WORDS || words[0] === 'm') {
@@ -515,6 +519,10 @@ function isATitle(part: string): boolean {
   return TITLE.test(word) || (civilityBefore(`${part} `) !== undefined && !isAFirstName(word));
 }
 
+/** The same of any title known, "Capt.", "Pani", "г-н" (`titlesOfPeople`). */
+const isAnyTitle = (part: string): boolean =>
+  isATitle(part) || (titleIn(part) !== undefined && !isAFirstName(wordsOfName(part).join(' ')));
+
 /** A name whose last name comes first with no comma: "佐藤 健", "김 민수". */
 const LAST_NAME_FIRST = /^[\p{Script=Han}\p{Script=Hangul}]/u;
 
@@ -525,18 +533,21 @@ const LAST_NAME_FIRST = /^[\p{Script=Han}\p{Script=Hangul}]/u;
  * title, "Mme Dupont" ({@link otherLastsOf}).
  */
 function wholeName(name: unknown, fold?: Fold): Whole | undefined {
-  const written = namesInAWhole(name);
+  const written = namesInAWhole(name, fold === folded ? isAnyTitle : isATitle);
   const firsts = written && firstNameWords(written.first, fold);
   const lasts = written && lastNameWords(written.last, fold);
   return firsts && lasts ? { firsts, lasts, last: written.last } : undefined;
 }
 
 /** The two names of such a value as it writes them, whatever words they are; undefined for one word, or a title and a name. */
-export function namesInAWhole(name: unknown): { first: string; last: string } | undefined {
+export function namesInAWhole(
+  name: unknown,
+  isTitle: (part: string) => boolean = isATitle,
+): { first: string; last: string } | undefined {
   if (typeof name !== 'string' || isPlaceholder(name)) return undefined;
   const parts = withPlainSeparators(name).trim().split(/\s+/);
-  while (parts.length > 2 && isATitle(parts[0])) parts.shift();
-  if (parts.length === 2 && parts.some(isATitle)) return undefined;
+  while (parts.length > 2 && isTitle(parts[0])) parts.shift();
+  if (parts.length === 2 && parts.some(isTitle)) return undefined;
   const [last, first] = parts.join(' ').split(/\s*,\s*/);
   const rest = parts.slice(1).join(' ');
   if (first !== undefined) return first && last ? { first, last } : undefined;
@@ -600,8 +611,9 @@ function otherLastsOf(
   }
   const parts = plain.split(/[\s,]+/).filter((part) => part !== '');
   const { length } = parts;
-  while (parts.length > 1 && isATitle(parts[0])) parts.shift();
-  while (parts.length > 1 && isATitle(parts[parts.length - 1])) parts.pop();
+  const isTitle = fold === folded ? isAnyTitle : isATitle;
+  while (parts.length > 1 && isTitle(parts[0])) parts.shift();
+  while (parts.length > 1 && isTitle(parts[parts.length - 1])) parts.pop();
   const words = lastNameWords(parts.join(' '), fold);
   if (!words || (parts.length === length && !(length > 1 && isAParticle(words[0])))) return [];
   return isNoOnesName(words) || words.some(isAWordOfNobody) ? [] : [{ last: words.join(' ') }];
@@ -770,6 +782,40 @@ export class RunNames {
    *   taken. One the run writes as read is no one to look for.
    */
   addPerson(person: PersonOfTheRun, written: () => NameWritten): void {
+    this.take(person, written);
+    const { first } = person;
+    if (!this.everyLetter || typeof first !== 'string') return;
+    for (const one of firstNamesOfACouple(first)) {
+      this.take({ ...person, first: one, other: true }, () => {
+        const names = written();
+        return names.first === first ? { ...names, first: one } : names;
+      });
+    }
+  }
+
+  /** Take each of the two people of a name that holds a couple's whole, "Odile & Marc Vasseur"; none by the rules someone wrote. */
+  private eachOfACouple(
+    name: unknown,
+    written: () => string | null,
+    take: (one: string, written: () => string | null) => void,
+  ): void {
+    if (!this.everyLetter || typeof name !== 'string') return;
+    for (const one of wholeNamesOfACouple(name)) {
+      take(one, () => {
+        const whole = written();
+        return whole === name ? one : whole;
+      });
+    }
+  }
+
+  /** A last name as others spell it, each by its words, a space between two; none by the rules someone wrote. */
+  private spelled(last: string): string[] {
+    if (!this.everyLetter) return [];
+    const words = (name: string): string[] => wordsOfName(name, this.fold);
+    return spellingsOf(withPlainSeparators(last), words).map((each) => each.join(' '));
+  }
+
+  private take(person: PersonOfTheRun, written: () => NameWritten): void {
     this.taken++;
     const { first, last } = person;
     if (typeof last !== 'string' || isPlaceholder(last)) return;
@@ -788,7 +834,8 @@ export class RunNames {
       if (names.first === first && names.last === last) return undefined;
       if (names.last !== last) {
         const initials = initialsAs(firsts[0], names.first, this.everyLetter);
-        this.lasts.add(idKey(person.id), lasts, names.last, { initials });
+        const spelled = this.spelled(last);
+        this.lasts.add(idKey(person.id), lasts, names.last, { initials, spelled });
       }
       const words = wordsOfAFirstName(first, this.fold);
       if (words) {
@@ -814,6 +861,7 @@ export class RunNames {
    * record are about them as well: each of their names is looked for alone there.
    */
   addWhole(id: string, name: unknown, written: () => string | null): void {
+    this.eachOfACouple(name, written, (one, its) => this.addWhole(id, one, its));
     this.taken++;
     const about = idKey(id);
     const read = wholeName(name, this.fold);
@@ -899,7 +947,7 @@ export class RunNames {
     }
     const names = written();
     if (names.last === last) return;
-    this.lasts.add(idKey(id), lasts, names.last);
+    this.lasts.add(idKey(id), lasts, names.last, { spelled: this.spelled(last) });
     this.kept++;
     const whole = nameTypedAsALast(last, this.fold);
     if (whole) {
@@ -936,6 +984,7 @@ export class RunNames {
     written: () => string | null,
     address?: unknown,
   ): void {
+    this.eachOfACouple(name, written, (one, its) => this.addSender(about, one, its, address));
     this.taken++;
     const sender = this.senderOf(name, written);
     const others = this.othersOfASender(name, written);
@@ -1477,7 +1526,7 @@ export class RunNames {
         return read.pastOf(match.end, joined.end) - 1;
       }
       const lastAlone = { start, end, replacement: match.replacement, last: last?.last ?? '' };
-      const beside = partsBeside(read.plain, start, end, last?.initials).filter(
+      const beside = partsBeside(read, start, end, last?.initials).filter(
         ({ start: from, end: to }) =>
           isFree(from, to) &&
           !apart.some(([a, b]) => a < to && from < b) &&
@@ -2470,14 +2519,19 @@ function aloneOf(
  * a hyphen joins to it, and their initial, "J. Lindqvist-Berg", or the first
  * name of someone of their family, whom the run does not hold, "Tor Lindqvist".
  */
-function partsBeside(text: string, start: number, end: number, initials = ''): PartBeside[] {
+function partsBeside(
+  { plain: text, everyForm }: WordsOfText,
+  start: number,
+  end: number,
+  initials = '',
+): PartBeside[] {
   const joined = namesJoinedTo(text, start, end);
   const from = Math.min(start, ...joined.map((part) => part.start));
   const to = Math.max(end, ...joined.map((part) => part.end));
   const initial = initialBeside(text, from, to, initials);
   const others = initial
     ? [initial]
-    : firstNamesBeside(text, from, to).map(([first, past]) => ({
+    : firstNamesBeside(text, from, to, everyForm).map(([first, past]) => ({
         start: first,
         end: past,
         replacement: REDACTED_VALUE_TOKEN,
@@ -2719,7 +2773,9 @@ class WordsOfText {
 
   /** Whether one of the words may be an honorific, "Sato-san". */
   get hasAnHonorific(): boolean {
-    return (this.honorific ??= this.words.some(mayBeAnHonorific));
+    return (this.honorific ??= this.words.some(
+      (word) => mayBeAnHonorific(word) || (this.everyForm && mayBeATitleAfter(word)),
+    ));
   }
 
   /** Whether a word is the end of one an apostrophe parts, "O'Brien", and not of "d'Anne" nor after "the clients' ". */

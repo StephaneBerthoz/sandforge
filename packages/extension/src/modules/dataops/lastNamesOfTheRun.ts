@@ -24,6 +24,7 @@ import { saysAfterACivility, saysInTheirText, type LastNameThere } from './lastN
 import { NamesByTheirLetters } from './namesCutShort.js';
 import { isLookedForInALogin, type NameOfALogin } from './namesRunTogether.js';
 import type { NamedInText } from './textRedaction.js';
+import { mayBeATitle, mayBeATitleAfter } from './titlesOfPeople.js';
 
 /** The most words of a last name. */
 const MOST_WORDS = 6;
@@ -39,6 +40,8 @@ export interface LastName {
   readonly written: string | null;
   /** Whether it says no one but after a civility: "Service", or whoever wrote in under a name no address proves. */
   readonly titled?: true;
+  /** The same spelled with an apostrophe or a space more or less, likewise (`spellingsOf`). */
+  readonly spelled?: readonly string[];
   /** The initials of their first names, each with the one written for it (`initialsOf`). */
   readonly initials?: string;
 }
@@ -66,6 +69,8 @@ export interface TextRead {
   readonly ahead: string;
   /** Whether one of its words may be an honorific, "Sato-san". */
   readonly hasAnHonorific: boolean;
+  /** Whether every form a name is written in is read, the titles of `titlesOfPeople` among them. */
+  readonly everyForm: boolean;
   /** Whether a word is the rest of one shortened, or is joined to another by an apostrophe. */
   isCutBefore(at: number): boolean;
   /** The name of `length` words that starts at a word, joined as a name's are. */
@@ -105,6 +110,7 @@ function look(looked: Map<string, Looked[]>, of: LastName): void {
   const words = of.last.split(' ');
   add(words);
   for (const part of partsOf(words)) add([part]);
+  for (const other of of.spelled ?? []) add(other.split(' '));
 }
 
 /** Last names as a text is looked up for them, put among others or by themselves. */
@@ -144,14 +150,18 @@ export class LastNamesOfTheRun {
    *
    * @param id - The key of their record; absent, of no record a text may be about.
    * @param words - The words of the last name, folded.
-   * @param of - The initials of their first name (`initialsOf`), and whether
-   *   it says them after a civility alone.
+   * @param of - The initials of their first name (`initialsOf`), the other
+   *   spellings of it, and whether it says them after a civility alone.
    */
   add(
     id: string | undefined,
     words: readonly string[],
     written: string | null,
-    { initials = '', titled = false }: { initials?: string; titled?: boolean } = {},
+    {
+      initials = '',
+      titled = false,
+      spelled = [],
+    }: { initials?: string; titled?: boolean; spelled?: readonly string[] } = {},
   ): void {
     const last = words.join(' ');
     const one: LastName = {
@@ -159,10 +169,11 @@ export class LastNamesOfTheRun {
       written,
       ...(titled || isNoOnesName(words) ? { titled: true } : {}),
       ...(initials === '' ? {} : { initials }),
+      ...(spelled.length === 0 ? {} : { spelled }),
     };
     if (id !== undefined) this.addTo(id, one);
     this.takeLogin(one);
-    if (!this.byName.has(last)) this.byName.set(last, one);
+    for (const each of [last, ...spelled]) if (!this.byName.has(each)) this.byName.set(each, one);
     for (const part of partsOf(words)) if (!this.byPart.has(part)) this.byPart.set(part, one);
   }
 
@@ -281,15 +292,18 @@ export class LastNamesOfTheRun {
 
 /** Whether what stands beside a word may call someone by it: the word before it, or an honorific after. */
 function mayBeCalledByTheirName(read: TextRead, at: number): boolean {
-  const { words, count } = read;
+  const { words, count, everyForm } = read;
   if (read.hasAnHonorific) {
     for (let next = at + 1; next < count && next <= at + MOST_WORDS; next++) {
-      if (mayBeAnHonorific(words[next])) return true;
+      if (mayBeAnHonorific(words[next]) || (everyForm && mayBeATitleAfter(words[next])))
+        return true;
     }
   }
   if (at === 0) return read.ahead !== '';
-  if (mayBeACivility(words[at - 1])) return true;
-  return at > 1 && isAFirstName(words[at - 1]) && mayBeACivility(words[at - 2]);
+  const mayCall = (word: string): boolean =>
+    mayBeACivility(word) || (everyForm && mayBeATitle(word));
+  if (mayCall(words[at - 1])) return true;
+  return at > 1 && isAFirstName(words[at - 1]) && mayCall(words[at - 2]);
 }
 
 /** Whose last name is looked for: anyone's, that of someone the text is about, or theirs after a civility. */
@@ -313,17 +327,26 @@ function stemOf(name: string, whose: Whose = 'anyone'): string | undefined {
 
 /** A last name found, as it is asked about. */
 function thereOf(read: TextRead, at: number, { of, end, until }: LastNameFound): LastNameThere {
-  const { plain, starts, words, ahead } = read;
+  const { plain, starts, words, ahead, everyForm: everyTitle } = read;
   const name = words.slice(at, end);
   if (until < read.ends[end - 1]) name[name.length - 1] = name[name.length - 1].slice(0, -1);
   const part = name.length < of.last.split(' ').length;
   const isOwned = until < read.ends[end - 1];
-  return { text: plain, start: starts[at], end: until, words: name, part, ahead, isOwned };
+  return {
+    text: plain,
+    start: starts[at],
+    end: until,
+    words: name,
+    part,
+    ahead,
+    isOwned,
+    everyTitle,
+  };
 }
 
 /** What stands from a word to the end of a text cut by its field, as a last name is asked about. */
 function thereCutAt(
-  { plain, starts, ends, words, count, ahead }: TextRead,
+  { plain, starts, ends, words, count, ahead, everyForm: everyTitle }: TextRead,
   at: number,
 ): LastNameThere {
   return {
@@ -332,6 +355,7 @@ function thereCutAt(
     end: ends[count - 1],
     words: words.slice(at),
     ahead,
+    everyTitle,
   };
 }
 
