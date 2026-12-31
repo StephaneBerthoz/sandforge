@@ -163,6 +163,9 @@ Titled Recent Apex Jobs, with how many are active and **Export as CSV**:
 An expandable section listing all Salesforce governor limits:
 
 - Sorted by usage percentage (highest first)
+- The limits Monitor keeps a trend of are named in your language, such as
+  **Daily API requests** or **Data storage**, as its predictions name them, with
+  the name Salesforce gives each on hover; the others keep that name
 - Color-coded progress bars (green/amber/red)
 - Critical limit badges highlighted at the top
 - Anomaly scan button: statistical outliers, future dates, negative amounts,
