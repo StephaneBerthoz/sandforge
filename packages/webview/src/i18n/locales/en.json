@@ -3423,6 +3423,9 @@
       "quickSyncSession": "The last Real-Time session between these orgs, started {{date}}, created records still in the target: {{objects}}. Quick Sync inserts every record again: delete that session's records under Earlier sessions on the Real-Time tab first to leave no second copy.",
       "runAgainSession": "The last Real-Time session between these orgs, started {{date}}, created records still in the target: {{objects}}. Run again inserts every record again: delete that session's records under Earlier sessions on the Real-Time tab first to leave no second copy.",
       "mayHold": "The last run between these orgs, started {{date}}, sent records it got no answer for, and the target may hold them: {{objects}}. This one inserts them again: delete that run's records first, with “Sweep first” ticked, to leave no second copy.",
+      "before": "An earlier sync between these orgs, on {{date}}, created records still in the target: {{objects}}. This one inserts them again: delete that run's records from the Sync history first to leave no second copy.",
+      "sessionBefore": "An earlier Real-Time session between these orgs, started {{date}}, created records still in the target: {{objects}}. This run inserts them again: delete that session's records under Earlier sessions on the Real-Time tab first to leave no second copy.",
+      "mayHoldBefore": "An earlier run between these orgs, started {{date}}, sent records it got no answer for, and the target may hold them: {{objects}}. This one inserts them again: delete that run's records first, with “Sweep first” ticked, to leave no second copy.",
       "unread": "Counted from what that run kept: the target org could not be asked ({{reason}})."
     },
     "noCustomMapping": "No custom mapping: fields with the same API name are copied.",
@@ -11512,6 +11515,8 @@
       "autopilotUnread": "What an earlier Autopilot run created could not be read, in {{path}} ({{reason}}): whether one already copied these records is not known. If one did, this plan inserts them again, and each is then there twice.",
       "clone": "The last clone of these records between these two orgs, started {{date}}, created records that are still in {{target}}: {{objects}}. A run inserts them again, and each is then there twice.",
       "mayHold": "The last run between these two orgs, started {{date}}, sent records it got no answer for, and {{target}} may hold them: {{objects}}. This one inserts them again.",
+      "before": "An earlier run between these two orgs, started {{date}}, created records that are still in {{target}}: {{objects}}. This one inserts them again, and each is then there twice.",
+      "mayHoldBefore": "An earlier run between these two orgs, started {{date}}, sent records it got no answer for, and {{target}} may hold them: {{objects}}. This one inserts them again.",
       "unread": "Counted from what that run kept: {{target}} could not be asked which are still there ({{reason}}).",
       "deleteFirst": "To leave no second copy, remove that run from the history first, which deletes the records it created.",
       "sweepFirst": "To leave no second copy, first delete the records of that run from the history, with “Sweep first” ticked: the sweep looks for those no answer came for.",

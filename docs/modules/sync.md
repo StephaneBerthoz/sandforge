@@ -885,7 +885,9 @@ Before execution, the Review step shows:
   The failure of one that had written says so, beside Run on the page and in
   the run's history: look at what it wrote before you run it again. Quick
   Sync, which inserts every record again, says it above its next run, with
-  the way to the cut run's history entry, where what it created is deleted.
+  the way to the cut run's history entry, where what it created is deleted. An
+  older run whose copies are still in the target is said under it, when the
+  last one only sent records it got no answer for.
 
 ## Tips
 

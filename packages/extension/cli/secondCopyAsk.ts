@@ -1,8 +1,9 @@
 /**
  * What a clone and an Autopilot run say, and ask, before they write again
  * records an earlier run between the same two orgs already copied, its copies
- * still in the target: the last run that made them, when, how many are there,
- * and the two ways out — delete that run's records first, or go on.
+ * still in the target: the last run that made them, and those before it that
+ * left more, when each started, how many are there, and the two ways out —
+ * delete their records first, or go on.
  *
  * Neither said it, on a dry run or on a run: the same line given twice left
  * two of each record, which only the target's duplicate rules, where it had
@@ -14,7 +15,7 @@
  * a product two opportunities name — are said, and stop nothing.
  */
 
-import type { EarlierCopies, EarlierRunsUnread } from '@sandforge/shared';
+import type { EarlierCopies, EarlierRunCopies, EarlierRunsUnread } from '@sandforge/shared';
 import { RUN_CANCELLED } from '../src/modules/forge/forgeAudit.js';
 import { commandOf, typedWord } from './invocation.js';
 import { confirm, type PromptStreams } from './prompt.js';
@@ -71,7 +72,7 @@ const dated = (iso: string): string =>
     ? iso
     : `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
-const counted = (objects: EarlierCopies['objects']): string =>
+const counted = (objects: EarlierRunCopies['objects']): string =>
   objects.map(({ objectApiName, count }) => `${objectApiName} (${count})`).join(', ');
 
 /** What the earlier run left in `org`, for certain and perhaps: `and` between the two. */
@@ -85,51 +86,77 @@ function leftIn(org: string, { objects, mayHold = [] }: EarlierLeft): string {
 }
 
 /** What this module says of an earlier run's records. */
-type EarlierLeft = Pick<EarlierCopies, 'objects' | 'mayHold'>;
+type EarlierLeft = Pick<EarlierRunCopies, 'objects' | 'mayHold'>;
 
-/** The same, as a plan of an environment notes it of a clone it runs beside an earlier one. */
-export function secondCopyNote({
-  startedAt,
-  objects,
-  mayHold = [],
-}: EarlierLeft & Pick<EarlierCopies, 'startedAt'>): string {
-  return (
-    `the last clone of these records between the two orgs, started ${dated(startedAt)}, ` +
-    [
-      ...(objects.length > 0
-        ? [`left copies still in the org, which are there twice then: ${counted(objects)}`]
-        : []),
-      ...(mayHold.length > 0
-        ? [
-            `got no answer for ${counted(mayHold)} it sent: the org may hold them, and has them ` +
-              'twice then',
-          ]
-        : []),
-    ].join('; ')
-  );
+/** The runs told, the newest first. */
+const runsOf = (copies: Omit<EarlierCopies, 'asked'>): EarlierRunCopies[] => [
+  copies,
+  ...(copies.olderRuns ?? []),
+];
+
+/** The same, as a plan of an environment notes it of a clone it runs beside earlier ones. */
+export function secondCopyNote(copies: Omit<EarlierCopies, 'asked'>): string {
+  return runsOf(copies)
+    .map(({ startedAt, objects, mayHold = [] }, index) =>
+      [
+        `${index === 0 ? 'the last clone of these records between the two orgs' : 'an earlier one'}, ` +
+          `started ${dated(startedAt)}`,
+        [
+          ...(objects.length > 0
+            ? [`left copies still in the org, which are there twice then: ${counted(objects)}`]
+            : []),
+          ...(mayHold.length > 0
+            ? [
+                `got no answer for ${counted(mayHold)} it sent: the org may hold them, and has ` +
+                  'them twice then',
+              ]
+            : []),
+        ].join('; '),
+      ].join(', '),
+    )
+    .join('; ');
 }
 
-/** What the earlier run left, and that this one makes it again. */
+/** What the earlier runs left, each with its date, and that this one makes it again. */
 function foundWords(copies: EarlierCopies, { name, source, target }: SecondCopyRun): string {
-  return (
+  const [last, ...older] = runsOf(copies);
+  return [
     `The last ${name} from ${source} to ${target} that wrote these records, started ` +
-    `${dated(copies.startedAt)}, ${leftIn(target, copies)}. ` +
-    `This one inserts them again.` +
-    (copies.unread === undefined
-      ? ''
-      : ` Counted from what that run kept: ${target} could not be asked (${copies.unread}).`)
-  );
+      `${dated(last.startedAt)}, ${leftIn(target, last)}.`,
+    ...older.map(
+      (run) => `An earlier one, started ${dated(run.startedAt)}, ${leftIn(target, run)}.`,
+    ),
+    'This one inserts them again.',
+    ...[last, ...older].flatMap(({ startedAt, unread }) =>
+      unread === undefined
+        ? []
+        : [
+            `Counted from what ${older.length === 0 ? 'that run' : `the one started ${dated(startedAt)}`} ` +
+              `kept: ${target} could not be asked (${unread}).`,
+          ],
+    ),
+  ].join(' ');
 }
 
-/** The way that leaves no second copy. */
-const deletedFirst = ({ takeBack, mayHold }: EarlierCopies): string =>
-  `Delete that run's records first to leave no second copy${
-    takeBack === undefined ? '' : `: ${takeBack}`
-  }${
-    takeBack !== undefined && mayHold
-      ? ' lists them, and --sweep in place of --sweep-list deletes them'
-      : ''
-  }`;
+/** What deletes one run's records, and that its line first lists those it got no answer for. */
+const deletedBy = ({ takeBack, mayHold }: EarlierRunCopies): string | undefined =>
+  takeBack === undefined || !mayHold
+    ? takeBack
+    : `${takeBack} lists them, and --sweep in place of --sweep-list deletes them`;
+
+/** The way that leaves no second copy: of several runs, each with its own line. */
+function deletedFirst(copies: EarlierCopies): string {
+  const runs = runsOf(copies);
+  const lines = runs.flatMap((run) => {
+    const line = deletedBy(run);
+    if (line === undefined) return [];
+    return runs.length === 1 ? [line] : [`for the one started ${dated(run.startedAt)}, ${line}`];
+  });
+  return (
+    `Delete ${runs.length === 1 ? "that run's records" : 'the records of those runs'} first to ` +
+    `leave no second copy${lines.length === 0 ? '' : `: ${lines.join('; ')}`}`
+  );
+}
 
 /**
  * What a run says of the copies whatever becomes of its question: nothing

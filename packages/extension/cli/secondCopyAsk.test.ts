@@ -132,6 +132,40 @@ describe('an earlier run that sent records no answer came for', () => {
   });
 });
 
+describe('several earlier runs', () => {
+  const [last, older] = ['last', 'older'].map((run) => `sandforge clone --remove ${run}.json`);
+  const several: EarlierCopies = {
+    startedAt: '2026-12-30T09:00:00.000Z',
+    objects: [],
+    mayHold: [{ objectApiName: 'Account', count: 1 }],
+    asked: true,
+    takeBack: `${last} --target DEV --sweep-list`,
+    olderRuns: [{ ...COPIES, takeBack: `${older} --target DEV --preview`, unread: 'no session' }],
+  };
+
+  it('are each said with their date and the line that deletes their records', async () => {
+    const stop = await secondCopyStop(several, CLONE, { json: true });
+
+    expect(stop?.message).toBe(
+      'The last clone from UAT to DEV that wrote these records, started 2026-12-30 09:00 UTC, ' +
+        'got no answer for Account (1) it sent, which DEV may hold. An earlier one, started ' +
+        '2026-12-29 18:22 UTC, created some still in DEV: Account (1), Contact (2). This one ' +
+        'inserts them again. Counted from what the one started 2026-12-29 18:22 UTC kept: DEV ' +
+        'could not be asked (no session). Delete the records of those runs first to leave no ' +
+        `second copy: for the one started 2026-12-30 09:00 UTC, ${last} --target DEV ` +
+        '--sweep-list lists them, and --sweep in place of --sweep-list deletes them; for the ' +
+        `one started 2026-12-29 18:22 UTC, ${older} --target DEV --preview; or give ` +
+        '--accept-second-copy to write a second copy of them.',
+    );
+  });
+
+  it('are each noted in the plan of an environment', () => {
+    expect(secondCopyNote(several)).toMatch(
+      /^the last clone .*, started 2026-12-30 09:00 UTC, got no answer for Account \(1\) it sent: .*; an earlier one, started 2026-12-29 18:22 UTC, left copies still in the org, .*: Account \(1\), Contact \(2\)$/,
+    );
+  });
+});
+
 describe('takeBackLine', () => {
   it('previews the removal of a run from its file', () => {
     expect(takeBackLine('sync', '/runs/a.ndjson', 'DEV')).toContain(

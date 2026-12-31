@@ -175,6 +175,56 @@ describe('SyncEarlierCopiesNotice', () => {
     );
   });
 
+  it('says each of several runs, and where the records of each are deleted from', () => {
+    render(
+      <SyncEarlierCopiesNotice
+        sourceOrgId="org-src"
+        targetOrgId="org-tgt"
+        objects={['Account', 'Contact']}
+        context="quickSync"
+        testId="notice"
+      />,
+    );
+    const ran = (runId: string, startedAt: string) => ({ runId, configName: '', startedAt });
+    const mayHold = [{ objectApiName: 'Account', count: 2 }];
+
+    answer({
+      leftAsIs: false,
+      run: ran('run-3', '2026-10-14T08:00:00.000Z'),
+      objects: [],
+      mayHold,
+      olderRuns: [
+        { run: ran('run-2', '2026-10-13T08:00:00.000Z'), objects: [], mayHold },
+        {
+          run: { ...ran('session-1', '2026-10-12T08:00:00.000Z'), realtime: true },
+          objects: [{ objectApiName: 'Contact', count: 1 }],
+        },
+        {
+          run: ran('run-0', '2026-10-11T08:00:00.000Z'),
+          objects: [{ objectApiName: 'Contact', count: 3 }],
+          unread: 'INVALID_SESSION_ID',
+        },
+      ],
+    });
+
+    const said = [...screen.getByTestId('notice').querySelectorAll('p')].map(
+      ({ textContent }) => textContent,
+    );
+    expect(said).toEqual([
+      expect.stringMatching(/^The last run between these orgs, started 2026-10-14 /),
+      expect.stringMatching(
+        /^An earlier run between these orgs, started 2026-10-13 .*“Sweep first”/,
+      ),
+      expect.stringMatching(
+        /^An earlier Real-Time session .* 2026-10-12 .*Contact \(1\)\..*Earlier sessions/,
+      ),
+      expect.stringMatching(
+        /^An earlier sync between these orgs, on 2026-10-11 .*Contact \(3\)\..*Sync history/,
+      ),
+      expect.stringContaining('could not be asked (INVALID_SESSION_ID)'),
+    ]);
+  });
+
   it('says before Run again that a saved configuration leaves what its earlier runs copied', () => {
     render(
       <SyncEarlierCopiesNotice

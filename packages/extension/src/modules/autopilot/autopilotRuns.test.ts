@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { SaveOutcome } from '../../core/common/existingRecordMatch.js';
 import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
 import { inItsOwnRun } from '../../core/engine/runStop.js';
@@ -349,6 +349,46 @@ describe('earlierAutopilotCopies', () => {
       },
     });
     expect(await earlierAutopilotCopies(runs, pair(), ['Account'], ['Account'], all)).toEqual({});
+  });
+
+  it('says an older run whose copies are there, whatever the last one lost of their parent', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-01T10:00:00.000Z') });
+    onTestFinished(() => void vi.useRealTimers());
+    const runs = await twoObjects();
+    vi.setSystemTime(Date.parse('2026-12-02T10:00:00.000Z'));
+    const keeper = new AutopilotRunKeeper(runs, start({ runId: 'run-2' }));
+    const lost = keeper.insert('Account', contacts(1), async () => {
+      throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+    });
+    await expect(lost).rejects.toThrow('ECONNRESET');
+    await keeper.end({ status: 'failure' });
+
+    const { earlierCopies: found } = await earlierAutopilotCopies(
+      runs,
+      pair(),
+      ['Account', 'Contact'],
+      ['Contact'],
+      all,
+    );
+
+    // The last one alone was told, whose account is not asked for: the contacts went in twice.
+    expect(found).toEqual({
+      startedAt: '2026-12-02T10:00:00.000Z',
+      objects: [],
+      mayHold: [{ objectApiName: 'Account', count: 1 }],
+      takeBack: 'sweep run-2',
+      asked: true,
+      olderRuns: [
+        {
+          startedAt: '2026-12-01T10:00:00.000Z',
+          objects: [
+            { objectApiName: 'Account', count: 1 },
+            { objectApiName: 'Contact', count: 2 },
+          ],
+          takeBack: 'delete run-1',
+        },
+      ],
+    });
   });
 
   it('asks nothing of a parent alone, which comes with the records asked for', async () => {

@@ -4,7 +4,7 @@ import {
   countInTargetOver,
   earlierCopiesCount,
   earlierCopiesFound,
-  lastStillThere,
+  runsStillThere,
 } from './earlierCopies.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
@@ -15,30 +15,85 @@ const run = (startedAt: string, ...ids: string[]) => ({
   left: [{ objectApiName: 'Account', ids }],
 });
 
-describe('lastStillThere', () => {
+describe('runsStillThere', () => {
   it('passes over a run whose every record was deleted by hand, to one that left some', async () => {
-    const found = await lastStillThere(
+    const found = await runsStillThere(
       [run('newest', fakeId('001', 3)), run('older', fakeId('001', 1), fakeId('001', 2))],
       ({ left }) => left,
+      () => true,
       async (_object, ids) => ids.filter((id) => id !== fakeId('001', 3)).length,
     );
 
-    expect(found).toMatchObject({
-      run: { startedAt: 'older' },
-      objects: [{ objectApiName: 'Account', count: 2 }],
-    });
+    expect(found).toMatchObject([
+      { run: { startedAt: 'older' }, objects: [{ objectApiName: 'Account', count: 2 }] },
+    ]);
   });
 
-  it('reads no older run once one left some', async () => {
+  it('reads no older run once one left some of what is asked for', async () => {
     const leftOf = vi.fn(({ left }: ReturnType<typeof run>) => left);
 
-    await lastStillThere(
+    await runsStillThere(
       [run('newest', fakeId('001', 1)), run('older', fakeId('001', 2))],
       leftOf,
+      () => true,
       async (_object, ids) => ids.length,
     );
 
     expect(leftOf).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('an older run behind one that left none of what is asked for', () => {
+  const opportunity = { objectApiName: 'Opportunity', ids: [fakeId('006', 1)] };
+  const account = { objectApiName: 'Account', ids: [fakeId('001', 1)] };
+  const kept = (startedAt: string, ...left: Array<typeof account>) => ({
+    startedAt,
+    left,
+    takeBack: `remove ${startedAt}`,
+  });
+  const asked = (name: string): boolean => name === 'Opportunity';
+
+  it('is found, and both are said, each with its date and what deletes it', async () => {
+    const count = vi.fn(async (_object: string, ids: readonly string[]) => ids.length);
+
+    const found = await earlierCopiesFound(
+      [kept('newest', account), kept('middle', account), kept('older', opportunity, account)],
+      ({ left }) => left,
+      asked,
+      count,
+    );
+
+    // The account alone was said, and the opportunity went in a second time.
+    expect(found).toEqual({
+      startedAt: 'newest',
+      objects: [{ objectApiName: 'Account', count: 1 }],
+      takeBack: 'remove newest',
+      asked: true,
+      olderRuns: [
+        {
+          startedAt: 'older',
+          objects: [
+            { objectApiName: 'Opportunity', count: 1 },
+            { objectApiName: 'Account', count: 1 },
+          ],
+          takeBack: 'remove older',
+        },
+      ],
+    });
+    // The one between holds none of it: the target is asked nothing of it.
+    expect(count).toHaveBeenCalledTimes(3);
+  });
+
+  it('is looked for no more once deleted from the target, and stops nothing', async () => {
+    const found = await earlierCopiesFound(
+      [kept('newest', account), kept('older', opportunity)],
+      ({ left }) => left,
+      asked,
+      async (object, ids) => (object === 'Opportunity' ? 0 : ids.length),
+    );
+
+    expect(found).toMatchObject({ startedAt: 'newest', asked: false });
+    expect(found).not.toHaveProperty('olderRuns');
   });
 });
 
@@ -49,13 +104,13 @@ describe('a run that sent records no answer came for', () => {
     { objectApiName: 'Case', rows: 0 },
   ];
 
-  it('is told though it left nothing else, before an older run that left some', async () => {
+  it('is told though it left nothing else', async () => {
     const found = await earlierCopiesFound(
-      [run('newest'), run('older', fakeId('001', 1))],
+      [run('newest')],
       ({ left }) => left,
       (name) => name === 'Contact',
       async (_object, ids) => ids.length,
-      ({ startedAt }) => (startedAt === 'newest' ? lost : []),
+      () => lost,
     );
 
     expect(found).toEqual({
@@ -64,6 +119,44 @@ describe('a run that sent records no answer came for', () => {
       mayHold: [{ objectApiName: 'Contact', count: 250 }],
       asked: true,
     });
+  });
+
+  it('hides no older run whose copies are in the target: both are told', async () => {
+    const found = await earlierCopiesFound(
+      [run('newest'), run('older', fakeId('001', 1))],
+      ({ left }) => left,
+      (name) => name === 'Account',
+      async (_object, ids) => ids.length,
+      ({ startedAt }) => (startedAt === 'newest' ? lost : []),
+    );
+
+    // The older run's account was hidden, and went in a second time.
+    expect(found).toEqual({
+      startedAt: 'newest',
+      objects: [],
+      mayHold: [{ objectApiName: 'Contact', count: 250 }],
+      asked: true,
+      olderRuns: [{ startedAt: 'older', objects: [{ objectApiName: 'Account', count: 1 }] }],
+    });
+  });
+
+  it('is told of an older one too when what it sent is asked for, and not when it is not', async () => {
+    const found = (asked: string) =>
+      earlierCopiesFound(
+        [run('newest', fakeId('001', 1)), run('older'), run('oldest')],
+        ({ left }) => left,
+        (name) => name === asked,
+        async (_object, ids) => ids.length,
+        ({ startedAt }) => (startedAt === 'older' ? lost : []),
+      );
+
+    expect(await found('Contact')).toMatchObject({
+      asked: true,
+      olderRuns: [{ startedAt: 'older', mayHold: [{ objectApiName: 'Contact', count: 250 }] }],
+    });
+    const none = await found('Case');
+    expect(none).toMatchObject({ startedAt: 'newest', asked: false });
+    expect(none).not.toHaveProperty('olderRuns');
   });
 
   it('says both what it created and what the target may hold besides', async () => {
@@ -99,7 +192,12 @@ describe('what is asked of the target for a run of many records', () => {
       object === 'Account' ? ids.length - 1 : 0,
     );
 
-    const found = await lastStillThere([wholeOrg], ({ left }) => left, count);
+    const [found] = await runsStillThere(
+      [wholeOrg],
+      ({ left }) => left,
+      () => true,
+      count,
+    );
 
     expect(count.mock.calls.map(([, ids]) => ids.length)).toEqual([5_000, 5_000]);
     expect(found?.objects).toEqual([{ objectApiName: 'Account', count: 9_999 }]);

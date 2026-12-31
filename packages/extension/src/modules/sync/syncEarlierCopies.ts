@@ -12,9 +12,9 @@
  * the last run between the same orgs created that are still there.
  */
 
-import type { SyncEarlierCopies } from '@sandforge/shared';
+import type { SyncEarlierCopies, SyncRunCopies } from '@sandforge/shared';
 import {
-  lastStillThere,
+  runsStillThere,
   type CountInTarget,
   type CreatedLeft,
 } from '../../core/common/earlierCopies.js';
@@ -54,7 +54,8 @@ export function unansweredOfRun(run: SyncRunKept, objects: ReadonlySet<string>):
  * configuration `configId` leaves as it is. What its removals took is not
  * counted, and the rest is asked of the target; when the target cannot be
  * asked, what the run kept less what its removals took is said, and why. What
- * it sent no answer came for is said apart: the target may hold it.
+ * it sent no answer came for is said apart: the target may hold it, and the
+ * run before it whose copies are there is told besides.
  */
 export async function earlierCopiesOf(
   input: {
@@ -70,18 +71,17 @@ export async function earlierCopiesOf(
   }
   const wanted = new Set(input.objects);
   if (wanted.size === 0) return { leftAsIs: false, objects: [] };
-  const found = await lastStillThere(
+  const found = await runsStillThere(
     (await deps.runs()).filter(
       (kept) => kept.sourceOrgId === input.sourceOrgId && kept.targetOrgId === input.targetOrgId,
     ),
     (run) => leftOfRun(run, wanted),
+    // Each of them is one the run is asked for: none comes with another.
+    () => true,
     deps.countInTarget,
     (run) => unansweredOfRun(run, wanted),
   );
-  if (!found) return { leftAsIs: false, objects: [] };
-  const { run, objects, mayHold, unread } = found;
-  return {
-    leftAsIs: false,
+  const [last, ...olderRuns] = found.map(({ run, objects, mayHold, unread }): SyncRunCopies => ({
     run: {
       runId: run.runId,
       configName: run.configName,
@@ -92,5 +92,7 @@ export async function earlierCopiesOf(
     objects,
     ...(mayHold ? { mayHold } : {}),
     ...(unread !== undefined ? { unread } : {}),
-  };
+  }));
+  if (!last) return { leftAsIs: false, objects: [] };
+  return { leftAsIs: false, ...last, ...(olderRuns.length > 0 ? { olderRuns } : {}) };
 }

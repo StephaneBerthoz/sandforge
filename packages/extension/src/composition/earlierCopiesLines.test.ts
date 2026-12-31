@@ -50,6 +50,28 @@ describe('earlierCopiesQuestionLines', () => {
     expect(both[1]).toBe(sent);
   });
 
+  it('says each of several runs with its own date and its own way', () => {
+    const last = {
+      startedAt: '2026-12-02T10:00:00.000Z',
+      objects: [],
+      mayHold: [{ objectApiName: 'Account', count: 1 }],
+      asked: true,
+    };
+    const { startedAt, objects } = earlierCopies;
+    const several = { ...last, olderRuns: [{ startedAt, objects }] };
+
+    expect(earlierCopiesQuestionLines({ org: 'DEV', earlierCopies: several }, saidAt)).toEqual([
+      expect.stringContaining('The last run between these two orgs, started 2026-12-02, sent'),
+      expect.stringContaining('with “Sweep first” ticked'),
+      'An earlier run between these two orgs, started 2026-12-01, created records that are still in DEV: Account (1), Contact (2). This one inserts them again, and each is then there twice.',
+      'To leave no second copy, cancel, then remove that run from Results or the history, which deletes the records it created.',
+    ]);
+    const lostTwice = { ...last, olderRuns: [last] };
+    expect(earlierCopiesQuestionLines({ org: 'DEV', earlierCopies: lostTwice }, saidAt)[2]).toBe(
+      'An earlier run between these two orgs, started 2026-12-02, sent records it got no answer for, and DEV may hold them: Account (1). This one inserts them again.',
+    );
+  });
+
   it('gives an Autopilot run the line that deletes them, and says when the target could not be asked', () => {
     const lines = earlierCopiesQuestionLines(
       {

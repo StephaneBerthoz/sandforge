@@ -2516,30 +2516,37 @@ export interface SyncRunGoingOn {
   from: 'editor' | 'commandLine';
 }
 
-/**
- * What earlier runs between two orgs left in the target, as a re-run or a
- * Quick Sync of the same objects would meet it: a run of a saved
- * configuration leaves what earlier runs of it copied as it is; any other
- * insert writes every record again.
- */
-export interface SyncEarlierCopies {
-  /** Whether the configuration is saved, so its runs leave what earlier runs of it copied as it is. */
-  leftAsIs: boolean;
-  /**
-   * The last run kept between these orgs that created records of the objects
-   * asked about; `realtime` when it is a session of the Real-Time tab, which
-   * that tab removes, not the history.
-   */
-  run?: { runId: string; configName: string; startedAt: ISODateString; realtime?: true };
+/** What one earlier run between two orgs left in the target of the objects asked about. */
+export interface SyncRunCopies {
+  /** `realtime` when it is a session of the Real-Time tab, which that tab removes, not the history. */
+  run: { runId: string; configName: string; startedAt: ISODateString; realtime?: true };
   /** Of what that run created, per object asked about, the records still in the target. */
   objects: Array<{ objectApiName: ApiName; count: number }>;
-  /** Of those objects, the records that run sent no answer came for: see `EarlierCopies.mayHold`. */
+  /** Of those objects, the records that run sent no answer came for: see `EarlierRunCopies.mayHold`. */
   mayHold?: Array<{ objectApiName: ApiName; count: number }>;
   /**
    * Why the target could not be asked which are still there: the counts are
    * then what the run created less what its removals took.
    */
   unread?: string;
+}
+
+/**
+ * What earlier runs between two orgs left in the target, as a re-run or a
+ * Quick Sync of the same objects would meet it: a run of a saved
+ * configuration leaves what earlier runs of it copied as it is; any other
+ * insert writes every record again. What the last of those runs left stands on
+ * it, what the others left in `olderRuns`.
+ */
+export interface SyncEarlierCopies extends Partial<
+  Pick<SyncRunCopies, 'run' | 'mayHold' | 'unread'>
+> {
+  /** Whether the configuration is saved, so its runs leave what earlier runs of it copied as it is. */
+  leftAsIs: boolean;
+  /** What the last run left (`run`); empty when none did, or when it only sent records it got no answer for. */
+  objects: SyncRunCopies['objects'];
+  /** The runs before it told besides, the newest first: see `EarlierCopies.olderRuns`. */
+  olderRuns?: SyncRunCopies[];
 }
 
 /** Conflict record needing resolution */

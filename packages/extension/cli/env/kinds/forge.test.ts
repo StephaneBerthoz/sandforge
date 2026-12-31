@@ -1022,6 +1022,10 @@ describe('what a forge dry run counted, as the plan reads it', () => {
     expect(forgeDryRunCount(dry({ earlierCopies: lost })).createNotes).toEqual([
       expect.stringContaining('got no answer for Contact (3) it sent'),
     ]);
+    const olderRuns = [{ startedAt: '2026-12-28T18:22:31.000Z', objects: mayHold }];
+    expect(forgeDryRunCount(dry({ earlierCopies: { ...lost, olderRuns } })).createNotes).toEqual([
+      expect.stringMatching(/; an earlier one, started 2026-12-28 18:22 UTC, .*: Contact \(3\)$/),
+    ]);
   });
 
   it('refuses a dry run that never came to count, one that counts nothing, and says what a real run would meet', () => {

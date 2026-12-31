@@ -34,6 +34,23 @@ describe('EarlierCopiesNotice', () => {
     expect(said).not.toContain('still in DEV');
   });
 
+  it('says each of several runs, the last one first, with what deletes its records', () => {
+    const { startedAt, objects } = copies;
+    const several = {
+      startedAt: '2026-12-02T10:00:00.000Z',
+      objects: [],
+      mayHold: [{ objectApiName: 'Account', count: 1 }],
+      asked: true,
+      takeBack: 'npx sandforge sync --remove last.ndjson',
+      olderRuns: [{ startedAt, objects, takeBack: 'npx sandforge sync --remove older.ndjson' }],
+    };
+    render(<EarlierCopiesNotice copies={several} run="autopilot" target="DEV" testId="copies" />);
+
+    expect(screen.getByTestId('copies').textContent).toMatch(
+      /^The last run between these two orgs, started 2026-12-02 .* DEV may hold them: Account \(1\)\..*last\.ndjsonAn earlier run between these two orgs, started 2026-12-01 .*, created records that are still in DEV: Account \(1\) and Contact \(1,200\)\..*older\.ndjson$/,
+    );
+  });
+
   it('sends an Autopilot run that has no line to the org itself, never to a history it is not in', () => {
     render(<EarlierCopiesNotice copies={copies} run="autopilot" target="PROD" testId="copies" />);
 

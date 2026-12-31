@@ -1074,6 +1074,13 @@ export function forgeVerifyLine(input: {
 
 const emailLimitSchema = z.enum(['SingleEmail', 'DailyWorkflowEmails']);
 
+/** What one earlier clone left of the records of a resource: `earlierCopies` of its dry run. */
+const earlierRunCopiesShape = {
+  startedAt: z.string().min(1),
+  objects: z.array(z.object({ objectApiName: z.string().min(1), count: countSchema })),
+  mayHold: z.array(z.object({ objectApiName: z.string().min(1), count: countSchema })).optional(),
+};
+
 /**
  * What `sandforge-clone --dry-run --json` prints, as an environment reads it:
  * what its gate counted as the write would have begun (`writePlan`) — per
@@ -1111,14 +1118,11 @@ export const forgeDryRunAnswerSchema = z.object({
   wouldBeRefusedCodes: z.array(z.string()).optional(),
   /** What its gate counted of each org: of the org to fill, the requests of a run. */
   apiRequests: z.object({ target: z.unknown() }).loose().optional().catch(undefined),
-  /** What the last clone between the two orgs left of these records; one that does not read is left unsaid. */
+  /** What earlier clones between the two orgs left of these records; one that does not read is left unsaid. */
   earlierCopies: z
     .object({
-      startedAt: z.string().min(1),
-      objects: z.array(z.object({ objectApiName: z.string().min(1), count: countSchema })),
-      mayHold: z
-        .array(z.object({ objectApiName: z.string().min(1), count: countSchema }))
-        .optional(),
+      ...earlierRunCopiesShape,
+      olderRuns: z.array(z.object(earlierRunCopiesShape)).optional(),
     })
     .loose()
     .optional()

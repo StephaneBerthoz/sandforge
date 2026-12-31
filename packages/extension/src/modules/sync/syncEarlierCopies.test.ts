@@ -93,6 +93,37 @@ describe('earlierCopiesOf', () => {
     expect(countInTarget).not.toHaveBeenCalled();
   });
 
+  it('says an older run whose copies are there, which a run that only lost an answer hid', async () => {
+    const lost = run({
+      created: [],
+      end: { at: '2026-10-14T09:05:00.000Z', status: 'failure' },
+      jobs: [{ objectApiName: 'Account', rows: 2, at: '2026-10-14T09:01:00.000Z', job: '750x' }],
+    });
+    const older = run({ runId: 'run-0', startedAt: '2026-10-07T09:00:00.000Z' });
+
+    const copies = await earlierCopiesOf(ASKED, {
+      runs: async () => [lost, older, run({ runId: 'run-older-still' })],
+      isSaved: () => false,
+      countInTarget: async (_object, ids) => ids.length,
+    });
+
+    expect(copies).toEqual({
+      leftAsIs: false,
+      run: { runId: 'run-1', configName: 'Quick Sync', startedAt: '2026-10-14T09:00:00.000Z' },
+      objects: [],
+      mayHold: [{ objectApiName: 'Account', count: 2 }],
+      olderRuns: [
+        {
+          run: { runId: 'run-0', configName: 'Quick Sync', startedAt: '2026-10-07T09:00:00.000Z' },
+          objects: [
+            { objectApiName: 'Account', count: 2 },
+            { objectApiName: 'Contact', count: 3 },
+          ],
+        },
+      ],
+    });
+  });
+
   it('says a saved configuration leaves its earlier copies as they are, asking nothing', async () => {
     const runs = vi.fn();
 

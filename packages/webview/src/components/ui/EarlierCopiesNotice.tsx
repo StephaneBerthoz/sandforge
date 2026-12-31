@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { EarlierCopies } from '@sandforge/shared';
+import type { EarlierCopies, EarlierRunCopies } from '@sandforge/shared';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
 
@@ -14,20 +14,17 @@ export interface EarlierCopiesNoticeProps {
   testId: string;
 }
 
-/**
- * What the last run between the same two orgs left in the target of the
- * records this one is about to insert again: said on the plan of an Autopilot
- * run and on the results of a simulated clone, with what deletes them first.
- */
-export const EarlierCopiesNotice: React.FC<EarlierCopiesNoticeProps> = ({
-  copies,
-  run,
-  target,
-  testId,
-}) => {
+/** What one of those runs left, with what deletes it first. */
+const RunCopies: React.FC<
+  Pick<EarlierCopiesNoticeProps, 'run' | 'target'> & {
+    copies: EarlierRunCopies;
+    /** Whether it is the last run between the two orgs, and not one before it. */
+    last: boolean;
+  }
+> = ({ copies, run, target, last }) => {
   const { t } = useTranslation();
   const { objects, mayHold = [] } = copies;
-  const words = (of: EarlierCopies['objects']) => ({
+  const words = (of: EarlierRunCopies['objects']) => ({
     date: formatStoredDate(copies.startedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'),
     target,
     objects: listWords(
@@ -36,17 +33,21 @@ export const EarlierCopiesNotice: React.FC<EarlierCopiesNoticeProps> = ({
     ),
   });
   return (
-    <div className="flex flex-col gap-0.5 text-xs" data-testid={testId}>
+    <>
       {objects.length > 0 && (
         <p className="text-status-warning">
-          {run === 'autopilot'
-            ? t('runResults.earlierCopies.autopilot', words(objects))
-            : t('runResults.earlierCopies.clone', words(objects))}
+          {!last
+            ? t('runResults.earlierCopies.before', words(objects))
+            : run === 'autopilot'
+              ? t('runResults.earlierCopies.autopilot', words(objects))
+              : t('runResults.earlierCopies.clone', words(objects))}
         </p>
       )}
       {mayHold.length > 0 && (
         <p className="text-status-warning">
-          {t('runResults.earlierCopies.mayHold', words(mayHold))}
+          {last
+            ? t('runResults.earlierCopies.mayHold', words(mayHold))
+            : t('runResults.earlierCopies.mayHoldBefore', words(mayHold))}
         </p>
       )}
       {copies.unread !== undefined && (
@@ -68,6 +69,26 @@ export const EarlierCopiesNotice: React.FC<EarlierCopiesNoticeProps> = ({
           <code className="wrap-anywhere select-text">{copies.takeBack}</code>
         </p>
       )}
-    </div>
+    </>
   );
 };
+
+/**
+ * What the last runs between the same two orgs left in the target of the
+ * records this one is about to insert again: said on the plan of an Autopilot
+ * run and on the results of a simulated clone, each run with what deletes its
+ * records first.
+ */
+export const EarlierCopiesNotice: React.FC<EarlierCopiesNoticeProps> = ({
+  copies,
+  run,
+  target,
+  testId,
+}) => (
+  <div className="flex flex-col gap-0.5 text-xs" data-testid={testId}>
+    <RunCopies copies={copies} run={run} target={target} last />
+    {copies.olderRuns?.map((older) => (
+      <RunCopies key={older.startedAt} copies={older} run={run} target={target} last={false} />
+    ))}
+  </div>
+);

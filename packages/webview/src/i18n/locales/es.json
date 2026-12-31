@@ -3423,6 +3423,9 @@
       "quickSyncSession": "La última sesión de Tiempo real entre estas orgs, iniciada el {{date}}, creó registros que siguen en el destino: {{objects}}. Sync rápido vuelve a insertar cada registro: elimine antes los registros de esa sesión en Sesiones anteriores, en la pestaña Tiempo real, para no dejar una segunda copia.",
       "runAgainSession": "La última sesión de Tiempo real entre estas orgs, iniciada el {{date}}, creó registros que siguen en el destino: {{objects}}. Ejecutar de nuevo vuelve a insertar cada registro: elimine antes los registros de esa sesión en Sesiones anteriores, en la pestaña Tiempo real, para no dejar una segunda copia.",
       "mayHold": "La última ejecución entre estas orgs, iniciada el {{date}}, envió registros que quedaron sin respuesta, y el destino puede tenerlos: {{objects}}. Esta los inserta de nuevo: elimine antes los registros de esa ejecución, con «Barrer primero» marcado, para no dejar una segunda copia.",
+      "before": "Una sincronización anterior entre estas orgs, el {{date}}, creó registros que siguen en el destino: {{objects}}. Esta vuelve a insertarlos: elimine antes los registros de esa ejecución desde el historial de Sync para no dejar una segunda copia.",
+      "sessionBefore": "Una sesión anterior de Tiempo real entre estas orgs, iniciada el {{date}}, creó registros que siguen en el destino: {{objects}}. Esta ejecución vuelve a insertarlos: elimine antes los registros de esa sesión en Sesiones anteriores, en la pestaña Tiempo real, para no dejar una segunda copia.",
+      "mayHoldBefore": "Una ejecución anterior entre estas orgs, iniciada el {{date}}, envió registros que quedaron sin respuesta, y el destino puede tenerlos: {{objects}}. Esta los inserta de nuevo: elimine antes los registros de esa ejecución, con «Barrer primero» marcado, para no dejar una segunda copia.",
       "unread": "Contado según lo que conservó esa ejecución: no se pudo consultar la org de destino ({{reason}})."
     },
     "noCustomMapping": "Sin asignación personalizada: se copian los campos con el mismo nombre de API.",
@@ -11512,6 +11515,8 @@
       "autopilotUnread": "No se pudo leer lo que creó una ejecución anterior de Autopilot, en {{path}} ({{reason}}): no se sabe si alguna ya copió estos registros. Si es así, este plan los inserta de nuevo y cada uno queda entonces por duplicado.",
       "clone": "La última clonación de estos registros entre estas dos orgs, iniciada el {{date}}, creó registros que siguen en {{target}}: {{objects}}. Una ejecución los inserta de nuevo y cada uno queda entonces por duplicado.",
       "mayHold": "La última ejecución entre estas dos orgs, iniciada el {{date}}, envió registros que quedaron sin respuesta, y {{target}} puede tenerlos: {{objects}}. Esta los inserta de nuevo.",
+      "before": "Una ejecución anterior entre estas dos orgs, iniciada el {{date}}, creó registros que siguen en {{target}}: {{objects}}. Esta los inserta de nuevo y cada uno queda entonces por duplicado.",
+      "mayHoldBefore": "Una ejecución anterior entre estas dos orgs, iniciada el {{date}}, envió registros que quedaron sin respuesta, y {{target}} puede tenerlos: {{objects}}. Esta los inserta de nuevo.",
       "unread": "Contado según lo que guardó esa ejecución: no se pudo preguntar a {{target}} cuáles siguen ahí ({{reason}}).",
       "deleteFirst": "Para no dejar una segunda copia, quite primero esa ejecución desde el historial, lo que elimina los registros que creó.",
       "sweepFirst": "Para no dejar una segunda copia, elimine primero los registros de esa ejecución desde el historial, con «Barrer primero» marcado: el barrido busca los que quedaron sin respuesta.",

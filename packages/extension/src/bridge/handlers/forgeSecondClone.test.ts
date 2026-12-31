@@ -99,6 +99,42 @@ describe('earlierClonesOf', () => {
     expect(await earlierClonesOf(rows, clone([entry({ ...lost, undo })]).run)).toBeUndefined();
   });
 
+  it('is asked of a contact an older clone copied, whatever the last one lost of its account', async () => {
+    const lost = entry({
+      forgeId: 'newer',
+      timestamp: '2026-12-02T10:00:10.000Z',
+      idRemapCount: 0,
+      idRemapTable: {},
+      idRemapCreated: [],
+      mayHaveBeenWritten: [{ objectApiName: 'Account', sourceIds: [ACCOUNT] }],
+    });
+    const { run } = clone([lost, entry()], {
+      graph: {
+        nodes: [
+          { objectApiName: 'Contact', level: 0 },
+          { objectApiName: 'Account', level: 1 },
+        ] as ForgeGraphNode[],
+      },
+    });
+
+    // The last one alone was told, whose account is not asked for: the clone went on.
+    expect(await earlierClonesOf(rows, run)).toEqual({
+      startedAt: '2026-12-02T10:00:00.000Z',
+      objects: [],
+      mayHold: [{ objectApiName: 'Account', count: 1 }],
+      asked: true,
+      olderRuns: [
+        {
+          startedAt: '2026-12-01T10:00:00.000Z',
+          objects: [
+            { objectApiName: 'Account', count: 1 },
+            { objectApiName: 'Contact', count: 1 },
+          ],
+        },
+      ],
+    });
+  });
+
   it('looks at no clone between other orgs, nor at what a removal took', async () => {
     const { run, query } = clone([
       entry({ sourceOrgId: 'other' }),

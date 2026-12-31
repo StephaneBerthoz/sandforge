@@ -179,6 +179,42 @@ describe('SecondClone', () => {
     expect(target.query).not.toHaveBeenCalled();
   });
 
+  it('refuses the clone of an opportunity an older clone copied, whatever the last one lost of its account', async () => {
+    const [DEAL, DEAL_COPY] = ['006000000000001AAA', '006000000009001AAA'];
+    await keep('older', '2026-12-01T10:00:00.000Z');
+    const store = nodeRunJournal(dir).open('older');
+    store.setMapping('created', DEAL, DEAL_COPY, 'Opportunity');
+    store.close();
+    // Another deal of the same account: its account alone was sent, in a job never read back.
+    await keep('newer', '2026-12-02T10:00:00.000Z', { lost: ACCOUNT });
+    const again = second(holding(1).reads, {
+      tables: [{ objectApiName: 'Opportunity' }],
+    });
+
+    await again.look({
+      objects: [
+        { objectApiName: 'Account', rows: [{ Id: ACCOUNT }] },
+        { objectApiName: 'Opportunity', rows: [{ Id: DEAL }] },
+      ],
+    });
+    const [refusal] = await again.refusals([], never);
+
+    // The last one alone was told, whose account is not asked for: the deal went in twice.
+    expect(refusal?.code).toBe('SECOND_COPY_UNCONFIRMED');
+    expect(refusal?.message).toContain(
+      'started 2026-12-02 10:00 UTC, got no answer for Account (1)',
+    );
+    expect(refusal?.message).toContain(
+      'An earlier one, started 2026-12-01 10:00 UTC, created some still in TGT: Account (1), Opportunity (1).',
+    );
+    expect(refusal?.message).toMatch(
+      /for the one started 2026-12-02 10:00 UTC, \S.*newer\.ndjson\S* --target TGT --sweep-list lists them, .*; for the one started 2026-12-01 10:00 UTC, \S.*older\.ndjson\S* --target TGT --preview/,
+    );
+    expect(again.json()).toMatchObject({
+      earlierCopies: { asked: true, olderRuns: [{ startedAt: '2026-12-01T10:00:00.000Z' }] },
+    });
+  });
+
   it('says nothing of such a job of other records, nor once a removal went through that clone', async () => {
     await keep('before', '2026-12-01T10:00:00.000Z', { lost: '001000000000005AAA' });
     const other = second(holding(1).reads);
