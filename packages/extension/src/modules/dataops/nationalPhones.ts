@@ -70,8 +70,9 @@ const LAYOUTS = [
   String.raw`0[1-9]\d{0,2}_\d{3}_\d{2}_\d{2}`,
   String.raw`0[1-9]\d{1,2}_\d{2}_\d{2}_\d{2}`,
   String.raw`[6-9]\d{2}_\d{2}_\d{2}_\d{2}`,
-  // A country code of Europe after 00.
+  // A country code of Europe after 00, and that of France with nothing before it.
   String.raw`00[34]\d{1,2}(?:_\d{1,4}){3,5}`,
+  String.raw`33_[1-9](?:_\d{2}){4}`,
 ];
 
 /** The layouts that hold two signs, an area code in brackets among them. */

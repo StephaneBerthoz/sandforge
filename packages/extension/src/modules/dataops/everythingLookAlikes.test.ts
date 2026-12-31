@@ -417,6 +417,7 @@ const PHONES = `
   020 7946 0958
   Call 415-555-1234
   Rappeler Mme X au 06 12 34 56 78
+  Rappeler Mme X au 33 6 12 34 56 78
   Tel 0612345678
   Tél : 0612345678
   Tel: 0612345678 / 0145678901

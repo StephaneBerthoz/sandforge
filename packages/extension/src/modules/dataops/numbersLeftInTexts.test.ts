@@ -11,7 +11,9 @@ const everything = { digest, machines: true, encoded: true };
 /** What the engines give a phone, each written in the layout the text has. */
 const NUMBERS = ['+33639981234', '+34312345678901'];
 const LONG = { name: 'Description', isOneLine: false };
-const SHORT = { name: 'Reference__c', isOneLine: true };
+const SHORT = { name: 'Subject', isOneLine: true };
+/** One line as well, in a field whose name says that it holds a code. */
+const OF_A_CODE = { name: 'Reference__c', isOneLine: true };
 
 /** Whether what stands for the text says a number went from it, an address being none. */
 const isOfANumber = (becomes: string): boolean => /\[|\{phone\}|\{digits\}|":0/.test(becomes);
@@ -22,6 +24,8 @@ describe.each(Object.entries(TEXTS_THAT_GO))('holdsANumberOfSomeone, of %s', (_w
     ({ says, becomes, inALongText = becomes }) => {
       expect(holdsANumberOfSomeone(says, LONG)).toBe(isOfANumber(inALongText));
       expect(holdsANumberOfSomeone(says, SHORT)).toBe(isOfANumber(becomes));
+      const inAReference = redactShortText(says, { ...everything, field: OF_A_CODE.name });
+      expect(holdsANumberOfSomeone(inAReference, OF_A_CODE)).toBe(false);
       expect(holdsANumberOfSomeone(redactText(says, everything), LONG)).toBe(false);
       expect(holdsANumberOfSomeone(redactShortText(says, everything), SHORT)).toBe(false);
       for (const made of NUMBERS) {

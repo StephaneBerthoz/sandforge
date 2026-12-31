@@ -36,6 +36,8 @@ describe('a phone number written without its country code', () => {
     '03-1234-5678',
     '090-1234-5678',
     '0033 6 12 34 56 78',
+    '33 6 12 34 56 78',
+    '33.1.98.76.54.32',
   ])('reads %s, alone or among words, by its groups', (number) => {
     expect(found(number)).toEqual([number]);
     expect(found(`Call Jane on ${number}, urgent`)).toEqual([number]);
@@ -208,6 +210,7 @@ describe('a phone number written without its country code', () => {
     'Order 212-555-0123',
     'Part no. 212-555-0123',
     'Commande n° 212-555-0123',
+    'Order 33 6 12 34 56 78',
     'Part-212-555-0123',
     '212-555-0123-A',
     '212-555-0123-44',

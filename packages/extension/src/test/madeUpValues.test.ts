@@ -252,6 +252,7 @@ const WRITINGS: ReadonlyArray<readonly [written: string, inTheRange: RegExp, noO
   ['01.98.76.54.32', /^06\.39\.98\.\d\d\.\d\d$/, /^\+34\.3\d\d\.\d{3}\.\d{3}\.\d{3}$/],
   ['+33 1 98 76 54 32', /^\+33 6 39 98 \d\d \d\d$/, /^\+34 3\d\d \d{3} \d{3} \d{3}$/],
   ['0033198765432', /^0033639\d{6}$/, /^\+343\d{11}$/],
+  ['33 1 98 76 54 32', /^33 6 39 98 \d\d \d\d$/, /^\+34 3\d\d \d{3} \d{3} \d{3}$/],
 ];
 
 describe.each(ENGINES)('one number wherever it is written, by $engine', ({ engine, run }) => {

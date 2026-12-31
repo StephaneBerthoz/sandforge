@@ -214,7 +214,7 @@ export const TEXTS_THAT_GO: Readonly<Record<string, readonly TextThatGoes[]>> = 
     goes('0,0612345678', '0,0612345678', '0,{phone}'),
     goes('48.856614 0612345678', '48.856614 0612345678', '48.856614 {phone}'),
     goes('49.171.1234567', '49.171.1234567', '{phone}'),
-    goes('33.6.12.34.56.78', '33.6.12.34.56.78', '{phone}'),
+    goes('33.6.12.34.56.78', '{phone}'),
     goes('4111111111111111 EUR', '[CARD NUMBER] EUR'),
     goes('0,4111111111111111', '0,[CARD NUMBER]'),
   ],
