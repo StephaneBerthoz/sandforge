@@ -97,6 +97,10 @@ describe('the way on of a Sync run stopped before its end', () => {
     );
   });
 
+  const REFUSED =
+    'The same run is refused until one of the two settles that call, then writes what is left ' +
+    'and copies nothing twice';
+
   it('says that a saved configuration is refused until the call no answer came for is settled', () => {
     expect(
       syncWayOnLine({
@@ -106,17 +110,18 @@ describe('the way on of a Sync run stopped before its end', () => {
         wrote: false,
         run: broke('Account', 50),
       }),
-    ).toBe(
-      `${HOLDS}. The same run is refused until one of the two settles that call, then writes ` +
-        'what is left and copies nothing twice',
-    );
+    ).toBe(`${HOLDS}. ${REFUSED}`);
   });
 
-  it('says of a Bulk API job not read back, which refuses no later run, that they may be copied again', () => {
+  it('says it of a Bulk API job not read back, which refuses the next run of a configuration too', () => {
     const run = { jobs: [{ objectApiName: 'Account', rows: 50, at }] };
     expect(syncWayOnLine({ ...stop, keepsPairs: true, run })).toBe(
-      `${HOLDS} with the rest. The same run made again may copy them a second time, unless they ` +
-        'are deleted first',
+      `${HOLDS} with the rest. ${REFUSED}`,
+    );
+    // A run of the line is refused for no earlier one.
+    expect(syncWayOnLine({ ...stop, run })).toBe(
+      `${HOLDS} with the rest. The same run made again may copy them a second time, and would the ` +
+        '2 record(s) it inserted, unless they are deleted first',
     );
   });
 

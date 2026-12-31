@@ -75,9 +75,9 @@ export interface StoppedSync {
  *
  * Nor is a record of an insert no answer came for known to either: the target
  * may hold it, under an id nothing keeps. The next run of a saved
- * configuration is refused for such a call until a sweep settles it
- * (`earlierRunsOpen`), and is not for a Bulk API job; a run of the line never
- * is, and may copy the record a second time.
+ * configuration is refused for such a call, or such a Bulk API job, until a
+ * sweep settles it (`earlierRunsOpen`); a run of the line never is, and may
+ * copy the record a second time.
  *
  * @returns Undefined of a run that wrote nothing and may have inserted
  *   nothing: there is nothing to go on from.
@@ -97,11 +97,10 @@ export function syncWayOnLine(stop: StoppedSync): string | undefined {
     : stop.created.filter(isInserted).reduce((sum, { ids }) => sum + ids.length, 0);
   const unanswered = rowsUnansweredOf(stop.run).filter(isInserted);
   if (unanswered.length > 0) {
-    const refused = stop.keepsPairs && (stop.run?.brokenCalls ?? []).some(isInserted);
     return (
       'stopped before its end: ' +
       mayHoldWords(unanswered, stop.target, stop.runFile, stop.created.length > 0) +
-      (refused
+      (stop.keepsPairs
         ? '. The same run is refused until one of the two settles that call, then writes what ' +
           'is left and copies nothing twice'
         : '. The same run made again may copy them a second time' +

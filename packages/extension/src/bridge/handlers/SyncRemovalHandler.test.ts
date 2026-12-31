@@ -565,6 +565,36 @@ describe('SyncRemovalHandler', () => {
       ]);
     });
 
+    it('is listed once it ended too, its job still unread: the next run is refused for it, and sent there', async () => {
+      const recorder = creations.recorder({
+        runId: 'run-untold',
+        configId: 'cfg-1',
+        configName: 'Accounts',
+        sourceOrgId: 'org-source',
+        targetOrgId: TARGET,
+        startedAt: new Date(Date.now() - 3 * 60_000).toISOString(),
+      });
+      recorder.sending?.('Contact', 3);
+      recorder.sending?.('Contact', 3, { job: JOB });
+      await recorder.end({ status: 'failure' });
+      const unread = async (): Promise<never> => {
+        throw new Error('read ECONNRESET');
+      };
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        bulk2: { job: () => ({ check: unread, getSuccessfulResults: unread, abort: unread }) },
+      } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>);
+
+      await handler.handle(buildMsg('sync:removal:list'));
+
+      const [response] = posted<BaseMessage & { payload: { runs: SyncRunRemovalInfo[] } }>(
+        'sync:removal:list:response',
+      );
+      expect(response.payload.runs.find((run) => run.runId === 'run-untold')).toMatchObject({
+        created: 0,
+        jobs: [{ objectApiName: 'Contact', rows: 3, job: JOB }],
+      });
+    });
+
     it('is neither aborted nor removable from a second window while the window writing it is alive', async () => {
       // The run's file names this process as the one writing it, as the
       // first window's does; the second window is another process. It has

@@ -2,6 +2,7 @@ import type { StreamingExecutionResult } from '@sandforge/shared';
 import {
   abortOpenJob,
   jobErrorOf,
+  leftUnclosed,
   normalizeBulkJobResults,
   openedJobId,
 } from './BulkApiExecutor.js';
@@ -116,9 +117,11 @@ export class ChunkedBulkExecutor {
       totalRecords,
     };
     deps.bulkManager.registerJob(jobInfo);
+    let opened: string | undefined;
+    let closing = false;
     try {
       await job.open();
-      const opened = openedJobId(job);
+      opened = openedJobId(job);
       if (opened !== undefined) deps.onOpened?.(opened);
 
       // Read phase: gather the chunks, then upload them in one CSV.
@@ -150,6 +153,7 @@ export class ChunkedBulkExecutor {
         return this.buildAbortedResult(uploadedRecords);
       }
 
+      closing = true;
       await job.close();
 
       // Poll phase: wait for Salesforce to finish processing. A cancel no
@@ -213,6 +217,7 @@ export class ChunkedBulkExecutor {
       // outlives the run: a job that threw mid-flight has to free its slot,
       // or the window loses one Bulk API slot for good.
       deps.bulkManager.updateJobState(jobId, 'Failed');
+      if (!closing) await leftUnclosed(deps, job, opened);
       throw err;
     }
   }

@@ -17152,6 +17152,8 @@
     "earlierStopped": "Une exécution précédente de cette configuration dans cette org s'est arrêtée en cours de route, et celle-ci insère {{apiNames}} : ce que la précédente y a laissé serait copié une seconde fois.",
     "earlierBroke": "Une exécution précédente de cette configuration dans cette org s'est terminée après un appel coupé une fois parti, et celle-ci insère {{apiNames}} : ce que la précédente y a laissé serait copié une seconde fois.",
     "earlierBoth": "Des exécutions précédentes de cette configuration dans cette org se sont arrêtées en cours de route, ou terminées après un appel coupé une fois parti, et celle-ci insère {{apiNames}} : ce qu'elles y ont laissé serait copié une seconde fois.",
+    "earlierUntold": "Une exécution précédente de cette configuration dans cette org s'est terminée avant que tout ce qu'elle a écrit ait pu être relu, et celle-ci insère {{apiNames}} : ce que la précédente y a laissé serait copié une seconde fois.",
+    "earlierBothUntold": "Des exécutions précédentes de cette configuration dans cette org se sont arrêtées en cours de route, ou terminées avant que tout ce qu'elles ont écrit ait pu être relu, et celle-ci insère {{apiNames}} : ce qu'elles y ont laissé serait copié une seconde fois.",
     "earlierHolds": "{{file}} contient {{held}}. {{way}}",
     "unwritableOne": "{{org}} n'accepterait aucun enregistrement d'un objet que la synchronisation écrit. {{named}}.",
     "unwritable": "{{org}} n'accepterait aucun enregistrement de certains objets que la synchronisation écrit ({{number}}). {{named}}.",

@@ -142,7 +142,8 @@ export class LookupsOwedByRun {
  * the run's configuration keeps which record became which, so that its insert
  * copies none a second time and sets what it owes. An insert of that
  * configuration no answer came for refuses its next run until it is settled
- * (`earlierRunsOpen`).
+ * (`earlierRunsOpen`), whether its call broke or its Bulk API job was never
+ * read back.
  *
  * A lookup is said of the records of its own object, a record not sent again of
  * the whole run: with no pair kept, the same run inserts again whatever any
@@ -151,14 +152,18 @@ export class LookupsOwedByRun {
  * @param createdOfNoRow - Of a Bulk API job, the records it created that no
  *   row was matched to, by object: no pair names one, a configuration's
  *   included.
+ * @param unreadJobs - The objects a job of the run nothing answers writes.
  */
 export function withWhatRunAgainDoes(
   results: readonly SyncObjectResult[],
   keptPairs: boolean,
   createdOfNoRow: ReadonlyMap<string, number> = new Map(),
+  unreadJobs: readonly string[] = [],
 ): SyncObjectResult[] {
   const inserts = results.filter(({ operation }) => operation === 'insert');
-  const lost = inserts.some(({ errors }) => errors.some(neverAnswered));
+  const lost = inserts.some(
+    ({ objectApiName, errors }) => unreadJobs.includes(objectApiName) || errors.some(neverAnswered),
+  );
   const sets = keptPairs && lost ? 'setsOnceSettled' : 'sets';
   const inserted = lost || inserts.some(({ success }) => success > 0);
   const ofTheRun =

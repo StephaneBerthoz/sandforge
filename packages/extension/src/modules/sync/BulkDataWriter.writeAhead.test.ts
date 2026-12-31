@@ -33,6 +33,7 @@ import {
   nodeSyncRunCreations,
   SyncRunCreations,
   type SyncRunCreationsDeps,
+  type SyncRunKept,
 } from './SyncRunCreations.js';
 import { syncOverwriteKeeper, type SyncOverwriteKeeper } from './syncOverwrites.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
@@ -89,19 +90,21 @@ async function readBack() {
   return run;
 }
 
-/** What the next run of the configuration finds open in the run, of the contacts it inserts. */
-async function openForTheNextRun() {
-  const runs = nodeSyncRunCreations(folder);
+/** What the next run of the configuration finds open in `runs`, of the contacts it inserts. */
+function openIn(runs: readonly SyncRunKept[]) {
   return earlierRunsOpen({
-    runs: await runs.list(),
+    runs,
     configId: CONFIGURATION,
     sourceOrgId: SOURCE,
     target: { targetOrgId: TARGET, targetOrganizationId: TARGET },
     inserts: ['Contact'],
     pairs: new Map(),
-    pathOf: (runId) => runs.pathOf(runId),
+    pathOf: (runId) => runId,
   }).map(({ objectApiName, rows, why }) => ({ objectApiName, rows, why }));
 }
+
+/** {@link openIn} of the runs kept in the folder. */
+const openForTheNextRun = async () => openIn(await nodeSyncRunCreations(folder).list());
 
 describe('a Sync run killed the moment its writer sends', () => {
   it('names the REST call it was killed in, every time, and the next run of the configuration finds it open', async () => {
@@ -183,9 +186,16 @@ function heldDisk(holds: (line: string) => boolean) {
 /** Let the writer come to its next gesture: a few turns of the loop. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-/** An org that answers each REST call, its first try refused for a lock when told, and keeps what it was sent. */
-function orgAnswering(lockedFirst = false) {
+/**
+ * An org that answers each REST call, its first try refused for a lock when
+ * told, and keeps what it was sent; a job's upload or close breaks when told.
+ */
+function orgAnswering(lockedFirst = false, breaksAt?: 'upload' | 'close') {
   const gestures: string[] = [];
+  const jobGesture = async (gesture: string): Promise<void> => {
+    gestures.push(gesture);
+    if (gesture === breaksAt) throw new Error('read ECONNRESET');
+  };
   let made = 0;
   let tries = 0;
   const connection = {
@@ -220,12 +230,8 @@ function orgAnswering(lockedFirst = false) {
             id = JOB;
             gestures.push('open');
           },
-          uploadData: async () => {
-            gestures.push('upload');
-          },
-          close: async () => {
-            gestures.push('close');
-          },
+          uploadData: () => jobGesture('upload'),
+          close: () => jobGesture('close'),
           abort: async () => {
             gestures.push('abort');
           },
@@ -345,6 +351,44 @@ const secondSending = () => {
   let sendings = 0;
   return (line: string) => line.includes('"sending"') && ++sendings === 2;
 };
+
+describe('the Bulk API job of a Sync run that ended', () => {
+  /** What the next run of the configuration finds open of a run whose job broke at `breaksAt`, once it ended. */
+  async function openAfter(breaksAt: 'upload' | 'close', rows: number) {
+    const disk = heldDisk(() => false);
+    const org = orgAnswering(false, breaksAt);
+    const recorder = recorderOver(disk);
+    await expect(
+      writerOver(org, disk, 2, recorder).insert('Contact', contacts(rows), 200),
+    ).rejects.toThrow('ECONNRESET');
+    await recorder.end({ status: 'failure' });
+    await recorder.flush();
+    const run = await new SyncRunCreations(disk.deps).get(RUN);
+    if (!run) throw new Error('kept no run');
+    return { gestures: org.gestures, open: openIn([run]), run };
+  }
+
+  it.each([
+    ['in one upload', 3],
+    ['read in chunks', 10_001],
+  ])(
+    'is not named once its upload broke, sent %s: aborted, it wrote nothing',
+    async (_how, rows) => {
+      const { gestures, open, run } = await openAfter('upload', rows);
+
+      expect(gestures).toEqual(['createJob', 'open', 'upload', 'abort']);
+      expect(run.jobs).toBeUndefined();
+      expect(open).toEqual([]);
+    },
+  );
+
+  it('stays named when its close broke: the org may write it, and the next run is refused for it', async () => {
+    const { gestures, open } = await openAfter('close', 3);
+
+    expect(gestures).toEqual(['createJob', 'open', 'upload', 'close']);
+    expect(open).toEqual([{ objectApiName: 'Contact', rows: 3, why: 'job' }]);
+  });
+});
 
 describe('a Sync run whose file refuses the line of a call', () => {
   it('sends neither that call nor any after it, its write stopped with what it wrote before and why', async () => {

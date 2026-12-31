@@ -10,7 +10,8 @@
  * once an object's write returned, none of what it created of that object.
  * Run after one such, a configuration of 150 contacts copied the 80 the
  * killed run had left there a second time, and its dry run said `insert 150`
- * without a word.
+ * without a word. So did a run that ended all the same: a call that broke
+ * once out, a job the network cut as it was read, left it its rows.
  *
  * A run of the configuration that inserts one of those objects is refused
  * before its first write, its simulation with it, until the earlier run's
@@ -169,16 +170,22 @@ export function earlierRunsOpen(input: EarlierRunsInput): EarlierRunOpen[] {
   );
   const open: EarlierRunOpen[] = [];
   for (const run of input.runs) {
-    // A run that ended is read for the calls that broke once out alone: it
-    // ran on and ended, and the next run copied their rows a second time.
+    // A run that ended is read for what it never knew of what it wrote: the
+    // calls that broke once out, and its Bulk API jobs no line answers, or
+    // read back since. It ran on and ended, and the next run copied their
+    // rows a second time.
     const ended = run.end !== undefined;
-    if (run.configId !== input.configId || (ended && !run.brokenCalls?.length)) continue;
+    const readBack = new Set((run.createdReadBack ?? []).map((id) => id.slice(0, 15)));
+    const untold = (run.brokenCalls?.length ?? 0) + (run.jobs?.length ?? 0) + readBack.size;
+    if (run.configId !== input.configId || (ended && untold === 0)) continue;
     if (!sameSourceOrg(input, run)) continue;
     if (!sameTargetOrg(input.target, run)) continue;
     if (input.running?.(run.runId) === true) continue;
     if (writtenElsewhere(run, input.self ?? THIS_HOST, input.checks)) continue;
-    // Listed by its own entry, as the run's result names what it took back.
-    const inHistory = createdCount(run) + overwrittenCount(run) + deletedCount(run) > 0;
+    // Listed by its own entry, as the run's result names what it took back:
+    // what a job had made is in no result.
+    const inHistory =
+      createdCount(run) - readBack.size + overwrittenCount(run) + deletedCount(run) > 0;
     const of = (objectApiName: string, rows: number, why: EarlierRunOpenWhy): EarlierRunOpen => ({
       runId: run.runId,
       file: input.pathOf(run.runId),
@@ -198,17 +205,17 @@ export function earlierRunsOpen(input: EarlierRunsInput): EarlierRunOpen[] {
       if (!isInserted(broke.objectApiName)) continue;
       open.push(ofCall(of(broke.objectApiName, broke.rows, 'broken'), broke.at));
     }
-    if (ended) continue;
     for (const job of run.jobs ?? []) {
       if (isInserted(job.objectApiName)) open.push(of(job.objectApiName, job.rows, 'job'));
     }
+    if (ended && readBack.size === 0) continue;
     /** The source record each record it created copies, by the record, as its `copies` lines name it. */
     const sourceOf = new Map(
       Object.entries(run.copies ?? {}).map(([source, copy]) => [copy.slice(0, 15), source]),
     );
     const unpaired = (id: string): boolean => {
       const key = id.slice(0, 15);
-      if (deleted.has(key)) return false;
+      if (deleted.has(key) || (ended && !readBack.has(key))) return false;
       const source = sourceOf.get(key);
       return source === undefined ? !named.has(key) : !input.pairs.has(source.slice(0, 15));
     };
@@ -236,6 +243,27 @@ function openWords(open: EarlierRunOpen): string {
   }
 }
 
+/** What became of the earlier runs, each said as it is: one that ended did not stop part way. */
+function howTheyEnded(open: readonly EarlierRunOpen[]): string {
+  const ended = open.filter((one) => one.ended !== undefined);
+  if (ended.length === 0) {
+    return 'An earlier run of this configuration into this org stopped part way';
+  }
+  const every = ended.length === open.length;
+  if (ended.every(({ why }) => why === 'broken')) {
+    return every
+      ? 'An earlier run of this configuration into this org ended after a call that broke once ' +
+          'it was out'
+      : 'Earlier runs of this configuration into this org stopped part way, or ended after a ' +
+          'call that broke once it was out';
+  }
+  return every
+    ? 'An earlier run of this configuration into this org ended before all it wrote could be ' +
+        'read back'
+    : 'Earlier runs of this configuration into this org stopped part way, or ended before all ' +
+        'they wrote could be read back';
+}
+
 /**
  * Why a run is refused before its first write for the earlier runs that hold
  * records it would copy a second time: each run by its file, what it holds
@@ -258,18 +286,8 @@ export function earlierRunOpenRefusal(
       ),
   );
   const objects = [...new Set(open.map(({ objectApiName }) => objectApiName))];
-  // Said of each run as it is: one that ended did not stop part way.
-  const ended = open.filter((one) => one.ended !== undefined).length;
-  const how =
-    ended === 0
-      ? 'An earlier run of this configuration into this org stopped part way'
-      : ended === open.length
-        ? 'An earlier run of this configuration into this org ended after a call that broke ' +
-          'once it was out'
-        : 'Earlier runs of this configuration into this org stopped part way, or ended after a ' +
-          'call that broke once it was out';
   return (
-    `${how}, and ${objects.join(', ')} ${objects.length === 1 ? 'is' : 'are'} inserted: what ` +
+    `${howTheyEnded(open)}, and ${objects.join(', ')} ${objects.length === 1 ? 'is' : 'are'} inserted: what ` +
     `it left there would be copied a second time. ${runs.join('. ')}. Nothing was written.`
   );
 }

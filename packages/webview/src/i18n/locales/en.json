@@ -17152,6 +17152,8 @@
     "earlierStopped": "An earlier run of this configuration into this org stopped part way, and this one inserts {{apiNames}}: what the earlier run left there would be copied a second time.",
     "earlierBroke": "An earlier run of this configuration into this org ended after a call that broke once it was out, and this one inserts {{apiNames}}: what the earlier run left there would be copied a second time.",
     "earlierBoth": "Earlier runs of this configuration into this org stopped part way, or ended after a call that broke once it was out, and this one inserts {{apiNames}}: what they left there would be copied a second time.",
+    "earlierUntold": "An earlier run of this configuration into this org ended before all it wrote could be read back, and this one inserts {{apiNames}}: what the earlier run left there would be copied a second time.",
+    "earlierBothUntold": "Earlier runs of this configuration into this org stopped part way, or ended before all they wrote could be read back, and this one inserts {{apiNames}}: what they left there would be copied a second time.",
     "earlierHolds": "{{file}} holds {{held}}. {{way}}",
     "unwritableOne": "{{org}} would take no record of an object the sync writes. {{named}}.",
     "unwritable": "{{org}} would take no record of some objects the sync writes ({{number}}). {{named}}.",

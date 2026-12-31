@@ -14,6 +14,7 @@ import type { Connection } from 'jsforce';
 import type { SyncConfig, SyncExecutionResult, SyncSimulationResult } from '@sandforge/shared';
 import type { SyncOrchestratorDeps } from '../src/modules/sync/SyncOrchestrator.js';
 import { MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
+import { earlierRunOpenOf } from '../src/modules/sync/earlierRunOpen.js';
 import { SYNC_RUNS_DIR, readRunFile } from '../src/modules/sync/SyncRunCreations.js';
 
 vi.mock('../src/logger.js', () => ({
@@ -67,6 +68,7 @@ import { loadOrg, makeConn } from './sfSession.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 import { main, savedConfigStore } from './sandforge-sync.js';
+import { cliEarlierRuns } from './syncEarlierRuns.js';
 import { typedWord } from './invocation.js';
 import { SyncRunFailure } from '../src/modules/sync/SyncRunFailure.js';
 import { mayNotComeBackWords } from '../src/modules/sync/deletionTies.js';
@@ -1113,6 +1115,38 @@ describe('the file a run of sandforge-sync keeps', () => {
       await main(argv('--remove', file, '--target', 'TGT'));
       expect(process.exit).not.toHaveBeenCalled();
       expect(org.all('Contact')).toEqual([]);
+    });
+
+    it('lets the next run of its configuration go once the removal read back the job of a run that ended', async () => {
+      writeFileSync(
+        file,
+        readFileSync(file, 'utf8')
+          .split('\n')
+          .filter((line) => line !== '' && !line.includes('"created"'))
+          .map((line) => line.replace('"answersNameJobs"', `"runUserId":"${RUN_USER}",$&`))
+          .concat(JSON.stringify({ end: { at: new Date().toISOString(), status: 'failure' } }), '')
+          .join('\n'),
+      );
+      /** Why the next run of the configuration is refused, as the command line says it. */
+      const refusal = async () =>
+        (
+          await earlierRunOpenOf(
+            cliEarlierRuns(undefined, { id: ORG_ID }, 'TGT'),
+            { id: 'sandforge-sync', sourceOrgId: 'SRC' },
+            [{ objectApiName: 'Contact' }],
+            new Map(),
+          )
+        ).refusal;
+      const removal = `--remove ${typedWord(file)} --target TGT`;
+      const refused = await refusal();
+      expect(refused).toContain('holds a Bulk API job of 250 Contact row(s)');
+      expect(refused).toContain(`${removal} --sweep-list`);
+      expect(refused).toContain(`${removal} --sweep. Nothing was written.`);
+
+      await main(argv('--remove', file, '--target', 'TGT', '--sweep'));
+
+      expect(org.all('Contact')).toEqual([]);
+      expect(await refusal()).toBeUndefined();
     });
 
     it('takes what the job wrote after a removal played while it ran, played again once it has ended', async () => {

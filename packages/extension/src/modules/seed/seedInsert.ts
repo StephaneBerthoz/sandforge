@@ -869,6 +869,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
         onOpened: (job) => {
           named = heldLine(deps.calls?.sending(objectApiName, records.length, { job }));
         },
+        onUnclosed: () => deps.calls?.answered(objectApiName, []),
       };
       await deps.calls?.sending(objectApiName, records.length);
       const streamResult = await chunkedExecutor.executeChunked(
@@ -931,6 +932,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
         onOpened: (job) => {
           named = heldLine(deps.calls?.sending(objectApiName, records.length, { job }));
         },
+        onUnclosed: () => deps.calls?.answered(objectApiName, []),
       };
       await deps.calls?.sending(objectApiName, records.length);
       const bulkResult = await bulkExecutor.executeBulk(bulkDeps, objectApiName, 'insert', records);

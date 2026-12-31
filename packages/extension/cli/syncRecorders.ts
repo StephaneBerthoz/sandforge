@@ -373,6 +373,7 @@ export function bothRecorders(
     },
     overwrittenCount: () => summary.overwrittenCount?.() ?? file.overwrittenCount?.() ?? 0,
     createdOfNoRow: () => summary.createdOfNoRow?.() ?? file.createdOfNoRow?.() ?? new Map(),
+    unreadJobs: () => file.unreadJobs?.() ?? [],
     flush: async () => (await summary.flush()) ?? (await file.flush()),
   };
 }

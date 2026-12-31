@@ -425,6 +425,14 @@ export interface BulkApiExecutorDeps {
    */
   onOpened?: (jobId: string) => void;
   /**
+   * Told of a job that failed before it was asked to close — it could not be
+   * opened, or its upload broke —, once it is aborted: the org processes no
+   * job left open, and nothing of it is written. A run that keeps what it
+   * creates answers the job so: left named, its rows read as rows the org may
+   * hold, and the next run of the configuration was refused for them.
+   */
+  onUnclosed?: () => void;
+  /**
    * How long the job is left before its state is read again, by the number of
    * reads already waited for (0 for the first wait), in milliseconds. Each
    * read is one of the org's daily requests. {@link BULK_POLL_INTERVAL_MS}
@@ -473,6 +481,16 @@ export async function abortOpenJob(job: BulkJobHandle): Promise<void> {
   } catch {
     // Left open, the job is never processed.
   }
+}
+
+/** A job that failed before its close was asked: aborted when the org opened it, then told (`onUnclosed`). */
+export async function leftUnclosed(
+  deps: Pick<BulkApiExecutorDeps, 'onUnclosed'>,
+  job: BulkJobHandle,
+  opened: string | undefined,
+): Promise<void> {
+  if (opened !== undefined) await abortOpenJob(job);
+  deps.onUnclosed?.();
 }
 
 /**
@@ -543,9 +561,11 @@ export class BulkApiExecutor {
       createdDate: new Date().toISOString(),
     };
     deps.bulkManager.registerJob(jobInfo);
+    let opened: string | undefined;
+    let closing = false;
     try {
       await job.open();
-      const opened = openedJobId(job);
+      opened = openedJobId(job);
       if (opened !== undefined) deps.onOpened?.(opened);
 
       /*
@@ -576,6 +596,7 @@ export class BulkApiExecutor {
           aborted: true,
         };
       }
+      closing = true;
       await job.close();
 
       let status = await job.check();
@@ -643,6 +664,7 @@ export class BulkApiExecutor {
       // outlives the run: a job that threw mid-flight has to free its slot,
       // or the window loses one Bulk API slot for good.
       deps.bulkManager.updateJobState(jobId, 'Failed');
+      if (!closing) await leftUnclosed(deps, job, opened);
       throw err;
     }
   }

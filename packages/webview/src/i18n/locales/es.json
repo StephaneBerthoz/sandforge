@@ -17152,6 +17152,8 @@
     "earlierStopped": "Una ejecución anterior de esta configuración en esta org se detuvo a medias, y esta inserta {{apiNames}}: lo que la anterior dejó allí se copiaría por segunda vez.",
     "earlierBroke": "Una ejecución anterior de esta configuración en esta org terminó tras una llamada que se cortó ya enviada, y esta inserta {{apiNames}}: lo que la anterior dejó allí se copiaría por segunda vez.",
     "earlierBoth": "Ejecuciones anteriores de esta configuración en esta org se detuvieron a medias, o terminaron tras una llamada que se cortó ya enviada, y esta inserta {{apiNames}}: lo que dejaron allí se copiaría por segunda vez.",
+    "earlierUntold": "Una ejecución anterior de esta configuración en esta org terminó antes de poder releer todo lo que escribió, y esta inserta {{apiNames}}: lo que la anterior dejó allí se copiaría por segunda vez.",
+    "earlierBothUntold": "Ejecuciones anteriores de esta configuración en esta org se detuvieron a medias, o terminaron antes de poder releer todo lo que escribieron, y esta inserta {{apiNames}}: lo que dejaron allí se copiaría por segunda vez.",
     "earlierHolds": "{{file}} contiene {{held}}. {{way}}",
     "unwritableOne": "{{org}} no aceptaría ningún registro de un objeto que escribe la sincronización. {{named}}.",
     "unwritable": "{{org}} no aceptaría ningún registro de algunos objetos que escribe la sincronización ({{number}}). {{named}}.",

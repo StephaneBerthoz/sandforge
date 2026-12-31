@@ -1437,6 +1437,7 @@ export class BulkDataWriter {
         openedAs = jobId;
         named = heldLine(calls?.opened?.(objectName, operation, going.length, jobId));
       },
+      onUnclosed: () => calls?.answered(objectName, operation, []),
     };
     const streamResult = await this.toldWhenUnsent(calls, objectName, operation, async () => {
       await calls?.sending(objectName, operation, going.length);
@@ -1527,6 +1528,7 @@ export class BulkDataWriter {
         openedAs = jobId;
         named = heldLine(calls?.opened?.(objectName, operation, going.length, jobId));
       },
+      onUnclosed: () => calls?.answered(objectName, operation, []),
     };
     const bulkResult = await this.toldWhenUnsent(calls, objectName, operation, async () => {
       await calls?.sending(objectName, operation, going.length, deletedIds(operation, going));

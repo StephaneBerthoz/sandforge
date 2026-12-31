@@ -180,6 +180,15 @@ describe('what keeps a run of Sync from starting', () => {
         panelWayOut,
       ),
     );
+    // One that stopped beside one that ended without reading back what it wrote.
+    for (const why of ['job', 'unpaired'] as const) {
+      saidInEveryLanguage(
+        earlierRunOpenRefusal(
+          [open('call'), open(why, { ...second, ended: { inHistory: false } })],
+          panelWayOut,
+        ),
+      );
+    }
   });
 });
 

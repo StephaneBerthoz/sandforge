@@ -84,13 +84,12 @@ describe('earlierRunsOpen', () => {
     ]);
   });
 
-  it('names the call that broke once out of a run that ended, and nothing else of it', () => {
+  it('names the call that broke once out of a run that ended, and not the one it had sent last', () => {
     // A run that ended was skipped whole: the next run copied the rows of its
     // broken call a second time, while the page said it would be refused.
     const ended = run({
       end: { at: '2026-12-05T13:45:00.000Z', status: 'partial' },
       inFlight: call,
-      jobs: [{ ...call, job: '750000000000001AAA' }],
       brokenCalls: [call],
     });
 
@@ -121,6 +120,90 @@ describe('earlierRunsOpen', () => {
       'in History on the Sync page, delete what it created with "Sweep first" ticked: a call that broke',
     );
     expect(earlierRunsOpen(input({ runs: [{ ...ended, brokenCalls: undefined }] }))).toEqual([]);
+  });
+
+  it('names the Bulk API job a run that ended never read back, and lets the next run go once it is answered', () => {
+    // Its state unreadable, the job wrote its contacts after the run had
+    // ended: the next run of the configuration copied every one again.
+    const job = { ...call, rows: 250, job: '750000000000001AAA' };
+    const ended = run({
+      end: { at: '2026-12-05T13:45:00.000Z', status: 'partial' },
+      jobs: [job],
+    });
+
+    const open = earlierRunsOpen(input({ runs: [ended] }));
+
+    expect(open).toEqual([
+      {
+        runId: 'run-1',
+        file: '/runs/run-1.ndjson',
+        objectApiName: 'Contact',
+        rows: 250,
+        why: 'job',
+        ended: { inHistory: false },
+      },
+    ]);
+    const refusal = earlierRunOpenRefusal(open, panelWayOut);
+    expect(refusal).toContain(
+      'An earlier run of this configuration into this org ended before all it wrote could be ' +
+        'read back, and Contact is inserted: what it left there would be copied a second time.',
+    );
+    expect(refusal).toContain(
+      'a Bulk API job of 250 Contact row(s) no line of its file answers: in History on the ' +
+        'Sync page, under "Runs the history does not list", delete what it created',
+    );
+    expect(refusal).not.toContain('stopped part way');
+    expect(earlierRunsOpen(input({ runs: [ended], inserts: ['Account'] }))).toEqual([]);
+    expect(earlierRunsOpen(input({ runs: [{ ...ended, jobs: undefined }] }))).toEqual([]);
+  });
+
+  it('names what the job of a run that ended created, read back since, that no pair names, and no other record of it', () => {
+    // Listing the run reads its job back: the job was open no more, and its
+    // contacts, which no pair names, were copied again.
+    const [paired, ofTheJob] = [fakeId('003', 901), fakeId('003', 902)];
+    const ended = run({
+      end: { at: '2026-12-05T13:45:00.000Z', status: 'partial' },
+      created: [{ objectApiName: 'Contact', ids: [paired, ofTheJob] }],
+      createdReadBack: [ofTheJob],
+    });
+
+    const open = earlierRunsOpen(input({ runs: [ended] }));
+
+    expect(open.map((o) => [o.why, o.rows, o.ended])).toEqual([
+      ['unpaired', 1, { inHistory: true }],
+    ]);
+    // Listed by its own entry when the run itself had created something, and not otherwise.
+    const alone = { ...ended, created: [{ objectApiName: 'Contact', ids: [ofTheJob] }] };
+    expect(earlierRunsOpen(input({ runs: [alone] }))[0]?.ended).toEqual({ inHistory: false });
+    // Taken back by its removal, or named by a pair since: nothing is copied twice.
+    const taken = { ...ended, removal: { removalLeft: [] } };
+    expect(earlierRunsOpen(input({ runs: [taken] }))).toEqual([]);
+    const pairs = new Map([[fakeId('003', 2).slice(0, 15), ofTheJob]]);
+    expect(earlierRunsOpen(input({ runs: [ended], pairs }))).toEqual([]);
+  });
+
+  it('says of runs of which one stopped and one ended with its job unread that they did', () => {
+    const job = { ...call, job: '750000000000001AAA' };
+    const message = earlierRunOpenRefusal(
+      earlierRunsOpen(
+        input({
+          runs: [
+            run({ inFlight: call }),
+            run({
+              runId: 'run-2',
+              end: { at: '2026-12-05T13:45:00.000Z', status: 'partial' },
+              jobs: [job],
+            }),
+          ],
+        }),
+      ),
+      panelWayOut,
+    );
+
+    expect(message).toContain(
+      'Earlier runs of this configuration into this org stopped part way, or ended before all ' +
+        'they wrote could be read back, and Contact is inserted',
+    );
   });
 
   it('sends a Real-Time session to the sessions its tab lists, which History does not', () => {

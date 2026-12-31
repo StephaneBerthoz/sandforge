@@ -911,6 +911,38 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     expect(org.rows.get('Contact')?.map((row) => row.Id)).not.toContain(CALL_CONTACT);
   });
 
+  it('refuses the next run for a Bulk API job a run that ended never read back, until its removal has', async () => {
+    // Only a run that stopped was read for its jobs: one the network cut as it
+    // read a job ended in failure, and the next copied the job's rows again.
+    runFileOf(
+      { sending: { object: 'Contact', rows: 1, at: CALL_AT, job: '750000000000001AAA' } },
+      { end: { at: CALL_AT, status: 'failure' } },
+    );
+    expect((await nextRun()).refusal).toContain('ended before all it wrote could be read back');
+    // An object that job writes nothing of is another matter.
+    expect((await nextRun('Account')).refusal).toBeUndefined();
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      ...org.conn,
+      bulk2: {
+        job: () => ({
+          check: async () => ({ id: '750000000000001AAA', state: 'JobComplete' }),
+          getSuccessfulResults: async () => [{ sf__Id: CALL_CONTACT, sf__Created: 'true' }],
+          abort: async () => undefined,
+        }),
+      },
+    } as never);
+
+    // Its card reads the job back: the contact is the run's, and no pair names it.
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+    expect((await nextRun()).refusal).toContain('holds 1 Contact record(s) it created');
+
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
+
+    expect(removed()?.status).toBe('success');
+    expect(org.rows.get('Contact')?.map((row) => row.Id)).not.toContain(CALL_CONTACT);
+    expect(await nextRun()).toEqual({});
+  });
+
   it('offers the removal of a run whose call broke once out, ended since, naming the call', async () => {
     // Named by the call under way of a run with no end alone, the call was
     // forgotten once the run ended, and the card offered nothing for it.

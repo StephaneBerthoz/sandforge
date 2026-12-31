@@ -844,7 +844,9 @@ export class SyncRemovalHandler implements DomainHandler {
       // A run is kept from its first call that can create: one that created
       // nothing and ended has nothing to take back, and is not listed. One a
       // closed window stopped during a call is, even with nothing kept: the
-      // rows of that call may be in the target.
+      // rows of that call may be in the target. So is one that ended without
+      // reading a Bulk API job back: the next run of its configuration is
+      // refused for that job, and sent here.
       const unlisted = runs.filter(
         (run) =>
           (run.realtime === true) === sessions &&
@@ -854,6 +856,7 @@ export class SyncRemovalHandler implements DomainHandler {
             overwrittenCount(run) > 0 ||
             deletedCount(run) > 0 ||
             (!run.end && run.inFlight !== undefined) ||
+            (run.jobs ?? []).length > 0 ||
             restCallUnderWay(run) !== undefined),
       );
       const byFile = stoppedByFile(this.deps.configStore);

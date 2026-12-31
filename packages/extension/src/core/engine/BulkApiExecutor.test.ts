@@ -261,6 +261,39 @@ describe('BulkApiExecutor', () => {
       expect(manager.canStartNewJob()).toBe(true);
     });
 
+    it('aborts a job whose upload broke and says that nothing of it is written, before it throws', async () => {
+      // Left open, the job was named as one whose rows the org may hold.
+      const told: string[] = [];
+      const job = createMockJob();
+      job.id = '750000000000001AAA';
+      job.uploadData = vi.fn().mockRejectedValue(new Error('connection reset'));
+      job.abort = vi.fn(async () => void told.push('abort'));
+      const deps = createDeps(createMockConnection(job), new BulkApiManager(1));
+      deps.onUnclosed = () => void told.push('unclosed');
+
+      await expect(
+        new BulkApiExecutor().executeBulk(deps, 'Account', 'insert', [{ Name: 'A' }]),
+      ).rejects.toThrow('connection reset');
+
+      expect(told).toEqual(['abort', 'unclosed']);
+      expect(job.close).not.toHaveBeenCalled();
+    });
+
+    it('says nothing so of a job whose close was sent: the org may write it to its end', async () => {
+      const unclosed = vi.fn();
+      const job = createMockJob();
+      job.close = vi.fn().mockRejectedValue(new Error('connection reset'));
+      const deps = createDeps(createMockConnection(job), new BulkApiManager(1));
+      deps.onUnclosed = unclosed;
+
+      await expect(
+        new BulkApiExecutor().executeBulk(deps, 'Account', 'insert', [{ Name: 'A' }]),
+      ).rejects.toThrow('connection reset');
+
+      expect(unclosed).not.toHaveBeenCalled();
+      expect(job.abort).not.toHaveBeenCalled();
+    });
+
     it('tracks two jobs opened in the same millisecond separately', async () => {
       const manager = new BulkApiManager(2);
       const executor = new BulkApiExecutor();

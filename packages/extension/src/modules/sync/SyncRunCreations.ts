@@ -1261,6 +1261,12 @@ export interface SyncRunKept
    */
   created: Array<{ objectApiName: string; ids: string[] }>;
   /**
+   * Of {@link created}, by id, what a Bulk API job read back since the run
+   * stopped or ended had made: the run never held those ids, and no pair of
+   * its configuration names them. Absent when none.
+   */
+  createdReadBack?: string[];
+  /**
    * Of the records it wrote by an insert or an upsert, created or found, the
    * copy of each source record in the target, by the source record's id, as
    * its `copies` lines name them: the last one for a source record written
@@ -1504,6 +1510,7 @@ export function readRunFile(
     call.objectApiName === object &&
     Date.parse(call.at) === Date.parse(at);
   const byObject = new Map<string, string[]>();
+  const createdReadBack: string[] = [];
   const seen = new Set<string>();
   const overwrites = new OverwritesRead();
   /** What it deleted, named before each call and answered after, as what it wrote over is. */
@@ -1786,6 +1793,7 @@ export function readRunFile(
         if (seen.has(key)) continue;
         seen.add(key);
         ids.push(id);
+        if (created.data.readBack === true) createdReadBack.push(id);
       }
       byObject.set(created.data.object, ids);
       continue;
@@ -1871,6 +1879,7 @@ export function readRunFile(
     created: [...byObject].flatMap(([objectApiName, ids]) =>
       ids.length > 0 ? [{ objectApiName, ids }] : [],
     ),
+    ...(createdReadBack.length > 0 ? { createdReadBack } : {}),
     ...(copies.size > 0 ? { copies: Object.fromEntries(copies), copiedOf: [...copiedOf] } : {}),
     ...(overwritten.length > 0 ? { overwritten } : {}),
     ...(overwritesOpen.length > 0 ? { overwritesOpen } : {}),
@@ -2679,6 +2688,11 @@ export interface SyncCreationRecorder {
    */
   createdOfNoRow?(): ReadonlyMap<string, number>;
   /**
+   * The objects a Bulk API job of the run no line answers writes: what a run
+   * that ends now leaves for its removal, or the next run, to read back.
+   */
+  unreadJobs?(): readonly string[];
+  /**
    * Waits for what was noted to be written, and says why some of it could
    * not be, once: undefined when all of it was.
    */
@@ -3325,6 +3339,7 @@ export class SyncRunCreations {
       },
       overwrittenCount: () => overwrites.count,
       createdOfNoRow: () => createdOfNoRow,
+      unreadJobs: () => [...jobOf.keys()],
       flush: async () => {
         await writes;
         return failure;

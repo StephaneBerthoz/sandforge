@@ -730,8 +730,8 @@ describe('withWhatRunAgainDoes', () => {
     lookupsLeftOut: [{ records: 1, fields: [PRIMARY], reason: 'notReached' as const }],
   };
   const broke = { errors: [mayHaveBeenWrittenWords('socket hang up')] };
-  const saidOf = (results: SyncObjectResult[], keptPairs: boolean) =>
-    withWhatRunAgainDoes(results, keptPairs)[0].lookupsLeftOut?.[0].runAgain;
+  const saidOf = (results: SyncObjectResult[], keptPairs: boolean, unreadJobs?: string[]) =>
+    withWhatRunAgainDoes(results, keptPairs, undefined, unreadJobs)[0].lookupsLeftOut?.[0].runAgain;
 
   it('sets them, once the pairs are kept or for an update, and copies them again otherwise', () => {
     expect(saidOf([objectOf('Account', 'insert', left)], true)).toBe('sets');
@@ -746,6 +746,17 @@ describe('withWhatRunAgainDoes', () => {
     expect(saidOf([account, objectOf('Contact', 'upsert', broke)], true)).toBe('sets');
     // A run no configuration keeps is refused for no earlier one.
     expect(saidOf([account, objectOf('Contact', 'insert', broke)], false)).toBe('copiesAgain');
+  });
+
+  it('sets them once the Bulk API job the run could not read back is settled, for the same reason', () => {
+    const failed = { errors: ['read ECONNRESET'] };
+    const results = [
+      objectOf('Account', 'insert', left),
+      objectOf('Contact', 'insert', failed),
+      objectOf('Lead', 'upsert', failed),
+    ];
+    expect(saidOf(results, true, ['Contact'])).toBe('setsOnceSettled');
+    expect(saidOf(results, true, ['Lead'])).toBe('sets');
   });
 
   describe('of the records a stop left before they went again', () => {
@@ -801,6 +812,18 @@ describe('withWhatRunAgainDoes', () => {
 
     it('copies nothing twice where the run created nothing', () => {
       expect(againOf([objectOf('Contact', 'insert', stopped)], false)?.runAgain).toBe('sets');
+    });
+
+    it('waits for the Bulk API job the run could not read back, or copies its records again with no pair kept', () => {
+      const results = [
+        objectOf('Contact', 'insert', { ...stopped, success: 0 }),
+        objectOf('Account', 'insert', { success: 0, failed: 1, errors: ['read ECONNRESET'] }),
+      ];
+      const again = (keptPairs: boolean, unreadJobs: string[]) =>
+        withWhatRunAgainDoes(results, keptPairs, undefined, unreadJobs)[0].notSentAgain?.runAgain;
+      expect(again(true, ['Account'])).toBe('setsOnceSettled');
+      expect(again(false, ['Account'])).toBe('copiesAgain');
+      expect(again(false, [])).toBe('sets');
     });
   });
 });

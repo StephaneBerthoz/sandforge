@@ -17152,6 +17152,8 @@
     "earlierStopped": "Ein früherer Lauf dieser Konfiguration in diese Org hat mittendrin angehalten, und dieser fügt {{apiNames}} ein: Was der frühere dort zurückgelassen hat, würde ein zweites Mal kopiert.",
     "earlierBroke": "Ein früherer Lauf dieser Konfiguration in diese Org endete nach einem Aufruf, der unterwegs abbrach, und dieser fügt {{apiNames}} ein: Was der frühere dort zurückgelassen hat, würde ein zweites Mal kopiert.",
     "earlierBoth": "Frühere Läufe dieser Konfiguration in diese Org haben mittendrin angehalten oder endeten nach einem Aufruf, der unterwegs abbrach, und dieser fügt {{apiNames}} ein: Was sie dort zurückgelassen haben, würde ein zweites Mal kopiert.",
+    "earlierUntold": "Ein früherer Lauf dieser Konfiguration in diese Org endete, bevor alles, was er geschrieben hat, zurückgelesen werden konnte, und dieser fügt {{apiNames}} ein: Was der frühere dort zurückgelassen hat, würde ein zweites Mal kopiert.",
+    "earlierBothUntold": "Frühere Läufe dieser Konfiguration in diese Org haben mittendrin angehalten oder endeten, bevor alles, was sie geschrieben haben, zurückgelesen werden konnte, und dieser fügt {{apiNames}} ein: Was sie dort zurückgelassen haben, würde ein zweites Mal kopiert.",
     "earlierHolds": "{{file}} enthält {{held}}. {{way}}",
     "unwritableOne": "{{org}} würde keinen Datensatz eines Objekts annehmen, das die Synchronisierung schreibt. {{named}}.",
     "unwritable": "{{org}} würde von manchen Objekten, die die Synchronisierung schreibt, keinen Datensatz annehmen ({{number}}). {{named}}.",

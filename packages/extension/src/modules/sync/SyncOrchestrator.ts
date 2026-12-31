@@ -2896,6 +2896,7 @@ export class SyncOrchestrator {
           result.objectResults,
           earlier.links !== undefined,
           recorder?.createdOfNoRow?.(),
+          recorder?.unreadJobs?.(),
         ),
         ...(filePlan ? { files: filePlan.storage } : {}),
         ...(said ? { contactPoints: said } : {}),

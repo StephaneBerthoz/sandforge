@@ -423,6 +423,38 @@ describe('ChunkedBulkExecutor', () => {
     expect(manager.canStartNewJob()).toBe(true);
   });
 
+  it('aborts a job whose upload broke and says that nothing of it is written, but not one whose close was sent', async () => {
+    const send = async (job: ReturnType<typeof createMockJob>): Promise<string[]> => {
+      const told: string[] = [];
+      job.id = '750000000000001AAA';
+      job.abort = vi.fn(async () => void told.push('abort'));
+      const connection: BulkApiConnection = {
+        bulk2: { createJob: vi.fn().mockReturnValue(job) },
+      };
+      await expect(
+        executor.executeChunked(
+          {
+            connection,
+            bulkManager: new BulkApiManager(1),
+            onUnclosed: () => void told.push('unclosed'),
+          },
+          'Account',
+          'insert',
+          toAsyncIterable([generateRecords(10)]),
+          10,
+        ),
+      ).rejects.toThrow('connection reset');
+      return told;
+    };
+    const uploading = createMockJob();
+    uploading.uploadData = vi.fn().mockRejectedValue(new Error('connection reset'));
+    const closing = createMockJob();
+    closing.close = vi.fn().mockRejectedValue(new Error('connection reset'));
+
+    expect(await send(uploading)).toEqual(['abort', 'unclosed']);
+    expect(await send(closing)).toEqual([]);
+  });
+
   it('tracks two jobs opened in the same millisecond separately', async () => {
     const manager = new BulkApiManager(2);
     const run = (): Promise<unknown> => {

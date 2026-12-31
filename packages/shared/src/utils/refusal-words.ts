@@ -868,6 +868,14 @@ const RUNS: readonly Wording[] = [
     'refusals.earlierBoth',
     'Earlier runs of this configuration into this org stopped part way, or ended after a call that broke once it was out, and {{apiNames}} [is|are] inserted: what it left there would be copied a second time.',
   ),
+  wording(
+    'refusals.earlierUntold',
+    'An earlier run of this configuration into this org ended before all it wrote could be read back, and {{apiNames}} [is|are] inserted: what it left there would be copied a second time.',
+  ),
+  wording(
+    'refusals.earlierBothUntold',
+    'Earlier runs of this configuration into this org stopped part way, or ended before all they wrote could be read back, and {{apiNames}} [is|are] inserted: what it left there would be copied a second time.',
+  ),
   wording('refusals.earlierHolds', '{{file}} holds {{held:open}}: {{way:way}}.'),
   wording(
     'refusals.unwritableOne',
