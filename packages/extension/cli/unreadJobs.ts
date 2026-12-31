@@ -22,6 +22,7 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { endsAt } from '../src/core/common/callStillRunning.js';
 import { BULK_JOB_ID } from '../src/core/engine/ingestJobRead.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import {
@@ -221,8 +222,10 @@ export async function acceptUnreadJobs(input: {
   }
   const early = unread.filter((job) => orgNow < jobPricedEnd(job, ahead));
   if (early.length > 0) {
+    const last = Math.max(...early.map((job) => jobPricedEnd(job, ahead)));
     input.refuse({
       code: UNREAD_JOB_NOT_ENDED,
+      retryAt: endsAt(last - orgNow, now().getTime()),
       message:
         early
           .map(

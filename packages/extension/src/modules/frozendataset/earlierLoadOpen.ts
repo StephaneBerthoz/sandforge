@@ -178,8 +178,8 @@ export function namedJobWords(stopped: StoppedCall, removal: string): string {
   switch (jobRead?.state) {
     case 'running':
       return jobRead.openUntil !== undefined
-        ? `${job} is open, never closed: it writes nothing unless it is closed; from ` +
-            `${jobRead.openUntil}, the org's clock, the next load ends it and goes on`
+        ? `${job} is open, never closed: it writes nothing unless it is closed; load again ` +
+            `from ${jobRead.openUntil}, the org's clock: that load ends it and goes on`
         : `${job} is still running in the org: load again once it has ended, and what it ` +
             'created is named with its load';
     case 'unread':
@@ -262,6 +262,20 @@ export function earlierLoadOpenRefusal(
     .join(' ');
 }
 
+/**
+ * When a load refused for the calls open may be asked again, as its refusal
+ * says it: once the last job among them left open, never closed, can be ended.
+ * Undefined when none is, which no wait of a known end settles.
+ */
+export function loadAgainAt(open: readonly StoppedCall[]): string | undefined {
+  return open
+    .flatMap(({ jobRead }) =>
+      jobRead?.state === 'running' && jobRead.openUntil !== undefined ? [jobRead.openUntil] : [],
+    )
+    .sort((one, other) => Date.parse(one) - Date.parse(other))
+    .at(-1);
+}
+
 /** A load another process writes, as the refusal names it: its process, its journal, its start. */
 function elsewhereWords(load: LoadElsewhere): string {
   return `process ${load.pid}, its journal ${load.journal}, begun at ${load.startedAt}`;
@@ -278,6 +292,8 @@ function capitalized(words: string): string {
  */
 export class FrozenEarlierLoadOpenError extends Error {
   readonly code = FROZEN_EARLIER_LOAD_OPEN;
+  /** When the load may be asked again ({@link loadAgainAt}). */
+  readonly retryAt?: string;
 
   constructor(
     message: string,
@@ -286,6 +302,7 @@ export class FrozenEarlierLoadOpenError extends Error {
   ) {
     super(message);
     this.name = 'FrozenEarlierLoadOpenError';
+    this.retryAt = loadAgainAt(open);
   }
 }
 
@@ -314,6 +331,8 @@ export interface EarlierLoadOpenRefused {
   error: FrozenEarlierLoadOpenError;
   code: typeof FROZEN_EARLIER_LOAD_OPEN;
   retryable: false;
+  /** When the load may be asked again ({@link loadAgainAt}). */
+  retryAt?: string;
 }
 
 /**
@@ -340,11 +359,16 @@ export async function earlierLoadOpenBefore(
   target: string,
   jobs?: { read: JobsOfLoads; reload: boolean },
 ): Promise<EarlierLoadOpenRefused | undefined> {
-  const refused = (message: string, open: readonly StoppedCall[]): EarlierLoadOpenRefused => ({
-    error: new FrozenEarlierLoadOpenError(message, open),
-    code: FROZEN_EARLIER_LOAD_OPEN,
-    retryable: false,
-  });
+  const refused = (message: string, open: readonly StoppedCall[]): EarlierLoadOpenRefused => {
+    const error = new FrozenEarlierLoadOpenError(message, open);
+    const { retryAt } = error;
+    return {
+      error,
+      code: FROZEN_EARLIER_LOAD_OPEN,
+      retryable: false,
+      ...(retryAt !== undefined ? { retryAt } : {}),
+    };
+  };
   let store: EarlierLoadCalls;
   try {
     store = storeOf();

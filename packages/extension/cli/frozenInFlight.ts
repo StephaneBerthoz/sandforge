@@ -38,6 +38,7 @@ import {
   byWayOut,
   earlierLoadOpenRefusal,
   earlierLoadsOpen,
+  loadAgainAt,
   namedJobWords,
   type EarlierLoadCalls,
   type JobsOfLoads,
@@ -676,7 +677,13 @@ export async function earlierLoadOpenOf<S extends EarlierLoadCalls>(
   }
   const read = await earlierLoadsOpen(store, readJobs?.(store));
   const message = earlierLoadOpenRefusal(read, target, wayOut);
-  return message === undefined ? undefined : { code: FROZEN_EARLIER_LOAD_OPEN, message };
+  if (message === undefined) return undefined;
+  const retryAt = 'open' in read ? loadAgainAt(read.open) : undefined;
+  return {
+    code: FROZEN_EARLIER_LOAD_OPEN,
+    message,
+    ...(retryAt !== undefined ? { retryAt } : {}),
+  };
 }
 
 /**

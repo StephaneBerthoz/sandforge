@@ -75,11 +75,14 @@ export async function settleLoadJobAtWord(input: {
   }
   if (now().getTime() + clock.ahead < ends) {
     const retryAt = new Date(ends).toISOString();
-    return stays(
-      { code: 'jobEarly', retryAt, said: read.reason },
-      `the org could not be asked about it (${read.reason}), and it is priced to end by ` +
-        `${retryAt}, the org's clock: give the word from then`,
-    );
+    return {
+      ...stays(
+        { code: 'jobEarly', retryAt, said: read.reason },
+        `the org could not be asked about it (${read.reason}), and it is priced to have ended by ` +
+          `${retryAt}, the org's clock: give the word from then`,
+      ),
+      retryAt,
+    };
   }
   const settledAt = now().toISOString();
   if (!(await store.settleCall(call, stopped.loadedAt, 'accepted', settledAt))) {
