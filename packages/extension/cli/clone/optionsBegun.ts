@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 import type { ForgeConfig } from '@sandforge/shared';
 import { canonicalJson } from '../../src/modules/forge/runFingerprint.js';
+import { asKeptBefore } from './choicesOfTheLine.js';
 
 /** What each key of a clone's setup (`cliRunSetup`) is given by on the line. */
 const OPTION_WORDS: Readonly<Record<string, string>> = {
@@ -127,7 +128,8 @@ const SETUP_KEYS_UNSAID = new Set([
 
 /**
  * What a journal of a version before 1.96.0 tells instead: the options whose
- * value in the config it began with is another now. It keeps no other.
+ * value in the config it began with is another now, of those it keeps
+ * ({@link asKeptBefore}).
  */
 export function configOtherwise(
   begun: Partial<ForgeConfig> | undefined,
@@ -135,7 +137,7 @@ export function configOtherwise(
 ): string[] {
   if (!begun || !config) return [];
   const then: Record<string, unknown> = { ...begun };
-  const now: Record<string, unknown> = { ...config };
+  const now: Record<string, unknown> = { ...asKeptBefore(begun, config) };
   const flags = new Set<string>();
   for (const key of new Set([...Object.keys(then), ...Object.keys(now)])) {
     if (SETUP_KEYS_UNSAID.has(key)) continue;

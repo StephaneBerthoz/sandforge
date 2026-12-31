@@ -502,6 +502,7 @@ import {
   type MutedAutomationAlsoLifted,
 } from '@sandforge/shared';
 import { emailsOfTheClone } from './clone/cloneEmails.js';
+import { choicesOfTheLine } from './clone/choicesOfTheLine.js';
 import type {
   RunCheckpointEstimate,
   RunCheckpointInfo,
@@ -864,20 +865,7 @@ export function tablesRunConfig(args: CliArgs, graph: Pick<ForgeGraph, 'nodes'>)
     ...(args.maxRecordsPerObject !== undefined
       ? { maxRecordsPerObject: args.maxRecordsPerObject }
       : {}),
-    ...(Object.keys(args.fieldExclusions).length > 0
-      ? { fieldExclusions: args.fieldExclusions }
-      : {}),
-    ...(excludedObjects.length > 0 ? { excludedObjects } : {}),
-    ...(Object.keys(args.ownerMappings).length > 0 ? { ownerMappings: args.ownerMappings } : {}),
-    ...(args.owners !== undefined ? { owners: args.owners } : {}),
-    ...(Object.keys(args.objectSoqlFilters).length > 0
-      ? { objectSoqlFilters: args.objectSoqlFilters }
-      : {}),
-    ...(Object.keys(args.fieldMappings).length > 0 ? { fieldMappings: args.fieldMappings } : {}),
-    ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
-    ...(args.applyAssignmentRules ? { applyAssignmentRules: true } : {}),
-    ...(args.dryRun ? { dryRun: true } : {}),
-    ...args.decisions,
+    ...choicesOfTheLine({ ...args, excludedObjects }),
   };
 }
 
@@ -1021,20 +1009,7 @@ export function wholeOrgRunConfig(args: CliArgs): ForgeConfig {
     ...modeOfRun(args),
     skipEmpty: true,
     batchSize: 'auto',
-    ...(Object.keys(args.fieldExclusions).length > 0
-      ? { fieldExclusions: args.fieldExclusions }
-      : {}),
-    ...(args.excludedObjects.length > 0 ? { excludedObjects: args.excludedObjects } : {}),
-    ...(Object.keys(args.ownerMappings).length > 0 ? { ownerMappings: args.ownerMappings } : {}),
-    ...(args.owners !== undefined ? { owners: args.owners } : {}),
-    ...(Object.keys(args.objectSoqlFilters).length > 0
-      ? { objectSoqlFilters: args.objectSoqlFilters }
-      : {}),
-    ...(Object.keys(args.fieldMappings).length > 0 ? { fieldMappings: args.fieldMappings } : {}),
-    ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
-    ...(args.applyAssignmentRules ? { applyAssignmentRules: true } : {}),
-    ...(args.dryRun ? { dryRun: true } : {}),
-    ...args.decisions,
+    ...choicesOfTheLine(args),
     // A sample rather than every record, its options as the line gives them;
     // the plan it replays is the run's to hand over, a path of this machine.
     ...(args.sample ? { sample: sampleOptionsOfTheLine(args.sample) } : {}),
@@ -5848,14 +5823,21 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     );
     process.exit(2);
   }
-  // The config the run goes with: a clone of whole tables leaves out every
-  // object discovery reached that the command line does not name; a clone of
-  // the whole org, what --exclude-object names.
+  // The config the run goes with, its journal's too, whose readers look there
+  // for what the line chose: a clone of whole tables leaves out every object
+  // discovery reached that the line does not name; any other, what
+  // --exclude-object names.
   const runConfig = args.tables
     ? tablesRunConfig(args, discovered)
     : wholeOrg
       ? wholeOrgRunConfig(args)
-      : config;
+      : {
+          ...config,
+          ...(args.maxRecordsPerObject !== undefined
+            ? { maxRecordsPerObject: args.maxRecordsPerObject }
+            : {}),
+          ...choicesOfTheLine(args),
+        };
   const objectsLeftOut = runConfig.excludedObjects ?? args.excludedObjects;
   // Listed as excluded and out of the plan; the run leaves them out as well,
   // and those discovery never reached, which it would otherwise add.

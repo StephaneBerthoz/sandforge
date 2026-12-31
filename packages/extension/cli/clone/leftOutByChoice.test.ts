@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ForgeVerificationObject } from '@sandforge/shared';
 
 import { nodeRunJournal, type ForgeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
+import { copyOf1951 } from '../../src/test/writtenBy.js';
 import { fieldChoicesJson, leftOutOf, perhapsLeftOutLines } from './leftOutByChoice.js';
 
 const CHOICES = {
@@ -78,6 +79,15 @@ describe('what a clone was told to leave out, told to its verification', () => {
 
     expect(await leftOutOf(undefined, { journal }, journals)).toEqual({
       ...CHOICES,
+      leftOutUnknown: true,
+      leftEmptyByTheRun: {},
+    });
+  });
+
+  it('says they are not known of a clone from records an earlier version began, whose journal kept none', async () => {
+    const journal = copyOf1951('stoppedClone', dir);
+
+    expect(await leftOutOf({ result: {} }, { journal }, journals)).toEqual({
       leftOutUnknown: true,
       leftEmptyByTheRun: {},
     });

@@ -658,6 +658,36 @@ describe("a run's journal", () => {
     expect(head?.resume).toEqual(begun);
   });
 
+  it('keeps every choice of a line and its file, past the most the page may send', async () => {
+    const { deps } = memoryDisk();
+    const journal = new ForgeRunJournal(deps);
+    const many = Array.from({ length: 260 }, (_, nth) => nth);
+    const user = (nth: number): string => `005${String(nth).padStart(12, '0')}AAA`;
+    const begun: ForgeRunResumeHead = {
+      ...RESUME,
+      startedWith: {
+        ...STARTED_WITH,
+        config: {
+          ...STARTED_WITH.config,
+          fieldExclusions: { Contact: many.map((nth) => `Left_${nth}__c`) },
+          fieldMappings: {
+            Contact: Object.fromEntries(many.map((nth) => [`Old_${nth}__c`, `New_${nth}__c`])),
+          },
+          ownerMappings: Object.fromEntries(many.map((nth) => [user(nth), user(nth + 1_000)])),
+          objectSoqlFilters: Object.fromEntries(
+            many.map((nth) => [`Custom_${nth}__c`, 'Id != null']),
+          ),
+          maxRecordsPerObject: 2_000_000,
+        },
+      },
+    };
+    await runThatWrote(journal, 'choices', begun);
+
+    const head = await journal.head('choices');
+    expect(head?.setupUnread).toBeUndefined();
+    expect(head?.resume).toEqual(begun);
+  });
+
   it('reads what 1.95.1 says a clone of a real org began with: 200 objects, 103 of 1 205 lookups without a name', async () => {
     const head = await nodeRunJournal(os.tmpdir(), { readOnly: true }).headAt(
       writtenBy1951('stoppedClone'),

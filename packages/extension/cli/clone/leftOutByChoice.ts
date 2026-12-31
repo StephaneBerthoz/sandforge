@@ -23,6 +23,7 @@ import {
 import { journalDirOf } from '../journalDir.js';
 import { removalPlan, type RunSummary } from '../removal/sweepCli.js';
 import type { CliArgs } from './args.js';
+import { choicesKeptIn } from './choicesOfTheLine.js';
 import { lookupLeftEmptySchema, writtenWithoutFieldsSchema } from './fieldsLeftEmpty.js';
 
 /** The fields a run leaves out and those it renames, per object. */
@@ -73,7 +74,7 @@ async function choicesOf(
   const said = choicesSchema.safeParse(raw);
   if (said.success) return said.data.result;
   if (journal === undefined || !existsSync(journal)) return undefined;
-  return (await journals.headAt(journal))?.resume?.startedWith?.config;
+  return choicesKeptIn((await journals.headAt(journal))?.resume);
 }
 
 /**

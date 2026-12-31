@@ -10,6 +10,7 @@ import {
   forgeGraphSchema,
   forgeRunCreatedRecords,
   runCheckpointNoteCodeFields,
+  soqlWhereFragmentSchema,
   withUnattributed,
   type ForgeLastModified,
   type ForgeRelationFilled,
@@ -249,12 +250,20 @@ const journalGraphSchema = forgeGraphSchema.extend({
 });
 
 /**
- * The config of a run as its journal keeps it. A clone of a few tables, from
- * the command line, leaves out every other object its discovery reached:
- * under a high --max-nodes, more than the page may name.
+ * The config of a run as its journal keeps it, held to no number of choices:
+ * those bounds are a payload's of the page. A clone of a few tables, from the
+ * command line, leaves out every other object its discovery reached, under a
+ * high --max-nodes more than the page may name; and its line and its file may
+ * give more exclusions, owners, filters or renamed fields than it. Read as the
+ * page's, the head would say nothing of how the run was begun.
  */
 const journalConfigSchema = forgeConfigSchema.extend({
   excludedObjects: z.array(z.string()).optional(),
+  fieldExclusions: z.record(objectSchema, z.array(objectSchema)).optional(),
+  fieldMappings: z.record(objectSchema, z.record(objectSchema, objectSchema)).optional(),
+  ownerMappings: z.record(idSchema, idSchema).optional(),
+  objectSoqlFilters: z.record(objectSchema, soqlWhereFragmentSchema).optional(),
+  maxRecordsPerObject: z.number().int().positive().optional(),
 });
 
 /**

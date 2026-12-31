@@ -67,4 +67,13 @@ describe('the options a journal of an earlier version tells by its config', () =
     expect(configOtherwise(then, then)).toEqual([]);
     expect(configOtherwise(undefined, now)).toEqual([]);
   });
+
+  it('names no choice of the line against a clone from records, whose journal kept none', () => {
+    const then = { inputMode: 'record', depth: 'full' } as const;
+    const choices = { fieldExclusions: { Contact: ['AccountId'] }, owners: 'me' } as const;
+    const now = { ...then, ...choices, fieldExclusions: { Contact: ['AccountId'] } };
+    expect(configOtherwise(then, now)).toEqual([]);
+    expect(configOtherwise(then, { ...now, depth: 'direct' })).toEqual(['--depth']);
+    expect(configOtherwise({ ...then, inputMode: 'soql' }, now)).toEqual(['--exclude', '--owners']);
+  });
 });
