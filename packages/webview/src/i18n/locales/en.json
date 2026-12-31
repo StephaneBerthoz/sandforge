@@ -11310,8 +11310,8 @@
       "line_other": "{{object}}.{{field}}: personal data on {{formatted}} records",
       "why": "An External ID, or a field either org holds unique, is a key a write finds records by: it keeps the value of the source. To have one replaced, classify it as personal in the source org (Setup, Compliance Categorization) and run again."
     },
-    "personObjects_one": "Replaced as a person's name: {{fields}}. The object has a first or last name, a birthdate or a personal email or phone, which says its records are people. A number typed there is replaced too.",
-    "personObjects_other": "Replaced as people's names: {{fields}}. Each object has a first or last name, a birthdate or a personal email or phone, which says its records are people. A number typed there is replaced too.",
+    "personObjects_one": "Replaced as a person's name: {{fields}}. The object has a first or last name, a birthdate or a personal email or phone, so its records are treated as people. A number typed there is replaced too.",
+    "personObjects_other": "Replaced as people's names: {{fields}}. Each object has a first or last name, a birthdate or a personal email or phone, so its records are treated as people. A number typed there is replaced too.",
     "namesInTexts": {
       "title": "Names in the texts",
       "read": "Every text was also read for the names of the run: {{people}} by first and last name, and {{companies}} on the records tied to them. The first or last name alone of someone the record is not about stays, but for a last name after a title such as Mrs, and so does the name of someone the run does not copy and none of its records points at.",
@@ -12117,7 +12117,7 @@
         "twice_other": "{{count}} stand beside those the run retried wrote, for you to delete ({{ids}}): {{why}}",
         "unread": "Not all looked up: some may stand beside those the run retried wrote. {{why}}"
       },
-      "peopleNotInThePlan": "The Name of {{object}} is replaced as a person's name, which the plan did not say: the object has a first or last name, a birthdate or a personal email or phone, which says its records are people. A number typed there is replaced too."
+      "peopleNotInThePlan": "The Name of {{object}} is replaced as a person's name, which the plan did not say: the object has a first or last name, a birthdate or a personal email or phone, so its records are treated as people. A number typed there is replaced too."
     },
     "title": {
       "wholeObject": "(the whole object)",

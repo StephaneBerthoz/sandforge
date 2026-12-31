@@ -259,7 +259,7 @@ describe('what the server adds to the answer of a clone', () => {
 
     expect(anonymizationLines(said, { source: 'SRC', asks: true })).toContain(
       "Replaced as a person's name: Patient__c.Name, since the object has a first or last name, a " +
-        'birthdate or a personal email or phone, which says its records are people; a number ' +
+        'birthdate or a personal email or phone, so its records are treated as people; a number ' +
         'typed there is replaced too.',
     );
   });

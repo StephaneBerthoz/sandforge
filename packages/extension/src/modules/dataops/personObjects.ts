@@ -8,8 +8,9 @@
  *
  * What the fields say is held against what the object is called. A `Name` is
  * as often a number or a title someone finds the record by: an invoice keeps
- * its own though it has a first and a last name on it, and so do a visit, a
- * household, a supplier, a product and a dog with a birthdate. What they hold
+ * its own though it has a first and a last name on it, and so do a visit, an
+ * application, an office, a household, a supplier, a product and a dog with a
+ * birthdate, each known by a word of what it is called. What they hold
  * is read all the same as a text is, for the names the record's other fields
  * hold. And a field that says whose it is says nothing of the record, unless
  * the object is called so: a project has an `Owner_First_Name__c`, and
@@ -72,6 +73,13 @@ const NAMED_OTHERWISE = wordsOf(
   'supplier vendor partner dealer distributor reseller broker agency bank hospital clinic pharmacy ' +
     'laboratory lab school university college academy shop restaurant hotel practice foundation charity ' +
     'institution employer business',
+  // What someone asks for, is taken in, holds or is given.
+  'registration enrollment enrolment application admission candidacy nomination award scholarship ' +
+    'membership referral placement internship apprenticeship participation screening position vacancy ' +
+    'job offer opening',
+  // Where work is done, or a matter is heard.
+  'branch office matter lawsuit litigation dispute appeal petition hearing settlement proceeding trial ' +
+    'study investigation inspection audit accident seminar conference webinar workshop wedding',
   // What is born, and nobody.
   'pet animal dog cat horse cattle cow livestock litter breed puppy',
   // French.
@@ -82,14 +90,21 @@ const NAMED_OTHERWISE = wordsOf(
     'traitement allergie certificat diplome passeport permis carte lien foyer famille groupe equipe ' +
     'liste ligne adresse telephone logement maison appartement lit compte fournisseur partenaire ' +
     'revendeur distributeur courtier agence banque hopital clinique ecole universite magasin hotel ' +
-    'association fondation employeur animal chien chat cheval',
+    'association fondation employeur animal chien chat cheval ' +
+    'inscription candidature admission adhesion participation demande dossier offre poste emploi vacance ' +
+    'nomination prix recompense bourse stage sejour affaire litige proces procedure essai etude bureau ' +
+    'succursale filiale parrainage recommandation accident',
   // German.
   'rechnung auftrag bestellung angebot zahlung vertrag verkauf kauf darlehen miete spende fall ' +
     'beschwerde schaden besuch termin sitzung gespraech anruf reise urlaub lieferung aufgabe schritt ' +
     'notiz kommentar nachricht brief umfrage antwort bewertung pruefung ergebnis probe formular diagnose ' +
     'rezept behandlung zertifikat zeugnis ausweis karte beziehung haushalt familie gruppe liste zeile ' +
     'adresse wohnung haus konto lieferant haendler partner bank krankenhaus klinik schule universitaet ' +
-    'geschaeft verein stiftung arbeitgeber tier hund katze pferd',
+    'geschaeft verein stiftung arbeitgeber tier hund katze pferd ' +
+    'anmeldung registrierung einschreibung bewerbung aufnahme zulassung antrag akte vorgang teilnahme ' +
+    'mitgliedschaft stelle position arbeitsplatz vakanz nominierung auszeichnung preis empfehlung ' +
+    'ueberweisung praktikum angelegenheit klage prozess verfahren studie versuch filiale niederlassung ' +
+    'zweigstelle buero unfall',
   // Spanish and Portuguese.
   'factura pedido presupuesto pago transferencia contrato acuerdo venta compra gasto prestamo alquiler ' +
     'suscripcion donacion caso reclamacion incidencia visita cita reunion entrevista llamada viaje ' +
@@ -100,7 +115,12 @@ const NAMED_OTHERWISE = wordsOf(
     'gato caballo curso fatura orcamento pagamento acordo despesa emprestimo aluguel assinatura doacao ' +
     'reclamacao consulta agendamento reuniao ligacao viagem tarefa historico mensagem pesquisa resposta ' +
     'avaliacao exame amostra tratamento cartao familia linha endereco conta fornecedor parceiro escola ' +
-    'universidade loja associacao fundacao animal cachorro cavalo',
+    'universidade loja associacao fundacao animal cachorro cavalo ' +
+    'registro inscripcion matricula solicitud admision candidatura expediente participacion membresia ' +
+    'afiliacion derivacion remision puesto vacante empleo oferta nominacion premio beca asunto demanda ' +
+    'juicio litigio proceso ensayo estudio sucursal oficina accidente ' +
+    'inscricao solicitacao requerimento admissao participacao afiliacao encaminhamento indicacao vaga ' +
+    'cargo emprego assunto acao processo ensaio estudo filial escritorio acidente',
   // Italian and Dutch.
   'fattura ordine preventivo pagamento bonifico contratto accordo vendita acquisto spesa prestito affitto ' +
     'abbonamento donazione reclamo appuntamento riunione colloquio chiamata viaggio assenza consegna ' +
@@ -108,12 +128,29 @@ const NAMED_OTHERWISE = wordsOf(
     'modulo ricetta trattamento certificato passaporto tessera relazione nucleo famiglia gruppo elenco ' +
     'riga indirizzo casa conto fornitore rivenditore agenzia banca ospedale scuola universita negozio ' +
     'associazione fondazione animale cane gatto cavallo ' +
+    'registrazione iscrizione domanda richiesta candidatura ammissione adesione partecipazione pratica ' +
+    'fascicolo segnalazione posto posizione impiego offerta nomina premio causa processo studio ' +
+    'sperimentazione filiale ufficio sede infortunio ' +
     'factuur bestelling offerte betaling overeenkomst verkoop aankoop lening huur abonnement gift klacht ' +
     'bezoek afspraak vergadering gesprek reis verlof levering taak stap notitie opmerking bericht enquete ' +
     'antwoord beoordeling examen resultaat monster formulier recept behandeling certificaat paspoort kaart ' +
     'relatie huishouden gezin groep lijst regel adres woning huis rekening leverancier bank ziekenhuis ' +
-    'school winkel vereniging stichting dier hond kat paard',
+    'school winkel vereniging stichting dier hond kat paard ' +
+    'registratie inschrijving aanmelding sollicitatie aanvraag opname toelating deelname lidmaatschap ' +
+    'verwijzing dossier zaak functie vacature baan aanbod nominatie prijs rechtszaak proef studie ' +
+    'onderzoek filiaal kantoor vestiging ongeval',
 );
+
+/** The same at the end of a word German and Dutch write in one: `Kursanmeldung__c`, `Patientenakte__c`. */
+const COMPOUND_NAMED_OTHERWISE =
+  /(?:anmeldung|registrierung|bewerbung|antrag|akte|vorgang|verfahren|mitgliedschaft|angebot|vertrag|rechnung|bestellung|auftrag|termin|studie|inschrijving|aanmelding|aanvraag|dossier|factuur|afspraak|vacature|lidmaatschap)$/;
+
+/** Whether an object called so has another `Name` than a person's, one record or several: `Applications__c`. */
+const isNamedOtherwise = (word: string): boolean =>
+  COMPOUND_NAMED_OTHERWISE.test(word) ||
+  [word, word.replace(/s$/, ''), word.replace(/es$/, ''), word.replace(/ies$/, 'y')].some((each) =>
+    NAMED_OTHERWISE.has(each),
+  );
 
 /**
  * The first word of an object called as French, Spanish, Portuguese and
@@ -126,14 +163,18 @@ const OF_SOMEONE = wordsOf(
     'factura pedido presupuesto pago contrato visita expediente cita cuenta solicitud direccion ' +
     'tarjeta lista grupo tipo familia fatura orcamento pagamento consulta conta solicitacao endereco ' +
     'cartao fattura ordine preventivo contratto pratica appuntamento conto richiesta indirizzo ' +
-    'tessera elenco gruppo famiglia ficha',
+    'tessera elenco gruppo famiglia ficha ' +
+    'inscription candidature adhesion participation offre poste etude essai affaire sejour ' +
+    'registro inscripcion matricula admision candidatura participacion oferta puesto estudio ensayo ' +
+    'asunto demanda oficina beca inscricao admissao requerimento participacao vaga estudo processo ' +
+    'iscrizione domanda ammissione partecipazione adesione offerta posizione causa ufficio fascicolo',
 );
 
-/** The words for a person that say a company, or several people, as often. */
+/** The words for a person that say a company, several people, or what is asked for one, as often. */
 const NOT_ONE_PERSON = wordsOf(
   'supplier fournisseur vendor dealer reseller revendeur distributor distributeur broker courtier ' +
     'partner partners partenaire family famille proveedor distribuidor fornecedor parceiro lieferant ' +
-    'haendler makler familie fornitore leverancier kazoku users staff hr rh',
+    'haendler makler familie fornitore leverancier kazoku users staff hr rh referral',
 );
 
 /** Those that are never a company: a plain email or phone of theirs is their own. */
@@ -142,7 +183,9 @@ const NEVER_A_COMPANY = wordsOf(
     'physician dentist therapist teacher teachers tutor trainer coach instructor volunteer volunteers ' +
     'applicant applicants candidate candidates attendee attendees passenger passengers traveler ' +
     'traveller child children spouse guardian caregiver worker workers technician resident residents ' +
-    'athlete player players intern interns',
+    'athlete player players intern interns trainee trainees apprentice apprentices mentor mentee ' +
+    'seeker seekers winner winners officer officers judge judges juror jurors speaker speakers ' +
+    'researcher investigator',
   'personne patiente etudiant etudiante eleve employe salarie collaborateur collaboratrice medecin ' +
     'infirmier infirmiere formateur formatrice enseignant enseignante benevole candidat candidate ' +
     'stagiaire passager enfant conjoint conjointe technicien technicienne joueur',
@@ -176,7 +219,8 @@ const FAMILY_NAME = /\b(?:family name|nom de famille|nome (?:de|da|do|di) (?:fam
 const one = (word: string): string => (word.length > 4 ? word.replace(/[sn]$/, '') : word);
 
 const isAPerson = (word: string): boolean =>
-  !NOT_ONE_PERSON.has(word) && (PEOPLE_WORDS.has(word) || saysAPerson(word));
+  !NOT_ONE_PERSON.has(word) &&
+  (PEOPLE_WORDS.has(word) || NEVER_A_COMPANY.has(word) || saysAPerson(word));
 
 /** What an object is called: a person, nothing that says otherwise, or something its `Name` is of. */
 type Called = 'person' | 'neither' | 'other';
@@ -185,7 +229,7 @@ function calledOf(objectApiName: string, words: readonly string[]): Called {
   const [first = ''] = words;
   const last = words.at(-1) ?? '';
   if (isAPerson(last) && !(words.length > 1 && OF_SOMEONE.has(first))) return 'person';
-  if (words.some((word) => NAMED_OTHERWISE.has(word) || NOT_ONE_PERSON.has(word))) return 'other';
+  if (words.some((word) => isNamedOtherwise(word) || NOT_ONE_PERSON.has(word))) return 'other';
   return isOfThingsOrOfAProgram(objectApiName) ? 'other' : 'neither';
 }
 
@@ -306,7 +350,7 @@ export function peopleByTheirFieldsLine(objects: readonly string[]): string[] {
     `replaced as ${one ? "a person's name" : "people's names"}: ` +
       `${objects.map((object) => `${object}.Name`).join(', ')}, since ` +
       `${one ? 'the object has' : 'each object has'} a first or last name, a birthdate or a ` +
-      'personal email or phone, which says its records are people; a number typed there is ' +
+      'personal email or phone, so its records are treated as people; a number typed there is ' +
       'replaced too',
   ];
 }

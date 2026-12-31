@@ -546,8 +546,8 @@ const OBJECT_SENTENCES: readonly Wording[] = [
   wording(
     'runNotes.forge.peopleNotInThePlan',
     "The Name of {{object}} is replaced as a person's name, which the plan did not say: the " +
-      'object has a first or last name, a birthdate or a personal email or phone, which says its ' +
-      'records are people. A number typed there is replaced too.',
+      'object has a first or last name, a birthdate or a personal email or phone, so its ' +
+      'records are treated as people. A number typed there is replaced too.',
   ),
   wording(
     'runNotes.forge.leftOut.uncounted',

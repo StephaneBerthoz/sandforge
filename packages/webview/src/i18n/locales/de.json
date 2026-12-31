@@ -11310,8 +11310,8 @@
       "line_other": "{{object}}.{{field}}: personenbezogene Daten auf {{formatted}} Datensätzen",
       "why": "Eine externe ID oder ein Feld, das eine der beiden Orgs eindeutig hält, ist ein Schlüssel, über den ein Schreibvorgang Datensätze findet: Es behält den Wert der Quelle. Damit es ersetzt wird, klassifizieren Sie es in der Quellorg als personenbezogen (Setup, Compliance Categorization) und starten Sie erneut."
     },
-    "personObjects_one": "Als Name einer Person ersetzt: {{fields}}. Das Objekt hat einen Vor- oder Nachnamen, ein Geburtsdatum oder eine private E-Mail-Adresse oder Telefonnummer; seine Datensätze sind also Personen. Eine dort eingegebene Nummer wird ebenfalls ersetzt.",
-    "personObjects_other": "Als Namen von Personen ersetzt: {{fields}}. Jedes Objekt hat einen Vor- oder Nachnamen, ein Geburtsdatum oder eine private E-Mail-Adresse oder Telefonnummer; seine Datensätze sind also Personen. Eine dort eingegebene Nummer wird ebenfalls ersetzt.",
+    "personObjects_one": "Als Name einer Person ersetzt: {{fields}}. Das Objekt hat einen Vor- oder Nachnamen, ein Geburtsdatum oder eine private E-Mail-Adresse oder Telefonnummer; seine Datensätze werden daher als Personen behandelt. Eine dort eingegebene Nummer wird ebenfalls ersetzt.",
+    "personObjects_other": "Als Namen von Personen ersetzt: {{fields}}. Jedes Objekt hat einen Vor- oder Nachnamen, ein Geburtsdatum oder eine private E-Mail-Adresse oder Telefonnummer; seine Datensätze werden daher als Personen behandelt. Eine dort eingegebene Nummer wird ebenfalls ersetzt.",
     "namesInTexts": {
       "title": "Namen in den Texten",
       "read": "Jeder Text wurde auch auf die Namen des Laufs hin gelesen: {{people}} nach Vor- und Nachname und {{companies}} in den mit ihnen verknüpften Datensätzen. Stehen bleiben der Vor- oder Nachname allein einer Person, um die es im Datensatz nicht geht, mit Ausnahme eines Nachnamens nach einer Anrede wie „Frau“, und der Name einer Person, die der Lauf nicht kopiert und auf die keiner seiner Datensätze verweist.",
@@ -12117,7 +12117,7 @@
         "twice_other": "{{count}} stehen neben denen, die der wiederholte Lauf geschrieben hat; bitte löschen Sie sie selbst ({{ids}}): {{why}}",
         "unread": "Nicht alle gesucht: Einige stehen möglicherweise neben denen, die der wiederholte Lauf geschrieben hat. {{why}}"
       },
-      "peopleNotInThePlan": "Der Name von {{object}} wird als Name einer Person ersetzt, was der Plan nicht sagte: Das Objekt hat einen Vor- oder Nachnamen, ein Geburtsdatum oder eine private E-Mail-Adresse oder Telefonnummer; seine Datensätze sind also Personen. Eine dort eingegebene Nummer wird ebenfalls ersetzt."
+      "peopleNotInThePlan": "Der Name von {{object}} wird als Name einer Person ersetzt, was der Plan nicht sagte: Das Objekt hat einen Vor- oder Nachnamen, ein Geburtsdatum oder eine private E-Mail-Adresse oder Telefonnummer; seine Datensätze werden daher als Personen behandelt. Eine dort eingegebene Nummer wird ebenfalls ersetzt."
     },
     "title": {
       "wholeObject": "(das gesamte Objekt)",

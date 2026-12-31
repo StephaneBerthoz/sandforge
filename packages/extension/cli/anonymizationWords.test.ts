@@ -230,8 +230,8 @@ describe('the objects whose Name a clone replaces as a person’s', () => {
     expect(said.personObjects).toEqual(['Membre__c', 'Patient__c']);
     expect(cloneAnonymizationLines(graph, said, { source: 'SRC' }).at(-1)).toBe(
       "replaced as people's names: Membre__c.Name, Patient__c.Name, since each object has a first " +
-        'or last name, a birthdate or a personal email or phone, which says its records are ' +
-        'people; a number typed there is replaced too',
+        'or last name, a birthdate or a personal email or phone, so its records are treated ' +
+        'as people; a number typed there is replaced too',
     );
     expect(
       anonymizationOfPlan(said, [

@@ -49,8 +49,8 @@ export function sayPeopleNotInThePlan(
     objectApiName,
     "its Name, as a person's",
     `The Name of ${objectApiName} is replaced as a person's name, which the plan did not say: ` +
-      'the object has a first or last name, a birthdate or a personal email or phone, which says ' +
-      'its records are people. A number typed there is replaced too.',
+      'the object has a first or last name, a birthdate or a personal email or phone, so its ' +
+      'records are treated as people. A number typed there is replaced too.',
   );
   const { recordSummary } = note.samples[0];
   if (run.errors.some(({ samples }) => samples[0]?.recordSummary === recordSummary)) return;

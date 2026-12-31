@@ -1100,15 +1100,18 @@ mask:
   Its first name, its last name and its `Name` then hold one made-up person's,
   in the texts too. A number typed there, `P-00042`, is replaced with the
   others; one the org gives itself, an auto number, stays. The `Name` of an
-  object that is no person keeps its value, whatever fields it has: an
-  invoice, a visit, a household, a supplier or a pet with a birthdate -- it is
-  read as any text of one line, for the names the record's other fields hold.
-  So does the `Name` of an object whose field says someone else, a project's
-  `Owner_First_Name__c`. The plan and the results name each object taken so
-  (`personObjects` in `--json`): untick the field in a clone's details, or
-  leave the object out, to keep one. A parent a clone meets only as it reads,
-  which its plan could not name, is among the notes of its results, and of its
-  simulation
+  object called by a word SandForge knows for something else keeps its value,
+  though it has such a field: an invoice, a visit, a registration, a job
+  application, a vacancy, an office, a lawsuit, a household, a supplier or a pet
+  with a birthdate, in English, French, German, Spanish, Portuguese, Italian or
+  Dutch -- it is read as any text of one line, for the names the record's other
+  fields hold. So does the `Name` of an object whose field says someone else, a
+  project's `Owner_First_Name__c`. An object called by none of these words is
+  taken by its fields alone: read the plan, which names each object taken so,
+  as the results do (`personObjects` in `--json`), and untick the field in a
+  clone's details, or leave the object out, to keep one. A parent a clone meets
+  only as it reads, which its plan could not name, is among the notes of its
+  results, and of its simulation
 - **GDPR Complete.** GDPR Standard masks a contact's and a lead's names,
   email, phone and mailing address, and an account's billing street and
   phone. GDPR Complete masks the same, the same way, and the other standard

@@ -58,6 +58,14 @@ export const PEOPLE_BY_THEIR_FIELDS: readonly NamedObject[] = objectsOf(`
   Dipendente__c: Cognome__c
   Medewerker__c: Voornaam__c Achternaam__c
   Kanja__c: Seinengappi__c:date
+  Job_Applicant__c: Last_Name__c Email__c:email
+  Study_Participant__c: Birthdate__c:date
+  Office_Manager__c: First_Name__c Last_Name__c
+  Registrant__c: First_Name__c Last_Name__c
+  Job_Seeker__c: First_Name__c Last_Name__c
+  Award_Winners__c: Last_Name__c
+  Club_Player__c: Birthdate__c:date
+  Intern__c: Email__c:email
 `);
 
 /** Those whose records are not, whatever they hold of someone. */
@@ -87,4 +95,38 @@ export const ANYTHING_ELSE: readonly NamedObject[] = objectsOf(`
   Rechnung__c: Vorname__c Nachname__c
   Mascota__c: Fecha_Nacimiento__c:date
   Fornitore__c: Cognome__c
+  Office__c: First_Name__c Last_Name__c Email__c:email
+  Branch__c: First_Name__c Last_Name__c
+  Branches__c: First_Name__c Last_Name__c
+  Event_Registration__c: First_Name__c Last_Name__c Birthdate__c:date
+  Program_Enrollment__c: First_Name__c Last_Name__c
+  Job_Application__c: First_Name__c Last_Name__c Email__c:email
+  Applications__c: First_Name__c Last_Name__c
+  Hospital_Admission__c: Birthdate__c:date
+  Vacancies__c: Last_Name__c
+  Job__c: First_Name__c Last_Name__c
+  Position__c: First_Name__c Last_Name__c
+  Offer__c: First_Name__c Last_Name__c
+  Award_Nomination__c: First_Name__c Last_Name__c
+  Legal_Matter__c: First_Name__c Last_Name__c
+  Lawsuit__c: First_Name__c Last_Name__c
+  Clinical_Trial__c: First_Name__c Last_Name__c
+  Study__c: First_Name__c Last_Name__c
+  Membership__c: First_Name__c Last_Name__c Birthdate__c:date
+  Referral__c: First_Name__c Last_Name__c
+  Candidature__c: Nom__c Prenom__c
+  Demande__c: Nom__c Prenom__c
+  Inscription_Eleve__c: Nom__c Prenom__c
+  Inscripcion_Alumno__c: Apellido__c Fecha_Nacimiento__c:date
+  Solicitud__c: Apellido__c
+  Expediente__c: Apellido__c
+  Inscricao__c: Sobrenome__c
+  Iscrizione_Studente__c: Cognome__c
+  Domanda__c: Cognome__c
+  Antrag__c: Vorname__c Nachname__c
+  Akte__c: Vorname__c Nachname__c
+  Vorgang__c: Vorname__c Nachname__c
+  Kursanmeldung__c: Vorname__c Nachname__c
+  Patientenakte__c: Vorname__c Nachname__c
+  Inschrijving__c: Voornaam__c Achternaam__c
 `);

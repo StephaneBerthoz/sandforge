@@ -16,7 +16,7 @@ describe('PersonObjectsLine', () => {
 
     expect(screen.getByTestId('people').textContent).toBe(
       "Replaced as a person's name: Patient__c.Name. The object has a first or last name, a " +
-        'birthdate or a personal email or phone, which says its records are people. A number ' +
+        'birthdate or a personal email or phone, so its records are treated as people. A number ' +
         'typed there is replaced too.',
     );
   });

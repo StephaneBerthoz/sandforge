@@ -3456,7 +3456,7 @@ describe('automaticPlanLines', () => {
     // And the objects whose Name it replaces as a person's, by their other fields.
     expect(automaticPlanLines({ ...base, personObjects: ['Patient__c'] })).toContain(
       "    replaced as a person's name: Patient__c.Name, since the object has a first or last " +
-        'name, a birthdate or a personal email or phone, which says its records are people; a ' +
+        'name, a birthdate or a personal email or phone, so its records are treated as people; a ' +
         'number typed there is replaced too',
     );
 
