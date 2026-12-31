@@ -7,6 +7,7 @@ import type {
   SubjectTextLeft,
   SubjectTexts,
 } from '@sandforge/shared';
+import { semicolon } from '../../i18n/typography';
 import { formatNumber } from '../../utils/formatters';
 import type { Translate } from '../../utils/refusalSentences';
 import { objectReasonWords } from './dataOpsRefusal';
@@ -32,7 +33,7 @@ function named(texts: readonly SubjectTextField[], t: Translate): string {
         formatted: formatNumber(text.records),
       }),
     )
-    .join('; ');
+    .join(semicolon());
 }
 
 /** What is cut of the texts, what is left in them, and what was not read of them. */
@@ -69,7 +70,7 @@ const Left: React.FC<{ texts: SubjectTexts; testId: string }> = ({ texts, testId
               .map(({ objectLabel, reason }) =>
                 reason ? `${objectLabel} (${objectReasonWords(reason, t)})` : objectLabel,
               )
-              .join('; '),
+              .join(semicolon()),
           })}
         </p>
       )}

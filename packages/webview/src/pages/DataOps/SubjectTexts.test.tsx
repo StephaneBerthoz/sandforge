@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SubjectTextLeft, SubjectTexts } from '@sandforge/shared';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { SubjectTextsNotice, SubjectTextsResult, withTheirTexts } from './SubjectTexts';
 
 /** What the page says of the texts that name the person of an erasure. */
@@ -23,7 +24,34 @@ const texts = (more: Partial<SubjectTexts> = {}): SubjectTexts => ({
   ...more,
 });
 
+afterEach(async () => {
+  cleanup();
+  await i18n.changeLanguage('en');
+});
+
 describe('SubjectTextsNotice', () => {
+  it('parts the texts it lists as French does, a space before the semicolon', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    render(
+      <SubjectTextsNotice
+        mode="delete"
+        texts={texts({
+          replaced: [text('Subject', 2), text('Description')],
+          unread: [
+            { objectApiName: 'Task', objectLabel: 'Task', why: 'refused' },
+            { objectApiName: 'Event', objectLabel: 'Event', why: 'refused' },
+          ],
+        })}
+        testId="texts"
+      />,
+    );
+    expect(screen.getByTestId('texts-replaced').textContent).toContain(
+      'Task, Subject (2 enregistrements)\u202f; Task, Description (1 enregistrement)',
+    );
+    expect(screen.getByTestId('texts-unread').textContent).toContain('Task\u202f; Event');
+  });
+
   it('says nothing when no text names the person', () => {
     const { container } = render(
       <SubjectTextsNotice mode="delete" texts={undefined} testId="texts" />,
