@@ -143,8 +143,10 @@ const PANEL_ACTS = [
 const PANEL_QUESTIONS = [
   ['frozen.load.reloadConfirm.title', 'frozen.load.reloadConfirm.description_one'],
   ['frozen.load.reloadConfirm.title', 'frozen.load.reloadConfirm.description_other'],
-  ['dataopsEmpty.confirm.title', 'dataopsEmpty.confirm.description'],
-  ['dataopsEmpty.confirm.title', 'dataopsEmpty.confirm.descriptionHard'],
+  ['dataopsEmpty.confirm.title', 'dataopsEmpty.confirm.description_one'],
+  ['dataopsEmpty.confirm.title', 'dataopsEmpty.confirm.description_other'],
+  ['dataopsEmpty.confirm.title', 'dataopsEmpty.confirm.descriptionHard_one'],
+  ['dataopsEmpty.confirm.title', 'dataopsEmpty.confirm.descriptionHard_other'],
   ['dataops.dsr.confirmTitle_one', 'dataops.dsr.confirmDelete'],
   ['dataops.dsr.confirmTitle_other', 'dataops.dsr.confirmDelete'],
   ['dataops.cleanupScan.confirmTitle_one', 'dataops.cleanupScan.confirmDescription'],
