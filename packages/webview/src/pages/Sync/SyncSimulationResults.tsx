@@ -11,7 +11,8 @@ import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult
 import { SyncDeltaLine } from './SyncDeltaLine';
 import { SyncFilesLine, SyncFilesStorageLine } from './SyncFilesLine';
 import { SyncAnonymizedLine } from './SyncAnonymizedLine';
-import { SyncAlreadyCopiedLine, SyncWriteCheckCard } from './SyncWriteCheck';
+import { SyncAlreadyCopiedLine } from './SyncAlreadyCopiedLine';
+import { SyncWriteCheckCard } from './SyncWriteCheck';
 import { ListPricesLeftOutLine } from '../shared/ListPricesLeftOutLine';
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';

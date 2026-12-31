@@ -30,6 +30,7 @@ import type {
 } from './forge.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
 import type { LinkedWithoutField } from './clone.types.js';
+import type { EmailRelationMissing } from './frozen.types.js';
 import type { WrittenOverHistoryLeft } from './maskingVerification.types.js';
 import type { ProductionEndpoints } from './env.types.js';
 import type { RunNotice } from './restoreEnded.types.js';
@@ -1991,6 +1992,22 @@ export interface SyncMatchKeyOutcome {
   keptAsRead: ApiName[];
 }
 
+/** Rows of an object a run reads and does not send, for one reason. */
+export interface SyncLeftToThePlatform {
+  objectApiName: ApiName;
+  rows: number;
+  /**
+   * Set of an event's copies in the calendars of the users it invites, and of
+   * a series, or what hangs from one, whose occurrences the run writes. None
+   * of what the platform writes itself, and of a relation tied to nobody.
+   */
+  kind?: 'eventCopies' | 'series';
+  /** Of the relations of emails, what is missing to tie them. */
+  untied?: EmailRelationMissing;
+  /** The reason, as the line of the object says it once the run read them. */
+  note: string;
+}
+
 /**
  * What a run is held to before its first write, as the run and a simulation
  * of it measure it: the records it writes, counted object by object under
@@ -2094,6 +2111,20 @@ export interface SyncWriteCheck {
    * reading found them. Not in `objects` nor `total`. Absent when none.
    */
   personContactsLinked?: number;
+  /**
+   * The rows the run reads and does not send — the platform writes them
+   * itself, or they are the relation of an email it can tie to nobody — by
+   * object and reason: told before a record is written, or as a simulation
+   * found them. Not in `objects` nor `total`. Absent when none.
+   */
+  leftToThePlatform?: SyncLeftToThePlatform[];
+  /**
+   * Of `total`, the relations of emails that name a contact, a lead or a user
+   * the target may not hold, at most: one with no match there is not sent.
+   * Counted in all the same, where the gate could not tell them. Absent when
+   * none, and of a simulation, which tells them.
+   */
+  relationsMayBeUntied?: number;
   /**
    * Of `total`, the person accounts the run updates with the fields of their
    * contact their own write does not carry: at most, as counted before a

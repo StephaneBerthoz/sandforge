@@ -322,6 +322,7 @@ import {
   OPPORTUNITY_CONTACT_ROLE,
   PERSON_ACCOUNT_FLAG,
   RowsLeftToThePlatform,
+  type RowsLeftOut,
   TASK,
   TASK_RELATION,
   isPersonAccountField,
@@ -343,6 +344,14 @@ import {
   type TiedRecords,
 } from './SyncFiles.js';
 import { leavesRowsOut, rowsLeftOutOf } from './rowsLeftOut.js';
+import {
+  askedAndNotSent,
+  leftToThePlatformSaid,
+  lessHeldBack,
+  rowsIn,
+  rowsNotSentAtTheGate,
+  type RowsNotSent,
+} from './rowsNotSentAtTheGate.js';
 import { filterNotFollowed, type FilterField } from './filterNotFollowed.js';
 import { fieldsSent, fieldsSinceWhole, type SourceField } from './fieldsSince.js';
 import { linksWithMatched, matchParents, type MatchedParents } from './matchedParents.js';
@@ -382,6 +391,11 @@ export interface SourceRead {
   changedSince?: string;
   /** Only the records of these ids, quoted and joined, as `sourceReadWhere` takes them. */
   among?: string;
+  /**
+   * Set on a count of some of the records the run reads, which the object's
+   * filter is narrowed to: known from no list of the ids it reads.
+   */
+  narrowed?: true;
   /**
    * Told when a bound stopped the read before the source was exhausted, and
    * whether a higher one would read more (`higherBoundReadsMore`).
@@ -1615,6 +1629,14 @@ function matchKeyCounted(
   return { matchKeyed: true, ...(reads > 0 ? { keyParentReads: reads } : {}) };
 }
 
+/** The records of an object the source counted under its filter. */
+interface CountedRows {
+  rows: number;
+  personAccounts?: number;
+  /** On a delta read: how the object is read, for a count of some of its records. */
+  read?: SourceRead;
+}
+
 /**
  * What the run writes, as its gate measures it: each object's records as
  * counted, less those an earlier run copied, which an insert leaves as they
@@ -1642,12 +1664,13 @@ function matchKeyCounted(
  *   relations it takes the platform's for, where the rows told them
  *   (`relationsLinked`); the contacts of person accounts it ties to those of
  *   their accounts, and the accounts it gives their fields (`persons`);
- *   what copying its files sends (`files`, `plannedFileRequests`); and the
- *   copies of earlier runs, whose emails it may tie (`earlier`).
+ *   what copying its files sends (`files`, `plannedFileRequests`); the
+ *   copies of earlier runs, whose emails it may tie (`earlier`); and the rows
+ *   it reads and does not send (`notSent`), counted in no object.
  */
 function countedWriteOf(
   objects: readonly SyncObjectConfig[],
-  counted: ReadonlyMap<string, { rows: number; personAccounts?: number }>,
+  counted: ReadonlyMap<string, CountedRows>,
   copied: AlreadyCopied,
   refused: ReadonlyMap<string, TargetRefusal> = new Map(),
   readBack: ReadonlySet<string> = new Set(),
@@ -1669,25 +1692,33 @@ function countedWriteOf(
     files?: number;
     earlier?: ReadonlyMap<string, string>;
     carriesDeletions?: boolean;
+    notSent?: RowsNotSent;
   } = {},
 ): GateInput {
+  const notSent: RowsLeftOut[] = [];
   let personContactsLinked = 0;
   let alreadyCopied = 0;
   let alreadyLinked = 0;
   const measured = objects.map((objectConfig): SyncCountedObject => {
     const name = objectConfig.objectApiName;
     const count = counted.get(name) ?? { rows: 0 };
+    const held = refused.has(name) ? 0 : (heldBack.get(name)?.rows ?? 0);
+    // The rows it reads and leaves to the platform, said apart.
+    const ofTheRead = refused.has(name)
+      ? []
+      : lessHeldBack(past.notSent?.left.get(name) ?? [], held);
+    notSent.push(...ofTheRead);
+    const read = Math.max(0, count.rows - rowsIn(ofTheRead));
     const kept = copied.get(name) ?? new Set<string>();
     const left = kept.size;
     // Of them, those an earlier run linked rather than copied, said apart.
-    const asLeft = Math.min(left, count.rows);
+    const asLeft = Math.min(left, read);
     const linkedLeft = Math.min([...kept].filter((key) => linked.has(key)).length, asLeft);
     alreadyLinked += linkedLeft;
     alreadyCopied += asLeft - linkedLeft;
-    const held = refused.has(name) ? 0 : (heldBack.get(name)?.rows ?? 0);
     const apart = held + (matched.get(name) ?? 0);
     const key = past.keys?.get(name);
-    const toWrite = Math.max(0, count.rows - left - apart);
+    const toWrite = Math.max(0, read - left - apart);
     // The contacts the platform writes with their person account, which the
     // run ties to them and does not send.
     const persons =
@@ -1716,6 +1747,7 @@ function countedWriteOf(
       ...(past.asks ? lookupsToCount(past.lookups?.get(name)) : {}),
       ...(past.createOnly?.has(name) ? { createOnlyRead: past.createOnly.get(name) } : {}),
       ...(leavesOutTheirAddress(objectConfig) ? { addressLeftOut: true as const } : {}),
+      ...(askedAndNotSent(ofTheRead) > 0 ? { askedAndNotSent: askedAndNotSent(ofTheRead) } : {}),
     };
   });
   // An object the target will take no record of is counted apart: its rows
@@ -1776,6 +1808,10 @@ function countedWriteOf(
     ...(tiedLate > 0 ? { emailsTiedLate: tiedLate } : {}),
     ...(pricesOut > 0 ? { pricesLinked: pricesOut } : {}),
     ...(personContactsLinked > 0 ? { personContactsLinked } : {}),
+    ...(notSent.length > 0 ? { leftToThePlatform: leftToThePlatformSaid(notSent) } : {}),
+    ...(past.notSent?.mayBeUntied !== undefined
+      ? { relationsMayBeUntied: past.notSent.mayBeUntied }
+      : {}),
     ...(personsUpdated > 0
       ? {
           personAccountsUpdated: {
@@ -2288,6 +2324,15 @@ export class SyncOrchestrator {
             ...(filePlan ? { files: plannedFileRequests(filePlan, earlier.links) } : {}),
             ...(earlier.links ? { earlier: earlier.links } : {}),
             carriesDeletions: this.carriesDeletions(config, sortedObjects, deltaLoad),
+            notSent: await this.rowsNotSentOf(
+              config,
+              sortedObjects,
+              counts.counted,
+              unwritable,
+              copied,
+              earlier.links,
+              gateReads,
+            ),
           },
         ),
         copied,
@@ -4611,14 +4656,10 @@ export class SyncOrchestrator {
     objects: readonly SyncObjectConfig[],
     load: DeltaRun | undefined,
     gated: boolean,
-  ): Promise<
-    | { counted: ReadonlyMap<string, { rows: number; personAccounts?: number }> }
-    | { unread: string }
-    | { none: true }
-  > {
+  ): Promise<{ counted: ReadonlyMap<string, CountedRows> } | { unread: string } | { none: true }> {
     const count = this.deps.countSource;
     if ((!gated && !this.deps.grappeConfig?.enabled) || !count) return { none: true };
-    const counted = new Map<string, { rows: number; personAccounts?: number }>();
+    const counted = new Map<string, CountedRows>();
     try {
       for (const objectConfig of objects) {
         const plan = load === undefined ? null : await this.planOf(config, objectConfig, load);
@@ -4642,6 +4683,7 @@ export class SyncOrchestrator {
         counted.set(objectConfig.objectApiName, {
           rows,
           ...(persons !== undefined && persons > 0 ? { personAccounts: persons } : {}),
+          ...(read ? { read } : {}),
         });
       }
     } catch (err: unknown) {
@@ -4650,6 +4692,62 @@ export class SyncOrchestrator {
       return { unread: err instanceof Error ? err.message : String(err) };
     }
     return { counted };
+  }
+
+  /**
+   * The rows the run reads and does not send, as its gate tells them
+   * ({@link rowsNotSentAtTheGate}): out of what it counts.
+   *
+   * @param counted - The rows of each object, as the source counted them.
+   * @param gateReads - Receives what it reads of each object, for the object's
+   *   own read to take ({@link GateReads}).
+   */
+  private async rowsNotSentOf(
+    config: SyncConfig,
+    ordered: readonly SyncObjectConfig[],
+    counted: ReadonlyMap<string, CountedRows>,
+    refused: ReadonlyMap<string, TargetRefusal>,
+    copied: AlreadyCopied,
+    earlier: ReadonlyMap<string, string> | undefined,
+    gateReads: GateReads | undefined,
+  ): Promise<RowsNotSent> {
+    const { countSource, describeTargetFields, queryTargetRows } = this.deps;
+    if (!countSource) return { left: new Map() };
+    const { invitesNobody } = rowsLeftOutOf(ordered);
+    return rowsNotSentAtTheGate({
+      ordered,
+      rows: (name) => counted.get(name)?.rows ?? 0,
+      refused: (name) => refused.has(name),
+      copied: (name) => copied.get(name),
+      ...(earlier ? { earlier } : {}),
+      ...(invitesNobody ? { invitesNobody } : {}),
+      delta: config.mode === 'delta',
+      personAccounts: (counted.get(ACCOUNT)?.personAccounts ?? 0) > 0,
+      count: async (object, conditions) => {
+        const own = object.where?.trim();
+        const where = [...(own ? [`(${own})`] : []), ...conditions].join(' AND ');
+        const { read } = counted.get(object.objectApiName) ?? {};
+        return countSource(config.sourceOrgId, { ...object, where }, { ...read, narrowed: true });
+      },
+      ...(describeTargetFields ? { describe: describeTargetFields } : {}),
+      sourceFields: (name) => this.sourceFieldNames(name),
+      ...(queryTargetRows
+        ? {
+            queryTarget: async (soql) => (await queryTargetRows(soql)) as Record<string, unknown>[],
+          }
+        : {}),
+      ...(gateReads
+        ? {
+            read: (object) => this.readAtTheGate(config, object, gateReads),
+            among: async (object, ids) => {
+              const held = gateReads.get(object.objectApiName);
+              if (!held) return this.rowsAmong(config, object, ids);
+              const wanted = new Set(ids.map(idKeyOf));
+              return held.filter(({ Id: id }) => typeof id === 'string' && wanted.has(idKeyOf(id)));
+            },
+          }
+        : {}),
+    });
   }
 
   /**
@@ -5440,6 +5538,15 @@ export class SyncOrchestrator {
                 ...(filePlan ? { files: plannedFileRequests(filePlan, earlier.links) } : {}),
                 ...(earlier.links ? { earlier: earlier.links } : {}),
                 carriesDeletions: this.carriesDeletions(config, ordered, deltaLoad),
+                notSent: await this.rowsNotSentOf(
+                  config,
+                  ordered,
+                  counts.counted,
+                  refused,
+                  copied,
+                  earlier.links,
+                  gateReads,
+                ),
               },
             ),
             copied,
@@ -5574,6 +5681,7 @@ export class SyncOrchestrator {
           ? objects.filter(isContact).map((object) => object.objectApiName)
           : []),
         ...(emailTasks ? [emailTasks.tasks.objectApiName] : []),
+        ...(writeCheck.leftToThePlatform ?? []).map(({ objectApiName }) => objectApiName),
       ]);
       const written = objects
         .filter((object) => measured.has(object.objectApiName))
@@ -5603,6 +5711,8 @@ export class SyncOrchestrator {
       delete check.pricesLinked;
       delete check.personContactsLinked;
       delete check.personAccountsUpdated;
+      delete check.leftToThePlatform;
+      delete check.relationsMayBeUntied;
       const persons = objects.find((object) => isContact(object) && object.personContacts);
       const linkedPersons = persons?.personContacts?.records ?? 0;
       const accountsUpdated = persons?.personContacts?.given ?? 0;
@@ -5639,6 +5749,23 @@ export class SyncOrchestrator {
             ] as const)
           : []),
       ]);
+      // The rows it leaves to the platform, as the reading found them rather
+      // than as the gate told them.
+      const { heldBack: heldByTheGate = [], leftToThePlatform: leftByTheGate = [] } = writeCheck;
+      const notSent = ordered.flatMap(({ objectApiName: name }) =>
+        refused.has(name)
+          ? []
+          : lessHeldBack(
+              run.leftOut?.counts(name) ?? [],
+              heldByTheGate.find((o) => o.objectApiName === name)?.rows ?? 0,
+            ),
+      );
+      for (const { objectApiName: name, rows } of [
+        ...leftByTheGate,
+        ...notSent.map(({ objectApiName, count }) => ({ objectApiName, rows: -count })),
+      ]) {
+        toldApart.set(name, (toldApart.get(name) ?? 0) + rows);
+      }
       const total = [...toldApart.values()].reduce((sum, rows) => sum + rows, writeCheck.total);
       const notWritten = total - written;
       const counted = [
@@ -5671,6 +5798,7 @@ export class SyncOrchestrator {
         ...(linkedPrices > 0 ? { pricesLinked: linkedPrices } : {}),
         ...(linkedPersons > 0 ? { personContactsLinked: linkedPersons } : {}),
         ...(accountsUpdated > 0 ? { personAccountsUpdated: accountsUpdated } : {}),
+        ...(notSent.length > 0 ? { leftToThePlatform: leftToThePlatformSaid(notSent) } : {}),
         ...(notWritten > 0 ? { notWritten } : {}),
         ...(none ? { total: 0 } : {}),
         ...(none && check.verdict === 'writes' ? { verdict: 'nothing' as const } : {}),

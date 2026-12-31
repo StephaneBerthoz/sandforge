@@ -15,7 +15,7 @@ import { SyncReadCutLine, readCutOf } from './SyncReadCutLine';
 import { SyncFilesLine, SyncFilesSummary } from './SyncFilesLine';
 import { SyncRunRemoval, SyncRunVerify } from './syncRemovalParts';
 import { syncRunWroteRecords } from './syncRunWrote';
-import { SyncAlreadyCopiedLine } from './SyncWriteCheck';
+import { SyncAlreadyCopiedLine } from './SyncAlreadyCopiedLine';
 import { SyncEarlierCopiesNotice } from './SyncEarlierCopies';
 import { SyncObjectNotes, syncNotesOf, writtenOfObject, syncNotSentAgainOf } from './SyncOutcome';
 import { useSyncNoteText } from './syncNoteParts';

@@ -5,7 +5,8 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { DATA_STORAGE_NOT_TOLD, type SalesforceOrg, type SyncWriteCheck } from '@sandforge/shared';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
-import { SyncAlreadyCopiedLine, SyncWriteCheckCard } from './SyncWriteCheck';
+import { SyncAlreadyCopiedLine } from './SyncAlreadyCopiedLine';
+import { SyncWriteCheckCard } from './SyncWriteCheck';
 
 /** 30 contacts into a Developer Edition whose contact flow sends two emails each. */
 const PAST_EMAILS: SyncWriteCheck = {
@@ -630,6 +631,50 @@ describe('SyncWriteCheckCard', () => {
     );
   });
 
+  it('says apart, in the language of the panel, the rows a run reads and does not send', async () => {
+    const check: SyncWriteCheck = {
+      ...PAST_EMAILS,
+      leftToThePlatform: [
+        {
+          objectApiName: 'EmailMessageRelation',
+          rows: 2,
+          note: "2 email relations left out: the platform writes them itself, from the email's addresses",
+        },
+        {
+          objectApiName: 'EmailMessageRelation',
+          rows: 1,
+          untied: 'target',
+          note:
+            '1 email relation tied to nobody: no match was found in the target for the contact, ' +
+            "lead or user named, and the platform writes it, from the email's addresses",
+        },
+      ],
+    };
+    const lines = () =>
+      screen
+        .getAllByTestId('sync-write-check-left-to-the-platform-EmailMessageRelation')
+        .map((line) => line.textContent);
+    const { rerender } = render(<SyncWriteCheckCard check={check} />);
+
+    expect(lines()).toEqual([
+      "Not counted, EmailMessageRelation: 2 email relations left out: the platform writes them itself, from the email's addresses.",
+      'Not counted, EmailMessageRelation: 1 email relation tied to nobody: no match was found in ' +
+        'the target for the contact, lead or user it names. The platform writes it, from the ' +
+        "email's addresses.",
+    ]);
+
+    await act(async () => {
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+    });
+    rerender(<SyncWriteCheckCard check={check} />);
+
+    expect(lines()[0]).toMatch(/^Non compté, EmailMessageRelation : 2 relations d'e-mail/);
+    await act(async () => {
+      await i18n.changeLanguage('en');
+    });
+  });
+
   it('shows nothing when there is nothing to say', () => {
     const { container } = render(<SyncWriteCheckCard />);
     expect(container.textContent).toBe('');
@@ -637,36 +682,6 @@ describe('SyncWriteCheckCard', () => {
 });
 
 describe('SyncAlreadyCopiedLine', () => {
-  it('says what a run left, and what a simulated one would leave, as an earlier run copied it', () => {
-    const { rerender } = render(<SyncAlreadyCopiedLine count={2} testId="copied" />);
-    expect(screen.getByTestId('copied').textContent).toBe(
-      '2 records already copied by an earlier run of this configuration, left as they were.',
-    );
-
-    rerender(<SyncAlreadyCopiedLine count={1} simulated testId="copied" />);
-    expect(screen.getByTestId('copied').textContent).toBe(
-      '1 already copied by an earlier run of this configuration, left as it is.',
-    );
-  });
-
-  it('says that a run that anonymizes leaves them as they are, never of those an earlier run linked', () => {
-    const { rerender } = render(<SyncAlreadyCopiedLine count={2} anonymizes testId="copied" />);
-    expect(screen.getByTestId('copied').textContent).toBe(
-      '2 records already copied by an earlier run of this configuration, left as they were. ' +
-        "This run doesn't anonymize them: if that earlier run didn't either, they keep the " +
-        "source's personal data. Delete what that run created, from the history, and run this " +
-        'again, or mask them in the target in DataOps.',
-    );
-
-    rerender(<SyncAlreadyCopiedLine count={1} simulated anonymizes testId="copied" />);
-    expect(screen.getByTestId('copied').textContent).toContain(
-      "This run doesn't anonymize it: if that earlier run didn't either, it keeps",
-    );
-
-    rerender(<SyncAlreadyCopiedLine count={1} linked anonymizes testId="copied" />);
-    expect(screen.getByTestId('copied').textContent).not.toContain('anonymize');
-  });
-
   it('says of the records to write those that are lookups earlier runs left', () => {
     const { rerender } = render(<SyncWriteCheckCard check={{ ...PAST_EMAILS, owedLookups: 3 }} />);
     expect(screen.getByTestId('sync-write-check-owed-lookups').textContent).toBe(

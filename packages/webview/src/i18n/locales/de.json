@@ -3229,6 +3229,7 @@
       "relationsLinked_other": "Nicht gezählt: {{count}} Beziehungen, die die Plattform selbst mit den vom Lauf angelegten Kontakten für den Account jedes Kontakts anlegt: Der Lauf verknüpft jede und sendet sie nicht.",
       "pricesLinked_one": "Nicht gezählt: {{count}} Preis eines Produkts, für das die Ziel-Org im selben Preisbuch schon einen Preis hat: Der Lauf verknüpft ihn mit dem Preis der Org, der seinen Betrag behält.",
       "pricesLinked_other": "Nicht gezählt: {{count}} Preise von Produkten, für die die Ziel-Org im selben Preisbuch schon einen Preis hat: Der Lauf verknüpft jeden mit dem Preis der Org, der seinen Betrag behält.",
+      "leftToThePlatform": "Nicht gezählt, {{object}}: {{reason}}",
       "tasksByThePlatform_one": "Davon kann {{count}} eine Aufgabe sein, die die Plattform selbst für eine E-Mail schreibt, die der Lauf anlegt: Der Lauf verknüpft sie, gibt ihr die Felder der Quelle und sendet sie nicht.",
       "tasksByThePlatform_other": "Davon können bis zu {{count}} Aufgaben sein, die die Plattform selbst für die E-Mails schreibt, die der Lauf anlegt: Der Lauf verknüpft jede, gibt ihr die Felder der Quelle und sendet sie nicht.",
       "tasksLinked_one": "Nicht gezählt: {{count}} Aufgabe, die die Plattform selbst für eine vom Lauf angelegte E-Mail schreibt: Der Lauf verknüpft sie, gibt ihr die Felder der Quelle und sendet sie nicht.",

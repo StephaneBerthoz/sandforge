@@ -19,7 +19,7 @@ import { SyncObjectNotes, SyncRunOutcome, syncNotesOf, writtenOfObject } from '.
 import { SyncPricebookLine } from './SyncPricebookLine';
 import { SyncReadCutLine, readCutOf } from './SyncReadCutLine';
 import { SyncRelatedLines } from './SyncRelatedLines';
-import { SyncAlreadyCopiedLine } from './SyncWriteCheck';
+import { SyncAlreadyCopiedLine } from './SyncAlreadyCopiedLine';
 import { SyncWrittenLines, hasWrittenLines } from './SyncWrittenLines';
 import { SyncRunRemoval, SyncRunVerify } from './syncRemovalParts';
 import { syncRunWroteRecords } from './syncRunWrote';

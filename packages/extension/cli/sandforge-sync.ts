@@ -382,6 +382,7 @@ import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.j
 import { pricesAtStandardLines } from '../src/core/common/standardPriceAmounts.js';
 import { WHAT_REFUSED_IT, theFirstValue } from '../src/core/common/refusedFields.js';
 import { pricesLinkedCheckLines } from '../src/modules/sync/pricesHeld.js';
+import { rowsNotSentLines } from '../src/modules/sync/rowsNotSentAtTheGate.js';
 import {
   SFDMU_FLAG,
   SFDMU_HELP,
@@ -1844,6 +1845,7 @@ export function writeCheckLines(check: SyncWriteCheck, target: string, source?: 
     ...directRelationsCheckLines(check),
     ...pricesLinkedCheckLines(check),
     ...emailsCheckLines(check),
+    ...rowsNotSentLines(check),
   );
   const { storage } = check;
   if (storage.verdict === 'unread') {

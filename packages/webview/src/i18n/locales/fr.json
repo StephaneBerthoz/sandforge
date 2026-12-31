@@ -3229,6 +3229,7 @@
       "relationsLinked_other": "Non comptées : {{count}} relations que la plateforme crée elle-même avec les contacts que l'exécution crée, pour le compte de chacun : l'exécution lie chacune et ne l'envoie pas.",
       "pricesLinked_one": "Non compté : {{count}} prix d'un produit que l'org cible tarife déjà dans le même catalogue de prix : l'exécution le relie au prix que l'org détient, qui garde son montant.",
       "pricesLinked_other": "Non comptés : {{count}} prix de produits que l'org cible tarife déjà dans le même catalogue de prix : l'exécution relie chacun au prix que l'org détient, qui garde son montant.",
+      "leftToThePlatform": "Non compté, {{object}} : {{reason}}",
       "tasksByThePlatform_one": "Parmi eux, {{count}} peut être une tâche que la plateforme écrit elle-même pour un e-mail que l'exécution crée : l'exécution la rattache, lui donne les champs de la source et ne l'envoie pas.",
       "tasksByThePlatform_other": "Parmi eux, jusqu'à {{count}} peuvent être des tâches que la plateforme écrit elle-même pour les e-mails que l'exécution crée : l'exécution rattache chacune, lui donne les champs de la source et ne l'envoie pas.",
       "tasksLinked_one": "Non compté : {{count}} tâche que la plateforme écrit elle-même pour un e-mail que l'exécution crée : l'exécution la rattache, lui donne les champs de la source et ne l'envoie pas.",

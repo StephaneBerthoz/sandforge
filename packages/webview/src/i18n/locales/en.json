@@ -3229,6 +3229,7 @@
       "relationsLinked_other": "Not counted: {{count}} relations the platform makes itself with the contacts the run creates, for the account of each: the run links each and does not send it.",
       "pricesLinked_one": "Not counted: {{count}} price of a product the target org already prices in the same price book: the run links it to the price the org holds, which keeps its amount.",
       "pricesLinked_other": "Not counted: {{count}} prices of products the target org already prices in the same price book: the run links each to the price the org holds, which keeps its amount.",
+      "leftToThePlatform": "Not counted, {{object}}: {{reason}}",
       "tasksByThePlatform_one": "Of them, {{count}} may be a task the platform writes itself for an email the run creates: the run links it, gives it the source's fields and does not send it.",
       "tasksByThePlatform_other": "Of them, up to {{count}} may be tasks the platform writes itself for the emails the run creates: the run links each, gives it the source's fields and does not send it.",
       "tasksLinked_one": "Not counted: {{count}} task the platform writes itself for an email the run creates: the run links it, gives it the source's fields and does not send it.",

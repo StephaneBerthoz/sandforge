@@ -3229,6 +3229,7 @@
       "relationsLinked_other": "Não contadas: {{count}} relações que a plataforma cria sozinha com os contatos que a execução cria, para a conta de cada um: a execução vincula cada uma e não a envia.",
       "pricesLinked_one": "Não contado: {{count}} preço de um produto que a org de destino já tem no mesmo catálogo de preços: a execução o vincula ao preço da org, que mantém seu valor.",
       "pricesLinked_other": "Não contados: {{count}} preços de produtos que a org de destino já tem no mesmo catálogo de preços: a execução vincula cada um ao preço da org, que mantém seu valor.",
+      "leftToThePlatform": "Não contado, {{object}}: {{reason}}",
       "tasksByThePlatform_one": "Deles, {{count}} pode ser uma tarefa que a plataforma grava sozinha para um e-mail que a execução cria: a execução a vincula, dá a ela os campos da origem e não a envia.",
       "tasksByThePlatform_other": "Deles, até {{count}} podem ser tarefas que a plataforma grava sozinha para os e-mails que a execução cria: a execução vincula cada uma, dá a ela os campos da origem e não a envia.",
       "tasksLinked_one": "Não contado: {{count}} tarefa que a plataforma grava sozinha para um e-mail que a execução cria: a execução a vincula, dá a ela os campos da origem e não a envia.",

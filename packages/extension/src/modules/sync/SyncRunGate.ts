@@ -29,6 +29,7 @@ import type {
   RunCheckpointEstimate,
   RunCheckpointTaken,
   StillRunning,
+  SyncLeftToThePlatform,
   SyncLinkedToCopies,
   SyncOperation,
   SyncGoneAlong,
@@ -119,6 +120,7 @@ import { PRODUCTS_PER_QUERY } from '../../core/common/recordsHeldByKey.js';
 import { RELATION_READS_PER_STATEMENT } from './directRelations.js';
 import { PERSON_CONTACT_READS_PER_STATEMENT } from './personContacts.js';
 import { EMAIL_RELATION, emailRelationReads } from '../../core/common/emailRelations.js';
+import { leftOutOfTheQuestion } from './rowsNotSentAtTheGate.js';
 import { emailTaskCallsOf, emailTaskRequestsOf } from './syncEmailTasks.js';
 import { lateTieRequests } from '../forge/emailTasksAtTheGate.js';
 import type { SyncHeldBackObject } from './syncHeldBack.js';
@@ -196,6 +198,11 @@ export interface SyncCountedObject {
    * each: it asks the target for that of whom they name (`settlingReads`).
    */
   addressLeftOut?: true;
+  /**
+   * Of the relations of emails, those the run asks the target of and does not
+   * send: in no `rows`, and in what its reads of the target cost.
+   */
+  askedAndNotSent?: number;
 }
 
 /** Most values of a key's first field one read of the target names (`keyBatches`). */
@@ -323,6 +330,18 @@ export interface SyncCountedWrite {
    * ({@link SyncWriteCheck.personContactsLinked}). Absent when none.
    */
   personContactsLinked?: number;
+  /**
+   * The rows the run reads and does not send, by object and reason: not in
+   * `objects`, and said apart ({@link SyncWriteCheck.leftToThePlatform}).
+   * Absent when none.
+   */
+  leftToThePlatform?: SyncLeftToThePlatform[];
+  /**
+   * Of the relations of emails counted in `objects`, those that may be tied to
+   * nobody the target holds, at most ({@link SyncWriteCheck.relationsMayBeUntied}).
+   * Absent when none.
+   */
+  relationsMayBeUntied?: number;
   /**
    * The contacts the run's records may name without the run reading them, at
    * most: those of person accounts are asked of the target before the records
@@ -779,8 +798,9 @@ export function syncRequestsPastTheGate(
   requests += Math.ceil((counted.personContactsLinked ?? 0) / PERSON_CONTACT_READS_PER_STATEMENT);
   requests += Math.ceil((counted.personContactsNamed ?? 0) / PERSON_CONTACT_READS_PER_STATEMENT);
   // Whom the relations of emails name, and those the target holds of them.
-  const { rows: ties = 0, addressLeftOut } = creating(EMAIL_RELATION) ?? {};
-  requests += emailRelationReads(ties, addressLeftOut ? ties : 0);
+  const { rows: ties = 0, addressLeftOut, askedAndNotSent = 0 } = creating(EMAIL_RELATION) ?? {};
+  const askedAbout = ties + askedAndNotSent;
+  requests += emailRelationReads(askedAbout, addressLeftOut ? askedAbout : 0);
   // The tasks the platform writes for the run's emails, found and given their fields.
   requests += emailTaskRequestsOf(counted.objects, counted.emailsCopied);
   // Those of the emails an earlier run copied that this one ties, put right.
@@ -1307,6 +1327,10 @@ export async function measureSyncWrite(
     ...((counted.personAccountsUpdated?.rows ?? 0) > 0
       ? { personAccountsUpdated: counted.personAccountsUpdated?.rows }
       : {}),
+    ...(counted.leftToThePlatform ? { leftToThePlatform: counted.leftToThePlatform } : {}),
+    ...((counted.relationsMayBeUntied ?? 0) > 0
+      ? { relationsMayBeUntied: counted.relationsMayBeUntied }
+      : {}),
     ...(aboveRecords !== undefined ? { aboveRecords } : {}),
     storage:
       storage.verdict === 'unread'
@@ -1592,6 +1616,10 @@ export async function gateSyncWrite(
         ...((check.pricesLinked ?? 0) > 0 ? { pricesLinked: check.pricesLinked } : {}),
         ...((check.personContactsLinked ?? 0) > 0
           ? { personContactsLinked: check.personContactsLinked }
+          : {}),
+        ...leftOutOfTheQuestion(check.leftToThePlatform),
+        ...(check.relationsMayBeUntied !== undefined
+          ? { relationsMayBeUntied: check.relationsMayBeUntied }
           : {}),
         ...(unwritable.length > 0 ? { unwritable } : {}),
         // Left out of `objects`, and written none of: the question that

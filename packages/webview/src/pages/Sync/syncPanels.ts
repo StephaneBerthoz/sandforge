@@ -19,7 +19,7 @@ export const SyncSchedulePanel = lazyPart(() =>
 export const SyncHistoryPanel = lazyPart(() =>
   withEnglish(
     () => import('./SyncHistoryPanel'),
-    ['common-rowNote', 'readAs', 'runResults-written', 'sync-results'],
+    ['common-rowNote', 'runResults-written', 'sync-results'],
   )().then((module) => ({ default: module.SyncHistoryPanel })),
 );
 
@@ -37,7 +37,7 @@ export const ConflictListPanel = lazyPart(() =>
 const loadQuickSyncFlow = loadOnce(() =>
   withEnglish(
     () => import('./QuickSync/QuickSyncFlow'),
-    ['common-rowNote', 'readAs', 'runResults-written', 'sync-results'],
+    ['common-rowNote', 'runResults-written', 'sync-results'],
   )().then((module) => ({ default: module.QuickSyncFlow })),
 );
 
@@ -92,7 +92,7 @@ export function preloadSimulationResults(): void {
 const loadRunResult = loadOnce(() =>
   withEnglish(
     () => import('./SyncRunResult'),
-    ['common-rowNote', 'readAs', 'runResults-written', 'sync-results'],
+    ['common-rowNote', 'runResults-written', 'sync-results'],
   )().then((module) => ({ default: module.SyncRunResult })),
 );
 

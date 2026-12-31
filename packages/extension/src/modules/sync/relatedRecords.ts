@@ -354,8 +354,17 @@ export function narrowedReads(related: RelatedRecords, reads: SourceReads): Sour
     },
     ...(countSource
       ? {
-          countSource: async (orgId, object, read) =>
-            idsOf(object)?.length ?? countSource(orgId, object, read),
+          countSource: async (orgId, object, read) => {
+            const ids = idsOf(object);
+            if (!ids) return countSource(orgId, object, read);
+            if (!read?.narrowed) return ids.length;
+            // Some of them: which, only the source tells.
+            let rows = 0;
+            for (const among of idLists(ids, IDS_PER_STATEMENT)) {
+              rows += await countSource(orgId, object, { ...read, among });
+            }
+            return rows;
+          },
         }
       : {}),
     ...(countPersonAccounts

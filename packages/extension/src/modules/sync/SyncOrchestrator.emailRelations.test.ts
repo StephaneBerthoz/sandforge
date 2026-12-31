@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
+import type { SyncConfig, SyncObjectConfig, SyncWriteCheck } from '@sandforge/shared';
 import { SyncOrchestrator, type SyncOrchestratorDeps } from './SyncOrchestrator.js';
 import { DataSync } from './DataSync.js';
 import { ConflictResolver } from './ConflictResolver.js';
 import { SyncConfigStore } from './SyncConfigStore.js';
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
-import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
+import {
+  syncWriteGate,
+  type SyncCountedWrite,
+  type SyncWriteGate,
+  type SyncWriteMeasures,
+} from './SyncRunGate.js';
 import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { EmailTarget, type Inserted, RefusingInvalid, OWN_SENDER } from '../../test/emailTarget.js';
@@ -619,5 +624,208 @@ describe('SyncOrchestrator — the relations of an email', () => {
     expect(relations).toMatchObject({ insert: 1, refused: 0 });
     expect(relations?.notes).toEqual(expect.arrayContaining([LEFT, UNTIED]));
     expect(target.sent).toEqual({});
+  });
+});
+
+describe('SyncOrchestrator — the relations of emails its gate counts', () => {
+  const RELATIONS = 'EmailMessageRelation';
+  const MEASURES: SyncWriteMeasures = {
+    readStorage: async () => ({
+      maxMB: 500,
+      remainingMB: 500,
+      dailyApiRequests: { max: 5_000_000, remaining: 4_999_155 },
+    }),
+    readApiBudget: async () => ({ max: 5_000_000, remaining: 4_999_155 }),
+    readAutomation: async () => ({
+      objectsRead: [],
+      objects: [],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 25,
+      requests: 1,
+    }),
+    readLimits: async () => ({}),
+    readDeliverability: async () => ({ reading: { level: 'withheld' }, requests: 2 }),
+    emails: { target: 'TARGET', accepted: false },
+    confirmAboveRecords: 2_000,
+  };
+  /** A run held to the gate of the product, whose counts the source answers under each filter. */
+  const gated = (
+    target: EmailTarget,
+    rows = sourceRows(),
+    extra: Partial<SyncOrchestratorDeps> = {},
+  ) => {
+    const counted: SyncCountedWrite[] = [];
+    const checks: SyncWriteCheck[] = [];
+    const gate = syncWriteGate(MEASURES, {
+      policy: 'refuse',
+      org: 'TARGET',
+      orgTier: 'development',
+    });
+    return {
+      counted,
+      checks,
+      sync: orchestrator(target, rows, {
+        countSource: async (_org, { objectApiName, where }) =>
+          selectRows(
+            rows as Parameters<typeof selectRows>[0],
+            `SELECT Id FROM ${objectApiName} WHERE ${where ?? 'Id != null'}`,
+          ).length,
+        writeGate: {
+          measure: (write) => {
+            counted.push(write);
+            return gate.measure(write);
+          },
+          hold: async (write) => {
+            counted.push(write);
+            const held = await gate.hold(write);
+            checks.push(held.check);
+            return held;
+          },
+        },
+        ...extra,
+      }),
+    };
+  };
+  const rowsOf = (check: SyncWriteCheck | undefined): number =>
+    check?.objects.find(({ objectApiName }) => objectApiName === RELATIONS)?.rows ?? 0;
+  const written = (target: EmailTarget): number =>
+    Object.values(target.sent).reduce((sum, rows) => sum + rows.length, 0);
+  const copiedToLee = (): Record<string, Row[]> => {
+    const rows = sourceRows();
+    rows[RELATIONS][2] = relation(3, 'CcAddress', LEE, 'lee@example.com');
+    return rows;
+  };
+  const excluding = (objectApiName: string, excludedFields: string[]): SyncConfig => ({
+    ...CONFIG,
+    objects: CONFIG.objects.map((object) =>
+      object.objectApiName === objectApiName ? { ...object, excludedFields } : object,
+    ),
+  });
+
+  it('counts the ones the run writes, in its gate as in its simulation, and says the others apart', async () => {
+    const target = new EmailTarget();
+    const { sync, checks } = gated(target);
+
+    const simulation = await sync.simulate(CONFIG);
+    const result = await sync.execute(CONFIG);
+
+    expect(target.sent[RELATIONS]).toHaveLength(1);
+    expect(rowsOf(checks[0])).toBe(1);
+    expect(checks[0].total).toBe(written(target));
+    expect(checks[0].leftToThePlatform).toEqual([
+      { objectApiName: RELATIONS, rows: 1, note: LEFT },
+      { objectApiName: RELATIONS, rows: 1, untied: 'target', note: UNTIED },
+    ]);
+    // Its dry run says the same total, and none of what it counts is left unwritten.
+    expect(simulation.writeCheck).toMatchObject({
+      total: checks[0].total,
+      objects: checks[0].objects,
+      leftToThePlatform: checks[0].leftToThePlatform,
+    });
+    expect(simulation.writeCheck).not.toHaveProperty('notWritten');
+    expect(result.totalSuccess).toBe(checks[0].total);
+  });
+
+  it('counts those of an address the emails go in without for none, left out of the run or closed in the target', async () => {
+    const email = DESCRIBES['EmailMessage'];
+    const creatable = new Set([...email.creatable].filter((name) => name !== 'CcAddress'));
+    const cases: Array<[SyncConfig, Partial<SyncOrchestratorDeps>]> = [
+      [excluding('EmailMessage', ['CcAddress']), {}],
+      [
+        CONFIG,
+        {
+          describeTargetFields: async (object) =>
+            object === 'EmailMessage' ? { ...email, creatable } : DESCRIBES[object],
+        },
+      ],
+    ];
+    for (const [config, extra] of cases) {
+      const target = new EmailTarget();
+      target.tables['Contact'].push({ Id: LEE, LastName: 'Lee' });
+      const { sync, checks } = gated(target, copiedToLee(), extra);
+
+      const simulation = await sync.simulate(config);
+      await sync.execute(config);
+
+      expect(rowsOf(checks[0])).toBe(target.sent[RELATIONS].length);
+      expect(checks[0].total).toBe(written(target));
+      expect(checks[0].leftToThePlatform).toEqual([
+        { objectApiName: RELATIONS, rows: 1, untied: 'target', note: UNTIED },
+        { objectApiName: RELATIONS, rows: 1, untied: 'address', note: NOT_WRITTEN },
+      ]);
+      expect(simulation.writeCheck?.total).toBe(checks[0].total);
+      expect(simulation.writeCheck?.leftToThePlatform).toEqual(checks[0].leftToThePlatform);
+    }
+  });
+
+  it('counts none of them when the run leaves out whom they are tied to', async () => {
+    const target = new EmailTarget();
+    const { sync, checks } = gated(target);
+
+    await sync.execute(excluding(RELATIONS, ['RelationId']));
+
+    expect(target.sent[RELATIONS]).toBeUndefined();
+    expect(rowsOf(checks[0])).toBe(0);
+    expect(checks[0].total).toBe(written(target));
+    expect(checks[0].leftToThePlatform).toEqual([
+      expect.objectContaining({ objectApiName: RELATIONS, rows: 3 }),
+    ]);
+  });
+
+  it('has the reads that ask the target of the ones not sent in its price', async () => {
+    const { sync, counted } = gated(new EmailTarget());
+
+    await sync.execute(CONFIG);
+
+    expect(counted[0].objects.find((o) => o.objectApiName === RELATIONS)).toMatchObject({
+      rows: 1,
+      askedAndNotSent: 1,
+    });
+  });
+
+  it('counts in, and says, those of a contact that comes with a person account', async () => {
+    const target = new EmailTarget();
+    const rows = sourceRows();
+    rows['Account'] = [{ Id: '001000000000001AAA', LastName: 'Kim', IsPersonAccount: true }];
+    const { sync, checks } = gated(target, rows, { countPersonAccounts: async () => 1 });
+
+    await sync.execute({
+      ...CONFIG,
+      objects: [
+        objectConfig(RELATIONS, 0),
+        objectConfig('EmailMessage', 1),
+        objectConfig('Case', 2),
+        objectConfig('Account', 3),
+      ],
+    });
+
+    // Whether Kim's comes with the account, only the run tells.
+    expect(rowsOf(checks[0])).toBe(1);
+    expect(checks[0].relationsMayBeUntied).toBe(1);
+  });
+
+  it('of rows a mapping changes, takes off those the source tells by a count, and says the others may not go', async () => {
+    const target = new EmailTarget();
+    const { sync, checks } = gated(target);
+    const mapped: SyncConfig = {
+      ...CONFIG,
+      objects: CONFIG.objects.map((object) =>
+        object.objectApiName === RELATIONS
+          ? {
+              ...object,
+              addOnFields: [{ fieldApiName: 'Note__c', value: 'x', overwriteExisting: false }],
+            }
+          : object,
+      ),
+    };
+
+    await sync.execute(mapped);
+
+    expect(rowsOf(checks[0])).toBe(2);
+    expect(checks[0].leftToThePlatform).toEqual([
+      { objectApiName: RELATIONS, rows: 1, note: LEFT },
+    ]);
+    expect(checks[0].relationsMayBeUntied).toBe(2);
   });
 });
