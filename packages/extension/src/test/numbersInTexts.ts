@@ -239,6 +239,14 @@ export const TEXTS_THAT_GO: Readonly<Record<string, readonly TextThatGoes[]>> = 
     goes('\u9023\u7d61\u5148jane@web.example\u307e\u3067', '\u9023\u7d61\u5148{email}\u307e\u3067'),
     goes('user_email=jane.me@web.example', 'user_email={email}'),
     goes('jane.doe@web.example.pdf', '{email}.pdf'),
+    goes('rkesselring=web.example@mailer.vendor.example', '{email}'),
+    goes('r&d.kesselring@web.example', '{email}'),
+    goes('Write to kesselring/robert@web.example', 'Write to {email}'),
+    goes('kesselring!robert@web.example', '{email}'),
+    goes('robert~kesselring@web.example', '{email}'),
+    goes("d'angelo@web.example", '{email}'),
+    goes('email=zq@web.example', 'email={email}'),
+    goes('https://web.example/x?a=b&c=zq@web.example', 'https://web.example/x?a=b&c={email}'),
   ],
   'a phone beside a day or an hour': [
     ...[

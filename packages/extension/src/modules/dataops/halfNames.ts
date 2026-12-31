@@ -27,7 +27,7 @@
  */
 
 import { isAParticle } from './commonLastNames.js';
-import { emailsIn } from './emailsInText.js';
+import { emailsIn, ownPartOf } from './emailsInText.js';
 import { folded } from './firstNameAlone.js';
 import { partsOfAMessage } from './mimeBodies.js';
 import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
@@ -375,7 +375,7 @@ function outOf(others: readonly Stretch[]): (stretch: Stretch) => boolean {
 
 /** Where the addresses of a text stand: whose each is, it says as a whole. */
 const addressesOf = (text: string): Stretch[] =>
-  emailsIn(text).map(({ start, end }) => ({ start, end }));
+  emailsIn(text).map((found) => ({ start: ownPartOf(found)[0], end: found.end }));
 
 /**
  * Of the names a text wrote with nothing between them, those half of which a

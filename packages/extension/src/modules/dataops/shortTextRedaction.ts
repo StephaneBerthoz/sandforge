@@ -72,7 +72,7 @@ import { folded, namesThemAlone } from './firstNameAlone.js';
 import { isFirstNameField, isLastNameField, isMiddleNameField } from './firstNameFields.js';
 import { asBareNumbers } from './dataInText.js';
 import { disguisedAddressesIn } from './disguisedAddresses.js';
-import { emailsIn } from './emailsInText.js';
+import { emailsIn, ownPartOf } from './emailsInText.js';
 import { namedNumbersIn } from './namedNumbers.js';
 import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
 import { loginsIn, ownLogin, ownTogether, ownTogetherIn } from './namesRunTogether.js';
@@ -131,7 +131,7 @@ interface Span {
    * which take what a long text takes there.
    */
   token?: string;
-  /** For a phone of the record's: where else it may start (`HeldPhone`). */
+  /** For a phone of the record's and for an address: where else it may start (`HeldPhone`, `EmailFound`). */
   starts?: readonly number[];
   /**
    * For a phone without its country code: its digits, which a long text is
@@ -379,12 +379,13 @@ function provenSpans(
   );
   const isSomeone = (local: string): boolean =>
     ownLogin(local, ownNamesOf(known)) !== undefined || isSomeoneOf(run, local);
-  for (const { start, end, addresses } of emailsIn(text, {
+  for (const { start, starts, end, addresses } of emailsIn(text, {
     links,
     held: ownAddresses,
     isSomeone,
   })) {
-    if (!isPartOfAHost(text, links, start)) spans.push({ start, end, addresses, isAnyones: true });
+    if (isPartOfAHost(text, links, start, end)) continue;
+    spans.push({ start, starts, end, addresses, isAnyones: true });
   }
   for (const { start, end, address } of disguisedAddressesIn(
     text,
@@ -404,7 +405,12 @@ function provenSpans(
   const alone: Span[] = [];
   const joined = namesJoinedIn(text, plain, links, known, field, run);
   if (run) {
-    const apart = [...spans.map(({ start, end }) => [start, end] as const), ...links];
+    const apart = [
+      ...spans.map(({ start, starts, end }) =>
+        starts === undefined ? ([start, end] as const) : ownPartOf({ starts, end }),
+      ),
+      ...links,
+    ];
     // Nor where an underscore joins two of them: read on, the second would
     // begin another, "astrid_lindqvist, astrid".
     apart.push(...joined.map(({ start, end }) => [start, end] as const));
@@ -612,10 +618,11 @@ const isPartOfAHost = (
   text: string,
   links: ReadonlyArray<readonly [number, number]>,
   at: number,
+  to: number,
 ): boolean =>
   links.some(
     ([start, end]) =>
-      at >= start && at < end && /^https?:\/\/[^/?#]*$/i.test(text.slice(start, at)),
+      at >= start && to <= end && /^https?:\/\/[^/?#]*$/i.test(text.slice(start, at)),
   );
 
 /** What a short text is redacted with: a long one's options, and the API name of its field. */

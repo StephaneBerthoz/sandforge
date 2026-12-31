@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
-import { addressCutAtTheEnd, emailsIn, type AddressesAround } from './emailsInText.js';
+import { addressCutAtTheEnd, emailsIn, ownPartOf, type AddressesAround } from './emailsInText.js';
 import { redactShortText } from './shortTextRedaction.js';
 import { redactText, type KnownValue } from './textRedaction.js';
 import { cpuTimer } from '../../test/cpuTime.js';
@@ -27,6 +27,17 @@ describe('emailsIn', () => {
     ['zq@xn--p1ai.xn--p1ai', 'zq@xn--p1ai.xn--p1ai'],
     ['prvs=1234=zq@web.example', 'zq@web.example'],
     ['email=jane.do@web.example&x=1', 'jane.do@web.example'],
+    ['zq=web.example@mailer.example', 'zq=web.example@mailer.example'],
+    ['to r&d.quorvath@web.example', 'r&d.quorvath@web.example'],
+    ['quorvath/zelmirande@web.example', 'quorvath/zelmirande@web.example'],
+    ['quorvath!zelmirande@web.example', 'quorvath!zelmirande@web.example'],
+    ['zelmirande~quorvath@web.example', 'zelmirande~quorvath@web.example'],
+    // A sign no letter stands before joins nothing to it.
+    ['06 12 34 56 78/zq@web.example', 'zq@web.example'],
+    ['~zq@web.example', 'zq@web.example'],
+    ['?a=b&c=zq@web.example', 'zq@web.example'],
+    ['https://web.example/quorvath/zq@web.example', 'zq@web.example'],
+    ["https://web.example/a/n'diaye@web.example", "n'diaye@web.example"],
   ])('reads %j', (text, address) => {
     expect(read(text)).toEqual([address]);
   });
@@ -35,6 +46,24 @@ describe('emailsIn', () => {
     expect(read("l'adresse d'angelo@web.example")).toEqual(['angelo@web.example']);
     const held = new Map([["d'angelo@web.example", '']]);
     expect(read("l'adresse d'angelo@web.example", { held })).toEqual(["d'angelo@web.example"]);
+    expect(read("jusqu'anne@web.example")).toEqual(['anne@web.example']);
+  });
+
+  it('reads the start of a last name with its apostrophe where no word before it takes one', () => {
+    for (const before of ['', 'Write to ', 'From: ', 'Contact ', 'zq@web.example, ']) {
+      expect(read(`${before}d'angelo@web.example`).at(-1), before).toBe("d'angelo@web.example");
+    }
+    expect(read("n'diaye@web.example")).toEqual(["n'diaye@web.example"]);
+    const held = new Map([['angelo@web.example', '']]);
+    expect(read("d'angelo@web.example", { held })).toEqual(['angelo@web.example']);
+  });
+
+  it('says where each may start, past the words a sign joins to it', () => {
+    const [found] = emailsIn('to quorvath/zel~mirande@web.example');
+    expect(found).toMatchObject({ start: 3, starts: [3, 12, 16] });
+    expect(ownPartOf(found)).toEqual([16, 35]);
+    const held = new Map([['mirande@web.example', '']]);
+    expect(read('quorvath/mirande@web.example', { held })).toEqual(['mirande@web.example']);
   });
 
   it('leaves the picture an email shows, but for one named by the address of someone', () => {
@@ -71,6 +100,9 @@ describe('addressCutAtTheEnd', () => {
     });
     expect(addressCutAtTheEnd('to Zelmirande.Quorvath@w', held)?.address).toBe(held[0]);
     expect(addressCutAtTheEnd('to zelmirande.quo', held)?.address).toBe(held[0]);
+    expect(addressCutAtTheEnd('to r&d.quorvath@halvorsen-l')?.address).toBe(
+      'r&d.quorvath@halvorsen-l',
+    );
     for (const text of ['ask the support', 'zelm', 'paid 3@5', 'logo@2x', 'web.example']) {
       expect(addressCutAtTheEnd(text, held), text).toBeUndefined();
     }
@@ -86,6 +118,33 @@ describe('the addresses a run that anonymizes everything replaces', () => {
     for (const text of ["to jean.o'rourke@web.example", 'to Jean.O\u2019Rourke@web.example']) {
       expect(redactText(text, { ...everything, known })).toBe('to grace@example.invalid');
       expect(redactShortText(text, { digest, known })).toBe('to grace@example.invalid');
+    }
+  });
+
+  it('go whatever name or phone a sign joins to them', () => {
+    const name = { original: 'Zelmirande Quorvath', masked: 'Grace Hopper', field: 'Name' };
+    const holder = { ...everything, encoded: true, known: [name] };
+    for (const text of [
+      'Zelmirande Quorvath/zq@web.example',
+      'Zelmirande Quorvath & sons',
+      'quorvath/zq@web.example',
+      '06 12 34 56 78/zq@web.example',
+    ]) {
+      const written = redactText(text, holder);
+      expect(written, text).not.toMatch(/quorvath|zelmirande|zq@|34 56/i);
+      const short = redactShortText(text, { ...holder, digest });
+      expect(short, text).not.toMatch(/quorvath|zelmirande|zq@|34 56/i);
+    }
+  });
+
+  it('go from a link its apostrophe ends', () => {
+    for (const link of [
+      "https://web.example/a/n'diaye@web.example",
+      "https://d'angelo@web.example/x",
+    ]) {
+      for (const redact of [redactText, redactShortText]) {
+        expect(redact(link, { ...everything, encoded: true }), link).not.toMatch(/diaye|angelo/);
+      }
     }
   });
 

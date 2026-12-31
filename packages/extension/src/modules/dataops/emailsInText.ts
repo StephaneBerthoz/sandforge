@@ -6,8 +6,9 @@
  * Read by letters, digits and a few signs before the `@`, half of an address
  * stayed: "jean-baptiste.o'" of `jean-baptiste.o'rourke@web.example`, the
  * whole of a guest's, `r.kesselring_web.example#EXT#@tenant.example`, whom a
- * mailing went to, `bounce+r.kesselring=web.example@bounce.example`, and any
- * one a line's end cuts. And what is no address was written over: a picture,
+ * mailing went to, `bounce+r.kesselring=web.example@bounce.example`, what
+ * stands before a sign an address may hold, `r&d.kesselring@web.example`, and
+ * any one a line's end cuts. And what is no address was written over: a picture,
  * `logo@2x.png`, one an email shows by its `cid:`, a version of a package, a
  * channel of Teams.
  *
@@ -22,6 +23,12 @@ import { linksOf } from './webAddresses.js';
 export interface EmailFound {
   start: number;
   end: number;
+  /**
+   * Where it may start, first to last: `start`, and past each sign that joins
+   * another word to it. "Robert Kesselring/zq@web.example" is a name, and an
+   * address that starts after it.
+   */
+  starts: readonly number[];
   /** As one is typed: a line's end, a space or a curly apostrophe in it left out. */
   addresses: readonly string[];
 }
@@ -42,6 +49,16 @@ const LOCAL_REACH = 256;
 /** What stands before the sign: letters of any script, digits, the signs addresses are made with, an apostrophe between two letters. */
 const LOCAL = /(?:[\p{L}\p{N}._%+-]|(?<=\p{L})['\u2019](?=\p{L}))+$/u;
 
+/**
+ * The same outside a link, with the signs that join a word to it, each between
+ * a letter or a digit and another: "r&d.kesselring", "kesselring/robert".
+ */
+const JOINED_LOCAL =
+  /(?:[\p{L}\p{N}._%+-]|(?<=\p{L})['\u2019](?=\p{L})|(?<=[\p{L}\p{N}])[&!/~](?=[\p{L}\p{N}]))+$/u;
+const JOINS = /[&!/~]/g;
+/** What stands before such a sign with no letter in it, a phone or a day: "06 12 34 56 78/zq@web.example". */
+const NO_WORD_JOINED = /^[^\p{L}]*[&!/~]/u;
+
 /** What a directory writes after the address of a guest, before its own host. */
 const GUEST = /#ext#$/i;
 
@@ -52,13 +69,26 @@ const QUOTED = /(?<![\p{L}\p{N}"])"[\p{L}\p{N}](?:[\p{L}\p{N} ._'-]{0,62}[\p{L}\
 const SEVERAL =
   /[{[(]\s?([\p{L}\p{N}][\p{L}\p{N}._%+'-]*(?:\s?[,;|]\s?[\p{L}\p{N}][\p{L}\p{N}._%+'-]*)+)\s?[}\])]$/u;
 
-/** A word cut to its apostrophe, which begins no address: "l'adresse d'anne@web.example". */
-const ELISION =
-  /^(?:[cdjlmnst]|qu|dell|all|dall|nell|sull|un|lorsqu|puisqu|jusqu)['\u2019](?=\p{L})/iu;
+/** A word cut to its apostrophe, which begins no address: "jusqu'anne@web.example". */
+const ELISION = /^(?:[cj]|qu|un|lorsqu|puisqu|jusqu)['\u2019](?=\p{L})/iu;
+/** One that begins a last name as often, "d'angelo", "n'diaye", and what says before it that it does not: "l'adresse d'anne". */
+const ELISION_OR_NAME = /^(?:[dlmnst]|dell|all|dall|nell|sull)['\u2019](?=\p{L})/iu;
+const OF_SOMEONE =
+  /(?<!\p{L})(?:adresses?|courriels?|messageries?|bo[i\u00ee]tes?|comptes?|messages?|r[e\u00e9]ponses?|demandes?|copies?|part|celles?|ceux|celui|indirizz[oi]|casell[ae]|rispost[ae]|part[ei]|(?:les?|des|un|du|d['\u2019]|l['\u2019]) ?e?-?mails?)\s$/iu;
+const BEFORE_REACH = 24;
 
 /** What an address that says whom a mailing went to begins with, "bounce+zq=web.example@". */
 const SAYS_WHOM_IT_WENT_TO =
   /\+|^(?:bounces?|return|returns|errors?|owner|news|mail(?:er|ing)?)\b/i;
+
+/** The last word of the name of a value: "user_email=jane.me@web.example" says whose address follows. */
+const NAMES_A_VALUE: ReadonlySet<string> = new Set(
+  (
+    'mail email mails emails user users username login uid id ids name names address addresses adresse ' +
+    'adresses to from cc bcc sender recipient recipients contact contacts owner value q'
+  ).split(' '),
+);
+const WORD_ENDS = /[^\p{L}]+|(?<=\p{Ll})(?=\p{Lu})/u;
 
 /** The host in it, after the equals sign: a domain whole. */
 const HOST_OF_THEIRS = /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}$/u;
@@ -148,32 +178,73 @@ function lastPartOf(label: string): string | undefined {
   return KNOWN_TOP.test(`.${letters}`) && /^\d+$/.test(rest) ? letters : undefined;
 }
 
-/** The addresses a text writes before the sign at `at`, by what stands before it. */
+/** What of a text stands before the sign of its addresses: where it starts, and may start ({@link EmailFound.starts}). */
+interface LocalsFound {
+  start: number;
+  starts: readonly number[];
+  locals: string[];
+}
+
+/** Whether an address after an equals sign is the host of the one before it, and not the value of a name. */
+const isTheirHost = (theirs: string): boolean =>
+  SAYS_WHOM_IT_WENT_TO.test(theirs) ||
+  !NAMES_A_VALUE.has(theirs.split(WORD_ENDS).at(-1)?.toLowerCase() ?? '');
+
+/** What stands before the sign at `at`, by what the text writes there. */
 function localsBefore(
   text: string,
   from: number,
   at: number,
   isInALink: boolean,
-): { start: number; locals: string[] } | undefined {
+): LocalsFound | undefined {
   const before = text.slice(from, at);
+  const foundAs = (written: string, locals: string[]): LocalsFound => {
+    const start = at - written.length;
+    const joined = locals.length === 1 && !isInALink ? [...written.matchAll(JOINS)] : [];
+    return { start, starts: [start, ...joined.map(({ index }) => start + index + 1)], locals };
+  };
   if (!isInALink) {
     const several = SEVERAL.exec(before);
     if (several) {
-      return { start: at - several[0].length, locals: several[1].split(/\s?[,;|]\s?/) };
+      return foundAs(several[0], several[1].split(/\s?[,;|]\s?/));
     }
     const quoted = QUOTED.exec(before)?.[0];
-    if (quoted !== undefined) return { start: at - quoted.length, locals: [quoted] };
+    if (quoted !== undefined) return foundAs(quoted, [quoted]);
   }
   const guest = GUEST.exec(before)?.[0] ?? '';
   const read = before.slice(0, before.length - guest.length);
-  let local = LOCAL.exec(read)?.[0];
+  const lastOf = (words: string): string | undefined =>
+    isInALink ? LOCAL.exec(words)?.[0] : JOINED_LOCAL.exec(words)?.[0].replace(NO_WORD_JOINED, '');
+  let local = lastOf(read);
   if (local === undefined) return undefined;
   if (!isInALink && HOST_OF_THEIRS.test(local) && KNOWN_TOP.test(local)) {
     const past = read.slice(0, read.length - local.length);
-    const theirs = past.endsWith('=') ? LOCAL.exec(past.slice(0, -1))?.[0] : undefined;
-    if (theirs !== undefined && SAYS_WHOM_IT_WENT_TO.test(theirs)) local = `${theirs}=${local}`;
+    const theirs = past.endsWith('=') ? lastOf(past.slice(0, -1)) : undefined;
+    if (theirs !== undefined && isTheirHost(theirs)) local = `${theirs}=${local}`;
   }
-  return { start: at - guest.length - local.length, locals: [local + guest] };
+  return foundAs(local + guest, [local + guest]);
+}
+
+/**
+ * What stands before an address in its own first part, and is no part of it: an
+ * elision, or a label run into it.
+ *
+ * @param before - The words before it.
+ * @param isKnown - Whether the rest of it is the first part of an address someone has.
+ */
+function labelRunInto(
+  local: string,
+  host: string,
+  before: string,
+  isKnown: (rest: string) => boolean,
+): string {
+  const elision = ELISION.exec(local)?.[0];
+  if (elision !== undefined) return elision;
+  const orName = ELISION_OR_NAME.exec(local)?.[0];
+  if (orName !== undefined) {
+    return OF_SOMEONE.test(before) || isKnown(local.slice(orName.length)) ? orName : '';
+  }
+  return /^[\p{sc=Latin}\d.-]+$/u.test(host) ? (LABEL_RUN_IN.exec(local)?.[0] ?? '') : '';
 }
 
 /**
@@ -199,21 +270,29 @@ export function emailsIn(text: string, around: AddressesAround = {}): EmailFound
     // One a line's end cuts before its sign: "write to j.roy\n@web.example".
     const lineEnd = /[ \t]?\r?\n[ \t>]*$/.exec(text.slice(Math.max(past, at - 8), at))?.[0];
     const upTo = lineEnd === undefined ? at : at - lineEnd.length;
-    const before = localsBefore(text, Math.max(past, upTo - LOCAL_REACH), upTo, isInALink);
+    const from = Math.max(past, upTo - LOCAL_REACH);
+    let before = localsBefore(text, from, upTo, isInALink);
+    // A link its apostrophe ends goes on in the address: no sign joins the words of one.
+    if (before && !isInALink && link > 0 && before.start < links[link - 1][1]) {
+      before = localsBefore(text, from, upTo, true);
+    }
     if (!before) continue;
-    let { start } = before;
+    let { start, starts } = before;
     let locals = before.locals.map((local) => local.replaceAll('\u2019', "'"));
     const isHeld = (local: string): boolean =>
       held?.has(`${local}@${host.host}`.toLowerCase()) === true;
     if (locals.length === 1 && !isHeld(locals[0])) {
       const [local] = locals;
-      const label =
-        ELISION.exec(local)?.[0] ??
-        (/^[\p{sc=Latin}\d.-]+$/u.test(host.host) ? LABEL_RUN_IN.exec(local)?.[0] : undefined);
-      if (label !== undefined) {
-        start += label.length;
-        locals = [local.slice(label.length)];
-      }
+      // The record's own, past a word a sign joins to it.
+      const own = starts.find((each) => each > start && isHeld(local.slice(each - start)));
+      const words = text.slice(Math.max(0, start - BEFORE_REACH), start);
+      const taken =
+        own === undefined
+          ? labelRunInto(local, host.host, words, (rest) => isHeld(rest) || isSomeone(rest)).length
+          : own - start;
+      start += taken;
+      starts = [start, ...starts.filter((each) => each > start)];
+      locals = [local.slice(taken)];
     }
     if (
       lineEnd !== undefined &&
@@ -227,15 +306,22 @@ export function emailsIn(text: string, around: AddressesAround = {}): EmailFound
     ) {
       continue;
     }
-    found.push({ start, end: host.end, addresses: locals.map((each) => `${each}@${host.host}`) });
+    const addresses = locals.map((each) => `${each}@${host.host}`);
+    found.push({ start, end: host.end, starts, addresses });
     past = host.end;
   }
   return found;
 }
 
+/** What of an address no name is read in: from the last place it may start. */
+export const ownPartOf = ({
+  starts,
+  end,
+}: Pick<EmailFound, 'starts' | 'end'>): [number, number] => [starts[starts.length - 1], end];
+
 /** An address up to where its field ends: what is left of its host after the sign. */
 const CUT_AT_ITS_HOST =
-  /(?<![\p{L}\p{N}._%+'\u2019-])(?=[^@]*\p{L})[\p{L}\p{N}._%+'\u2019-]{1,256}@(?:\p{L}[\p{L}\p{N}.-]{0,253})?$/u;
+  /(?<![\p{L}\p{N}._%+'\u2019-]|[\p{L}\p{N}][&!~])(?=[^@]*\p{L})(?:[\p{L}\p{N}._%+'\u2019-]|(?<=[\p{L}\p{N}])[&!~](?=[\p{L}\p{N}])){1,256}@(?:\p{L}[\p{L}\p{N}.-]{0,253})?$/u;
 
 /** One cut before its sign, told by the record's own. */
 const CUT_BEFORE_ITS_SIGN = /(?<![\p{L}\p{N}])[\p{L}\p{N}][\p{L}\p{N}._%+'-]{3,255}$/u;

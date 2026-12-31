@@ -81,7 +81,7 @@ import {
   startOfATagOver,
 } from './cutPage.js';
 import { disguisedAddressesIn, mayHoldADisguised } from './disguisedAddresses.js';
-import { addressCutAtTheEnd, emailsIn } from './emailsInText.js';
+import { addressCutAtTheEnd, emailsIn, ownPartOf } from './emailsInText.js';
 import { encodedRead, inALink, SPACE_IN_A_LINK } from './encodedText.js';
 import { figuresIn } from './figuresInText.js';
 import { BESIDE_REACH, folded, saysTheWord } from './firstNameAlone.js';
@@ -641,7 +641,7 @@ interface Found {
   /** Which wins between two found at the same place: lower first. */
   rank: number;
   replacement: string;
-  /** For a phone of the record's: where else it may start ({@link HeldPhone}). */
+  /** For a phone of the record's and for an address: where else it may start ({@link HeldPhone}, `EmailFound`). */
   starts?: readonly number[];
   /** An address or a number found by how it is written: what {@link RedactionOptions.isTheirs} is asked. */
   written?: string;
@@ -1144,7 +1144,7 @@ export function linksAndAddressesOf(text: string, encoded = true): Array<[number
   const links = linksOf(text);
   const addresses = (
     encoded
-      ? emailsIn(text, { links }).map(({ start, end }): [number, number] => [start, end])
+      ? emailsIn(text, { links }).map(ownPartOf)
       : [...matchesOf(EMAIL_IN_TEXT, text)].map(({ index, found }): [number, number] => [
           index,
           index + found.length,
@@ -1706,6 +1706,7 @@ function changesIn(
     rank: number,
     replacement: string,
     written?: string,
+    starts?: readonly number[],
   ): void => {
     // Written in a link as it is, what holds a space or a question mark would cut it.
     const isWrittenThere = known.encoded && links.length > 0 && inLink(index);
@@ -1715,6 +1716,7 @@ function changesIn(
       rank,
       replacement: isWrittenThere ? inALink(replacement) : replacement,
       ...(written === undefined ? {} : { written }),
+      ...(starts === undefined ? {} : { starts }),
     });
   };
   /** Add a number found by how it is written, which may be anyone's. */
@@ -1727,13 +1729,13 @@ function changesIn(
   const addAddress = (index: number, length: number, address: string): void =>
     add(index, length, 0, addressWritten(address, known, digest), address);
   if (known.encoded) {
-    for (const { start, end, addresses } of emailsIn(text, {
+    for (const { start, end, starts, addresses } of emailsIn(text, {
       links,
       held: known.emails,
       isSomeone,
     })) {
       const written = addresses.map((address) => addressWritten(address, known, digest));
-      add(start, end - start, 0, written.join(', '), addresses.join(', '));
+      add(start, end - start, 0, written.join(', '), addresses.join(', '), starts);
     }
   } else {
     for (const { index, found: address } of matchesOf(EMAIL_IN_TEXT, text)) {
@@ -1785,7 +1787,7 @@ function changesIn(
     // No name is looked for in an address or a link: each is replaced or kept whole.
     const addresses = found
       .filter(({ rank }) => rank === 0)
-      .map(({ start, end }): [number, number] => [start, end]);
+      .map(({ start, starts = [start], end }) => ownPartOf({ starts, end }));
     const names = known.names.foundIn(
       text,
       [...addresses, ...links, ...underscored],
