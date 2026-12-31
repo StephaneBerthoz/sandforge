@@ -130,6 +130,20 @@ describe('the write path of a seed', () => {
     expect(answer.successIds).toHaveLength(201);
   });
 
+  it('opens no job for emails that name their task, whatever their number', async () => {
+    // A job is taken row by row: an email refused, the org would write the tasks of the others again.
+    for (const count of [450, STREAMING_THRESHOLD + 1]) {
+      const org = fakeOrg();
+      const emails = records(count).map((row) => ({ ...row, ActivityId: '00T000000000001AAA' }));
+
+      const result = await writer(org).insert('org', 'EmailMessage', emails, 200);
+
+      expect(result.successIds).toHaveLength(count);
+      expect(org.jobs).toEqual([]);
+      expect(org.restCalls).toHaveLength(Math.ceil(count / 200));
+    }
+  });
+
   it('sends an object a duplicate rule watches through REST, whatever it holds, and says why', async () => {
     const org = fakeOrg({ ruled: ['Contact'] });
     const { insert, logged } = writer(org);

@@ -1097,6 +1097,15 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     expect(passes('upsert', 2)).toBe(passes('insert', 2) - once + 2);
   });
 
+  it('prices the emails an upsert writes over by calls of two hundred, which those that name their task go by', () => {
+    const past = (objectApiName: string) =>
+      syncRequestsPastTheGate(
+        { objects: [{ objectApiName, operation: 'upsert', rows: 3_000 }] },
+        { duplicateRules: new Map([[objectApiName, false]]) },
+      );
+    expect(past('EmailMessage')).toBeGreaterThanOrEqual(past('Case') + 15);
+  });
+
   it('prices the read of the target’s currencies, with its rates, of a run whose records carry one', () => {
     const { objects } = counted([{ objectApiName: 'Contact', operation: 'insert', rows: 150 }]);
 

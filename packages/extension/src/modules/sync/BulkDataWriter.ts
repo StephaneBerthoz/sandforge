@@ -26,6 +26,7 @@ import type { RetryConfig } from '../../core/engine/RetryStrategy.js';
 import { RetryableOperation } from '../../core/engine/RetryableOperation.js';
 import type { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import type { BulkApiExecutorDeps, BulkOperation } from '../../core/engine/BulkApiExecutor.js';
+import { nameTheirTasks } from '../../core/connection/emailsTogether.js';
 import type { UpdatesWithoutPost } from '../../core/connection/updateWithoutPost.js';
 import type { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { ChunkedBulkExecutor } from '../../core/engine/ChunkedBulkExecutor.js';
@@ -1366,17 +1367,19 @@ export class BulkDataWriter {
 
   /**
    * Whether REST takes the job's place: always for a writer asked for no job
-   * (`byRest`), and once a limit cut the object's calls so, see `jobGoesByRest`.
+   * (`byRest`) and for emails that name their task (`nameTheirTasks`), and
+   * once a limit cut the object's calls so, see `jobGoesByRest`.
    */
   private goesByRestInPlaceOfAJob(
     operation: BulkOperation,
     objectName: string,
-    count: number,
+    rows: ReadonlyArray<Record<string, unknown>>,
   ): boolean {
     return (
       this.deps.byRest === true ||
+      nameTheirTasks(objectName, rows) ||
       (this.deps.splitOnLimits === true &&
-        jobGoesByRest(this.splitting, callKeyOf(objectName, operation), count))
+        jobGoesByRest(this.splitting, callKeyOf(objectName, operation), rows.length))
     );
   }
 
@@ -1405,7 +1408,7 @@ export class BulkDataWriter {
     calls: WriterCalls | undefined = this.deps.calls,
   ): Promise<OperationOutcome[] | undefined> {
     if (records.length <= STREAMING_THRESHOLD) return undefined;
-    if (this.goesByRestInPlaceOfAJob(operation, objectName, records.length)) return undefined;
+    if (this.goesByRestInPlaceOfAJob(operation, objectName, records)) return undefined;
     await this.deps.pauseGate?.whilePaused(this.deps.signal);
     // A cancel that came before the write opens no job: see `tryBulk`.
     if (this.deps.signal?.aborted) throw new WriteCancelledError(objectName);
@@ -1493,7 +1496,7 @@ export class BulkDataWriter {
     calls: WriterCalls | undefined = this.deps.calls,
   ): Promise<OperationOutcome[] | undefined> {
     if (!this.deps.bulkExecutor.shouldUseBulkApi(records.length)) return undefined;
-    if (this.goesByRestInPlaceOfAJob(operation, objectName, records.length)) return undefined;
+    if (this.goesByRestInPlaceOfAJob(operation, objectName, records)) return undefined;
     if (await this.goesOutOfFeed(operation, objectName, records, externalIdField)) return undefined;
     // A pause holds the write before its job is opened, never once it is.
     await this.deps.pauseGate?.whilePaused(this.deps.signal);
@@ -2393,7 +2396,11 @@ export class BulkDataWriter {
     // As many rows as go in a job come here once a limit cut the object: each
     // call is one more than the job, and none goes by a batch size, a REST
     // call's own. Rows sent again (`at`) were priced when a job refused them.
-    const inPlaceOfAJob = at === undefined && this.goAsAJob(operation, items.length);
+    // Emails that name their task were to go in no job.
+    const inPlaceOfAJob =
+      at === undefined &&
+      this.goAsAJob(operation, items.length) &&
+      !nameTheirTasks(objectName, items as unknown as Array<Record<string, unknown>>);
     const rows = Array.from<OperationOutcome | undefined>({ length: items.length });
     /** What the org answered an item it refused for a limit, or for another of its call, while it waits to go again smaller. */
     const refusedForALimit = new Map<number, OperationOutcome>();

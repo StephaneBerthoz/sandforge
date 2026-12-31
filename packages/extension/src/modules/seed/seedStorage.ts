@@ -41,7 +41,7 @@ import {
   type StorageCheck,
 } from '../forge/ForgeRunGate.js';
 import { RELATION_READS_PER_STATEMENT } from '../../core/common/directRelations.js';
-import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
+import { ACCOUNT_CONTACT_RELATION, EMAIL_MESSAGE } from '../../core/common/platformRecords.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { IDENTITY_REQUESTS } from '../../core/precheck/orgKindLive.js';
@@ -373,6 +373,9 @@ export function seedPartitionOf(
  * An object may say its own `perCall`, as each of a sync's says its batch
  * size; and that it `deletes`: the writer sends nothing of a delete again,
  * a duplicate rule refusing no delete.
+ *
+ * Emails that name their task go by REST whatever their number
+ * (`nameTheirTasks`), which only their rows say: counted by the dearer way.
  */
 export function importRequestsEstimate(
   objects: ReadonlyArray<{
@@ -389,7 +392,10 @@ export function importRequestsEstimate(
     }
     const refusedAgain =
       deletes === true || watchedBy(path.duplicateRules, objectApiName) === false ? 0 : rows;
-    return sum + runRequestsEstimate([{ rows, bulk: true }, { rows: refusedAgain }]);
+    const asAJob = runRequestsEstimate([{ rows, bulk: true }, { rows: refusedAgain }]);
+    const byRest =
+      objectApiName === EMAIL_MESSAGE && deletes !== true ? runRequestsEstimate([{ rows }]) : 0;
+    return sum + Math.max(asAJob, byRest);
   }, 0);
 }
 

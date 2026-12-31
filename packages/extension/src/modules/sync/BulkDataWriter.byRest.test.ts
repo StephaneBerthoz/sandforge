@@ -1,6 +1,6 @@
 /**
  * A write that opens no Bulk API job however many rows it is of
- * (`BulkDataWriterDeps.byRest`), and a delete what goes around each call of
+ * (`BulkDataWriterDeps.byRest`), emails that name their task, and a delete what goes around each call of
  * which may keep records from (`DeleteOptions.over`): what a Real-Time session
  * sends, a job taking neither a date for its updates nor a record back once it
  * is closed.
@@ -24,7 +24,10 @@ const LOCKED = {
 };
 
 /** A writer whose every write is large enough for a job, and what it sent. */
-function writerOf(answer: (call: number) => unknown = () => undefined) {
+function writerOf(
+  answer: (call: number) => unknown = () => undefined,
+  deps: Partial<ConstructorParameters<typeof BulkDataWriter>[0]> = {},
+) {
   const sent: Array<[call: string, rows: number]> = [];
   const take = (call: string) => async (rows: unknown[]) => {
     sent.push([call, rows.length]);
@@ -60,6 +63,7 @@ function writerOf(answer: (call: number) => unknown = () => undefined) {
     splitOnLimits: true,
     wait: async () => undefined,
     byRest: true,
+    ...deps,
   });
   return { writer, sent };
 }
@@ -107,6 +111,33 @@ describe('BulkDataWriter, asked to open no job', () => {
 
     expect(sent).toHaveLength(51);
     expect(sent.at(-1)).toEqual(['update', 1]);
+  });
+});
+
+describe('BulkDataWriter, sent emails that name their task', () => {
+  const emails = (n: number, more: Row = {}): Row[] =>
+    Array.from({ length: n }, (_, at) => ({ Subject: `Email ${at}`, ...more }));
+  const ITS_TASK = { ActivityId: fakeId('00T', 1) };
+
+  it.each([
+    ['past the rows a job is opened from', 450, 3],
+    ['past the rows a job is read in chunks from', 10_001, 51],
+  ])('opens no job, which would have the org write their tasks again: %s', async (_, n, calls) => {
+    const { writer, sent } = writerOf(undefined, { byRest: undefined });
+
+    const outcomes = await writer.insert('EmailMessage', emails(n, ITS_TASK), 200);
+
+    expect(outcomes.every(({ success }) => success)).toBe(true);
+    expect(sent).toHaveLength(calls);
+    expect(sent[0]).toEqual(['insert', 200]);
+  });
+
+  it('opens one still for those that name none', async () => {
+    const { writer, sent } = writerOf(undefined, { byRest: undefined });
+
+    await writer.insert('EmailMessage', emails(450), 200).catch(() => undefined);
+
+    expect(sent[0]).toEqual(['job', 0]);
   });
 });
 

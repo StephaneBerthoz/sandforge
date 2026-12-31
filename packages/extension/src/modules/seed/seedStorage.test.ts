@@ -710,6 +710,27 @@ describe('importRequestsEstimate', () => {
     ).toBe(4);
   });
 
+  it('counts emails by the dearer of a job and of REST, which those that name their task go by', () => {
+    const emails = (rows: number, deletes?: true) =>
+      importRequestsEstimate(
+        [{ objectApiName: 'EmailMessage', rows, ...(deletes && { deletes }) }],
+        {
+          threshold: 200,
+          ...rules({ EmailMessage: false }),
+        },
+      );
+    const others = (rows: number) =>
+      importRequestsEstimate([{ objectApiName: 'Case', rows }], {
+        threshold: 200,
+        ...rules({ Case: false }),
+      });
+    // Three calls of 200 cost less than the job, a hundred more.
+    expect(emails(600)).toBe(others(600));
+    expect(emails(20_000)).toBe(100);
+    expect(others(20_000)).toBeLessThan(100);
+    expect(emails(20_000, true)).toBe(others(20_000));
+  });
+
   it("takes an object's own batch size over the import's, and sends nothing of a delete again", () => {
     expect(
       importRequestsEstimate(

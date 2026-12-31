@@ -109,7 +109,12 @@ import { readAsSaid } from '../../core/metadata/readAs.js';
 import { targetByKeyRequests } from './targetByKey.js';
 import { lookupStatementsAllowed } from './lookupsNotHeld.js';
 import { createOnlyReadsFor } from './createOnlyKept.js';
-import { ACCOUNT, ACCOUNT_CONTACT_RELATION, TASK } from '../../core/common/platformRecords.js';
+import {
+  ACCOUNT,
+  ACCOUNT_CONTACT_RELATION,
+  EMAIL_MESSAGE,
+  TASK,
+} from '../../core/common/platformRecords.js';
 import { PRODUCTS_PER_QUERY } from '../../core/common/recordsHeldByKey.js';
 import { RELATION_READS_PER_STATEMENT } from './directRelations.js';
 import { PERSON_CONTACT_READS_PER_STATEMENT } from './personContacts.js';
@@ -531,7 +536,8 @@ function callsOf(rows: number, size: number): number[] {
  * The records each call of an object's write carries, as its writer sends
  * them (`BulkDataWriter`): calls of its batch size up to the Bulk API
  * threshold; past it, one job of them all, then the rows a duplicate rule
- * may have refused in it, sent again by REST, 200 a call.
+ * may have refused in it, sent again by REST, 200 a call. Emails, which go
+ * so when they name their task (`nameTheirTasks`), are counted both ways.
  */
 function writeCallsOf(
   object: Pick<SyncCountedObject, 'objectApiName' | 'rows' | 'batchSize'>,
@@ -547,7 +553,9 @@ function writeCallsOf(
     : undefined;
   return [
     object.rows,
-    ...(watched === false ? [] : callsOf(object.rows, SF_LIMITS.REST_API_BATCH_SIZE)),
+    ...(watched === false && object.objectApiName !== EMAIL_MESSAGE
+      ? []
+      : callsOf(object.rows, SF_LIMITS.REST_API_BATCH_SIZE)),
   ];
 }
 

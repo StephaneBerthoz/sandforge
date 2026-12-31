@@ -80,6 +80,7 @@ import {
   type LimitSplitting,
   type SmallerCalls,
 } from '../../core/common/governorLimit.js';
+import { nameTheirTasks } from '../../core/connection/emailsTogether.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import type {
   BulkApiConnection,
@@ -832,8 +833,10 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
   };
 
   const insertObject: SeedInsert = async (_orgId, objectApiName, records, batchSize) => {
+    // Emails that name their task go in no job: see `nameTheirTasks`.
     const asAJob =
-      records.length > STREAMING_THRESHOLD || bulkExecutor.shouldUseBulkApi(records.length);
+      (records.length > STREAMING_THRESHOLD || bulkExecutor.shouldUseBulkApi(records.length)) &&
+      !nameTheirTasks(objectApiName, records);
     // A job of either kind is not for an object a duplicate rule watches.
     const throughRest =
       asAJob && (await watchedByDuplicateRule(objectApiName, records.length, batchSize));
@@ -852,7 +855,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
           ]
         : [];
     // Streaming path for large record sets
-    if (records.length > STREAMING_THRESHOLD && !throughRest && !inPlaceOfAJob) {
+    if (asAJob && records.length > STREAMING_THRESHOLD && !throughRest && !inPlaceOfAJob) {
       // A cancel that came before the insert opens no job: see the Bulk
       // API path.
       if (signal.aborted) return { successIds: [], errors: [], stopped: true };
@@ -913,7 +916,7 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
       };
     }
 
-    if (bulkExecutor.shouldUseBulkApi(records.length) && !throughRest && !inPlaceOfAJob) {
+    if (asAJob && !throughRest && !inPlaceOfAJob) {
       // Bulk API 2.0 path. A cancel that came before the insert opens no
       // job: the executor opened one all the same, then aborted it before
       // its upload, which wrote nothing but asked the org for a job, and
