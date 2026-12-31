@@ -20,6 +20,7 @@ import { sentencesOf } from '../../test/sentencesOf.js';
 import { notSplitNote, smallerCallsNote, type SmallerCalls } from '../common/governorLimit.js';
 import { HELD_TO_THE_STANDARD_PRICE } from '../common/standardPriceAmounts.js';
 import { lockResendNote } from './deleteRecords.js';
+import { namedDraftNote, type Drafted } from './recordsToDraft.js';
 import { KEPT_IN_BIN_WORDS, NOT_UNDELETABLE_WORDS } from './recycleBin.js';
 import { emailNobodyDeletes, emailsSaidOnce } from './undeletableEmails.js';
 
@@ -52,6 +53,17 @@ const [NOT_COUNTED] =
     objects: new Map([['Order', ['OrderItem']]]),
     unread: new Set(['Order']),
   } as unknown as Parameters<typeof notCountedUnderOthers>[0]).get('OrderItem') ?? [];
+
+/** An order the pass set to Draft, and what is said of its status: of it, or of all of them. */
+const ORDER: Drafted = {
+  objectApiName: 'Order',
+  id: '801000000000001AAA',
+  status: 'Activated',
+  draft: 'Draft',
+};
+const STILL_ACTIVATED =
+  'Not set back to Draft for the delete, and still Activated: the org refused it — LOCKED: no';
+const NOT_READ_BACK = 'Status set to Draft for the delete, and not read back to be restored: reset';
 
 /** The reasons a function writes, each with its key and what the page is given. */
 const WRITTEN: ReadonlyArray<readonly [said: string, key: string, params: object]> = [
@@ -96,6 +108,16 @@ const WRITTEN: ReadonlyArray<readonly [said: string, key: string, params: object
   [NOT_COUNTED, 'notCounted', { object: 'Order' }],
   [dependentsUnreadWords('Case', 'reset'), 'hangsUnread', { object: 'Case', why: 'reset' }],
   [dependentsUnsaidWords('Contact', 'reset'), 'hangsUnsaid', { object: 'Contact', why: 'reset' }],
+  [
+    namedDraftNote('Order', STILL_ACTIVATED, ORDER, [ORDER]),
+    'draftNamed',
+    { object: 'Order', record: ORDER.id, why: STILL_ACTIVATED },
+  ],
+  [
+    namedDraftNote('Order', NOT_READ_BACK, undefined, [ORDER]),
+    'draftsNamed',
+    { object: 'Order', why: `${NOT_READ_BACK}.`, records: `${ORDER.id} (Activated)` },
+  ],
   [OTHER_VERSIONS_KEPT, 'otherVersions', {}],
   [SETS_TAKEN_AFTER, 'setsAfter', {}],
   [
@@ -283,6 +305,12 @@ const IN_PLACE: ReadonlyArray<
       ' kept, what hangs from them not read',
       ' refused again',
     ],
+  ],
+  [
+    `${AGAIN}: 4 deleted, 2 kept, changed by someone since they were first sent, 3 refused again.`,
+    'secondTry',
+    FORGE,
+    [' kept, changed by someone since they were first sent'],
   ],
   [
     'Refused again once the rest had gone. DELETE_FAILED: held',

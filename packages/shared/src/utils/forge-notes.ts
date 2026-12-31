@@ -29,12 +29,29 @@ const START_FROM_THEM = 'A clone that starts from [that|those] {{_}} brings [it|
 const PAST_THE_GRAPH =
   '{{count}} {{object}} [record|records] of the {{parents:cloned}} records cloned [was|were] ' +
   'left out: the graph of this clone stops before {{_}}. ';
+const PAST_THE_GRAPH_BUT_DRAFTS =
+  '{{count}} {{object}} [record|records] of the {{parents:cloned}} records cloned [was|were] ' +
+  'left out: the graph of this clone stops before {{_}}, and the clone added only those of the ' +
+  '{{_}} records past Draft, which need them to get their status back. ';
 const NOT_COUNTED_PAST_THE_GRAPH =
   `The {{object}} records of the {{parents:cloned}} records cloned ${NOT_COUNTED}there is was ` +
   'left out, as the graph of this clone stops before {{_}}. ';
 const DEEPER = 'A clone {{number}} level[|s] deep brings [it|them].';
 const DEEPER_UNCAPPED =
   'A clone {{number}} level[|s] deep, with a higher cap on its objects, brings [it|them].';
+/** Rows of an object the graph holds, under records its read did not look under. */
+const NOT_UNDER =
+  '{{count}} {{object}} [record|records] of the {{parents:cloned}} records cloned [was|were] ' +
+  'left out: the clone did not go down to {{_}} from the {{_}} [record it goes|records they go] ' +
+  'with. A clone that starts from those {{_}} records brings [it|them].';
+/** Rows a filter of the clone left out. */
+const BY_FILTER_START = '{{count}} {{object}} [record|records]';
+const BY_FILTER_END = ' [was|were] left out by the filter on {{_}}. ';
+const UNCOUNTED_BY_FILTER_END =
+  ' that the filter on {{_}} leaves out could not be counted: any there is was left out. ';
+const WITHOUT_THE_FILTER_KEY = 'runNotes.forge.leftOut.withoutTheFilter';
+const WITHOUT_THE_FILTER = 'A clone without that filter reads [it|them].';
+const UNDER_THE_CLONED = ' under the records cloned';
 /** `delete what the run created`, as the runs before 1.96.0 said it in other words. */
 const FROM_THE_COMMAND_LINE = 'From the command line, {{_}} with --remove, then run it again.';
 const RETAKES_IT = 'The run that takes this one up, or a retry, ';
@@ -265,6 +282,10 @@ export const FORGE_LISTS: WordingLists = {
 const HELD_SENTENCES: readonly Wording[] = [
   wording('runNotes.forge.notWritten', `Not written: ${MAY_NOT_BE_EMPTY}{{why:held}}.`),
   wording('runNotes.forge.notWrittenNames', `Not written: ${NAMES_A_RECORD}`),
+  wording(
+    'runNotes.forge.copiesNoUser',
+    `Not written: ${MAY_NOT_BE_EMPTY}names a user: the run copies none.`,
+  ),
   wording(
     'runNotes.forge.noSuchUser',
     `Not written: ${MAY_NOT_BE_EMPTY}names a user the target has nobody for.`,
@@ -565,7 +586,63 @@ const OBJECT_SENTENCES: readonly Wording[] = [
     'runNotes.forge.leftOut.usersKept',
     'One that names a user comes when the clone keeps the same owners (--owners same).',
   ),
+  wording(
+    'runNotes.forge.leftOut.mayBeTheFilter',
+    'The filter on {{object}} may be what keeps [that record|those records] out.',
+  ),
+  ...(
+    [
+      {
+        atLeast: 'runNotes.forge.leftOut.atLeastByFilterUnder',
+        counted: 'runNotes.forge.leftOut.byFilterUnder',
+        uncounted: 'runNotes.forge.leftOut.uncountedByFilterUnder',
+        among: UNDER_THE_CLONED,
+      },
+      {
+        atLeast: 'runNotes.forge.leftOut.atLeastByFilter',
+        counted: 'runNotes.forge.leftOut.byFilter',
+        uncounted: 'runNotes.forge.leftOut.uncountedByFilter',
+        among: '',
+      },
+    ] as const
+  ).flatMap(({ atLeast, counted, uncounted, among }) => [
+    wording(
+      [atLeast, WITHOUT_THE_FILTER_KEY],
+      `At least ${BY_FILTER_START}${among}${BY_FILTER_END}${WITHOUT_THE_FILTER}`,
+    ),
+    wording(
+      [counted, WITHOUT_THE_FILTER_KEY],
+      `${BY_FILTER_START}${among}${BY_FILTER_END}${WITHOUT_THE_FILTER}`,
+    ),
+    wording(
+      [uncounted, WITHOUT_THE_FILTER_KEY],
+      `The {{object}} records${among}${UNCOUNTED_BY_FILTER_END}${WITHOUT_THE_FILTER}`,
+    ),
+  ]),
   // What brings them is told with them: by itself, it would be taken for the object's name.
+  // The longer first: the others would hold the end of these in a name said again.
+  wording(
+    ['runNotes.forge.pastTheGraph.pastDraftAlone', 'runNotes.forge.pastTheGraph.deeperUncapped'],
+    `${PAST_THE_GRAPH_BUT_DRAFTS}${DEEPER_UNCAPPED}`,
+  ),
+  wording(
+    ['runNotes.forge.pastTheGraph.pastDraftAlone', 'runNotes.forge.pastTheGraph.deeper'],
+    `${PAST_THE_GRAPH_BUT_DRAFTS}${DEEPER}`,
+  ),
+  wording(
+    ['runNotes.forge.pastTheGraph.atLeastNotUnder', 'runNotes.forge.pastTheGraph.startFromThem'],
+    `At least ${NOT_UNDER}`,
+  ),
+  wording(
+    ['runNotes.forge.pastTheGraph.notUnder', 'runNotes.forge.pastTheGraph.startFromThem'],
+    NOT_UNDER,
+  ),
+  wording(
+    ['runNotes.forge.pastTheGraph.uncountedNotUnder', 'runNotes.forge.pastTheGraph.startFromThem'],
+    `The {{object}} records of the {{parents:cloned}} records cloned ${NOT_COUNTED}the clone did ` +
+      'not read was left out, as it did not go down to {{_}} from each of them. A clone that ' +
+      'starts from those {{_}} records brings them.',
+  ),
   wording(
     ['runNotes.forge.pastTheGraph.atLeast', 'runNotes.forge.pastTheGraph.deeperUncapped'],
     `At least ${PAST_THE_GRAPH}${DEEPER_UNCAPPED}`,
@@ -743,6 +820,16 @@ const DRAFT_SENTENCES: readonly Wording[] = [
       `${FROM_THE_COMMAND_LINE} By hand, set it back to a draft first where the target takes ` +
       'no {{_}} on one past Draft.',
   ),
+  // One a retry was to set back to a draft for the rows under it.
+  wording(
+    'runNotes.forge.draft.setByOthers',
+    'Given another status since the run read it: left as it is.',
+  ),
+  wording(
+    'runNotes.forge.draft.stillUntold',
+    'The target did not say whether it still has this status ({{why}}): left as it is.',
+  ),
+  wording('runNotes.forge.draft.statusesUnread', 'its {{object}} statuses could not be read'),
   wording(
     'runNotes.forge.draft.shortToo',
     'Given their status without all of their {{child}} records too: what makes those named whole ' +
@@ -1039,6 +1126,12 @@ export const FORGE_WORDS_BEFORE_THE_ORGS: readonly Wording[] = [
   wording(
     'runNotes.forge.personContactsUnread',
     'Not looked up, so what points at them is left empty: {{why}}',
+  ),
+  // What a call of updates was refused, one of several set apart by a bar.
+  wording('runNotes.forge.updatesFailed', '{{count}} not updated: {{why}}'),
+  wording(
+    'runNotes.forge.heldUnread',
+    'The record the target holds under the same key could not be looked up: {{why}}',
   ),
   wording(
     'runNotes.forge.quoteLinesLeft',

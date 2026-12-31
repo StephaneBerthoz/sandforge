@@ -292,7 +292,7 @@ export class SyncEmailTasks {
     if (own.length === 0 || (!this.links.wroteEmails && this.earlier.size === 0)) return prepared;
     const { query } = linking;
     if (!query) {
-      said.notes.push(RUN_NOTES.emailTasksNotLookedUp('the run reads nothing of the target'));
+      said.notes.push(RUN_NOTES.emailTasksNotLookedUp('This run cannot read the target.'));
       return prepared;
     }
     let since: Date | undefined;

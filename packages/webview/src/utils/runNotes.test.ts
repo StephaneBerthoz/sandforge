@@ -91,6 +91,64 @@ describe('runNoteText', () => {
     );
   });
 
+  it('says each call of updates that failed, those the org answered for as it did', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      runNoteText(
+        i18n.t,
+        "Taken, and left as the platform copied them, without the fields of the source's lines: " +
+          '200 not updated: socket hang up | 0QL000000000001AAA: The org gave no answer for it. | ' +
+          '12 not sent: the run was cancelled first',
+      ),
+    ).toMatch(
+      new RegExp(
+        ' : 200 non mis à jour : socket hang up \\| ' +
+          "0QL000000000001AAA: L'org n'a rien répondu pour cet enregistrement. \\| " +
+          "12 non envoyés : l'exécution a été annulée avant$",
+        'u',
+      ),
+    );
+  });
+
+  it('says what a Bulk API job wrote and refused that no row was matched to, the ids past ten counted', async () => {
+    await i18n.changeLanguage('fr');
+    const ids = Array.from({ length: 10 }, (_, n) => `0010000000000${String(10 + n)}AAA`);
+    expect(
+      runNoteText(
+        i18n.t,
+        'No result returned by Bulk API job; the job wrote 12 record(s) no row was matched to: ' +
+          `${ids.join(', ')} and 2 more; it did not write 3 row(s) no row was matched to, the ` +
+          'first for: REQUIRED_FIELD_MISSING: no name',
+      ),
+    ).toBe(
+      "Le job Bulk API n'a renvoyé aucun résultat pour cet enregistrement. Le job a écrit 12 " +
+        "enregistrements qui n'ont pu être rapprochés d'aucune ligne envoyée : " +
+        `${ids.join(', ')} et 2 de plus. Lignes qu'il n'a pas écrites, impossibles à rapprocher ` +
+        'elles aussi : 3, la première pour cette raison : REQUIRED_FIELD_MISSING: no name',
+    );
+  });
+
+  it('says what a filter kept out of the clone, and the clone that reads it', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      runNoteText(
+        i18n.t,
+        '2 Case records under the records cloned were left out by the filter on Case. A clone ' +
+          'without that filter reads them.',
+      ),
+    ).toBe(
+      '2 enregistrements Case sous les enregistrements clonés ont été laissés de côté par le ' +
+        'filtre sur Case. Un clone sans ce filtre les copie.',
+    );
+  });
+
+  it('says that Salesforce gave no reason, whatever the writer called it', async () => {
+    await i18n.changeLanguage('fr');
+    for (const said of ['Unknown error', 'Bulk error', 'Refused without a reason']) {
+      expect(runNoteText(i18n.t, said)).toBe(fr.runNotes.answer.noReason);
+    }
+  });
+
   it('names the option of the page a sentence sends to, in the page’s language', async () => {
     await i18n.changeLanguage('fr');
     const said = runNoteText(
@@ -314,6 +372,12 @@ describe('runTitleText', () => {
     );
     expect(said('Contact batch 1/3: 200 records not written')).toBe(
       'Contact, lot 1/3 : 200 enregistrements non écrits',
+    );
+    expect(said('Contact batch 1/3, by REST: 2 records may have been written')).toBe(
+      'Contact, lot 1/3, par REST : 2 enregistrements peut-être écrits',
+    );
+    expect(said('Case: at least 2 left out by its filter')).toBe(
+      'Case : au moins 2 laissés de côté par son filtre',
     );
     expect(said('(node-level skip)')).toBe("(l'objet entier)");
     expect(said('CaseComment: at least 30 left out, past the graph')).toBe(

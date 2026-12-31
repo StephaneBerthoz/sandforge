@@ -438,7 +438,10 @@
       "notAloneSpent": "Not sent again on its own, which says the record the rule matched: the run had spent the {{max}} smaller calls it allows itself. To have it written as a new record, turn the target's duplicate rule off while the run writes.",
       "notAloneNone": "Not sent again on its own, which says the record the rule matched: what the org has left today allowed the run none. To have it written as a new record, turn the target's duplicate rule off while the run writes.",
       "notAloneFailed": "Not sent again on its own, which says the record the rule matched: the call before it failed for a reason that is no record's ({{why}}). To have it written as a new record, turn the target's duplicate rule off while the run writes.",
-      "aloneInVain": "Sent again on its own, which says the record the rule matched, it failed for another reason ({{why}}). To have it written as a new record, turn the target's duplicate rule off while the run writes."
+      "aloneInVain": "Sent again on its own, which says the record the rule matched, it failed for another reason ({{why}}). To have it written as a new record, turn the target's duplicate rule off while the run writes.",
+      "changedBeforeItsDelete": "Someone changed this record in the org after it was read, before its delete went: it was not deleted. Look at what changed, and delete it if it is to go.",
+      "changeNotSaid": "Not deleted: just before its delete, the org did not say whether someone had changed it since it was read. Run the same again. The org said: {{why}}",
+      "datedLater": "Not deleted: just before its delete, the org gave this record a later date than when it was read, and did not say which user deletes it: nothing tells whether someone changed it. Run the same again. The org said: {{why}}"
     },
     "runWriting": {
       "here": "a run of this window still writes, taking this one up where it stopped: try again once it has ended, or stop it on the Forge page.",
@@ -4084,8 +4087,13 @@
       "limitSmaller_other": "{{who}} hit {{hit}} on a call of {{from}}: the records were sent {{size}} at a time, {{count}} calls more.",
       "limitMore_one": "{{who}} hit {{hit}} on a call of {{from}}: {{count}} call more.",
       "limitMore_other": "{{who}} hit {{hit}} on a call of {{from}}: {{count}} calls more.",
-      "limitHit": "{{who}} hit {{hit}} on a call of {{from}}."
-    }
+      "limitHit": "{{who}} hit {{hit}} on a call of {{from}}.",
+      "targetNotRead": "this run cannot read the target",
+      "cannotRead": "This run cannot read the target.",
+      "notReadFirst": "they were not read before they were deleted",
+      "notCopiedFirst": "nothing this run deletes is kept first"
+    },
+    "deletionsFailed": "The deletion in the target of the {{object}} records the source deleted failed, some of them maybe deleted: {{why}}. The next run looks for those left."
   },
   "seedVerify": {
     "action": "Verify what this run wrote",
@@ -11433,7 +11441,8 @@
       "idsGone": "the file on this machine that kept the ids of this run's records is gone.",
       "window": "when the run wrote could not be read ({{why}}).",
       "failed": "the read failed ({{why}}).",
-      "notTold": "what the run made could not be told from the rest."
+      "notTold": "what the run made could not be told from the rest.",
+      "apiBudget": "the {{max}} requests of the count would have gone past the {{number}} the org has left today."
     },
     "refused": {
       "notKept": "Nothing this run wrote is kept on this machine: what the org did because of it cannot be told from the rest.",
@@ -11884,7 +11893,8 @@
       "keptInTarget": "the field left as the target org holds it",
       "notShown": "an address or a phone number, not shown here",
       "plannedTitle": "Picklist values this run will not write as read",
-      "plannedHint": "{{target}} does not list these values for these records. Each is replaced by the record type's default for the field — for a required field it sets no default for, by the default you chose, or the first value it allows — or left out."
+      "plannedHint": "{{target}} does not list these values for these records. Each is replaced by the record type's default for the field — for a required field it sets no default for, by the default you chose, or the first value it allows — or left out.",
+      "controllingUnknown": "not allowed with the value of its controlling field"
     },
     "deletedSince": {
       "whole": "The records this run created were deleted on {{date}}: what follows is what the run did, no longer what the org holds.",
@@ -11971,7 +11981,8 @@
       "personAccountRefused": "It is the contact of a person account this run could not write.",
       "namesPersonRefused": "Its {{field}} names the contact of a person account this run could not write.",
       "personContactUnread": "Which contact the target holds with its person account could not be read ({{why}}): sent, this one could stand beside it as a second contact.",
-      "namesPersonUnread": "Whether its {{field}} names the contact of a person account, and which the target holds, could not be read ({{why}})."
+      "namesPersonUnread": "Whether its {{field}} names the contact of a person account, and which the target holds, could not be read ({{why}}).",
+      "targetNotRead": "this run cannot read the target"
     },
     "noun": {
       "trackedChange": "tracked change",
@@ -11994,7 +12005,9 @@
       "inactiveInSource_other": "{{count}} {{object}} records use record type {{type}}, which is inactive in the source org: no record type of the target org is matched to it.",
       "orMapIt": "Or map it to an active one the running user has.",
       "mapIt": "Map it to one the running user has on {{object}}.",
-      "activateInBoth": "The run matches only the active record types of the two orgs, by API name: activate it on {{object}} in the source org, with one of that API name active in the target org."
+      "activateInBoth": "The run matches only the active record types of the two orgs, by API name: activate it on {{object}} in the source org, with one of that API name active in the target org.",
+      "noCounterpart": "Its record type has no counterpart in the target org: create it there with the same API name, or map it to another.",
+      "closedToTheUser": "The user the run writes as cannot use record type {{type}} in the target org: give that user access to it."
     },
     "key": {
       "empty": "{{field}} is empty as the run writes it, so no {{object}} record of the target can be found by its key ({{fields}}). Not written.",
@@ -12086,7 +12099,10 @@
       "caseNotLinkedWhy": "Not linked: {{why}}",
       "fileContactPointsUnread": "Which fields of {{object}} hold an email address or a phone number could not be read ({{why}}), and the import writes those unreachable. Nothing was written. Execute the import again, or tick {{keepOption}} to write them as the file holds them.",
       "notReformedAgain_one": "{{count}} record refused on {{fields}} could not be written again with those fields in another form, or without them: {{why}}",
-      "notReformedAgain_other": "{{count}} records refused on {{fields}} could not be written again with those fields in another form, or without them: {{why}}"
+      "notReformedAgain_other": "{{count}} records refused on {{fields}} could not be written again with those fields in another form, or without them: {{why}}",
+      "theirOwnValues_one": "{{count}} of them kept the value it held in {{fields}}: someone has changed it since the platform wrote it for this run.",
+      "theirOwnValues_other": "{{count}} of them kept the values they held in {{fields}}: someone has changed them since the platform wrote them for this run.",
+      "articleNoId": "Left a draft: “{{text}}” is not a record id."
     },
     "lock": {
       "sentAgain_one": "{{object}}: {{count}} record refused because the target could not lock a record their write needed, sent again up to {{max}} times, waiting longer each time: {{told}}.",
@@ -12104,7 +12120,8 @@
       "records_one": "{{count}} record written again without the fields the target refused it on.",
       "records_other": "{{count}} records written again without the fields the target refused them on.",
       "without": "{{field}}, left out of {{number}}: {{by}} — {{why}}",
-      "with": "{{field}}, set to \"{{value}}\" on {{number}}: {{by}} — {{why}}"
+      "with": "{{field}}, set to \"{{value}}\" on {{number}}: {{by}} — {{why}}",
+      "withAnother": "{{field}}, sent in another form that reaches no one on {{number}}: {{by}} — {{why}}"
     },
     "forge": {
       "notWritten": "Not written: {{field}} may not be left empty, and {{why}}.",
@@ -12247,7 +12264,10 @@
         "pastDraftUnread": "The target did not say whether these records are past Draft ({{why}}): a {{child}} under one that is will be refused. Retry once it answers.",
         "short": "Given this status without {{number}} of the {{child}} records it has in the source, which did not go in: it is not whole.",
         "shortWaysOut": "Settle why first. In VS Code, Retry failed then sets it back to a draft, writes them and gives it this status again. From the command line, delete what the run created with --remove, then run it again. By hand, set it back to a draft first where the target takes no {{child}} on one past Draft.",
-        "shortToo": "Given their status without all of their {{child}} records too: what makes those named whole does the same for these."
+        "shortToo": "Given their status without all of their {{child}} records too: what makes those named whole does the same for these.",
+        "setByOthers": "Someone gave it another status since the run read it: left as it is.",
+        "stillUntold": "The target did not say whether it still has this status ({{why}}): left as it is.",
+        "statusesUnread": "the statuses of its {{object}} records could not be read"
       },
       "call": {
         "cancelled": "The run was cancelled: nothing after this was sent.",
@@ -12289,7 +12309,19 @@
         "atLeastUnderItself_one": "At least {{count}} {{object}} record under those cloned was left out: it names one of them in {{field}}, and a clone does not go down a lookup of an object at itself.",
         "atLeastUnderItself_other": "At least {{count}} {{object}} records under those cloned were left out: each names one of them in {{field}}, and a clone does not go down a lookup of an object at itself.",
         "chooseThem": "A query that chooses them as well brings them, each under its parent.",
-        "startFromThem": "A clone that starts from them brings them."
+        "startFromThem": "A clone that starts from them brings them.",
+        "mayBeTheFilter": "The filter on {{object}} may be what keeps it out.",
+        "byFilter_one": "{{count}} {{object}} record was left out by the filter on {{object}}.",
+        "byFilter_other": "{{count}} {{object}} records were left out by the filter on {{object}}.",
+        "byFilterUnder_one": "{{count}} {{object}} record under the records cloned was left out by the filter on {{object}}.",
+        "byFilterUnder_other": "{{count}} {{object}} records under the records cloned were left out by the filter on {{object}}.",
+        "atLeastByFilter_one": "At least {{count}} {{object}} record was left out by the filter on {{object}}.",
+        "atLeastByFilter_other": "At least {{count}} {{object}} records were left out by the filter on {{object}}.",
+        "atLeastByFilterUnder_one": "At least {{count}} {{object}} record under the records cloned was left out by the filter on {{object}}.",
+        "atLeastByFilterUnder_other": "At least {{count}} {{object}} records under the records cloned were left out by the filter on {{object}}.",
+        "uncountedByFilter": "The {{object}} records that the filter on {{object}} leaves out could not be counted: any there is was left out.",
+        "uncountedByFilterUnder": "The {{object}} records under the records cloned that the filter on {{object}} leaves out could not be counted: any there is was left out.",
+        "withoutTheFilter": "A clone without that filter copies them."
       },
       "archived": {
         "copied": "Archived in the source org: {{number}} of the {{limit}} {{object}} records read, copied with the others.",
@@ -12387,7 +12419,15 @@
         "deeper": "A clone of depth {{number}} brings them.",
         "deeperUncapped": "A clone of depth {{number}}, with a higher cap on its objects, brings them.",
         "objectAnd": "{{apiName}} and {{others}}",
-        "object": "{{apiName}}"
+        "object": "{{apiName}}",
+        "pastDraftAlone_one": "{{count}} {{object}} record of the {{parents}} records cloned was left out: the graph of this clone stops before {{object}}, and it added only those of the {{parents}} records past Draft, which need them to get their status back.",
+        "pastDraftAlone_other": "{{count}} {{object}} records of the {{parents}} records cloned were left out: the graph of this clone stops before {{object}}, and it added only those of the {{parents}} records past Draft, which need them to get their status back.",
+        "notUnder_one": "{{count}} {{object}} record of the {{parents}} records cloned was left out: the clone did not go down to {{object}} from the {{parents}} record it goes with.",
+        "notUnder_other": "{{count}} {{object}} records of the {{parents}} records cloned were left out: the clone did not go down to {{object}} from the {{parents}} records they go with.",
+        "atLeastNotUnder_one": "At least {{count}} {{object}} record of the {{parents}} records cloned was left out: the clone did not go down to {{object}} from the {{parents}} record it goes with.",
+        "atLeastNotUnder_other": "At least {{count}} {{object}} records of the {{parents}} records cloned were left out: the clone did not go down to {{object}} from the {{parents}} records they go with.",
+        "uncountedNotUnder": "The {{object}} records of the {{parents}} records cloned could not be counted: any the clone did not read was left out, as it did not go down to {{object}} from each of them.",
+        "startFromThem": "A clone that starts from those {{parents}} records brings them."
       },
       "emailTasks": {
         "given_one": "{{count}} written by the platform in place of one it deleted, and given what that one held.",
@@ -12402,7 +12442,11 @@
         "twice_other": "{{count}} stand beside those the run retried wrote, for you to delete ({{ids}}): {{why}}",
         "unread": "Not all looked up: some may stand beside those the run retried wrote. {{why}}"
       },
-      "peopleNotInThePlan": "The Name of {{object}} is replaced as a person's name, which the plan did not say: the object has a first or last name, a birthdate or a personal email or phone, so its records are treated as people. A number typed there is replaced too."
+      "peopleNotInThePlan": "The Name of {{object}} is replaced as a person's name, which the plan did not say: the object has a first or last name, a birthdate or a personal email or phone, so its records are treated as people. A number typed there is replaced too.",
+      "copiesNoUser": "Not written: {{field}} may not be left empty and names a user, and the run copies no user.",
+      "updatesFailed_one": "{{count}} not updated: {{why}}",
+      "updatesFailed_other": "{{count}} not updated: {{why}}",
+      "heldUnread": "The record the target holds under the same key could not be looked up: {{why}}"
     },
     "title": {
       "wholeObject": "(the whole object)",
@@ -12443,7 +12487,9 @@
         "inCall_one": "{{apiName}}, batch {{at}}/{{of}}: {{count}} record not written",
         "inCall_other": "{{apiName}}, batch {{at}}/{{of}}: {{count}} records not written",
         "sentAgain_one": "{{apiName}}, sent again: {{count}} record not written",
-        "sentAgain_other": "{{apiName}}, sent again: {{count}} records not written"
+        "sentAgain_other": "{{apiName}}, sent again: {{count}} records not written",
+        "byRest_one": "{{apiName}}, batch {{at}}/{{of}}, by REST: {{count}} record not written",
+        "byRest_other": "{{apiName}}, batch {{at}}/{{of}}, by REST: {{count}} records not written"
       },
       "mayBeWritten": {
         "inJob_one": "{{apiName}}, batch {{at}}/{{of}} (Bulk API job): {{count}} record may have been written",
@@ -12451,7 +12497,9 @@
         "inCall_one": "{{apiName}}, batch {{at}}/{{of}}: {{count}} record may have been written",
         "inCall_other": "{{apiName}}, batch {{at}}/{{of}}: {{count}} records may have been written",
         "sentAgain_one": "{{apiName}}, sent again: {{count}} record may have been written",
-        "sentAgain_other": "{{apiName}}, sent again: {{count}} records may have been written"
+        "sentAgain_other": "{{apiName}}, sent again: {{count}} records may have been written",
+        "byRest_one": "{{apiName}}, batch {{at}}/{{of}}, by REST: {{count}} record may have been written",
+        "byRest_other": "{{apiName}}, batch {{at}}/{{of}}, by REST: {{count}} records may have been written"
       },
       "callFailed": "{{apiName}}: a call failed",
       "jobNoId": "Bulk API job (the org gave no id)",
@@ -12527,7 +12575,22 @@
         "counted_other": "{{apiName}}: {{count}} left out, past the graph",
         "notCounted": "{{apiName}}: left out, past the graph, not counted"
       },
-      "peopleNotInThePlan": "{{apiName}}: its Name, as a person's"
+      "peopleNotInThePlan": "{{apiName}}: its Name, as a person's",
+      "filesLatest": "(latest versions of the files)",
+      "notUnder": {
+        "atLeast_one": "{{apiName}}: at least {{count}} left out, not read under {{parents}}",
+        "atLeast_other": "{{apiName}}: at least {{count}} left out, not read under {{parents}}",
+        "counted_one": "{{apiName}}: {{count}} left out, not read under {{parents}}",
+        "counted_other": "{{apiName}}: {{count}} left out, not read under {{parents}}",
+        "notCounted": "{{apiName}}: left out, not read under {{parents}}, not counted"
+      },
+      "byFilter": {
+        "atLeast_one": "{{apiName}}: at least {{count}} left out by its filter",
+        "atLeast_other": "{{apiName}}: at least {{count}} left out by its filter",
+        "counted_one": "{{apiName}}: {{count}} left out by its filter",
+        "counted_other": "{{apiName}}: {{count}} left out by its filter",
+        "notCounted": "{{apiName}}: left out by its filter, not counted"
+      }
     },
     "template": {
       "placeOfEntry": "{{apiName}} (entry {{number}}).{{field}}:",
@@ -12558,7 +12621,10 @@
         "oneAnother": "Circular dependency detected: {{waits}}. None can be written first: take one of these lookups out of the template.",
         "oneEntry": "Circular dependency detected: {{waits}}. A run writes all the records of an object together, whichever entry they are of: write entry {{number}} of {{apiName}} in another run, with a relation on {{lookup}} to {{parent}} records already in the org.",
         "entries": "Circular dependency detected: {{waits}}. A run writes all the records of an object together, whichever entry they are of: write entries {{entries}} of {{apiName}} in another run, with a relation on {{lookup}} to {{parent}} records already in the org."
-      }
+      },
+      "nameless": "The template has no name: give it one.",
+      "objectNameless": "an entry of the template names no object: give its API name.",
+      "fieldNameless": "a rule names no field: give its API name."
     },
     "parents": {
       "nothingWritten": "Nothing was written.",
@@ -12600,13 +12666,31 @@
       "cannotUpdate": "This run cannot update the target.",
       "setAtCreation": "the platform created the relation, and no update sets a field of its creation.",
       "idsUntold": "The opportunities' insert did not say which record each id it answered is.",
-      "notLookedUp": "The relations the target holds of these contacts with their own accounts were not looked up, so the source's were written as read, and the target refuses a second one: {{why}}"
+      "notLookedUp": "The relations the target holds of these contacts with their own accounts were not looked up, so the source's were written as read, and the target refuses a second one: {{why}}",
+      "notSentCancelled_one": "{{count}} not sent: the run was cancelled first",
+      "notSentCancelled_other": "{{count}} not sent: the run was cancelled first",
+      "notSent_one": "{{count}} not sent: this run sends no update",
+      "notSent_other": "{{count}} not sent: this run sends no update"
     },
     "answer": {
       "none": "The org gave no answer for it.",
       "noneOfTheJob": "The Bulk API job returned no result for this record.",
       "notProcessed": "The Bulk API job did not process this record.",
-      "updateUnread": "The answer of the org to an update could not be read."
+      "updateUnread": "The answer of the org to an update could not be read.",
+      "noReason": "Salesforce refused it and gave no reason.",
+      "wrongShape": "The answer of Salesforce for this record could not be read: it counts as not written. Look for it in the target before you run this again.",
+      "noNewId": "Salesforce gave no id for the parent record written before these.",
+      "changedEachTime": "The org's own automation changed it again each time it was about to be written, so it was not ({{text}}: {{refusal}}).",
+      "noneOfTheJobWhy": "The Bulk API job returned no result for this record ({{why}}).",
+      "notProcessedWhy": "The Bulk API job did not process this record ({{why}}).",
+      "jobWrote_one": "The job wrote {{count}} record that could not be matched to a row sent: {{recordIds}}.",
+      "jobWrote_other": "The job wrote {{count}} records that could not be matched to a row sent: {{recordIds}}.",
+      "jobWroteMore_one": "The job wrote {{count}} record that could not be matched to a row sent: {{recordIds}} and {{back}} more.",
+      "jobWroteMore_other": "The job wrote {{count}} records that could not be matched to a row sent: {{recordIds}} and {{back}} more.",
+      "jobRefused": "Rows it did not write, which could not be matched either: {{number}}, the first for this reason: {{refusal}}",
+      "jobDidNotWrite": "The Bulk API job did not write this record.",
+      "jobKeptOut": "Kept out of the Bulk API job: another record carries the same values, and the job's results could not tell them apart.",
+      "jobMayHaveWritten": "The Bulk API job may have written this record without saying so: it is not sent again."
     },
     "describe": {
       "sourceNoField": "The source org's describe of {{object}} names no field, so what its records hold cannot be told and none of them is read. Give the user it is read as Read access to its fields, or leave it out.",
@@ -16490,7 +16574,9 @@
       "unread_one": "{{formatted}} kept, as what hangs from it could not be read",
       "unread_other": "{{formatted}} kept, as what hangs from them could not be read",
       "refused_one": "{{formatted}} still refused",
-      "refused_other": "{{formatted}} still refused"
+      "refused_other": "{{formatted}} still refused",
+      "changed_one": "{{formatted}} kept, changed by someone since it was first sent",
+      "changed_other": "{{formatted}} kept, changed by someone since they were first sent"
     },
     "valueNotTaken": "{{fields}}: the value from before is no longer taken ({{why}}) — left as the run wrote it",
     "valueNotTakenRewind": "{{fields}}: the checkpoint's value is no longer taken ({{why}}) — left as it is",
@@ -16576,7 +16662,9 @@
       "shareType": "Its sharing type stays as it is: Salesforce doesn't change the sharing type of a file's link to an account (“The sharing type cannot be updated because updates are not currently supported for the linked Entity type”).",
       "notReached": "Not reached: the rewind was stopped."
     },
-    "setsEmptyUnread": "Which of them the deletes left empty could not be read ({{why}}): delete the empty ones in the org, from the Duplicate Record Sets tab."
+    "setsEmptyUnread": "Which of them the deletes left empty could not be read ({{why}}): delete the empty ones in the org, from the Duplicate Record Sets tab.",
+    "draftsNamed": "{{object}}: {{why}} Set to Draft, with the status each had: {{records}}.",
+    "draftNamed": "{{object}} {{record}}: {{why}}"
   },
   "actNotes": {
     "title": "Also noted",

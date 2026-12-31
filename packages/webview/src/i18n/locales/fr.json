@@ -438,7 +438,10 @@
       "notAloneSpent": "Pas renvoyé seul, ce qui aurait dit quel enregistrement la règle a trouvé : l'exécution avait épuisé les {{max}} appels plus petits qu'elle s'autorise. Pour qu'il soit écrit comme un nouvel enregistrement, désactivez la règle de duplication de la cible pendant que l'exécution écrit.",
       "notAloneNone": "Pas renvoyé seul, ce qui aurait dit quel enregistrement la règle a trouvé : ce qu'il reste d'appels à l'org aujourd'hui n'en laissait aucun à l'exécution. Pour qu'il soit écrit comme un nouvel enregistrement, désactivez la règle de duplication de la cible pendant que l'exécution écrit.",
       "notAloneFailed": "Pas renvoyé seul, ce qui aurait dit quel enregistrement la règle a trouvé : l'appel d'avant a échoué pour une raison qui n'est celle d'aucun enregistrement ({{why}}). Pour qu'il soit écrit comme un nouvel enregistrement, désactivez la règle de duplication de la cible pendant que l'exécution écrit.",
-      "aloneInVain": "Renvoyé seul, pour savoir quel enregistrement la règle a trouvé, il a échoué pour une autre raison ({{why}}). Pour qu'il soit écrit comme un nouvel enregistrement, désactivez la règle de duplication de la cible pendant que l'exécution écrit."
+      "aloneInVain": "Renvoyé seul, pour savoir quel enregistrement la règle a trouvé, il a échoué pour une autre raison ({{why}}). Pour qu'il soit écrit comme un nouvel enregistrement, désactivez la règle de duplication de la cible pendant que l'exécution écrit.",
+      "changedBeforeItsDelete": "Quelqu'un a modifié cet enregistrement dans l'org après sa lecture, avant l'envoi de sa suppression : il n'a pas été supprimé. Regardez ce qui a changé, et supprimez-le s'il doit partir.",
+      "changeNotSaid": "Pas supprimé : juste avant sa suppression, l'org n'a pas dit si quelqu'un l'avait modifié depuis sa lecture. Relancez la même chose. L'org a répondu : {{why}}",
+      "datedLater": "Pas supprimé : juste avant sa suppression, l'org a donné à cet enregistrement une date plus récente qu'à sa lecture, sans dire quel utilisateur le supprime : rien ne dit si quelqu'un l'a modifié. Relancez la même chose. L'org a répondu : {{why}}"
     },
     "runWriting": {
       "here": "une exécution de cette fenêtre écrit encore, qui reprend celle-ci là où elle s'était arrêtée : réessayez une fois qu'elle sera terminée, ou arrêtez-la dans la page Forge.",
@@ -4084,8 +4087,13 @@
       "limitSmaller_other": "{{who}} a dépassé {{hit}} sur un appel de {{from}} : les enregistrements ont été envoyés par {{size}} à la fois, {{count}} appels de plus.",
       "limitMore_one": "{{who}} a dépassé {{hit}} sur un appel de {{from}} : {{count}} appel de plus.",
       "limitMore_other": "{{who}} a dépassé {{hit}} sur un appel de {{from}} : {{count}} appels de plus.",
-      "limitHit": "{{who}} a dépassé {{hit}} sur un appel de {{from}}."
-    }
+      "limitHit": "{{who}} a dépassé {{hit}} sur un appel de {{from}}.",
+      "targetNotRead": "cette exécution ne peut pas lire la cible",
+      "cannotRead": "Cette exécution ne peut pas lire la cible.",
+      "notReadFirst": "elles n'ont pas été lues avant leur suppression",
+      "notCopiedFirst": "cette exécution ne garde rien de ce qu'elle supprime"
+    },
+    "deletionsFailed": "La suppression dans la cible des enregistrements {{object}} supprimés dans la source a échoué, certains étant peut-être supprimés : {{why}}. L'exécution suivante cherche ceux qui restent."
   },
   "seedVerify": {
     "action": "Vérifier ce que cette exécution a écrit",
@@ -11433,7 +11441,8 @@
       "idsGone": "le fichier de cette machine qui gardait les Id des enregistrements de cette exécution n'existe plus.",
       "window": "le moment où l'exécution a écrit n'a pas pu être lu ({{why}}).",
       "failed": "la lecture a échoué ({{why}}).",
-      "notTold": "ce que l'exécution a créé n'a pas pu être distingué du reste."
+      "notTold": "ce que l'exécution a créé n'a pas pu être distingué du reste.",
+      "apiBudget": "les {{max}} requêtes du comptage auraient dépassé les {{number}} qu'il reste à l'org aujourd'hui."
     },
     "refused": {
       "notKept": "Rien de ce que cette exécution a écrit n'est gardé sur cette machine : ce que l'org a fait en réponse ne peut pas être distingué du reste.",
@@ -11884,7 +11893,8 @@
       "keptInTarget": "le champ reste tel que l'org cible le contient",
       "notShown": "une adresse ou un numéro de téléphone, non affiché ici",
       "plannedTitle": "Valeurs de liste de sélection que cette exécution n'écrira pas telles que lues",
-      "plannedHint": "{{target}} ne liste pas ces valeurs pour ces enregistrements. Chacune est remplacée par la valeur par défaut du type d'enregistrement pour le champ — pour un champ obligatoire sans valeur par défaut, par celle que vous avez choisie, ou par la première valeur qu'autorise le type d'enregistrement — ou laissée de côté."
+      "plannedHint": "{{target}} ne liste pas ces valeurs pour ces enregistrements. Chacune est remplacée par la valeur par défaut du type d'enregistrement pour le champ — pour un champ obligatoire sans valeur par défaut, par celle que vous avez choisie, ou par la première valeur qu'autorise le type d'enregistrement — ou laissée de côté.",
+      "controllingUnknown": "non autorisée avec la valeur de son champ de contrôle"
     },
     "deletedSince": {
       "whole": "Ce que cette exécution avait créé a été supprimé le {{date}} : ce qui suit est ce que l'exécution a fait, et non plus ce que l'org contient.",
@@ -11971,7 +11981,8 @@
       "personAccountRefused": "C'est le contact d'un compte personnel que cette exécution n'a pas pu écrire.",
       "namesPersonRefused": "Son {{field}} nomme le contact d'un compte personnel que cette exécution n'a pas pu écrire.",
       "personContactUnread": "Le contact que la cible détient avec son compte personnel n'a pas pu être lu ({{why}}) : envoyé, celui-ci pourrait s'y ajouter comme un second contact.",
-      "namesPersonUnread": "On n'a pas pu lire si son {{field}} nomme le contact d'un compte personnel, ni lequel la cible détient ({{why}})."
+      "namesPersonUnread": "On n'a pas pu lire si son {{field}} nomme le contact d'un compte personnel, ni lequel la cible détient ({{why}}).",
+      "targetNotRead": "cette exécution ne peut pas lire la cible"
     },
     "noun": {
       "trackedChange": "changement suivi",
@@ -11994,7 +12005,9 @@
       "inactiveInSource_other": "{{count}} enregistrements {{object}} utilisent le type d'enregistrement {{type}}, inactif dans l'org source : aucun type de l'org cible ne lui correspond.",
       "orMapIt": "Ou faites-le correspondre à un type actif que cet utilisateur a.",
       "mapIt": "Faites-le correspondre à un type que cet utilisateur a sur {{object}}.",
-      "activateInBoth": "L'exécution ne rapproche que les types actifs des deux orgs, par nom d'API : activez-le sur {{object}} dans l'org source, avec un type actif de ce nom d'API dans l'org cible."
+      "activateInBoth": "L'exécution ne rapproche que les types actifs des deux orgs, par nom d'API : activez-le sur {{object}} dans l'org source, avec un type actif de ce nom d'API dans l'org cible.",
+      "noCounterpart": "Son type d'enregistrement n'a pas d'équivalent dans l'org cible : créez-le avec le même nom d'API, ou associez-le à un autre.",
+      "closedToTheUser": "L'utilisateur avec lequel l'exécution écrit ne peut pas utiliser le type d'enregistrement {{type}} dans l'org cible : donnez-lui-en l'accès."
     },
     "key": {
       "empty": "{{field}} est vide tel que l'exécution l'écrit : aucun enregistrement {{object}} de la cible ne peut être trouvé par sa clé ({{fields}}). Pas écrit.",
@@ -12086,7 +12099,10 @@
       "caseNotLinkedWhy": "Pas lié : {{why}}",
       "fileContactPointsUnread": "Les champs de {{object}} qui contiennent une adresse e-mail ou un numéro de téléphone n'ont pas pu être lus ({{why}}), et l'import écrit ceux-ci de façon qu'ils ne joignent personne. Rien n'a été écrit. Relancez l'import, ou cochez {{keepOption}} pour les écrire tels que le fichier les contient.",
       "notReformedAgain_one": "{{count}} enregistrement refusé sur {{fields}} n'a pas pu être écrit de nouveau avec ces champs sous une autre forme, ou sans eux : {{why}}",
-      "notReformedAgain_other": "{{count}} enregistrements refusés sur {{fields}} n'ont pas pu être écrits de nouveau avec ces champs sous une autre forme, ou sans eux : {{why}}"
+      "notReformedAgain_other": "{{count}} enregistrements refusés sur {{fields}} n'ont pas pu être écrits de nouveau avec ces champs sous une autre forme, ou sans eux : {{why}}",
+      "theirOwnValues_one": "{{count}} a gardé la valeur qu'il avait dans {{fields}} : quelqu'un l'a modifié depuis que la plateforme l'a écrit pour cette exécution.",
+      "theirOwnValues_other": "{{count}} ont gardé les valeurs qu'ils avaient dans {{fields}} : quelqu'un les a modifiés depuis que la plateforme les a écrits pour cette exécution.",
+      "articleNoId": "Laissé en brouillon : « {{text}} » n'est pas un Id d'enregistrement."
     },
     "lock": {
       "sentAgain_one": "{{object}} : {{count}} enregistrement refusé car la cible n'a pas pu verrouiller un enregistrement dont l'écriture avait besoin, renvoyé jusqu'à {{max}} fois, après une attente chaque fois plus longue : {{told}}.",
@@ -12104,7 +12120,8 @@
       "records_one": "{{count}} enregistrement écrit de nouveau sans les champs sur lesquels la cible l'a refusé.",
       "records_other": "{{count}} enregistrements écrits de nouveau sans les champs sur lesquels la cible les a refusés.",
       "without": "{{field}}, retiré de {{number}} : {{by}} — {{why}}",
-      "with": "{{field}}, mis à « {{value}} » sur {{number}} : {{by}} — {{why}}"
+      "with": "{{field}}, mis à « {{value}} » sur {{number}} : {{by}} — {{why}}",
+      "withAnother": "{{field}}, envoyé sous une autre forme qui ne joint personne sur {{number}} : {{by}} — {{why}}"
     },
     "forge": {
       "notWritten": "Pas écrit : {{field}} ne peut pas rester vide, et {{why}}.",
@@ -12247,7 +12264,10 @@
         "pastDraftUnread": "La cible n'a pas dit si ces enregistrements ont dépassé Brouillon ({{why}}) : un {{child}} sous l'un de ceux-là sera refusé. Relancez quand elle répondra.",
         "short": "A reçu ce statut sans {{number}} des enregistrements {{child}} qu'il a dans la source, qui ne sont pas entrés : il n'est pas complet.",
         "shortWaysOut": "Réglez d'abord la cause. Dans VS Code, « Relancer les échecs » le remet ensuite en brouillon, les écrit et lui redonne ce statut. En ligne de commande, supprimez ce que l'exécution a créé avec --remove, puis relancez-la. À la main, remettez-le d'abord en brouillon si la cible n'accepte aucun {{child}} au-delà de Brouillon.",
-        "shortToo": "Ont reçu leur statut sans tous leurs enregistrements {{child}} eux aussi : ce qui complète ceux qui sont nommés vaut aussi pour eux."
+        "shortToo": "Ont reçu leur statut sans tous leurs enregistrements {{child}} eux aussi : ce qui complète ceux qui sont nommés vaut aussi pour eux.",
+        "setByOthers": "Quelqu'un lui a donné un autre statut depuis que l'exécution l'a lu : laissé tel quel.",
+        "stillUntold": "La cible n'a pas dit s'il a encore ce statut ({{why}}) : laissé tel quel.",
+        "statusesUnread": "les statuts de ses enregistrements {{object}} n'ont pas pu être lus"
       },
       "call": {
         "cancelled": "L'exécution a été annulée : rien n'a été envoyé ensuite.",
@@ -12289,7 +12309,19 @@
         "atLeastUnderItself_one": "Au moins {{count}} enregistrement {{object}} sous ceux clonés a été laissé de côté : il nomme l'un d'eux dans {{field}}, et un clone ne descend pas une relation de recherche d'un objet vers lui-même.",
         "atLeastUnderItself_other": "Au moins {{count}} enregistrements {{object}} sous ceux clonés ont été laissés de côté : chacun nomme l'un d'eux dans {{field}}, et un clone ne descend pas une relation de recherche d'un objet vers lui-même.",
         "chooseThem": "Une requête qui les choisit aussi les apporte, chacun sous son parent.",
-        "startFromThem": "Un clone qui part d'eux les apporte."
+        "startFromThem": "Un clone qui part d'eux les apporte.",
+        "mayBeTheFilter": "C'est peut-être le filtre sur {{object}} qui le laisse hors du clone.",
+        "byFilter_one": "{{count}} enregistrement {{object}} a été laissé de côté par le filtre sur {{object}}.",
+        "byFilter_other": "{{count}} enregistrements {{object}} ont été laissés de côté par le filtre sur {{object}}.",
+        "byFilterUnder_one": "{{count}} enregistrement {{object}} sous les enregistrements clonés a été laissé de côté par le filtre sur {{object}}.",
+        "byFilterUnder_other": "{{count}} enregistrements {{object}} sous les enregistrements clonés ont été laissés de côté par le filtre sur {{object}}.",
+        "atLeastByFilter_one": "Au moins {{count}} enregistrement {{object}} a été laissé de côté par le filtre sur {{object}}.",
+        "atLeastByFilter_other": "Au moins {{count}} enregistrements {{object}} ont été laissés de côté par le filtre sur {{object}}.",
+        "atLeastByFilterUnder_one": "Au moins {{count}} enregistrement {{object}} sous les enregistrements clonés a été laissé de côté par le filtre sur {{object}}.",
+        "atLeastByFilterUnder_other": "Au moins {{count}} enregistrements {{object}} sous les enregistrements clonés ont été laissés de côté par le filtre sur {{object}}.",
+        "uncountedByFilter": "Les enregistrements {{object}} que le filtre sur {{object}} laisse de côté n'ont pas pu être comptés : s'il y en a, ils ne sont pas dans le clone.",
+        "uncountedByFilterUnder": "Les enregistrements {{object}} placés sous les enregistrements clonés et que le filtre sur {{object}} laisse de côté n'ont pas pu être comptés : s'il y en a, ils ne sont pas dans le clone.",
+        "withoutTheFilter": "Un clone sans ce filtre les copie."
       },
       "archived": {
         "copied": "Archivés dans l'org source : {{number}} des {{limit}} enregistrements {{object}} lus, copiés avec les autres.",
@@ -12387,7 +12419,15 @@
         "deeper": "Un clone de profondeur {{number}} les apporte.",
         "deeperUncapped": "Un clone de profondeur {{number}}, avec un plafond d'objets plus haut, les apporte.",
         "objectAnd": "{{apiName}} et {{others}}",
-        "object": "{{apiName}}"
+        "object": "{{apiName}}",
+        "pastDraftAlone_one": "{{count}} enregistrement {{object}} des enregistrements {{parents}} clonés a été laissé de côté : le graphe de ce clone s'arrête avant {{object}}, et il n'a ajouté que ceux des enregistrements {{parents}} qui ne sont plus en brouillon, auxquels il en faut pour retrouver leur statut.",
+        "pastDraftAlone_other": "{{count}} enregistrements {{object}} des enregistrements {{parents}} clonés ont été laissés de côté : le graphe de ce clone s'arrête avant {{object}}, et il n'a ajouté que ceux des enregistrements {{parents}} qui ne sont plus en brouillon, auxquels il en faut pour retrouver leur statut.",
+        "notUnder_one": "{{count}} enregistrement {{object}} des enregistrements {{parents}} clonés a été laissé de côté : le clone n'est pas descendu jusqu'à {{object}} depuis l'enregistrement {{parents}} dont il dépend.",
+        "notUnder_other": "{{count}} enregistrements {{object}} des enregistrements {{parents}} clonés ont été laissés de côté : le clone n'est pas descendu jusqu'à {{object}} depuis les enregistrements {{parents}} dont ils dépendent.",
+        "atLeastNotUnder_one": "Au moins {{count}} enregistrement {{object}} des enregistrements {{parents}} clonés a été laissé de côté : le clone n'est pas descendu jusqu'à {{object}} depuis l'enregistrement {{parents}} dont il dépend.",
+        "atLeastNotUnder_other": "Au moins {{count}} enregistrements {{object}} des enregistrements {{parents}} clonés ont été laissés de côté : le clone n'est pas descendu jusqu'à {{object}} depuis les enregistrements {{parents}} dont ils dépendent.",
+        "uncountedNotUnder": "Les enregistrements {{object}} des enregistrements {{parents}} clonés n'ont pas pu être comptés : ceux que le clone n'a pas lus ont été laissés de côté, car il n'est pas descendu jusqu'à {{object}} depuis chacun d'eux.",
+        "startFromThem": "Un clone qui part de ces enregistrements {{parents}} les apporte."
       },
       "emailTasks": {
         "given_one": "{{count}} écrite par la plateforme à la place d'une tâche qu'elle a supprimée, et remplie avec ce que celle-ci contenait.",
@@ -12402,7 +12442,11 @@
         "twice_other": "{{count}} font double emploi avec celles que l'exécution relancée avait écrites ; à vous de les supprimer ({{ids}}) : {{why}}",
         "unread": "Toutes n'ont pas été cherchées : certaines peuvent faire double emploi avec celles que l'exécution relancée avait écrites. {{why}}"
       },
-      "peopleNotInThePlan": "Le Name de {{object}} est remplacé comme le nom d'une personne, ce que le plan ne disait pas : l'objet a un prénom, un nom de famille, une date de naissance, un e-mail ou un téléphone personnel ; ses enregistrements sont donc traités comme des personnes. Un numéro saisi dans ce champ est remplacé aussi."
+      "peopleNotInThePlan": "Le Name de {{object}} est remplacé comme le nom d'une personne, ce que le plan ne disait pas : l'objet a un prénom, un nom de famille, une date de naissance, un e-mail ou un téléphone personnel ; ses enregistrements sont donc traités comme des personnes. Un numéro saisi dans ce champ est remplacé aussi.",
+      "copiesNoUser": "Pas écrit : {{field}} ne peut pas rester vide et nomme un utilisateur, et l'exécution n'en copie aucun.",
+      "updatesFailed_one": "{{count}} non mis à jour : {{why}}",
+      "updatesFailed_other": "{{count}} non mis à jour : {{why}}",
+      "heldUnread": "L'enregistrement que la cible détient sous la même clé n'a pas pu être recherché : {{why}}"
     },
     "title": {
       "wholeObject": "(l'objet entier)",
@@ -12443,7 +12487,9 @@
         "inCall_one": "{{apiName}}, lot {{at}}/{{of}} : {{count}} enregistrement non écrit",
         "inCall_other": "{{apiName}}, lot {{at}}/{{of}} : {{count}} enregistrements non écrits",
         "sentAgain_one": "{{apiName}}, renvoyé : {{count}} enregistrement non écrit",
-        "sentAgain_other": "{{apiName}}, renvoyé : {{count}} enregistrements non écrits"
+        "sentAgain_other": "{{apiName}}, renvoyé : {{count}} enregistrements non écrits",
+        "byRest_one": "{{apiName}}, lot {{at}}/{{of}}, par REST : {{count}} enregistrement non écrit",
+        "byRest_other": "{{apiName}}, lot {{at}}/{{of}}, par REST : {{count}} enregistrements non écrits"
       },
       "mayBeWritten": {
         "inJob_one": "{{apiName}}, lot {{at}}/{{of}} (job Bulk API) : {{count}} enregistrement peut-être écrit",
@@ -12451,7 +12497,9 @@
         "inCall_one": "{{apiName}}, lot {{at}}/{{of}} : {{count}} enregistrement peut-être écrit",
         "inCall_other": "{{apiName}}, lot {{at}}/{{of}} : {{count}} enregistrements peut-être écrits",
         "sentAgain_one": "{{apiName}}, renvoyé : {{count}} enregistrement peut-être écrit",
-        "sentAgain_other": "{{apiName}}, renvoyé : {{count}} enregistrements peut-être écrits"
+        "sentAgain_other": "{{apiName}}, renvoyé : {{count}} enregistrements peut-être écrits",
+        "byRest_one": "{{apiName}}, lot {{at}}/{{of}}, par REST : {{count}} enregistrement peut-être écrit",
+        "byRest_other": "{{apiName}}, lot {{at}}/{{of}}, par REST : {{count}} enregistrements peut-être écrits"
       },
       "callFailed": "{{apiName}} : un appel a échoué",
       "jobNoId": "Job Bulk API (l'org n'a pas donné d'Id)",
@@ -12527,7 +12575,22 @@
         "counted_other": "{{apiName}} : {{count}} laissés de côté, au-delà du graphe",
         "notCounted": "{{apiName}} : laissés de côté, au-delà du graphe, non comptés"
       },
-      "peopleNotInThePlan": "{{apiName}} : son Name, comme celui d'une personne"
+      "peopleNotInThePlan": "{{apiName}} : son Name, comme celui d'une personne",
+      "filesLatest": "(dernières versions des fichiers)",
+      "notUnder": {
+        "atLeast_one": "{{apiName}} : au moins {{count}} laissé de côté, non lu sous {{parents}}",
+        "atLeast_other": "{{apiName}} : au moins {{count}} laissés de côté, non lus sous {{parents}}",
+        "counted_one": "{{apiName}} : {{count}} laissé de côté, non lu sous {{parents}}",
+        "counted_other": "{{apiName}} : {{count}} laissés de côté, non lus sous {{parents}}",
+        "notCounted": "{{apiName}} : laissés de côté, non lus sous {{parents}}, non comptés"
+      },
+      "byFilter": {
+        "atLeast_one": "{{apiName}} : au moins {{count}} laissé de côté par son filtre",
+        "atLeast_other": "{{apiName}} : au moins {{count}} laissés de côté par son filtre",
+        "counted_one": "{{apiName}} : {{count}} laissé de côté par son filtre",
+        "counted_other": "{{apiName}} : {{count}} laissés de côté par son filtre",
+        "notCounted": "{{apiName}} : laissés de côté par son filtre, non comptés"
+      }
     },
     "template": {
       "placeOfEntry": "{{apiName}} (entrée {{number}}).{{field}} :",
@@ -12558,7 +12621,10 @@
         "oneAnother": "Des objets s'attendent l'un l'autre : {{waits}}. Aucun ne peut être écrit en premier : retirez du modèle l'un de ces champs de référence.",
         "oneEntry": "Des objets s'attendent l'un l'autre : {{waits}}. Une exécution écrit ensemble tous les enregistrements d'un objet, quelle que soit leur entrée : écrivez l'entrée {{number}} de {{apiName}} dans une autre exécution, avec une relation sur {{lookup}} vers des enregistrements {{parent}} déjà dans l'org.",
         "entries": "Des objets s'attendent l'un l'autre : {{waits}}. Une exécution écrit ensemble tous les enregistrements d'un objet, quelle que soit leur entrée : écrivez les entrées {{entries}} de {{apiName}} dans une autre exécution, avec une relation sur {{lookup}} vers des enregistrements {{parent}} déjà dans l'org."
-      }
+      },
+      "nameless": "Le modèle n'a pas de nom : donnez-lui-en un.",
+      "objectNameless": "une entrée du modèle ne nomme aucun objet : donnez son nom d'API.",
+      "fieldNameless": "une règle ne nomme aucun champ : donnez son nom d'API."
     },
     "parents": {
       "nothingWritten": "Rien n'a été écrit.",
@@ -12600,13 +12666,31 @@
       "cannotUpdate": "Cette exécution ne peut pas mettre à jour la cible.",
       "setAtCreation": "la plateforme a créé la relation, et aucune mise à jour ne remplit un champ réservé à sa création.",
       "idsUntold": "L'insertion des opportunités n'a pas dit à quel enregistrement correspond chaque Id renvoyé.",
-      "notLookedUp": "Les relations que la cible contient entre ces contacts et leurs propres comptes n'ont pas été cherchées : celles de la source ont été écrites telles que lues, et la cible en refuse une seconde : {{why}}"
+      "notLookedUp": "Les relations que la cible contient entre ces contacts et leurs propres comptes n'ont pas été cherchées : celles de la source ont été écrites telles que lues, et la cible en refuse une seconde : {{why}}",
+      "notSentCancelled_one": "{{count}} non envoyé : l'exécution a été annulée avant",
+      "notSentCancelled_other": "{{count}} non envoyés : l'exécution a été annulée avant",
+      "notSent_one": "{{count}} non envoyé : cette exécution n'envoie aucune mise à jour",
+      "notSent_other": "{{count}} non envoyés : cette exécution n'envoie aucune mise à jour"
     },
     "answer": {
       "none": "L'org n'a rien répondu pour cet enregistrement.",
       "noneOfTheJob": "Le job Bulk API n'a renvoyé aucun résultat pour cet enregistrement.",
       "notProcessed": "Le job Bulk API n'a pas traité cet enregistrement.",
-      "updateUnread": "La réponse de l'org à une mise à jour n'a pas pu être lue."
+      "updateUnread": "La réponse de l'org à une mise à jour n'a pas pu être lue.",
+      "noReason": "Salesforce l'a refusé sans dire pourquoi.",
+      "wrongShape": "La réponse de Salesforce pour cet enregistrement n'a pas pu être lue : il compte comme non écrit. Cherchez-le dans la cible avant de relancer.",
+      "noNewId": "Salesforce n'a donné aucun Id pour l'enregistrement parent écrit avant ceux-ci.",
+      "changedEachTime": "L'automatisation de l'org l'a modifié de nouveau chaque fois qu'il allait être écrit : il ne l'a pas été ({{text}} : {{refusal}}).",
+      "noneOfTheJobWhy": "Le job Bulk API n'a renvoyé aucun résultat pour cet enregistrement ({{why}}).",
+      "notProcessedWhy": "Le job Bulk API n'a pas traité cet enregistrement ({{why}}).",
+      "jobWrote_one": "Le job a écrit {{count}} enregistrement qui n'a pu être rapproché d'aucune ligne envoyée : {{recordIds}}.",
+      "jobWrote_other": "Le job a écrit {{count}} enregistrements qui n'ont pu être rapprochés d'aucune ligne envoyée : {{recordIds}}.",
+      "jobWroteMore_one": "Le job a écrit {{count}} enregistrement qui n'a pu être rapproché d'aucune ligne envoyée : {{recordIds}} et {{back}} de plus.",
+      "jobWroteMore_other": "Le job a écrit {{count}} enregistrements qui n'ont pu être rapprochés d'aucune ligne envoyée : {{recordIds}} et {{back}} de plus.",
+      "jobRefused": "Lignes qu'il n'a pas écrites, impossibles à rapprocher elles aussi : {{number}}, la première pour cette raison : {{refusal}}",
+      "jobDidNotWrite": "Le job Bulk API n'a pas écrit cet enregistrement.",
+      "jobKeptOut": "Gardé hors du job Bulk API : un autre enregistrement porte les mêmes valeurs, et les résultats du job n'auraient pas permis de les distinguer.",
+      "jobMayHaveWritten": "Le job Bulk API a peut-être écrit cet enregistrement sans le dire : il n'est pas renvoyé."
     },
     "describe": {
       "sourceNoField": "La description que l'org source donne de {{object}} ne nomme aucun champ ; on ne peut donc pas savoir ce que contiennent ses enregistrements, et aucun n'est lu. Donnez à l'utilisateur sous lequel la source est lue l'accès en lecture à ses champs, ou laissez l'objet de côté.",
@@ -16490,7 +16574,9 @@
       "unread_one": "{{formatted}} gardé, ce qui en dépend n'ayant pas pu être lu",
       "unread_other": "{{formatted}} gardés, ce qui en dépend n'ayant pas pu être lu",
       "refused_one": "{{formatted}} encore refusé",
-      "refused_other": "{{formatted}} encore refusés"
+      "refused_other": "{{formatted}} encore refusés",
+      "changed_one": "{{formatted}} gardé, modifié par quelqu'un depuis son premier envoi",
+      "changed_other": "{{formatted}} gardés, modifiés par quelqu'un depuis leur premier envoi"
     },
     "valueNotTaken": "{{fields}} : la valeur d'avant n'est plus acceptée ({{why}}) — laissé tel que l'exécution l'a écrit",
     "valueNotTakenRewind": "{{fields}} : la valeur du point de contrôle n'est plus acceptée ({{why}}) — laissé tel quel",
@@ -16576,7 +16662,9 @@
       "shareType": "Son type de partage reste tel quel : Salesforce ne change pas le type de partage du lien d'un fichier avec un compte (« The sharing type cannot be updated because updates are not currently supported for the linked Entity type »).",
       "notReached": "Pas atteint : le retour arrière a été arrêté."
     },
-    "setsEmptyUnread": "Ceux que les suppressions ont laissés vides n'ont pas pu être lus ({{why}}) : supprimez les vides dans l'org, depuis l'onglet des ensembles d'enregistrements en double (Duplicate Record Sets)."
+    "setsEmptyUnread": "Ceux que les suppressions ont laissés vides n'ont pas pu être lus ({{why}}) : supprimez les vides dans l'org, depuis l'onglet des ensembles d'enregistrements en double (Duplicate Record Sets).",
+    "draftsNamed": "{{object}} : {{why}} Passés à Draft, avec le statut que chacun avait : {{records}}.",
+    "draftNamed": "{{object}} {{record}} : {{why}}"
   },
   "actNotes": {
     "title": "À noter",

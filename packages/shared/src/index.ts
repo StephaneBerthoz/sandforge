@@ -609,7 +609,7 @@ export { RUN_REACTION_MOST } from './utils/run-reaction.js';
 export { mayKeepEarlierAnonymization } from './utils/sync-conflicts.js';
 export { syncCutShort } from './utils/sync-cut-short.js';
 export { type SyncNoteValue, type SyncNoteWords } from './utils/wordings.js';
-export { syncNoteKeys, syncNoteWords } from './utils/sync-notes.js';
+export { syncNoteKeys, syncNoteWordings, syncNoteWords } from './utils/sync-notes.js';
 export { stepPieces, stepWordings, stepWordKeys } from './utils/pipeline-step-words.js';
 export {
   runLineKeys,
@@ -621,6 +621,7 @@ export {
 } from './utils/run-operations.js';
 export {
   runReactionReasonKeys,
+  runReactionReasonWordings,
   runReactionReasonWords,
   type RunReactionReasonWords,
 } from './utils/run-reaction-reasons.js';
@@ -643,11 +644,16 @@ export {
   objectsOfRules,
   type NeverMasked,
 } from './utils/never-masked.js';
-export { emptyingReasonKeys, emptyingReasonWords } from './utils/emptying-reasons.js';
+export {
+  emptyingReasonKeys,
+  emptyingReasonWordings,
+  emptyingReasonWords,
+} from './utils/emptying-reasons.js';
 export { emptyingRefusalWordings, emptyingRefusalWords } from './utils/emptying-refusals.js';
 export { maskingUntoldWords } from './utils/masking-untold.js';
 export {
   removalReasonKeys,
+  removalReasonWordings,
   removalReasonWords,
   type RemovalReasonWords,
 } from './utils/removal-reasons.js';
@@ -666,7 +672,12 @@ export {
   type CheckpointRefusalWords,
 } from './utils/checkpoint-refusals.js';
 export { callsRunningKeys, RESTORE_HELD_KEYS, restoreHeldWords } from './utils/calls-running.js';
-export { rowNoteKeys, rowNoteWords, type RowNoteWords } from './utils/row-notes.js';
+export {
+  rowNoteKeys,
+  rowNoteWordings,
+  rowNoteWords,
+  type RowNoteWords,
+} from './utils/row-notes.js';
 export {
   namedAndMore,
   runNoteKeys,

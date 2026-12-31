@@ -41,7 +41,7 @@ function ending(words: string, flags = ''): RegExp {
 
 const LOCKED = 'the target still could not lock a record the write needed';
 /** The refusal a note answers: `after the first refusal: <what the target said>`. */
-const AFTER = 'after the \\w+ refusal: (?<why>[\\s\\S]+)$';
+const AFTER = 'after the (?:first|\\w+) refusal: (?<why>[\\s\\S]+)$';
 
 const RULE_OFF =
   "To have it written as a new record, turn the target's duplicate rule off while the run writes\\.";
@@ -263,6 +263,29 @@ const NOTES: readonly Note[] = [
     ),
   },
   {
+    key: 'common.rowNote.changedBeforeItsDelete',
+    said: ending(
+      'Someone changed this record in the org after it was read, before its delete went: it was ' +
+        'not deleted\\. Look at what changed, and delete it if it is to go\\.',
+    ),
+  },
+  {
+    key: 'common.rowNote.changeNotSaid',
+    said: ending(
+      'Not deleted: just before its delete, the org did not say whether someone had changed it ' +
+        'since it was read, or one its delete dates anew\\. Run the same again\\. ' +
+        'The org said: (?<why>[\\s\\S]+)',
+    ),
+  },
+  {
+    key: 'common.rowNote.datedLater',
+    said: ending(
+      'Not deleted: just before its delete, the org dated this record later than it was read, ' +
+        'and did not say who it deletes as, to tell a change of someone from its own\\. ' +
+        'Run the same again\\. The org said: (?<why>[\\s\\S]+)',
+    ),
+  },
+  {
     key: 'common.rowNote.leftInBinMeanwhile',
     said: ending(
       'This record was deleted again in the org before its call could go again: it was left in ' +
@@ -395,4 +418,9 @@ function standsAfter({
 /** The keys the panel must hold words under: what a note of a row may be said by. */
 export function rowNoteKeys(): string[] {
   return [...new Set([...NOTES.map(({ key }) => key), ...RULE_NOTE_KEYS])].sort();
+}
+
+/** The pattern of every note of a row: read against what the run writes. */
+export function rowNoteWordings(): readonly RegExp[] {
+  return [BY_RULE, ...NOTES.map(({ said }) => said)];
 }

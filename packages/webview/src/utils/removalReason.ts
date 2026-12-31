@@ -56,6 +56,7 @@ const BECAME: Readonly<Record<string, string>> = {
   gone: 'removalReasons.became.gone',
   held: 'removalReasons.became.held',
   unread: 'removalReasons.became.unread',
+  changed: 'removalReasons.became.changed',
   refused: 'removalReasons.became.refused',
 };
 

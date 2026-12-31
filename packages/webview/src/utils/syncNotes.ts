@@ -14,6 +14,8 @@ function sentence(t: TFunction, { key, params }: SyncNoteWords): string {
 /** What a sentence holds under a name: `time` is when a run began, said on this machine's clock. */
 function heldText(t: TFunction, name: string, value: SyncNoteValue): string | number {
   if (typeof value === 'object') return listed(t, value);
+  // Most often the org's words, and some of the run's own.
+  if (name === 'why') return syncNoteText(t, String(value));
   return name === 'time' ? runTimeText(t, String(value)) : value;
 }
 

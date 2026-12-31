@@ -438,7 +438,10 @@
       "notAloneSpent": "Nicht allein erneut gesendet, was den von der Regel gefundenen Datensatz nennen würde: Der Lauf hatte die {{max}} kleineren Aufrufe, die er sich erlaubt, verbraucht. Damit er als neuer Datensatz geschrieben wird, schalten Sie die Duplikatsregel des Ziels aus, während der Lauf schreibt.",
       "notAloneNone": "Nicht allein erneut gesendet, was den von der Regel gefundenen Datensatz nennen würde: Was der Org heute an Aufrufen bleibt, ließ dem Lauf keinen übrig. Damit er als neuer Datensatz geschrieben wird, schalten Sie die Duplikatsregel des Ziels aus, während der Lauf schreibt.",
       "notAloneFailed": "Nicht allein erneut gesendet, was den von der Regel gefundenen Datensatz nennen würde: Der Aufruf davor scheiterte aus einem Grund, der an keinem Datensatz liegt ({{why}}). Damit er als neuer Datensatz geschrieben wird, schalten Sie die Duplikatsregel des Ziels aus, während der Lauf schreibt.",
-      "aloneInVain": "Allein erneut gesendet, was den von der Regel gefundenen Datensatz nennen würde, scheiterte er aus einem anderen Grund ({{why}}). Damit er als neuer Datensatz geschrieben wird, schalten Sie die Duplikatsregel des Ziels aus, während der Lauf schreibt."
+      "aloneInVain": "Allein erneut gesendet, was den von der Regel gefundenen Datensatz nennen würde, scheiterte er aus einem anderen Grund ({{why}}). Damit er als neuer Datensatz geschrieben wird, schalten Sie die Duplikatsregel des Ziels aus, während der Lauf schreibt.",
+      "changedBeforeItsDelete": "Jemand hat diesen Datensatz in der Org geändert, nachdem er gelesen wurde und bevor sein Löschen gesendet wurde: Er wurde nicht gelöscht. Sehen Sie sich die Änderung an, und löschen Sie ihn, wenn er gelöscht werden soll.",
+      "changeNotSaid": "Nicht gelöscht: Unmittelbar vor dem Löschen sagte die Org nicht, ob ihn jemand geändert hat, seit er gelesen wurde. Führen Sie dasselbe erneut aus. Die Org antwortete: {{why}}",
+      "datedLater": "Nicht gelöscht: Unmittelbar vor dem Löschen gab die Org diesem Datensatz ein späteres Datum als beim Lesen und sagte nicht, welcher Benutzer ihn löscht: Ob ihn jemand geändert hat, ist nicht zu erkennen. Führen Sie dasselbe erneut aus. Die Org antwortete: {{why}}"
     },
     "runWriting": {
       "here": "Ein Lauf dieses Fensters schreibt noch und setzt diesen dort fort, wo er angehalten hat: Versuchen Sie es erneut, sobald er beendet ist, oder stoppen Sie ihn auf der Forge-Seite.",
@@ -4084,8 +4087,13 @@
       "limitSmaller_other": "{{who}} hat bei einem Aufruf mit {{from}} Datensätzen ein Limit überschritten ({{hit}}): Die Datensätze wurden zu je {{size}} gesendet, {{count}} Aufrufe mehr.",
       "limitMore_one": "{{who}} hat bei einem Aufruf mit {{from}} Datensätzen ein Limit überschritten ({{hit}}): {{count}} Aufruf mehr.",
       "limitMore_other": "{{who}} hat bei einem Aufruf mit {{from}} Datensätzen ein Limit überschritten ({{hit}}): {{count}} Aufrufe mehr.",
-      "limitHit": "{{who}} hat bei einem Aufruf mit {{from}} Datensätzen ein Limit überschritten ({{hit}})."
-    }
+      "limitHit": "{{who}} hat bei einem Aufruf mit {{from}} Datensätzen ein Limit überschritten ({{hit}}).",
+      "targetNotRead": "dieser Lauf kann das Ziel nicht lesen",
+      "cannotRead": "Dieser Lauf kann das Ziel nicht lesen.",
+      "notReadFirst": "sie wurden vor dem Löschen nicht gelesen",
+      "notCopiedFirst": "dieser Lauf bewahrt nichts von dem auf, was er löscht"
+    },
+    "deletionsFailed": "Das Löschen der in der Quelle gelöschten Datensätze {{object}} im Ziel ist fehlgeschlagen, einige sind möglicherweise gelöscht: {{why}}. Der nächste Lauf sucht nach den verbliebenen."
   },
   "seedVerify": {
     "action": "Prüfen, was dieser Lauf geschrieben hat",
@@ -11433,7 +11441,8 @@
       "idsGone": "Die Datei auf diesem Rechner, die die IDs der Datensätze dieses Laufs enthielt, ist nicht mehr da.",
       "window": "Wann der Lauf geschrieben hat, konnte nicht gelesen werden ({{why}}).",
       "failed": "Das Lesen ist fehlgeschlagen ({{why}}).",
-      "notTold": "Was der Lauf erstellt hat, konnte nicht vom Rest unterschieden werden."
+      "notTold": "Was der Lauf erstellt hat, konnte nicht vom Rest unterschieden werden.",
+      "apiBudget": "die {{max}} Anfragen der Zählung hätten die {{number}} überschritten, die der Org heute noch bleiben."
     },
     "refused": {
       "notKept": "Nichts, was dieser Lauf geschrieben hat, ist auf diesem Rechner gespeichert: Was die Org seinetwegen getan hat, lässt sich nicht vom Rest unterscheiden.",
@@ -11884,7 +11893,8 @@
       "keptInTarget": "das Feld bleibt, wie die Ziel-Org es enthält",
       "notShown": "eine Adresse oder eine Telefonnummer, hier nicht angezeigt",
       "plannedTitle": "Auswahllistenwerte, die dieser Lauf nicht wie gelesen schreibt",
-      "plannedHint": "{{target}} führt diese Werte für diese Datensätze nicht auf. Jeder wird durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den von Ihnen gewählten oder den ersten Wert, den der Datensatztyp zulässt — oder weggelassen."
+      "plannedHint": "{{target}} führt diese Werte für diese Datensätze nicht auf. Jeder wird durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den von Ihnen gewählten oder den ersten Wert, den der Datensatztyp zulässt — oder weggelassen.",
+      "controllingUnknown": "mit dem Wert des steuernden Felds nicht zulässig"
     },
     "deletedSince": {
       "whole": "Die Datensätze, die dieser Lauf erstellt hat, wurden am {{date}} gelöscht: Was folgt, ist, was der Lauf getan hat, nicht mehr, was die Org enthält.",
@@ -11971,7 +11981,8 @@
       "personAccountRefused": "Er ist der Kontakt eines Personenaccounts, den dieser Lauf nicht schreiben konnte.",
       "namesPersonRefused": "Sein {{field}} nennt den Kontakt eines Personenaccounts, den dieser Lauf nicht schreiben konnte.",
       "personContactUnread": "Welchen Kontakt das Ziel mit seinem Personenaccount enthält, konnte nicht gelesen werden ({{why}}): Gesendet, könnte dieser als zweiter Kontakt danebenstehen.",
-      "namesPersonUnread": "Ob sein {{field}} den Kontakt eines Personenaccounts nennt und welchen das Ziel enthält, konnte nicht gelesen werden ({{why}})."
+      "namesPersonUnread": "Ob sein {{field}} den Kontakt eines Personenaccounts nennt und welchen das Ziel enthält, konnte nicht gelesen werden ({{why}}).",
+      "targetNotRead": "dieser Lauf kann das Ziel nicht lesen"
     },
     "noun": {
       "trackedChange": "verfolgte Änderung",
@@ -11994,7 +12005,9 @@
       "inactiveInSource_other": "{{count}} Datensätze {{object}} verwenden den Datensatztyp {{type}}, der in der Quell-Org inaktiv ist: Ihm ist kein Datensatztyp der Ziel-Org zugeordnet.",
       "orMapIt": "Oder ordnen Sie ihn einem aktiven Typ zu, den dieser Benutzer hat.",
       "mapIt": "Ordnen Sie ihn einem Typ zu, den der ausführende Benutzer für {{object}} hat.",
-      "activateInBoth": "Der Lauf gleicht nur die aktiven Datensatztypen der beiden Orgs nach API-Namen ab: Aktivieren Sie ihn für {{object}} in der Quell-Org, mit einem aktiven Typ dieses API-Namens in der Ziel-Org."
+      "activateInBoth": "Der Lauf gleicht nur die aktiven Datensatztypen der beiden Orgs nach API-Namen ab: Aktivieren Sie ihn für {{object}} in der Quell-Org, mit einem aktiven Typ dieses API-Namens in der Ziel-Org.",
+      "noCounterpart": "Sein Datensatztyp hat keine Entsprechung in der Ziel-Org: Legen Sie ihn dort mit demselben API-Namen an, oder ordnen Sie ihn einem anderen zu.",
+      "closedToTheUser": "Der Benutzer, als der der Lauf schreibt, kann den Datensatztyp {{type}} in der Ziel-Org nicht verwenden: Geben Sie ihm Zugriff darauf."
     },
     "key": {
       "empty": "{{field}} ist so, wie der Lauf es schreibt, leer, sodass kein Datensatz {{object}} des Ziels über seinen Schlüssel ({{fields}}) gefunden werden kann. Nicht geschrieben.",
@@ -12086,7 +12099,10 @@
       "caseNotLinkedWhy": "Nicht verknüpft: {{why}}",
       "fileContactPointsUnread": "Welche Felder von {{object}} eine E-Mail-Adresse oder Telefonnummer enthalten, konnte nicht gelesen werden ({{why}}), und der Import schreibt diese so, dass sie niemanden erreichen. Es wurde nichts geschrieben. Führen Sie den Import erneut aus oder kreuzen Sie {{keepOption}} an, um sie wie in der Datei zu schreiben.",
       "notReformedAgain_one": "{{count}} wegen {{fields}} abgelehnter Datensatz konnte nicht erneut mit diesen Feldern in einer anderen Form oder ohne sie geschrieben werden: {{why}}",
-      "notReformedAgain_other": "{{count}} wegen {{fields}} abgelehnte Datensätze konnten nicht erneut mit diesen Feldern in einer anderen Form oder ohne sie geschrieben werden: {{why}}"
+      "notReformedAgain_other": "{{count}} wegen {{fields}} abgelehnte Datensätze konnten nicht erneut mit diesen Feldern in einer anderen Form oder ohne sie geschrieben werden: {{why}}",
+      "theirOwnValues_one": "{{count}} davon hat seinen Wert in {{fields}} behalten: Jemand hat ihn geändert, seit die Plattform ihn für diesen Lauf geschrieben hat.",
+      "theirOwnValues_other": "{{count}} davon haben ihre Werte in {{fields}} behalten: Jemand hat sie geändert, seit die Plattform sie für diesen Lauf geschrieben hat.",
+      "articleNoId": "Als Entwurf belassen: „{{text}}“ ist keine Datensatz-Id."
     },
     "lock": {
       "sentAgain_one": "{{object}}: {{count}} Datensatz abgelehnt, weil das Ziel einen für das Schreiben nötigen Datensatz nicht sperren konnte, bis zu {{max}}-mal erneut gesendet, jedes Mal nach längerem Warten: {{told}}.",
@@ -12104,7 +12120,8 @@
       "records_one": "{{count}} Datensatz erneut ohne die Felder geschrieben, wegen derer das Ziel ihn abgelehnt hat.",
       "records_other": "{{count}} Datensätze erneut ohne die Felder geschrieben, wegen derer das Ziel sie abgelehnt hat.",
       "without": "{{field}}, bei {{number}} weggelassen: {{by}} — {{why}}",
-      "with": "{{field}}, bei {{number}} auf „{{value}}“ gesetzt: {{by}} — {{why}}"
+      "with": "{{field}}, bei {{number}} auf „{{value}}“ gesetzt: {{by}} — {{why}}",
+      "withAnother": "{{field}}, bei {{number}} in einer anderen Form gesendet, die niemanden erreicht: {{by}} — {{why}}"
     },
     "forge": {
       "notWritten": "Nicht geschrieben: {{field}} darf nicht leer bleiben, und {{why}}.",
@@ -12247,7 +12264,10 @@
         "pastDraftUnread": "Das Ziel sagte nicht, ob diese Datensätze über Entwurf hinaus sind ({{why}}): Ein {{child}} unter einem solchen wird abgelehnt. Versuchen Sie es erneut, sobald es antwortet.",
         "short": "Erhielt diesen Status ohne {{number}} der Datensätze {{child}}, die er in der Quelle hat und die nicht übernommen wurden: Er ist nicht vollständig.",
         "shortWaysOut": "Beheben Sie zuerst die Ursache. In VS Code setzt „Fehlgeschlagene wiederholen“ ihn dann auf Entwurf zurück, schreibt sie und gibt ihm diesen Status wieder. In der Befehlszeile löschen Sie mit --remove, was der Lauf erstellt hat, und führen ihn erneut aus. Von Hand setzen Sie ihn zuerst auf Entwurf zurück, wenn das Ziel kein {{child}} über Entwurf hinaus annimmt.",
-        "shortToo": "Erhielten ihren Status ebenfalls ohne alle ihre Datensätze {{child}}: Was die genannten vervollständigt, gilt auch für diese."
+        "shortToo": "Erhielten ihren Status ebenfalls ohne alle ihre Datensätze {{child}}: Was die genannten vervollständigt, gilt auch für diese.",
+        "setByOthers": "Jemand hat ihm einen anderen Status gegeben, seit der Lauf ihn gelesen hat: Er wurde so belassen, wie er ist.",
+        "stillUntold": "Das Ziel sagte nicht, ob er diesen Status noch hat ({{why}}): Er wurde so belassen, wie er ist.",
+        "statusesUnread": "die Status seiner Datensätze {{object}} konnten nicht gelesen werden"
       },
       "call": {
         "cancelled": "Der Lauf wurde abgebrochen: Danach wurde nichts gesendet.",
@@ -12289,7 +12309,19 @@
         "atLeastUnderItself_one": "Mindestens {{count}} Datensatz {{object}} unter den geklonten wurde weggelassen: Er nennt in {{field}} einen von ihnen, und ein Klon folgt einer Nachschlagebeziehung eines Objekts auf sich selbst nicht nach unten.",
         "atLeastUnderItself_other": "Mindestens {{count}} Datensätze {{object}} unter den geklonten wurden weggelassen: Jeder nennt in {{field}} einen von ihnen, und ein Klon folgt einer Nachschlagebeziehung eines Objekts auf sich selbst nicht nach unten.",
         "chooseThem": "Eine Abfrage, die sie ebenfalls auswählt, bringt sie mit, jeden unter seinem übergeordneten Datensatz.",
-        "startFromThem": "Ein Klon, der von ihnen ausgeht, bringt sie mit."
+        "startFromThem": "Ein Klon, der von ihnen ausgeht, bringt sie mit.",
+        "mayBeTheFilter": "Möglicherweise hält ihn der Filter auf {{object}} außerhalb des Klons.",
+        "byFilter_one": "{{count}} Datensatz {{object}} wurde durch den Filter auf {{object}} weggelassen.",
+        "byFilter_other": "{{count}} Datensätze {{object}} wurden durch den Filter auf {{object}} weggelassen.",
+        "byFilterUnder_one": "{{count}} Datensatz {{object}} unter den geklonten Datensätzen wurde durch den Filter auf {{object}} weggelassen.",
+        "byFilterUnder_other": "{{count}} Datensätze {{object}} unter den geklonten Datensätzen wurden durch den Filter auf {{object}} weggelassen.",
+        "atLeastByFilter_one": "Mindestens {{count}} Datensatz {{object}} wurde durch den Filter auf {{object}} weggelassen.",
+        "atLeastByFilter_other": "Mindestens {{count}} Datensätze {{object}} wurden durch den Filter auf {{object}} weggelassen.",
+        "atLeastByFilterUnder_one": "Mindestens {{count}} Datensatz {{object}} unter den geklonten Datensätzen wurde durch den Filter auf {{object}} weggelassen.",
+        "atLeastByFilterUnder_other": "Mindestens {{count}} Datensätze {{object}} unter den geklonten Datensätzen wurden durch den Filter auf {{object}} weggelassen.",
+        "uncountedByFilter": "Die Datensätze {{object}}, die der Filter auf {{object}} weglässt, konnten nicht gezählt werden: Falls es welche gibt, wurden sie weggelassen.",
+        "uncountedByFilterUnder": "Die Datensätze {{object}} unter den geklonten Datensätzen, die der Filter auf {{object}} weglässt, konnten nicht gezählt werden: Falls es welche gibt, wurden sie weggelassen.",
+        "withoutTheFilter": "Ein Klon ohne diesen Filter kopiert sie."
       },
       "archived": {
         "copied": "In der Quell-Org archiviert: {{number}} der {{limit}} gelesenen Datensätze {{object}}, mit den anderen kopiert.",
@@ -12387,7 +12419,15 @@
         "deeper": "Ein Klon der Tiefe {{number}} bringt sie mit.",
         "deeperUncapped": "Ein Klon der Tiefe {{number}} mit einer höheren Objektobergrenze bringt sie mit.",
         "objectAnd": "{{apiName}} und {{others}}",
-        "object": "{{apiName}}"
+        "object": "{{apiName}}",
+        "pastDraftAlone_one": "{{count}} Datensatz {{object}} der geklonten Datensätze {{parents}} wurde weggelassen: Der Graph dieses Klons endet vor {{object}}, und er hat nur die der Datensätze {{parents}} hinzugefügt, die keine Entwürfe mehr sind und sie brauchen, um ihren Status zurückzubekommen.",
+        "pastDraftAlone_other": "{{count}} Datensätze {{object}} der geklonten Datensätze {{parents}} wurden weggelassen: Der Graph dieses Klons endet vor {{object}}, und er hat nur die der Datensätze {{parents}} hinzugefügt, die keine Entwürfe mehr sind und sie brauchen, um ihren Status zurückzubekommen.",
+        "notUnder_one": "{{count}} Datensatz {{object}} der geklonten Datensätze {{parents}} wurde weggelassen: Der Klon ging von dem Datensatz {{parents}}, zu dem er gehört, nicht bis zu {{object}} hinunter.",
+        "notUnder_other": "{{count}} Datensätze {{object}} der geklonten Datensätze {{parents}} wurden weggelassen: Der Klon ging von den Datensätzen {{parents}}, zu denen sie gehören, nicht bis zu {{object}} hinunter.",
+        "atLeastNotUnder_one": "Mindestens {{count}} Datensatz {{object}} der geklonten Datensätze {{parents}} wurde weggelassen: Der Klon ging von dem Datensatz {{parents}}, zu dem er gehört, nicht bis zu {{object}} hinunter.",
+        "atLeastNotUnder_other": "Mindestens {{count}} Datensätze {{object}} der geklonten Datensätze {{parents}} wurden weggelassen: Der Klon ging von den Datensätzen {{parents}}, zu denen sie gehören, nicht bis zu {{object}} hinunter.",
+        "uncountedNotUnder": "Die Datensätze {{object}} der geklonten Datensätze {{parents}} konnten nicht gezählt werden: Die, die der Klon nicht gelesen hat, wurden weggelassen, da er nicht von jedem von ihnen bis zu {{object}} hinunterging.",
+        "startFromThem": "Ein Klon, der von diesen Datensätzen {{parents}} ausgeht, bringt sie mit."
       },
       "emailTasks": {
         "given_one": "{{count}} von der Plattform anstelle einer von ihr gelöschten Aufgabe geschrieben und mit deren Inhalt gefüllt.",
@@ -12402,7 +12442,11 @@
         "twice_other": "{{count}} stehen neben denen, die der wiederholte Lauf geschrieben hat; bitte löschen Sie sie selbst ({{ids}}): {{why}}",
         "unread": "Nicht alle gesucht: Einige stehen möglicherweise neben denen, die der wiederholte Lauf geschrieben hat. {{why}}"
       },
-      "peopleNotInThePlan": "Der Name von {{object}} wird als Name einer Person ersetzt, was der Plan nicht sagte: Das Objekt hat einen Vor- oder Nachnamen, ein Geburtsdatum oder eine private E-Mail-Adresse oder Telefonnummer; seine Datensätze werden daher als Personen behandelt. Eine dort eingegebene Nummer wird ebenfalls ersetzt."
+      "peopleNotInThePlan": "Der Name von {{object}} wird als Name einer Person ersetzt, was der Plan nicht sagte: Das Objekt hat einen Vor- oder Nachnamen, ein Geburtsdatum oder eine private E-Mail-Adresse oder Telefonnummer; seine Datensätze werden daher als Personen behandelt. Eine dort eingegebene Nummer wird ebenfalls ersetzt.",
+      "copiesNoUser": "Nicht geschrieben: {{field}} darf nicht leer bleiben und nennt einen Benutzer, und der Lauf kopiert keine Benutzer.",
+      "updatesFailed_one": "{{count}} nicht aktualisiert: {{why}}",
+      "updatesFailed_other": "{{count}} nicht aktualisiert: {{why}}",
+      "heldUnread": "Der Datensatz, den das Ziel unter demselben Schlüssel enthält, konnte nicht gesucht werden: {{why}}"
     },
     "title": {
       "wholeObject": "(das gesamte Objekt)",
@@ -12443,7 +12487,9 @@
         "inCall_one": "{{apiName}}, Batch {{at}}/{{of}}: {{count}} Datensatz nicht geschrieben",
         "inCall_other": "{{apiName}}, Batch {{at}}/{{of}}: {{count}} Datensätze nicht geschrieben",
         "sentAgain_one": "{{apiName}}, erneut gesendet: {{count}} Datensatz nicht geschrieben",
-        "sentAgain_other": "{{apiName}}, erneut gesendet: {{count}} Datensätze nicht geschrieben"
+        "sentAgain_other": "{{apiName}}, erneut gesendet: {{count}} Datensätze nicht geschrieben",
+        "byRest_one": "{{apiName}}, Batch {{at}}/{{of}}, über REST: {{count}} Datensatz nicht geschrieben",
+        "byRest_other": "{{apiName}}, Batch {{at}}/{{of}}, über REST: {{count}} Datensätze nicht geschrieben"
       },
       "mayBeWritten": {
         "inJob_one": "{{apiName}}, Batch {{at}}/{{of}} (Bulk-API-Job): {{count}} Datensatz möglicherweise geschrieben",
@@ -12451,7 +12497,9 @@
         "inCall_one": "{{apiName}}, Batch {{at}}/{{of}}: {{count}} Datensatz möglicherweise geschrieben",
         "inCall_other": "{{apiName}}, Batch {{at}}/{{of}}: {{count}} Datensätze möglicherweise geschrieben",
         "sentAgain_one": "{{apiName}}, erneut gesendet: {{count}} Datensatz möglicherweise geschrieben",
-        "sentAgain_other": "{{apiName}}, erneut gesendet: {{count}} Datensätze möglicherweise geschrieben"
+        "sentAgain_other": "{{apiName}}, erneut gesendet: {{count}} Datensätze möglicherweise geschrieben",
+        "byRest_one": "{{apiName}}, Batch {{at}}/{{of}}, über REST: {{count}} Datensatz möglicherweise geschrieben",
+        "byRest_other": "{{apiName}}, Batch {{at}}/{{of}}, über REST: {{count}} Datensätze möglicherweise geschrieben"
       },
       "callFailed": "{{apiName}}: ein Aufruf ist fehlgeschlagen",
       "jobNoId": "Bulk-API-Job (die Org gab keine Id an)",
@@ -12527,7 +12575,22 @@
         "counted_other": "{{apiName}}: {{count}} ausgelassen, jenseits des Graphen",
         "notCounted": "{{apiName}}: ausgelassen, jenseits des Graphen, nicht gezählt"
       },
-      "peopleNotInThePlan": "{{apiName}}: sein Name, als der einer Person"
+      "peopleNotInThePlan": "{{apiName}}: sein Name, als der einer Person",
+      "filesLatest": "(neueste Versionen der Dateien)",
+      "notUnder": {
+        "atLeast_one": "{{apiName}}: mindestens {{count}} ausgelassen, nicht unter {{parents}} gelesen",
+        "atLeast_other": "{{apiName}}: mindestens {{count}} ausgelassen, nicht unter {{parents}} gelesen",
+        "counted_one": "{{apiName}}: {{count}} ausgelassen, nicht unter {{parents}} gelesen",
+        "counted_other": "{{apiName}}: {{count}} ausgelassen, nicht unter {{parents}} gelesen",
+        "notCounted": "{{apiName}}: ausgelassen, nicht unter {{parents}} gelesen, nicht gezählt"
+      },
+      "byFilter": {
+        "atLeast_one": "{{apiName}}: mindestens {{count}} durch seinen Filter ausgelassen",
+        "atLeast_other": "{{apiName}}: mindestens {{count}} durch seinen Filter ausgelassen",
+        "counted_one": "{{apiName}}: {{count}} durch seinen Filter ausgelassen",
+        "counted_other": "{{apiName}}: {{count}} durch seinen Filter ausgelassen",
+        "notCounted": "{{apiName}}: durch seinen Filter ausgelassen, nicht gezählt"
+      }
     },
     "template": {
       "placeOfEntry": "{{apiName}} (Eintrag {{number}}).{{field}}:",
@@ -12558,7 +12621,10 @@
         "oneAnother": "Objekte warten aufeinander: {{waits}}. Keines kann zuerst geschrieben werden: Nehmen Sie eines dieser Nachschlagefelder aus der Vorlage.",
         "oneEntry": "Objekte warten aufeinander: {{waits}}. Ein Lauf schreibt alle Datensätze eines Objekts zusammen, gleich zu welchem Eintrag sie gehören: Schreiben Sie Eintrag {{number}} von {{apiName}} in einem weiteren Lauf, mit einer Beziehung auf {{lookup}} zu Datensätzen {{parent}}, die schon in der Org sind.",
         "entries": "Objekte warten aufeinander: {{waits}}. Ein Lauf schreibt alle Datensätze eines Objekts zusammen, gleich zu welchem Eintrag sie gehören: Schreiben Sie die Einträge {{entries}} von {{apiName}} in einem weiteren Lauf, mit einer Beziehung auf {{lookup}} zu Datensätzen {{parent}}, die schon in der Org sind."
-      }
+      },
+      "nameless": "Die Vorlage hat keinen Namen: Geben Sie ihr einen.",
+      "objectNameless": "ein Eintrag der Vorlage nennt kein Objekt: Geben Sie dessen API-Namen an.",
+      "fieldNameless": "eine Regel nennt kein Feld: Geben Sie dessen API-Namen an."
     },
     "parents": {
       "nothingWritten": "Es wurde nichts geschrieben.",
@@ -12600,13 +12666,31 @@
       "cannotUpdate": "Dieser Lauf kann das Ziel nicht aktualisieren.",
       "setAtCreation": "die Plattform hat die Beziehung angelegt, und keine Aktualisierung setzt ein Feld, das nur beim Anlegen gesetzt wird.",
       "idsUntold": "Das Einfügen der Opportunities sagte nicht, zu welchem Datensatz jede zurückgegebene ID gehört.",
-      "notLookedUp": "Die Beziehungen, die das Ziel zwischen diesen Kontakten und ihren eigenen Accounts enthält, wurden nicht gesucht: Die der Quelle wurden wie gelesen geschrieben, und das Ziel lehnt eine zweite ab: {{why}}"
+      "notLookedUp": "Die Beziehungen, die das Ziel zwischen diesen Kontakten und ihren eigenen Accounts enthält, wurden nicht gesucht: Die der Quelle wurden wie gelesen geschrieben, und das Ziel lehnt eine zweite ab: {{why}}",
+      "notSentCancelled_one": "{{count}} nicht gesendet: Der Lauf wurde vorher abgebrochen",
+      "notSentCancelled_other": "{{count}} nicht gesendet: Der Lauf wurde vorher abgebrochen",
+      "notSent_one": "{{count}} nicht gesendet: Dieser Lauf sendet keine Aktualisierungen",
+      "notSent_other": "{{count}} nicht gesendet: Dieser Lauf sendet keine Aktualisierungen"
     },
     "answer": {
       "none": "Die Org gab für diesen Datensatz keine Antwort.",
       "noneOfTheJob": "Der Bulk-API-Job lieferte für diesen Datensatz kein Ergebnis.",
       "notProcessed": "Der Bulk-API-Job hat diesen Datensatz nicht verarbeitet.",
-      "updateUnread": "Die Antwort der Org auf eine Aktualisierung konnte nicht gelesen werden."
+      "updateUnread": "Die Antwort der Org auf eine Aktualisierung konnte nicht gelesen werden.",
+      "noReason": "Salesforce hat ihn abgelehnt, ohne einen Grund zu nennen.",
+      "wrongShape": "Die Antwort von Salesforce für diesen Datensatz konnte nicht gelesen werden: Er gilt als nicht geschrieben. Suchen Sie ihn im Ziel, bevor Sie dies erneut ausführen.",
+      "noNewId": "Salesforce gab für den übergeordneten Datensatz, der vor diesen geschrieben wurde, keine Id an.",
+      "changedEachTime": "Die Automatisierung der Org hat ihn jedes Mal erneut geändert, wenn er geschrieben werden sollte: Er wurde nicht geschrieben ({{text}}: {{refusal}}).",
+      "noneOfTheJobWhy": "Der Bulk-API-Job lieferte für diesen Datensatz kein Ergebnis ({{why}}).",
+      "notProcessedWhy": "Der Bulk-API-Job hat diesen Datensatz nicht verarbeitet ({{why}}).",
+      "jobWrote_one": "Der Job hat {{count}} Datensatz geschrieben, der keiner gesendeten Zeile zugeordnet werden konnte: {{recordIds}}.",
+      "jobWrote_other": "Der Job hat {{count}} Datensätze geschrieben, die keiner gesendeten Zeile zugeordnet werden konnten: {{recordIds}}.",
+      "jobWroteMore_one": "Der Job hat {{count}} Datensatz geschrieben, der keiner gesendeten Zeile zugeordnet werden konnte: {{recordIds}} und {{back}} weitere.",
+      "jobWroteMore_other": "Der Job hat {{count}} Datensätze geschrieben, die keiner gesendeten Zeile zugeordnet werden konnten: {{recordIds}} und {{back}} weitere.",
+      "jobRefused": "Zeilen, die er nicht geschrieben hat und die ebenfalls nicht zugeordnet werden konnten: {{number}}, die erste aus diesem Grund: {{refusal}}",
+      "jobDidNotWrite": "Der Bulk-API-Job hat diesen Datensatz nicht geschrieben.",
+      "jobKeptOut": "Vom Bulk-API-Job ausgenommen: Ein anderer Datensatz trägt dieselben Werte, und die Ergebnisse des Jobs könnten sie nicht unterscheiden.",
+      "jobMayHaveWritten": "Der Bulk-API-Job hat diesen Datensatz möglicherweise geschrieben, ohne es zu melden: Er wird nicht erneut gesendet."
     },
     "describe": {
       "sourceNoField": "Die Beschreibung, die die Quell-Org von {{object}} liefert, nennt kein Feld. Was seine Datensätze enthalten, ist daher nicht zu erkennen, und keiner wird gelesen. Geben Sie dem Benutzer, als der die Quelle gelesen wird, Lesezugriff auf seine Felder, oder lassen Sie das Objekt weg.",
@@ -16490,7 +16574,9 @@
       "unread_one": "{{formatted}} behalten, weil nicht lesbar war, was daran hängt",
       "unread_other": "{{formatted}} behalten, weil nicht lesbar war, was an ihnen hängt",
       "refused_one": "{{formatted}} weiterhin abgelehnt",
-      "refused_other": "{{formatted}} weiterhin abgelehnt"
+      "refused_other": "{{formatted}} weiterhin abgelehnt",
+      "changed_one": "{{formatted}} behalten, weil jemand ihn seit dem ersten Senden geändert hat",
+      "changed_other": "{{formatted}} behalten, weil jemand sie seit dem ersten Senden geändert hat"
     },
     "valueNotTaken": "{{fields}}: Der frühere Wert wird nicht mehr angenommen ({{why}}) — bleibt, wie der Lauf ihn schrieb",
     "valueNotTakenRewind": "{{fields}}: Der Wert des Prüfpunkts wird nicht mehr angenommen ({{why}}) — bleibt, wie er ist",
@@ -16576,7 +16662,9 @@
       "shareType": "Ihre Freigabeart bleibt, wie sie ist: Salesforce ändert die Freigabeart der Verknüpfung einer Datei mit einem Account nicht („The sharing type cannot be updated because updates are not currently supported for the linked Entity type“).",
       "notReached": "Nicht erreicht: Das Zurücksetzen wurde gestoppt."
     },
-    "setsEmptyUnread": "Welche davon die Löschungen leer hinterlassen haben, konnte nicht gelesen werden ({{why}}): Löschen Sie die leeren in der Org, auf der Registerkarte der Gruppen doppelter Datensätze (Duplicate Record Sets)."
+    "setsEmptyUnread": "Welche davon die Löschungen leer hinterlassen haben, konnte nicht gelesen werden ({{why}}): Löschen Sie die leeren in der Org, auf der Registerkarte der Gruppen doppelter Datensätze (Duplicate Record Sets).",
+    "draftsNamed": "{{object}}: {{why}} Auf Draft gesetzt, mit dem Status, den jeder hatte: {{records}}.",
+    "draftNamed": "{{object}} {{record}}: {{why}}"
   },
   "actNotes": {
     "title": "Außerdem",

@@ -54,6 +54,7 @@
     "refusals.draw.outsideOf",
     "refusals.leavesOf",
     "refusals.listed",
+    "removalReasons.draftNamed",
     "reports.context.decisionCount",
     "reports.detailLine",
     "reports.run.figure",

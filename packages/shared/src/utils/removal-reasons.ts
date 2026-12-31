@@ -38,6 +38,7 @@ const NUMBERS: ReadonlySet<string> = new Set([
   'gone',
   'held',
   'unread',
+  'changed',
   'refused',
   'minutes',
   'made',
@@ -125,7 +126,7 @@ const CALLS: readonly SaidReason[] = [
 const REASONS: readonly SaidReason[] = [
   ['removalReasons.noReason', 'The org gave no reason.'],
   // Begun small where another sentence ends on it.
-  ['removalReasons.noAnswer', /^[Tt]he org gave no answer for it\.?$/],
+  ['removalReasons.noAnswer', /^the org gave no answer for it\.?$/i],
   ['removalReasons.noAnswerDocument', 'The org gave no answer for its document.'],
   ['removalReasons.noResult', 'The job gave no result for it.'],
   [
@@ -271,6 +272,7 @@ const REASONS: readonly SaidReason[] = [
       `^${SECOND_TRY}(?:(?<deleted>\\d+) deleted)?(?:, )?(?:(?<gone>\\d+) already gone)?(?:, )?` +
         '(?:(?<held>\\d+) kept for records that stay)?(?:, )?' +
         '(?:(?<unread>\\d+) kept, what hangs from them not read)?(?:, )?' +
+        '(?:(?<changed>\\d+) kept, changed by someone since they were first sent)?(?:, )?' +
         '(?:(?<refused>\\d+) refused again)?\\.$',
     ),
   ],
@@ -313,6 +315,16 @@ const REASONS: readonly SaidReason[] = [
   [
     'removalReasons.draftLeft',
     `${SET_TO}and left there: the org refused {{status}} back — {{why}}`,
+  ],
+
+  // Said of a record of several objects, or of all of an object the pass set to Draft.
+  [
+    'removalReasons.draftsNamed',
+    '{{object}}: {{why}} Set to Draft, with the status each had: {{records}}.',
+  ],
+  [
+    'removalReasons.draftNamed',
+    /^(?<object>\w+) (?<record>[0-9A-Za-z]{18}|[0-9A-Za-z]{15}): (?<why>[\s\S]+)$/,
   ],
 
   // What comes back from the recycle bin.
@@ -427,4 +439,9 @@ export const removalReasonWords = reasonsReader(REASONS);
 /** The keys a page that shows such reasons must hold words under. */
 export function removalReasonKeys(): string[] {
   return REASONS.map(([key]) => key).sort();
+}
+
+/** What every reason says, as {@link SaidReason} writes it: read against what a delete writes. */
+export function removalReasonWordings(): ReadonlyArray<string | RegExp> {
+  return REASONS.map(([, said]) => said);
 }

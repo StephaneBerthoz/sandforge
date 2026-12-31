@@ -25,6 +25,11 @@ const REASONS: readonly Wording[] = [
   ),
   wording('runReaction.reason.window', "the run's window could not be read ({{why}})"),
   wording('runReaction.reason.failed', 'the read failed ({{why}})'),
+  wording(
+    'runReaction.reason.apiBudget',
+    'its {{max}} requests would have taken the run past what the org has left today: the org has ' +
+      '{{number}} requests left today',
+  ),
   wording('runReaction.reason.notTold', 'the run could not be told from the rest'),
 ];
 
@@ -44,11 +49,12 @@ export interface RunReactionReasonWords {
 export function runReactionReasonWords(text: string): RunReactionReasonWords | undefined {
   const [said] = wordsIn(text, REASONS) ?? [];
   if (said === undefined) return undefined;
-  const { number, why } = said.params;
+  const { number, max, why } = said.params;
   return {
     key: said.key,
     params: {
       ...(number === undefined ? {} : { number: countOf(String(number)) }),
+      ...(max === undefined ? {} : { max: countOf(String(max)) }),
       ...(why === undefined ? {} : { why: String(why) }),
     },
   };
@@ -57,4 +63,9 @@ export function runReactionReasonWords(text: string): RunReactionReasonWords | u
 /** The keys the panel must hold words under. */
 export function runReactionReasonKeys(): string[] {
   return [...new Set(REASONS.flatMap(({ keys }) => keys))].sort();
+}
+
+/** Every wording of these reasons: read against what the count writes. */
+export function runReactionReasonWordings(): readonly string[] {
+  return REASONS.map(({ said }) => said);
 }

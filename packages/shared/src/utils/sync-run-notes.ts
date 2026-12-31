@@ -22,6 +22,14 @@ export const RUN_NOTE_LISTS: WordingLists = {
 
 const HIT = '{{who:automation}} hit {{hit:reached}} on a call of {{from}}';
 
+/** Why a note says something was not read, or not kept: said by itself, in the brackets of the note. */
+export const REASONS: readonly Wording[] = [
+  wording('syncNotes.run.targetNotRead', 'the target cannot be read here'),
+  wording('syncNotes.run.cannotRead', 'This run cannot read the target.'),
+  wording('syncNotes.run.notReadFirst', 'they were not read before they went'),
+  wording('syncNotes.run.notCopiedFirst', 'nothing this run deletes is copied here first'),
+];
+
 /** Every note only a run writes, sentence by sentence. */
 export const RUN_SENTENCES: readonly Wording[] = [
   wording('syncNotes.run.leftOutAsConfirmed', 'Left out of the run, as confirmed before it wrote.'),

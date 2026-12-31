@@ -250,6 +250,22 @@ describe('RunReaction', () => {
     );
   });
 
+  it('says what the count would have cost, against what the org has left today', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await act(() => i18n.changeLanguage('fr').then(() => undefined));
+    found({
+      notObserved: 'apiBudget',
+      reason:
+        'its 200 requests would have taken the run past what the org has left today: the org has ' +
+        '150 requests left today',
+    });
+
+    expect(status().textContent).toBe(
+      "Non compté : les 200 requêtes du comptage auraient dépassé les 150 qu'il reste à l'org " +
+        "aujourd'hui.",
+    );
+  });
+
   it('says a refusal, and can be asked again', () => {
     render(<RunReaction module="forge" runId="forge-1" />);
     fireEvent.click(screen.getByTestId('run-reaction-read'));

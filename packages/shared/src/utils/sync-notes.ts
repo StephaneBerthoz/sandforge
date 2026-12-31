@@ -16,7 +16,7 @@ import {
   type WordingLists,
 } from './wordings.js';
 import { STANDARD_PRICES_UNREAD } from './standard-price-notes.js';
-import { RUN_NOTE_LISTS, RUN_SENTENCES } from './sync-run-notes.js';
+import { REASONS, RUN_NOTE_LISTS, RUN_SENTENCES } from './sync-run-notes.js';
 
 const HELD_BACK = '{{count}} {{object}} record[|s] held back, not sent: ';
 const CONTACTS_HELD_BACK = '{{count}} Contact record[|s] held back, not sent: ';
@@ -796,6 +796,11 @@ const SENTENCES: readonly Wording[] = [
       'again: {{why}}',
   ),
   wording(
+    'syncNotes.deletionsFailed',
+    'The deletion of what the source deleted of {{object}} failed, some of it maybe done: ' +
+      '{{why}}. The next run looks for what is left.',
+  ),
+  wording(
     'syncNotes.deletionsNoRecycleBin',
     "Deletions need the source's recycle bin, and none was given.",
   ),
@@ -904,6 +909,7 @@ const SENTENCES: readonly Wording[] = [
       'read ({{why}}): more may go with them than is said.',
   ),
   ...RUN_SENTENCES,
+  ...REASONS,
 ];
 
 /**
@@ -921,4 +927,9 @@ export function syncNoteWords(note: string): SyncNoteWords[] | undefined {
 export function syncNoteKeys(): string[] {
   const every = [...SENTENCES, ...Object.values(LISTS).flat()];
   return [...new Set(every.flatMap(({ keys }) => keys))].sort();
+}
+
+/** Every wording of a Sync's notes, and of what they hold: read against what the run writes. */
+export function syncNoteWordings(): readonly string[] {
+  return [...SENTENCES, ...Object.values(LISTS).flat()].map(({ said }) => said);
 }

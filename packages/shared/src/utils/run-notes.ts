@@ -413,6 +413,7 @@ const PARENT_SENTENCES: readonly Wording[] = [
     'runNotes.parent.personContactUnread',
     'which contact the target holds with its person account could not be read ({{why}}).',
   ),
+  wording('runNotes.parent.targetNotRead', 'the target cannot be read here'),
   wording(
     'runNotes.parent.personContactUnread',
     'the contact the platform wrote with its person account could not be looked up ({{why}}): ' +
@@ -427,6 +428,12 @@ const PARENT_SENTENCES: readonly Wording[] = [
 
 /** Of the records of a record type the target does not take from the run. */
 const RECORD_TYPE_SENTENCES: readonly Wording[] = [
+  // Of one record of a Sync, under a code of its own.
+  wording('runNotes.type.noCounterpart', 'its record type has no counterpart in the target org.'),
+  wording(
+    'runNotes.type.closedToTheUser',
+    'record type {{type}} is closed to the running user in the target org.',
+  ),
   wording(
     ['runNotes.type.inactiveInSource', 'runNotes.type.mapIt'],
     `${USES_TYPE}is inactive in the source org: no record type of the target org is mapped to ` +
@@ -683,6 +690,13 @@ const SEED_SENTENCES: readonly Wording[] = [
       'generated for [it|them] go nowhere.',
   ),
   wording(
+    'runNotes.seed.theirOwnValues',
+    '{{count}} of them left with [its|their] own value of {{fields}}: someone has written to ' +
+      '[the relation since the run made the contact|the relations since the run made the contact|' +
+      'the role since the run made its opportunity|the roles since the run made their ' +
+      'opportunities].',
+  ),
+  wording(
     'runNotes.seed.relationsWithout',
     '{{count}} of them given without {{fields}}, which the org refused ({{why}}).',
   ),
@@ -734,6 +748,7 @@ const SEED_SENTENCES: readonly Wording[] = [
 const IN_THE_ORGS_WORDS: readonly Wording[] = [
   ...RESULT_WORDS_BEFORE_THE_ORGS,
   ...FORGE_WORDS_BEFORE_THE_ORGS,
+  wording('runNotes.seed.articleNoId', 'Left a draft: {{text}} is not a record id.'),
   wording('runNotes.seed.articleLeftDraft', 'Left a draft: {{why}}'),
   wording('runNotes.seed.caseNotLinkedWhy', 'Not linked: {{why}}'),
 ];
@@ -766,11 +781,21 @@ const REFUSED_BY: Readonly<Record<string, string>> = Object.fromEntries(
   Object.values(FIELD_REFUSED_BY),
 );
 
+/** The words {@link fieldsLeftOut} reads, as the run writes them. */
+const LEFT_OUT_SAID: readonly string[] = [
+  '{{number}} record(s) written again without the fields the target refused them on',
+  '{{number}} written without {{without}}',
+  '{{number}} written with {{given}} set to "{{value}}"',
+  '{{number}} written with another form of {{another}} that reaches no one',
+  ...Object.keys(REFUSED_BY),
+];
+
 /** The fields written again without, one sentence for the records and one for each field. */
 const FIELDS_LEFT_OUT =
   /^(?<number>\d+) record\(s\) written again without the fields the target refused them on(?<said>, [\s\S]+)$/;
 const FIELD_LEFT_OUT = new RegExp(
-  ', (?<number>\\d+) written (?:without (?<without>[\\w.]+)|with (?<given>[\\w.]+) set to ' +
+  ', (?<number>\\d+) written (?:without (?<without>[\\w.]+)|with another form of ' +
+    '(?<another>[\\w.]+) that reaches no one|with (?<given>[\\w.]+) set to ' +
     `"(?<value>[^"]*)"): (?<refusedBy>${Object.keys(REFUSED_BY).join('|')}), ` +
     '(?<why>[\\s\\S]+?)(?=, \\d+ written with|$)',
   'g',
@@ -785,10 +810,13 @@ function fieldsLeftOut(text: string): SyncNoteWords[] | undefined {
   return [
     { key: 'runNotes.left.records', params: { count: Number(all.number) } },
     ...fields.map(({ groups = {} }): SyncNoteWords => {
-      const { number, without, given, value, refusedBy, why } = groups;
+      const { number, without, another, given, value, refusedBy, why } = groups;
       const by: SyncNoteWords[] = [{ key: REFUSED_BY[refusedBy], params: {} }];
-      return without !== undefined
-        ? { key: 'runNotes.left.without', params: { number, field: without, by, why } }
+      if (without !== undefined) {
+        return { key: 'runNotes.left.without', params: { number, field: without, by, why } };
+      }
+      return another !== undefined
+        ? { key: 'runNotes.left.withAnother', params: { number, field: another, by, why } }
         : { key: 'runNotes.left.with', params: { number, field: given, value, by, why } };
     }),
   ];
@@ -912,15 +940,15 @@ export function runNoteKeys(): string[] {
       'runNotes.left.records',
       'runNotes.left.without',
       'runNotes.left.with',
+      'runNotes.left.withAnother',
     ]),
   ].sort();
 }
 
 /** Every wording of a run's sentences, and of what they hold: read against what the run writes. */
 export function runNoteWordings(): readonly string[] {
-  return [...SENTENCES, ...IN_THE_ORGS_WORDS, ...Object.values(LISTS).flat()].map(
-    ({ said }) => said,
-  );
+  const every = [...SENTENCES, ...IN_THE_ORGS_WORDS, ...Object.values(LISTS).flat()];
+  return [...every.map(({ said }) => said), ...LEFT_OUT_SAID];
 }
 
 /** The fields a note names, and how many more it counts: five at most are named. */

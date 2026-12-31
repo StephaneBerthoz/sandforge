@@ -19,10 +19,10 @@ const LIB = `
   interface ReadonlyArray<T> extends Array<T> {}
 `;
 
-/** What `files` hand to the argument of `sink`, each text with holes as `<>`. */
+/** What `files` hand to `sinks`, each text with holes as `<>`. */
 function said(
   files: Readonly<Record<string, string>>,
-  sink: TextSink,
+  sinks: TextSink | readonly TextSink[],
   notTheirs?: ReadonlySet<string>,
 ): string[] {
   const sources = new Map(
@@ -46,8 +46,8 @@ function said(
       readFile: (name) => files[name],
     },
   );
-  return textsWritten(program, [sink], (name) => name in files, notTheirs).map(({ words }) =>
-    words.join('<>'),
+  return textsWritten(program, [sinks].flat(), (name) => name in files, notTheirs).map(
+    ({ words }) => words.join('<>'),
   );
 }
 
@@ -130,6 +130,34 @@ describe('textsWritten', () => {
     expect(texts).not.toContain('said of another thing');
   });
 
+  it('reads what the objects of a type hold, through its lists and what they hold in turn', () => {
+    const texts = said(
+      {
+        '/run.ts': `
+          interface Refused { count: number; why?: string }
+          interface Row { errors: string[]; refused?: readonly Refused[] }
+          export interface Result { rows: readonly Row[]; notes?: string[]; other: string[] }
+          export function result(count: number): Result {
+            const notes = [\`\${count} left as they were\`];
+            notes.push('and one more');
+            return {
+              rows: [{ errors: ['a row refused'], refused: [{ count, why: 'for want of room' }] }],
+              notes,
+              other: ['said of another thing'],
+            };
+          }
+        `,
+      },
+      [{ held: 'Result.notes' }, { held: 'Result.rows.refused.why' }, { held: 'Row.errors' }],
+    );
+    expect(texts.sort()).toEqual([
+      '<> left as they were',
+      'a row refused',
+      'and one more',
+      'for want of room',
+    ]);
+  });
+
   it('leaves out what is not theirs, and the name of a thing', () => {
     expect(
       said(
@@ -151,5 +179,12 @@ describe('textsWritten', () => {
     expect(() => said({ '/run.ts': DECLARED }, { of: 'told', argument: 0 })).toThrow(
       'Nothing in the files declares told',
     );
+  });
+
+  it('refuses a name no object of the type holds, for the same reason', () => {
+    const files = { '/run.ts': 'export interface Result { notes: string[] }' };
+    for (const held of ['Result.lines', 'Results.notes']) {
+      expect(() => said(files, { held })).toThrow(`Nothing in the files declares ${held}`);
+    }
   });
 });

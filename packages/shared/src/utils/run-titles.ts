@@ -18,6 +18,8 @@ const LOOKUP_AT = 'runNotes.title.records.lookupAt';
 /** What a call of a node's write is named by: its place, or that it went again. */
 const CALL = '{{apiName}} batch {{at}}/{{of}}';
 const JOB = `${CALL} (Bulk API job)`;
+/** Rows of a job sent once more, a call at a time. */
+const BY_REST = `${CALL}, by REST`;
 const AGAIN = '{{apiName}}, sent again';
 const NOT_WRITTEN = '{{count}} record[|s] not written';
 const MAY_BE_WRITTEN = '{{count}} record[|s] may have been written';
@@ -98,6 +100,7 @@ const TITLES: readonly Wording[] = [
 
   // Files.
   wording('runNotes.title.files', '(files)'),
+  wording('runNotes.title.filesLatest', '(latest versions of the files)'),
   wording('runNotes.title.filesAfter', '(files after {{id}})'),
   wording('runNotes.title.linksOfFiles', '(links of {{count}} files)'),
   wording('runNotes.title.linksInScope', '(links of the records in scope)'),
@@ -105,9 +108,11 @@ const TITLES: readonly Wording[] = [
 
   // The calls of a write, and the jobs.
   wording('runNotes.title.notWritten.inJob', `${JOB}: ${NOT_WRITTEN}`),
+  wording('runNotes.title.notWritten.byRest', `${BY_REST}: ${NOT_WRITTEN}`),
   wording('runNotes.title.notWritten.inCall', `${CALL}: ${NOT_WRITTEN}`),
   wording('runNotes.title.notWritten.sentAgain', `${AGAIN}: ${NOT_WRITTEN}`),
   wording('runNotes.title.mayBeWritten.inJob', `${JOB}: ${MAY_BE_WRITTEN}`),
+  wording('runNotes.title.mayBeWritten.byRest', `${BY_REST}: ${MAY_BE_WRITTEN}`),
   wording('runNotes.title.mayBeWritten.inCall', `${CALL}: ${MAY_BE_WRITTEN}`),
   wording('runNotes.title.mayBeWritten.sentAgain', `${AGAIN}: ${MAY_BE_WRITTEN}`),
   wording('runNotes.title.callFailed', '{{apiName}} batch failed'),
@@ -171,6 +176,24 @@ const TITLES: readonly Wording[] = [
     '{{apiName}}: left out under {{field}}, not counted',
   ),
   wording('runNotes.title.leftOut.notCounted', '{{apiName}}: left out, not counted'),
+  wording(
+    'runNotes.title.notUnder.atLeast',
+    '{{apiName}}: at least {{count}} left out, not read under {{parents}}',
+  ),
+  wording(
+    'runNotes.title.notUnder.notCounted',
+    '{{apiName}}: left out, not read under {{parents}}, not counted',
+  ),
+  wording(
+    'runNotes.title.notUnder.counted',
+    '{{apiName}}: {{count}} left out, not read under {{parents}}',
+  ),
+  wording(
+    'runNotes.title.byFilter.atLeast',
+    '{{apiName}}: at least {{count}} left out by its filter',
+  ),
+  wording('runNotes.title.byFilter.notCounted', '{{apiName}}: left out by its filter, not counted'),
+  wording('runNotes.title.byFilter.counted', '{{apiName}}: {{count}} left out by its filter'),
 
   // How many records hold a lookup, a record type or a value.
   wording('runNotes.title.records.every', `every {{noun:nouns}} ${RECORDS}`),
@@ -210,5 +233,5 @@ export function runTitleKeys(): string[] {
 
 /** Every wording of a title: read against what the run writes. */
 export function runTitleWordings(): readonly string[] {
-  return TITLES.map(({ said }) => said);
+  return [...TITLES, ...RUN_NOUNS].map(({ said }) => said);
 }

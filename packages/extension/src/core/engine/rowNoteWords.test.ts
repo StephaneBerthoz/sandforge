@@ -11,6 +11,7 @@ import {
 } from '../common/governorLimit.js';
 import { notSentAloneNote, sentAloneInVainNote } from '../common/rowsSentAlone.js';
 import { CHANGED_EACH_TIME } from '../common/updateUnlessChanged.js';
+import { LEFT_AS_CHANGED } from '../removal/unlessChanged.js';
 import { emailNobodyDeletes } from '../removal/undeletableEmails.js';
 import { sentAgainNotes } from '../../modules/forge/stages/BatchWriter.js';
 import {
@@ -38,6 +39,8 @@ const SRC = path.join(__dirname, '..', '..');
 const WRITER = 'modules/forge/stages/BatchWriter.ts';
 /** What is said of a record left as someone made it while its call waited to go again. */
 const CHANGED = 'core/connection/changedSince.ts';
+/** What is said of a record left as someone made it since its delete read it. */
+const UNLESS_CHANGED = 'core/removal/unlessChanged.ts';
 const LOCKED = 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access to this record';
 const WHY = 'FIELD_CUSTOM_VALIDATION_EXCEPTION: A number starts with +33. [Phone]';
 
@@ -173,6 +176,21 @@ const LINES: readonly Line[] = [
       'then erase it again, or delete the record.',
     'stillHoldsAfterErasure',
   ],
+  [
+    UNLESS_CHANGED,
+    "'it was read, or one its delete dates anew. Run the same again. The org said: ';",
+    'Not deleted: just before its delete, the org did not say whether someone had changed it ' +
+      'since it was read, or one its delete dates anew. Run the same again. The org said: reset',
+    'changeNotSaid',
+  ],
+  [
+    UNLESS_CHANGED,
+    "'not say who it deletes as, to tell a change of someone from its own. Run the same again. The ' +",
+    'Not deleted: just before its delete, the org dated this record later than it was read, and ' +
+      'did not say who it deletes as, to tell a change of someone from its own. Run the same ' +
+      'again. The org said: reset',
+    'datedLater',
+  ],
 ];
 
 /** The notes a function or a constant writes whole: what the panel calls each, and what it holds. */
@@ -194,6 +212,7 @@ const SAID: ReadonlyArray<readonly [string, string, Record<string, string | numb
   ['unansweredChange', MAY_HAVE_BEEN_DONE, {}],
   ['notSaidEmpty', notSaidWhy('A: b (c)'), { why: 'A: b (c)' }],
   ['changedEachTime', CHANGED_EACH_TIME, {}],
+  ['changedBeforeItsDelete', LEFT_AS_CHANGED, {}],
 ];
 
 const PICKLIST = 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST';

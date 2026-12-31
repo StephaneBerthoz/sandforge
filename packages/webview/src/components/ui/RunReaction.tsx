@@ -41,9 +41,10 @@ function perObject(counts: readonly ForgeRemovalLeftCount[]): string {
 function reasonText(t: TFunction, reason: string): string {
   const said = runReactionReasonWords(reason);
   if (said === undefined) return reason;
-  const { number, why } = said.params;
+  const { number, max, why } = said.params;
   return t(said.key, {
     ...(typeof number === 'number' ? { number: formatNumber(number) } : {}),
+    ...(typeof max === 'number' ? { max: formatNumber(max) } : {}),
     ...(why === undefined ? {} : { why }),
   });
 }

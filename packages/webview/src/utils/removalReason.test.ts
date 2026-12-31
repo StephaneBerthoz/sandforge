@@ -165,6 +165,42 @@ describe('removalReasonText', () => {
     expect(removalReasonText(said, t)).toMatch(/削除 1,199 件.*まだ拒否されているもの 1 件。$/u);
   });
 
+  it('says of records kept on the second try that someone changed them', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      removalReasonText(
+        'Refused at first, sent again once the rest had gone: 2 deleted, 1 kept, changed by ' +
+          'someone since they were first sent, 3 refused again.',
+        t,
+      ),
+    ).toBe(
+      "Refusés d'abord, renvoyés une fois le reste supprimé : 2 supprimés, 1 gardé, modifié par " +
+        "quelqu'un depuis son premier envoi et 3 encore refusés.",
+    );
+  });
+
+  it('says of an order left in Draft, or of all of them, which and why', async () => {
+    await i18n.changeLanguage('fr');
+    const order = '801000000000001AAA';
+    expect(
+      removalReasonText(
+        `Order ${order}: Not set back to Draft for the delete, and still Activated: the org ` +
+          'refused it — LOCKED: no',
+        t,
+      ),
+    ).toMatch(new RegExp(`^Order ${order} : (?!Not set).*LOCKED: no$`, 'u'));
+    expect(
+      removalReasonText(
+        'Order: Status set to Draft for the delete, and not read back to be restored: reset. ' +
+          `Set to Draft, with the status each had: ${order} (Activated).`,
+        t,
+      ),
+    ).toBe(
+      'Order : Statut passé à Draft pour la suppression, et pas relu pour être rétabli : reset. ' +
+        `Passés à Draft, avec le statut que chacun avait : ${order} (Activated).`,
+    );
+  });
+
   it('says a reason held in another in that language too', async () => {
     await i18n.changeLanguage('fr');
     expect(

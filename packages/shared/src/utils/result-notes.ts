@@ -66,6 +66,10 @@ export const RESULT_LISTS: WordingLists = {
   valueReasons: [
     wording('runResults.picklists.notInTarget', 'not a value of the field in the target'),
     wording('runResults.picklists.recordType', 'not allowed for record type {{recordType}}'),
+    wording(
+      'runResults.picklists.controllingUnknown',
+      'not allowed with the value of its controlling field',
+    ),
     wording('runResults.picklists.controllingValue', 'not allowed with the value of {{field}}'),
   ],
   /** What was written instead of it. */
@@ -118,6 +122,9 @@ const TEMPLATE_SENTENCES: readonly Wording[] = [
   wording('runNotes.template.entry', '{{apiName}} (entry {{number}}):'),
   wording('runNotes.template.place', '{{apiName}}.{{field}}:'),
   wording('runNotes.template.nothingWritten', 'No record was written.'),
+  wording('runNotes.template.nameless', 'Template name is required'),
+  wording('runNotes.template.objectNameless', 'Object API name is required'),
+  wording('runNotes.template.fieldNameless', 'Field API name is required'),
   wording(
     'runNotes.template.noField',
     '{{apiName}} asks for {{count}} record(s) and names no field to fill: add at least one ' +
@@ -312,6 +319,8 @@ const RELATION_SENTENCES: readonly Wording[] = [
   wording('runNotes.relations.stopped', 'the run was cancelled before it was updated'),
   wording('runNotes.relations.stopped', 'the clone was stopped before they were updated'),
   wording('runNotes.relations.stopped', 'The run was stopped before they were given them.'),
+  wording('runNotes.relations.notSentCancelled', '{{count}} not sent: the run was cancelled first'),
+  wording('runNotes.relations.notSent', '{{count}} not sent: the run sends no update'),
   wording('runNotes.relations.loadStopped', 'the load was cancelled before the update'),
   wording('runNotes.relations.cannotRead', 'This run cannot read the target.'),
   wording('runNotes.relations.cannotUpdate', 'This run cannot update the target.'),
@@ -325,6 +334,22 @@ const RELATION_SENTENCES: readonly Wording[] = [
   ),
 ];
 
+/** What the results of a Bulk API job no row was matched to say, after why a row has none. */
+const JOB_WROTE: ReadonlyArray<readonly [key: string, said: string]> = [
+  // Past the first ten, their number.
+  [
+    'runNotes.answer.jobWroteMore',
+    'wrote {{count}} record(s) no row was matched to: {{recordIds}} and {{back}} more',
+  ],
+  ['runNotes.answer.jobWrote', 'wrote {{count}} record(s) no row was matched to: {{recordIds}}'],
+];
+const JOB_REFUSED =
+  'did not write {{number}} row(s) no row was matched to, the first for: {{refusal}}';
+const JOB_ANSWERS: ReadonlyArray<readonly [keys: readonly string[], said: string]> = [
+  [['runNotes.answer.noneOfTheJobWhy'], 'No result returned by Bulk API job ({{why}})'],
+  [['runNotes.answer.noneOfTheJob'], 'No result returned by Bulk API job'],
+];
+
 /** What an org did not answer of a record, or did not say of an object. */
 const ANSWER_SENTENCES: readonly Wording[] = [
   wording('runNotes.answer.none', 'The org gave no answer for it.'),
@@ -332,8 +357,48 @@ const ANSWER_SENTENCES: readonly Wording[] = [
   wording('runNotes.answer.none', 'No result returned for the status update'),
   wording('runNotes.answer.none', 'No result returned for the record'),
   wording('runNotes.answer.none', 'No result returned for record'),
-  wording('runNotes.answer.noneOfTheJob', 'No result returned by Bulk API job'),
+  // An answer that says nothing of why, each writer in its words.
+  ...[
+    'Unknown error',
+    'Unknown insert error',
+    'Insert failed after retries',
+    'Refused without a reason',
+    'Streaming error',
+    'Bulk error',
+    'not updated',
+    'The org gave no reason.',
+  ].map((said) => wording('runNotes.answer.noReason', said)),
+  wording('runNotes.answer.wrongShape', 'Salesforce returned a save result of an unexpected shape'),
+  wording('runNotes.answer.noNewId', 'Orphan parent expansion produced no new id'),
+  wording(
+    'runNotes.answer.changedEachTime',
+    "The org's own automation changed it again each time it was about to be written, so it was " +
+      'not ({{text}}: {{refusal}}).',
+  ),
+  // Of a row of a Bulk API job, with the results of the job no row was matched to.
+  ...JOB_ANSWERS.flatMap(([keys, said]) => [
+    ...JOB_WROTE.flatMap(([key, wrote]) => [
+      wording(
+        [...keys, key, 'runNotes.answer.jobRefused'],
+        `${said}; the job ${wrote}; it ${JOB_REFUSED}`,
+      ),
+      wording([...keys, key], `${said}; the job ${wrote}`),
+    ]),
+    wording([...keys, 'runNotes.answer.jobRefused'], `${said}; the job ${JOB_REFUSED}`),
+    wording(keys, said),
+  ]),
+  wording('runNotes.answer.notProcessedWhy', 'Record not processed by Bulk API job ({{why}})'),
   wording('runNotes.answer.notProcessed', 'Record not processed by Bulk API job'),
+  wording('runNotes.answer.jobDidNotWrite', 'The Bulk API job did not write this row.'),
+  wording(
+    'runNotes.answer.jobKeptOut',
+    'Kept out of the Bulk API job: another row carries the same values, and the ' +
+      "job's results could not tell them apart.",
+  ),
+  wording(
+    'runNotes.answer.jobMayHaveWritten',
+    'The Bulk API job may have written this row without saying so: it is not sent again.',
+  ),
   wording('runNotes.answer.updateUnread', 'The answer of the org to an update could not be read.'),
   wording(
     'runNotes.describe.sourceNoField',

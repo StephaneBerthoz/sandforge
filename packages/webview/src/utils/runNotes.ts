@@ -21,8 +21,14 @@ function heldText(t: TFunction, name: string, value: SyncNoteValue): string | nu
       .map((item) => sentence(t, item))
       .reduceRight((rest, first) => t(joined, { first, rest }));
   }
-  // A reason may end on what the run says of it in its turn.
-  if (name === 'why' || name === 'again') return runNoteText(t, String(value));
+  // A reason may end on what the run says of it in its turn; of the calls of an
+  // update that failed, there is one a call.
+  if (name === 'why' || name === 'again') {
+    return String(value)
+      .split(' | ')
+      .map((one) => runNoteText(t, one))
+      .join(' | ');
+  }
   const cut = NAMES.has(name) ? namedAndMore(value) : undefined;
   return cut === undefined ? value : t('runNotes.andMore', cut);
 }

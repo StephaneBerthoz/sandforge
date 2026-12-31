@@ -111,6 +111,21 @@ describe('syncNoteText', () => {
     );
   });
 
+  it('says a reason of the run itself in the language of the panel, inside the note it is in', async () => {
+    await i18n.changeLanguage('fr');
+
+    expect(
+      said(
+        'The deletion of what the source deleted of Contact failed, some of it maybe done: ' +
+          'the target cannot be read here. The next run looks for what is left.',
+      ),
+    ).toBe(
+      'La suppression dans la cible des enregistrements Contact supprimés dans la source a ' +
+        'échoué, certains étant peut-être supprimés : cette exécution ne peut pas lire la ' +
+        "cible. L'exécution suivante cherche ceux qui restent.",
+    );
+  });
+
   it('says when an earlier run began by the day and the minute, on this clock', async () => {
     await i18n.changeLanguage('fr');
     const runAt = '2026-10-14T08:00:00.000Z';

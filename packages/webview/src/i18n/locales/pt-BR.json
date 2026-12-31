@@ -438,7 +438,10 @@
       "notAloneSpent": "Não reenviado sozinho, o que diria qual registro a regra encontrou: a execução havia esgotado as {{max}} chamadas menores que se permite. Para que seja gravado como um novo registro, desative a regra de duplicidade do destino enquanto a execução grava.",
       "notAloneNone": "Não reenviado sozinho, o que diria qual registro a regra encontrou: o que resta hoje à org não permitia mais nenhuma chamada menor. Para que seja gravado como um novo registro, desative a regra de duplicidade do destino enquanto a execução grava.",
       "notAloneFailed": "Não reenviado sozinho, o que diria qual registro a regra encontrou: a chamada anterior falhou por um motivo que não é de nenhum registro ({{why}}). Para que seja gravado como um novo registro, desative a regra de duplicidade do destino enquanto a execução grava.",
-      "aloneInVain": "Reenviado sozinho, o que diria qual registro a regra encontrou, falhou por outro motivo ({{why}}). Para que seja gravado como um novo registro, desative a regra de duplicidade do destino enquanto a execução grava."
+      "aloneInVain": "Reenviado sozinho, o que diria qual registro a regra encontrou, falhou por outro motivo ({{why}}). Para que seja gravado como um novo registro, desative a regra de duplicidade do destino enquanto a execução grava.",
+      "changedBeforeItsDelete": "Alguém alterou este registro na org depois da leitura e antes do envio da exclusão: ele não foi excluído. Veja o que mudou, e exclua-o se ele deve sair.",
+      "changeNotSaid": "Não excluído: logo antes da exclusão, a org não disse se alguém o tinha alterado desde a leitura. Execute o mesmo de novo. A org respondeu: {{why}}",
+      "datedLater": "Não excluído: logo antes da exclusão, a org deu a este registro uma data posterior à da leitura, e não disse qual usuário o exclui: nada indica se alguém o alterou. Execute o mesmo de novo. A org respondeu: {{why}}"
     },
     "runWriting": {
       "here": "uma execução desta janela retomou esta de onde parou e ainda está gravando: tente de novo quando ela terminar, ou pare-a na página do Forge.",
@@ -4084,8 +4087,13 @@
       "limitSmaller_other": "{{who}} excedeu {{hit}} em uma chamada de {{from}}: os registros foram enviados de {{size}} em {{size}}, {{count}} chamadas a mais.",
       "limitMore_one": "{{who}} excedeu {{hit}} em uma chamada de {{from}}: {{count}} chamada a mais.",
       "limitMore_other": "{{who}} excedeu {{hit}} em uma chamada de {{from}}: {{count}} chamadas a mais.",
-      "limitHit": "{{who}} excedeu {{hit}} em uma chamada de {{from}}."
-    }
+      "limitHit": "{{who}} excedeu {{hit}} em uma chamada de {{from}}.",
+      "targetNotRead": "esta execução não pode ler o destino",
+      "cannotRead": "Esta execução não pode ler o destino.",
+      "notReadFirst": "elas não foram lidas antes da exclusão",
+      "notCopiedFirst": "esta execução não guarda nada do que exclui"
+    },
+    "deletionsFailed": "A exclusão no destino dos registros {{object}} excluídos na origem falhou, e alguns podem ter sido excluídos: {{why}}. A próxima execução procura os que restam."
   },
   "seedVerify": {
     "action": "Verificar o que esta execução gravou",
@@ -11433,7 +11441,8 @@
       "idsGone": "o arquivo desta máquina que guardava os Ids dos registros desta execução não existe mais.",
       "window": "não foi possível ler quando a execução gravou ({{why}}).",
       "failed": "a leitura falhou ({{why}}).",
-      "notTold": "o que a execução criou não pôde ser distinguido do resto."
+      "notTold": "o que a execução criou não pôde ser distinguido do resto.",
+      "apiBudget": "as {{max}} requisições da contagem passariam das {{number}} que restam hoje para a org."
     },
     "refused": {
       "notKept": "Nada do que esta execução gravou está guardado nesta máquina: o que a org fez por causa dela não pode ser distinguido do resto.",
@@ -11884,7 +11893,8 @@
       "keptInTarget": "o campo fica como a org de destino o tem",
       "notShown": "um endereço ou um número de telefone, não exibido aqui",
       "plannedTitle": "Valores de lista de opções que esta execução não gravará como foram lidos",
-      "plannedHint": "{{target}} não lista estes valores para estes registros. Cada um é substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo que você escolheu ou pelo primeiro valor que o tipo de registro permite — ou deixado de fora."
+      "plannedHint": "{{target}} não lista estes valores para estes registros. Cada um é substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo que você escolheu ou pelo primeiro valor que o tipo de registro permite — ou deixado de fora.",
+      "controllingUnknown": "não permitido com o valor do seu campo de controle"
     },
     "deletedSince": {
       "whole": "Os registros que esta execução criou foram excluídos em {{date}}: o que segue é o que a execução fez, não mais o que a org contém.",
@@ -11971,7 +11981,8 @@
       "personAccountRefused": "É o contato de uma conta pessoal que esta execução não conseguiu gravar.",
       "namesPersonRefused": "Seu {{field}} nomeia o contato de uma conta pessoal que esta execução não conseguiu gravar.",
       "personContactUnread": "Não foi possível ler qual contato o destino tem com a conta pessoal dele ({{why}}): enviado, este poderia ficar ao lado como um segundo contato.",
-      "namesPersonUnread": "Não foi possível ler se seu {{field}} nomeia o contato de uma conta pessoal, nem qual o destino tem ({{why}})."
+      "namesPersonUnread": "Não foi possível ler se seu {{field}} nomeia o contato de uma conta pessoal, nem qual o destino tem ({{why}}).",
+      "targetNotRead": "esta execução não pode ler o destino"
     },
     "noun": {
       "trackedChange": "alteração rastreada",
@@ -11994,7 +12005,9 @@
       "inactiveInSource_other": "{{count}} registros {{object}} usam o tipo de registro {{type}}, inativo na org de origem: nenhum tipo da org de destino corresponde a ele.",
       "orMapIt": "Ou mapeie-o para um ativo que esse usuário tenha.",
       "mapIt": "Mapeie-o para um que o usuário da execução tenha em {{object}}.",
-      "activateInBoth": "A execução só combina os tipos de registro ativos das duas orgs, por nome de API: ative-o em {{object}} na org de origem, com um ativo desse nome de API na org de destino."
+      "activateInBoth": "A execução só combina os tipos de registro ativos das duas orgs, por nome de API: ative-o em {{object}} na org de origem, com um ativo desse nome de API na org de destino.",
+      "noCounterpart": "O tipo de registro dele não tem equivalente na org de destino: crie-o lá com o mesmo nome de API, ou associe-o a outro.",
+      "closedToTheUser": "O usuário com o qual a execução grava não pode usar o tipo de registro {{type}} na org de destino: dê a ele acesso."
     },
     "key": {
       "empty": "{{field}} está vazio como a execução o grava, então nenhum registro {{object}} do destino pode ser encontrado pela chave ({{fields}}). Não gravado.",
@@ -12086,7 +12099,10 @@
       "caseNotLinkedWhy": "Não vinculado: {{why}}",
       "fileContactPointsUnread": "Não foi possível ler quais campos de {{object}} contêm um endereço de e-mail ou um número de telefone ({{why}}), e a importação os grava de forma que não alcancem ninguém. Nada foi gravado. Execute a importação de novo, ou marque {{keepOption}} para gravá-los como estão no arquivo.",
       "notReformedAgain_one": "{{count}} registro recusado por {{fields}} não pôde ser gravado de novo com esses campos em outra forma, ou sem eles: {{why}}",
-      "notReformedAgain_other": "{{count}} registros recusados por {{fields}} não puderam ser gravados de novo com esses campos em outra forma, ou sem eles: {{why}}"
+      "notReformedAgain_other": "{{count}} registros recusados por {{fields}} não puderam ser gravados de novo com esses campos em outra forma, ou sem eles: {{why}}",
+      "theirOwnValues_one": "{{count}} manteve o valor que tinha em {{fields}}: alguém o alterou desde que a plataforma o gravou para esta execução.",
+      "theirOwnValues_other": "{{count}} mantiveram os valores que tinham em {{fields}}: alguém os alterou desde que a plataforma os gravou para esta execução.",
+      "articleNoId": "Ficou como rascunho: “{{text}}” não é um Id de registro."
     },
     "lock": {
       "sentAgain_one": "{{object}}: {{count}} registro recusado porque o destino não conseguiu bloquear um registro de que a gravação precisava, reenviado até {{max}} vezes, esperando cada vez mais: {{told}}.",
@@ -12104,7 +12120,8 @@
       "records_one": "{{count}} registro gravado de novo sem os campos pelos quais o destino o recusou.",
       "records_other": "{{count}} registros gravados de novo sem os campos pelos quais o destino os recusou.",
       "without": "{{field}}, omitido em {{number}}: {{by}} — {{why}}",
-      "with": "{{field}}, com o valor “{{value}}” em {{number}}: {{by}} — {{why}}"
+      "with": "{{field}}, com o valor “{{value}}” em {{number}}: {{by}} — {{why}}",
+      "withAnother": "{{field}}, enviado em outra forma que não alcança ninguém em {{number}}: {{by}} — {{why}}"
     },
     "forge": {
       "notWritten": "Não gravado: {{field}} não pode ficar vazio, e {{why}}.",
@@ -12247,7 +12264,10 @@
         "pastDraftUnread": "O destino não disse se estes registros passaram de Rascunho ({{why}}): um {{child}} sob um deles será recusado. Repita quando ele responder.",
         "short": "Recebeu este status sem {{number}} dos registros {{child}} que tem na origem, que não entraram: não está completo.",
         "shortWaysOut": "Resolva primeiro a causa. No VS Code, “Repetir os que falharam” o volta depois para rascunho, os grava e lhe dá este status de novo. Na linha de comando, exclua o que a execução criou com --remove e execute-a de novo. À mão, volte-o primeiro para rascunho se o destino não aceitar nenhum {{child}} além de Rascunho.",
-        "shortToo": "Também receberam o status sem todos os registros {{child}} deles: o que completa os nomeados vale também para estes."
+        "shortToo": "Também receberam o status sem todos os registros {{child}} deles: o que completa os nomeados vale também para estes.",
+        "setByOthers": "Alguém lhe deu outro status desde que a execução o leu: foi deixado como está.",
+        "stillUntold": "O destino não disse se ele ainda tem este status ({{why}}): foi deixado como está.",
+        "statusesUnread": "não foi possível ler os status dos registros {{object}} dele"
       },
       "call": {
         "cancelled": "A execução foi cancelada: nada foi enviado depois.",
@@ -12289,7 +12309,19 @@
         "atLeastUnderItself_one": "Pelo menos {{count}} registro {{object}} sob os clonados foi deixado de fora: ele nomeia um deles em {{field}}, e um clone não desce por um relacionamento de pesquisa de um objeto para ele mesmo.",
         "atLeastUnderItself_other": "Pelo menos {{count}} registros {{object}} sob os clonados foram deixados de fora: cada um nomeia um deles em {{field}}, e um clone não desce por um relacionamento de pesquisa de um objeto para ele mesmo.",
         "chooseThem": "Uma consulta que também os escolha os traz, cada um sob seu registro pai.",
-        "startFromThem": "Um clone que parta deles os traz."
+        "startFromThem": "Um clone que parta deles os traz.",
+        "mayBeTheFilter": "Talvez seja o filtro de {{object}} que o deixa de fora.",
+        "byFilter_one": "{{count}} registro {{object}} foi deixado de fora pelo filtro de {{object}}.",
+        "byFilter_other": "{{count}} registros {{object}} foram deixados de fora pelo filtro de {{object}}.",
+        "byFilterUnder_one": "{{count}} registro {{object}} sob os registros clonados foi deixado de fora pelo filtro de {{object}}.",
+        "byFilterUnder_other": "{{count}} registros {{object}} sob os registros clonados foram deixados de fora pelo filtro de {{object}}.",
+        "atLeastByFilter_one": "Pelo menos {{count}} registro {{object}} foi deixado de fora pelo filtro de {{object}}.",
+        "atLeastByFilter_other": "Pelo menos {{count}} registros {{object}} foram deixados de fora pelo filtro de {{object}}.",
+        "atLeastByFilterUnder_one": "Pelo menos {{count}} registro {{object}} sob os registros clonados foi deixado de fora pelo filtro de {{object}}.",
+        "atLeastByFilterUnder_other": "Pelo menos {{count}} registros {{object}} sob os registros clonados foram deixados de fora pelo filtro de {{object}}.",
+        "uncountedByFilter": "Não foi possível contar os registros {{object}} que o filtro de {{object}} deixa de fora: os que existirem foram deixados de fora.",
+        "uncountedByFilterUnder": "Não foi possível contar os registros {{object}} sob os registros clonados que o filtro de {{object}} deixa de fora: os que existirem foram deixados de fora.",
+        "withoutTheFilter": "Um clone sem esse filtro os copia."
       },
       "archived": {
         "copied": "Arquivados na org de origem: {{number}} dos {{limit}} registros {{object}} lidos, copiados com os outros.",
@@ -12387,7 +12419,15 @@
         "deeper": "Um clone de profundidade {{number}} os traz.",
         "deeperUncapped": "Um clone de profundidade {{number}}, com um limite de objetos mais alto, os traz.",
         "objectAnd": "{{apiName}} e {{others}}",
-        "object": "{{apiName}}"
+        "object": "{{apiName}}",
+        "pastDraftAlone_one": "{{count}} registro {{object}} dos registros {{parents}} clonados foi deixado de fora: o grafo deste clone para antes de {{object}}, e ele só acrescentou os dos registros {{parents}} que não são mais rascunhos, que precisam deles para recuperar o status.",
+        "pastDraftAlone_other": "{{count}} registros {{object}} dos registros {{parents}} clonados foram deixados de fora: o grafo deste clone para antes de {{object}}, e ele só acrescentou os dos registros {{parents}} que não são mais rascunhos, que precisam deles para recuperar o status.",
+        "notUnder_one": "{{count}} registro {{object}} dos registros {{parents}} clonados foi deixado de fora: o clone não desceu até {{object}} a partir do registro {{parents}} do qual ele depende.",
+        "notUnder_other": "{{count}} registros {{object}} dos registros {{parents}} clonados foram deixados de fora: o clone não desceu até {{object}} a partir dos registros {{parents}} dos quais eles dependem.",
+        "atLeastNotUnder_one": "Pelo menos {{count}} registro {{object}} dos registros {{parents}} clonados foi deixado de fora: o clone não desceu até {{object}} a partir do registro {{parents}} do qual ele depende.",
+        "atLeastNotUnder_other": "Pelo menos {{count}} registros {{object}} dos registros {{parents}} clonados foram deixados de fora: o clone não desceu até {{object}} a partir dos registros {{parents}} dos quais eles dependem.",
+        "uncountedNotUnder": "Não foi possível contar os registros {{object}} dos registros {{parents}} clonados: os que o clone não leu foram deixados de fora, pois ele não desceu até {{object}} a partir de cada um deles.",
+        "startFromThem": "Um clone que parta desses registros {{parents}} os traz."
       },
       "emailTasks": {
         "given_one": "{{count}} gravada pela plataforma no lugar de uma que ela excluiu, e preenchida com o que a excluída tinha.",
@@ -12402,7 +12442,11 @@
         "twice_other": "{{count}} estão ao lado das que a execução repetida gravou; exclua-as você mesmo ({{ids}}): {{why}}",
         "unread": "Nem todas foram procuradas: algumas podem estar ao lado das que a execução repetida gravou. {{why}}"
       },
-      "peopleNotInThePlan": "O Name de {{object}} é substituído como o nome de uma pessoa, o que o plano não dizia: o objeto tem um nome, um sobrenome, uma data de nascimento ou um e-mail ou telefone pessoal, por isso seus registros são tratados como pessoas. Um número digitado ali também é substituído."
+      "peopleNotInThePlan": "O Name de {{object}} é substituído como o nome de uma pessoa, o que o plano não dizia: o objeto tem um nome, um sobrenome, uma data de nascimento ou um e-mail ou telefone pessoal, por isso seus registros são tratados como pessoas. Um número digitado ali também é substituído.",
+      "copiesNoUser": "Não gravado: {{field}} não pode ficar vazio e nomeia um usuário, e a execução não copia nenhum.",
+      "updatesFailed_one": "{{count}} não atualizado: {{why}}",
+      "updatesFailed_other": "{{count}} não atualizados: {{why}}",
+      "heldUnread": "Não foi possível procurar o registro que o destino tem com a mesma chave: {{why}}"
     },
     "title": {
       "wholeObject": "(o objeto inteiro)",
@@ -12443,7 +12487,9 @@
         "inCall_one": "{{apiName}}, lote {{at}}/{{of}}: {{count}} registro não gravado",
         "inCall_other": "{{apiName}}, lote {{at}}/{{of}}: {{count}} registros não gravados",
         "sentAgain_one": "{{apiName}}, reenviado: {{count}} registro não gravado",
-        "sentAgain_other": "{{apiName}}, reenviado: {{count}} registros não gravados"
+        "sentAgain_other": "{{apiName}}, reenviado: {{count}} registros não gravados",
+        "byRest_one": "{{apiName}}, lote {{at}}/{{of}}, por REST: {{count}} registro não gravado",
+        "byRest_other": "{{apiName}}, lote {{at}}/{{of}}, por REST: {{count}} registros não gravados"
       },
       "mayBeWritten": {
         "inJob_one": "{{apiName}}, lote {{at}}/{{of}} (trabalho da Bulk API): {{count}} registro talvez gravado",
@@ -12451,7 +12497,9 @@
         "inCall_one": "{{apiName}}, lote {{at}}/{{of}}: {{count}} registro talvez gravado",
         "inCall_other": "{{apiName}}, lote {{at}}/{{of}}: {{count}} registros talvez gravados",
         "sentAgain_one": "{{apiName}}, reenviado: {{count}} registro talvez gravado",
-        "sentAgain_other": "{{apiName}}, reenviado: {{count}} registros talvez gravados"
+        "sentAgain_other": "{{apiName}}, reenviado: {{count}} registros talvez gravados",
+        "byRest_one": "{{apiName}}, lote {{at}}/{{of}}, por REST: {{count}} registro talvez gravado",
+        "byRest_other": "{{apiName}}, lote {{at}}/{{of}}, por REST: {{count}} registros talvez gravados"
       },
       "callFailed": "{{apiName}}: uma chamada falhou",
       "jobNoId": "Job da Bulk API (a org não informou o Id)",
@@ -12527,7 +12575,22 @@
         "counted_other": "{{apiName}}: {{count}} deixados de fora, além do grafo",
         "notCounted": "{{apiName}}: deixados de fora, além do grafo, não contados"
       },
-      "peopleNotInThePlan": "{{apiName}}: seu Name, como o de uma pessoa"
+      "peopleNotInThePlan": "{{apiName}}: seu Name, como o de uma pessoa",
+      "filesLatest": "(últimas versões dos arquivos)",
+      "notUnder": {
+        "atLeast_one": "{{apiName}}: ao menos {{count}} deixado de fora, não lido sob {{parents}}",
+        "atLeast_other": "{{apiName}}: ao menos {{count}} deixados de fora, não lidos sob {{parents}}",
+        "counted_one": "{{apiName}}: {{count}} deixado de fora, não lido sob {{parents}}",
+        "counted_other": "{{apiName}}: {{count}} deixados de fora, não lidos sob {{parents}}",
+        "notCounted": "{{apiName}}: deixados de fora, não lidos sob {{parents}}, não contados"
+      },
+      "byFilter": {
+        "atLeast_one": "{{apiName}}: ao menos {{count}} deixado de fora pelo filtro",
+        "atLeast_other": "{{apiName}}: ao menos {{count}} deixados de fora pelo filtro",
+        "counted_one": "{{apiName}}: {{count}} deixado de fora pelo filtro",
+        "counted_other": "{{apiName}}: {{count}} deixados de fora pelo filtro",
+        "notCounted": "{{apiName}}: deixados de fora pelo filtro, não contados"
+      }
     },
     "template": {
       "placeOfEntry": "{{apiName}} (entrada {{number}}).{{field}}:",
@@ -12558,7 +12621,10 @@
         "oneAnother": "Há objetos que esperam uns pelos outros: {{waits}}. Nenhum pode ser gravado primeiro: tire do modelo um destes campos de pesquisa.",
         "oneEntry": "Há objetos que esperam uns pelos outros: {{waits}}. Uma execução grava juntos todos os registros de um objeto, seja qual for a entrada deles: grave a entrada {{number}} de {{apiName}} em outra execução, com uma relação em {{lookup}} para registros {{parent}} que já estão na org.",
         "entries": "Há objetos que esperam uns pelos outros: {{waits}}. Uma execução grava juntos todos os registros de um objeto, seja qual for a entrada deles: grave as entradas {{entries}} de {{apiName}} em outra execução, com uma relação em {{lookup}} para registros {{parent}} que já estão na org."
-      }
+      },
+      "nameless": "O modelo não tem nome: dê um nome a ele.",
+      "objectNameless": "uma entrada do modelo não nomeia nenhum objeto: informe o nome de API dele.",
+      "fieldNameless": "uma regra não nomeia nenhum campo: informe o nome de API dele."
     },
     "parents": {
       "nothingWritten": "Nada foi gravado.",
@@ -12600,13 +12666,31 @@
       "cannotUpdate": "Esta execução não pode atualizar o destino.",
       "setAtCreation": "a plataforma criou a relação, e nenhuma atualização preenche um campo que só se dá na criação.",
       "idsUntold": "A inserção das oportunidades não disse a que registro corresponde cada Id devolvido.",
-      "notLookedUp": "As relações que o destino tem destes contatos com suas próprias contas não foram procuradas: as da origem foram gravadas como lidas, e o destino recusa uma segunda: {{why}}"
+      "notLookedUp": "As relações que o destino tem destes contatos com suas próprias contas não foram procuradas: as da origem foram gravadas como lidas, e o destino recusa uma segunda: {{why}}",
+      "notSentCancelled_one": "{{count}} não enviado: a execução foi cancelada antes",
+      "notSentCancelled_other": "{{count}} não enviados: a execução foi cancelada antes",
+      "notSent_one": "{{count}} não enviado: esta execução não envia atualizações",
+      "notSent_other": "{{count}} não enviados: esta execução não envia atualizações"
     },
     "answer": {
       "none": "A org não respondeu por este registro.",
       "noneOfTheJob": "O trabalho da Bulk API não devolveu nenhum resultado para este registro.",
       "notProcessed": "O trabalho da Bulk API não processou este registro.",
-      "updateUnread": "Não foi possível ler a resposta da org a uma atualização."
+      "updateUnread": "Não foi possível ler a resposta da org a uma atualização.",
+      "noReason": "A Salesforce o recusou sem dizer o motivo.",
+      "wrongShape": "Não foi possível ler a resposta da Salesforce para este registro: ele conta como não gravado. Procure-o no destino antes de executar de novo.",
+      "noNewId": "A Salesforce não informou o Id do registro pai gravado antes destes.",
+      "changedEachTime": "A automação da org o alterou de novo cada vez que ele ia ser gravado: ele não foi gravado ({{text}}: {{refusal}}).",
+      "noneOfTheJobWhy": "O trabalho da Bulk API não devolveu nenhum resultado para este registro ({{why}}).",
+      "notProcessedWhy": "O trabalho da Bulk API não processou este registro ({{why}}).",
+      "jobWrote_one": "O trabalho gravou {{count}} registro que não pôde ser associado a nenhuma linha enviada: {{recordIds}}.",
+      "jobWrote_other": "O trabalho gravou {{count}} registros que não puderam ser associados a nenhuma linha enviada: {{recordIds}}.",
+      "jobWroteMore_one": "O trabalho gravou {{count}} registro que não pôde ser associado a nenhuma linha enviada: {{recordIds}} e mais {{back}}.",
+      "jobWroteMore_other": "O trabalho gravou {{count}} registros que não puderam ser associados a nenhuma linha enviada: {{recordIds}} e mais {{back}}.",
+      "jobRefused": "Linhas que ele não gravou, que também não puderam ser associadas: {{number}}, a primeira por este motivo: {{refusal}}",
+      "jobDidNotWrite": "O trabalho da Bulk API não gravou este registro.",
+      "jobKeptOut": "Mantido fora do trabalho da Bulk API: outro registro tem os mesmos valores, e os resultados do trabalho não permitiriam distingui-los.",
+      "jobMayHaveWritten": "O trabalho da Bulk API pode ter gravado este registro sem informar: ele não é enviado de novo."
     },
     "describe": {
       "sourceNoField": "A descrição que a org de origem dá de {{object}} não nomeia nenhum campo, então não há como saber o que seus registros contêm, e nenhum é lido. Dê ao usuário com que a origem é lida acesso de leitura aos campos dele, ou deixe o objeto de fora.",
@@ -16490,7 +16574,9 @@
       "unread_one": "{{formatted}} mantido, pois não foi possível ler o que depende dele",
       "unread_other": "{{formatted}} mantidos, pois não foi possível ler o que depende deles",
       "refused_one": "{{formatted}} ainda recusado",
-      "refused_other": "{{formatted}} ainda recusados"
+      "refused_other": "{{formatted}} ainda recusados",
+      "changed_one": "{{formatted}} mantido, alterado por alguém desde o primeiro envio",
+      "changed_other": "{{formatted}} mantidos, alterados por alguém desde o primeiro envio"
     },
     "valueNotTaken": "{{fields}}: o valor anterior não é mais aceito ({{why}}) — fica como a execução o gravou",
     "valueNotTakenRewind": "{{fields}}: o valor do ponto de verificação não é mais aceito ({{why}}) — fica como está",
@@ -16576,7 +16662,9 @@
       "shareType": "O tipo de compartilhamento dele fica como está: o Salesforce não altera o tipo de compartilhamento do vínculo de um arquivo com uma conta (“The sharing type cannot be updated because updates are not currently supported for the linked Entity type”).",
       "notReached": "Não alcançado: o retrocesso foi interrompido."
     },
-    "setsEmptyUnread": "Não foi possível ler quais deles as exclusões deixaram vazios ({{why}}): exclua os vazios na org, pela guia de conjuntos de registros duplicados (Duplicate Record Sets)."
+    "setsEmptyUnread": "Não foi possível ler quais deles as exclusões deixaram vazios ({{why}}): exclua os vazios na org, pela guia de conjuntos de registros duplicados (Duplicate Record Sets).",
+    "draftsNamed": "{{object}}: {{why}} Mudados para Draft, com o status que cada um tinha: {{records}}.",
+    "draftNamed": "{{object}} {{record}}: {{why}}"
   },
   "actNotes": {
     "title": "Observações",

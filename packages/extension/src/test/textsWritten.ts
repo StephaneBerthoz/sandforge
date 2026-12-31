@@ -28,11 +28,19 @@ export interface TextWritten {
 }
 
 /** An argument whose texts are asked for: the function that takes it, and which it is. */
-export interface TextSink {
+interface ArgumentSink {
   /** The name of the function, or `Class.method`. */
   readonly of: string;
   readonly argument: number;
 }
+
+/** What the objects of a type hold under one of its names: `SeedObjectResult.notes`. */
+interface HeldSink {
+  /** The type, then the names down to the text, through what is in a list or another object. */
+  readonly held: string;
+}
+
+export type TextSink = ArgumentSink | HeldSink;
 
 /** What the parameters of a function hold in the call that asked it: the argument, and its own scope. */
 interface Scope {
@@ -123,12 +131,18 @@ class TextReader {
     for (const file of files) this.index(file);
   }
 
-  /** Follow what one argument of a function is given anywhere in the files. */
-  follow({ of, argument }: TextSink): void {
-    const declarations = this.declarationsOf(of);
-    if (declarations.length === 0) throw new Error(`Nothing in the files declares ${of}`);
-    for (const call of declarations.flatMap((declaration) => this.callsOf(declaration))) {
-      this.reach(call.arguments[argument], NOWHERE);
+  /**
+   * Follow what one argument of a function is given anywhere in the files, or
+   * what every object of a type holds under a name.
+   */
+  follow(sink: TextSink): void {
+    if ('held' in sink) this.readHeld(this.propertyAt(sink.held));
+    else {
+      const declarations = this.declarationsOf(sink.of);
+      if (declarations.length === 0) throw new Error(`Nothing in the files declares ${sink.of}`);
+      for (const call of declarations.flatMap((declaration) => this.callsOf(declaration))) {
+        this.reach(call.arguments[sink.argument], NOWHERE);
+      }
     }
     for (let next = this.left.pop(); next; next = this.left.pop()) {
       this.readOne(next.node, next.scope);
@@ -205,6 +219,36 @@ class TextReader {
     const all = [...values, ...initializers, ...this.putIn(property)];
     this.holds.set(property, all);
     return all;
+  }
+
+  /** The property a path of names leads to, from a type the files declare. */
+  private propertyAt(at: string): ts.Symbol {
+    const [owner, ...names] = at.split('.');
+    const declared = [...this.files]
+      .flatMap((file) => [...file.statements])
+      .find(
+        (node): node is ts.InterfaceDeclaration | ts.TypeAliasDeclaration =>
+          (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) &&
+          node.name.text === owner,
+      );
+    let type = declared && this.checker.getTypeAtLocation(declared.name);
+    let property: ts.Symbol | undefined;
+    for (const name of names) {
+      const ways = type?.isUnion() ? type.types : type ? [type] : [];
+      property = ways
+        .map((way) => this.checker.getPropertyOfType(way, name))
+        .find((each) => each !== undefined);
+      type = property && this.itemOf(this.checker.getTypeOfSymbol(property));
+    }
+    if (!property) throw new Error(`Nothing in the files declares ${at}`);
+    return property;
+  }
+
+  /** A type without what stands for nothing, and one item of it when it is a list. */
+  private itemOf(type: ts.Type): ts.Type {
+    const given = this.checker.getNonNullableType(type);
+    const item = this.checker.getIndexTypeOfType(given, ts.IndexKind.Number);
+    return item && !(given.flags & ts.TypeFlags.StringLike) ? this.itemOf(item) : given;
   }
 
   private declarationsOf(name: string): ts.Node[] {

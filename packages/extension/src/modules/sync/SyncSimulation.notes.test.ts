@@ -1072,6 +1072,35 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
     ]);
   });
 
+  it('knows why a run did not read or keep something, where a note gives it', () => {
+    const inBrackets = [
+      'the target cannot be read here',
+      'This run cannot read the target.',
+      'they were not read before they went',
+      'nothing this run deletes is copied here first',
+    ];
+    expect(keysOf(...inBrackets)).toEqual([
+      'run.targetNotRead',
+      'run.cannotRead',
+      'run.notReadFirst',
+      'run.notCopiedFirst',
+    ]);
+    expect(wordsOf(RUN_NOTES.relationsUnkept(2, inBrackets[2]))).toEqual([
+      { key: 'syncNotes.run.relationsUnkept', params: { count: 2, why: inBrackets[2] } },
+    ]);
+  });
+
+  it('knows that the deletion of what the source deleted broke', () => {
+    expect(
+      wordsOf(
+        'The deletion of what the source deleted of Contact failed, some of it maybe done: ' +
+          'socket hang up. The next run looks for what is left.',
+      ),
+    ).toEqual([
+      { key: 'syncNotes.deletionsFailed', params: { object: 'Contact', why: 'socket hang up' } },
+    ]);
+  });
+
   it('knows an object left out as confirmed, after why the target takes none of it', () => {
     const refusal = targetRefusalMessage('Invoice__c', 'notInTarget');
     expect(keysOf(RUN_NOTES.leftOutAsConfirmed(refusal))).toEqual([

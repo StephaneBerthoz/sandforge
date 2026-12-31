@@ -12,6 +12,7 @@ import {
 import { WHAT_REFUSED_IT, fieldsLeftOutNote } from '../common/refusedFields.js';
 import type { SmallerCalls } from '../common/governorLimit.js';
 import {
+  A_USER,
   leftToThePlatformReason,
   leftToThePlatformSummary,
   rolesMadeAlikeWords,
@@ -48,11 +49,15 @@ import {
 } from '../../modules/forge/stages/DraftStatuses.js';
 import { filesRunError, storageShortfall } from '../../modules/forge/stages/FileCopier.js';
 import { shareAsTheSource } from '../../modules/forge/stages/fileSharing.js';
+import { sayWhatFiltersLeftOut } from '../../modules/forge/stages/LeftOutByFilter.js';
 import {
   leftOutForAParent,
   leftOutUnderItself,
 } from '../../modules/forge/stages/LeftOutOfScope.js';
-import { sayWhatIsPastTheGraph } from '../../modules/forge/stages/PastTheGraph.js';
+import {
+  RowsNoStatusNeeds,
+  sayWhatIsPastTheGraph,
+} from '../../modules/forge/stages/PastTheGraph.js';
 import { recordTypeReadSample } from '../../modules/forge/stages/RecordTypePicklists.js';
 import {
   CANCELLED_AS_THEY_WERE,
@@ -69,7 +74,10 @@ import { referenceDataUnmatchedSamples } from '../../modules/forge/stages/Refere
 import { lookupsToFillInNote } from '../../modules/forge/stages/RetriedRows.js';
 import { explainRefusedUnread } from '../../modules/forge/stages/UpsertedOver.js';
 import { notLinkedNote, unnamedRefusalNote } from '../../modules/forge/uniquePersonalFields.js';
-import { relationsNotLookedUpNote } from '../../modules/seed/seedDirectRelations.js';
+import {
+  ownValuesKeptNote,
+  relationsNotLookedUpNote,
+} from '../../modules/seed/seedDirectRelations.js';
 import { rolesNotLookedUpNote } from '../../modules/seed/seedPlatformRoles.js';
 import { lockedRowsLine } from './lockedRows.js';
 
@@ -105,6 +113,14 @@ const JOINED = [
   ' were synced.',
   // `AutopilotExecutor.picklists.test.ts` has a run write both.
   "; it replaced in the source's record what the target does not take: ",
+  ' with. A clone that starts from those ',
+  // `BulkApiExecutor.test.ts` has a job say each of these of a row left without its result.
+  '; the job wrote ',
+  '); the job wrote ',
+  '; it did not write ',
+  ' more; it did not write ',
+  '; the job did not write ',
+  '); the job did not write ',
   ' deep brings ',
   ' deep, with a higher cap on its objects, brings ',
   // `calendarNoteWords.test.ts` has a clone say each of these, the noun of its own.
@@ -149,6 +165,14 @@ const waitingForAContact = (accountLeftEarlier: boolean): string => {
 };
 const FIVE = ['A__c', 'B__c', 'C__c', 'D__c', 'E__c', 'F__c'];
 const LOCKED = { refused: 5, sentAgain: 4, written: 2, stillLocked: 1, notSentAgain: 1 };
+
+/** Why a row of a Bulk API job has no result, with the results of the job no row was matched to. */
+const NO_RESULT = 'No result returned by Bulk API job';
+const NAMED = Array.from({ length: 10 }, (_, n) => `0010000000000${10 + n}AAA`).join(', ');
+const WROTE = `wrote 2 record(s) no row was matched to: ${NAMED.slice(0, 38)}`;
+const WROTE_MORE = `wrote 12 record(s) no row was matched to: ${NAMED} and 2 more`;
+const DID_NOT =
+  'did not write 3 row(s) no row was matched to, the first for: BAD_VALUE: no; nor that';
 
 /** What a function writes whole, and the keys the panel says it by, one a sentence. */
 const SAID: ReadonlyArray<readonly [said: string, keys: readonly string[]]> = [
@@ -235,6 +259,21 @@ const SAID: ReadonlyArray<readonly [said: string, keys: readonly string[]]> = [
     } as never),
     ['left.records', 'left.without', 'left.with'],
   ],
+  [
+    fieldsLeftOutNote({
+      rows: 2,
+      fields: [
+        {
+          field: 'Email',
+          refusedBy: 'invalid-email',
+          rows: 2,
+          reason: 'invalid email address: a.b@x.test',
+          otherForm: true,
+        },
+      ],
+    } as never),
+    ['left.records', 'left.withAnother'],
+  ],
   // Whatever refused a field: a kind of refusal added is worded with the others.
   ...Object.keys(WHAT_REFUSED_IT).map((refusedBy): [string, string[]] => [
     fieldsLeftOutNote({
@@ -246,6 +285,77 @@ const SAID: ReadonlyArray<readonly [said: string, keys: readonly string[]]> = [
   [
     "Contact: The target's automation hit a Salesforce limit on a call of 150.",
     ['forge.limit.hit'],
+  ],
+  [leftToThePlatformReason({ rows: A_USER, through: 'RelationId' }), ['forge.copiesNoUser']],
+  [
+    ownValuesKeptNote(1, ['Roles'], {
+      one: 'the role since the run made its opportunity',
+      several: '',
+    }),
+    ['seed.theirOwnValues'],
+  ],
+  [
+    ownValuesKeptNote(2, ['Roles', 'IsActive'], {
+      one: '',
+      several: 'the relations since the run made the contact',
+    }),
+    ['seed.theirOwnValues'],
+  ],
+  ['Left a draft: ka0 is not a record id.', ['seed.articleNoId']],
+  [
+    'RECORD_TYPE_UNMAPPED: its record type has no counterpart in the target org.',
+    ['type.noCounterpart'],
+  ],
+  [
+    'RECORD_TYPE_UNAVAILABLE: record type Partner, Gold is closed to the running user in the target org.',
+    ['type.closedToTheUser'],
+  ],
+  ['Given another status since the run read it: left as it is.', ['forge.draft.setByOthers']],
+  [
+    'The target did not say whether it still has this status (its Order statuses could not be ' +
+      'read): left as it is.',
+    ['forge.draft.stillUntold'],
+  ],
+  ['its Order statuses could not be read', ['forge.draft.statusesUnread']],
+  ['200 not updated: socket hang up', ['forge.updatesFailed']],
+  ['200 not sent: the run was cancelled first', ['relations.notSentCancelled']],
+  ['200 not sent: the run sends no update', ['relations.notSent']],
+  [
+    'The record the target holds under the same key could not be looked up: socket hang up',
+    ['forge.heldUnread'],
+  ],
+  // An answer that says nothing of why, and one of a shape no writer knows.
+  ['Unknown error', ['answer.noReason']],
+  ['Bulk error', ['answer.noReason']],
+  ['Salesforce returned a save result of an unexpected shape', ['answer.wrongShape']],
+  ['Orphan parent expansion produced no new id', ['answer.noNewId']],
+  [
+    "The org's own automation changed it again each time it was about to be written, so it was " +
+      'not (ENTITY_FAILED_IFLASTMODIFIED_ON_UPDATE: no).',
+    ['answer.changedEachTime'],
+  ],
+  [`${NO_RESULT}; the job ${WROTE}`, ['answer.noneOfTheJob', 'answer.jobWrote']],
+  [`${NO_RESULT} (gone); the job ${WROTE}`, ['answer.noneOfTheJobWhy', 'answer.jobWrote']],
+  [`${NO_RESULT}; the job ${WROTE_MORE}`, ['answer.noneOfTheJob', 'answer.jobWroteMore']],
+  [
+    `${NO_RESULT}; the job ${WROTE}; it ${DID_NOT}`,
+    ['answer.noneOfTheJob', 'answer.jobWrote', 'answer.jobRefused'],
+  ],
+  [
+    `${NO_RESULT} (gone); the job ${WROTE_MORE}; it ${DID_NOT}`,
+    ['answer.noneOfTheJobWhy', 'answer.jobWroteMore', 'answer.jobRefused'],
+  ],
+  [`${NO_RESULT}; the job ${DID_NOT}`, ['answer.noneOfTheJob', 'answer.jobRefused']],
+  ['Record not processed by Bulk API job (Aborted)', ['answer.notProcessedWhy']],
+  ['The Bulk API job did not write this row.', ['answer.jobDidNotWrite']],
+  [
+    'Kept out of the Bulk API job: another row carries the same values, and the ' +
+      "job's results could not tell them apart.",
+    ['answer.jobKeptOut'],
+  ],
+  [
+    'The Bulk API job may have written this row without saying so: it is not sent again.',
+    ['answer.jobMayHaveWritten'],
   ],
   [
     'Skipped: no Account record in the org matches "Name != null", so there is nothing for ' +
@@ -376,6 +486,84 @@ const shared = (made: 'read' | 'unread', refusal = 'NO: it may not.'): Promise<s
       rows.map((row) => ({ id: String(row['Id']), success: false, errors: [refusal] })),
     refusedAccess: new Map(),
   });
+/** What a clone of whole tables says of the cases its filter kept out, of `all` of them. */
+const byItsFilter = async (all: number | Error): Promise<Reported[]> => {
+  const errors: Reported[] = [];
+  const run = {
+    config: {
+      objectSoqlFilters: { Case: "Status = 'Open'" },
+      referenceDataObjects: new Set(),
+    },
+    graph: { nodes: [{ objectApiName: 'Case', included: true }] },
+    preread: new Map([['Case', { fieldInfos: [], records: [] }]]),
+    failedObjects: new Set(),
+    notCreatable: new Set(),
+    scopeCache: null,
+    errors,
+  };
+  await sayWhatFiltersLeftOut(
+    run as unknown as Parameters<typeof sayWhatFiltersLeftOut>[0],
+    {
+      countRecords: async (_, soql) => {
+        if (all instanceof Error) throw all;
+        return soql.includes('WHERE') ? 1 : all;
+      },
+    },
+    () => false,
+  );
+  return errors;
+};
+/** What is said of the lines of orders the graph stopped before, but those a status needs. */
+const linesOfDrafts = (truncated: boolean): Reported[] => {
+  const left = new RowsNoStatusNeeds();
+  left.add('OrderItem', '802000000000001AAA', false);
+  const graph = { nodes: [{ objectApiName: 'OrderItem', level: 2 }], truncated };
+  return left.notes(new Map([['OrderItem', { parent: 'Order' }]]), graph as never);
+};
+/** What is said of lines an object of the graph has under records it was not read under. */
+const notReadUnder = async (left: number | Error): Promise<Reported[]> => {
+  const errors: Reported[] = [];
+  const deals = ['006000000000001AAA', '006000000000002AAA'];
+  const run = {
+    config: { excludedObjects: new Set(), referenceDataObjects: new Set() },
+    sourceOrgId: 'source',
+    graph: {
+      nodes: ['Opportunity', 'OpportunityLineItem'].map((objectApiName, level) => ({
+        objectApiName,
+        level,
+        included: true,
+      })),
+      edges: [{ sourceObject: 'Opportunity', targetObject: 'OpportunityLineItem' }],
+    },
+    preread: new Map([
+      ['Opportunity', { fieldInfos: [], records: deals.map((Id) => ({ Id })) }],
+      ['OpportunityLineItem', { fieldInfos: [], records: [] }],
+    ]),
+    failedObjects: new Set(),
+    notCreatable: new Set(),
+    scopeCache: { readUnderOf: () => new Set(deals.slice(0, 1)) },
+    errors,
+  };
+  await sayWhatIsPastTheGraph(run as unknown as Parameters<typeof sayWhatIsPastTheGraph>[0], {
+    childrenOf: async (_, parent) =>
+      parent === 'Opportunity'
+        ? [
+            {
+              childSObject: 'OpportunityLineItem',
+              field: 'OpportunityId',
+              relationshipName: '',
+              isCascadeDelete: true,
+            },
+          ]
+        : [],
+    countRecords: async () => {
+      if (left instanceof Error) throw left;
+      return left;
+    },
+    describeFields: async () => [],
+  });
+  return errors;
+};
 const archivedNotes = (dryRun: boolean): Reported[] => {
   const notes: Parameters<typeof sayArchivedActivities>[0] = [];
   sayArchivedActivities(notes, 'Task', [{ IsArchived: true }, { IsArchived: false }], { dryRun });
@@ -437,6 +625,41 @@ const CLONED: ReadonlyArray<
       ['forge.pastTheGraph.left', 'forge.pastTheGraph.deeper'],
       ['forge.pastTheGraph.atLeast', 'forge.pastTheGraph.deeper'],
       ['forge.pastTheGraph.atLeast', 'forge.pastTheGraph.deeperUncapped'],
+    ],
+  ],
+  [
+    'the lines of drafts, and the rows not read under all they go with',
+    async () =>
+      linesOf(
+        ...linesOfDrafts(false),
+        ...linesOfDrafts(true),
+        ...(await notReadUnder(2)),
+        ...(await notReadUnder(new Error('no'))),
+      ).flatMap((line) => (line.startsWith('2 ') ? [line, `At least ${line}`] : [line])),
+    [
+      ['forge.pastTheGraph.pastDraftAlone', 'forge.pastTheGraph.deeper'],
+      ['forge.pastTheGraph.pastDraftAlone', 'forge.pastTheGraph.deeperUncapped'],
+      ['forge.pastTheGraph.notUnder', 'forge.pastTheGraph.startFromThem'],
+      ['forge.pastTheGraph.atLeastNotUnder', 'forge.pastTheGraph.startFromThem'],
+      ['forge.pastTheGraph.uncountedNotUnder', 'forge.pastTheGraph.startFromThem'],
+    ],
+  ],
+  [
+    'the records its filters left out, of whole tables and under the records cloned',
+    async () =>
+      linesOf(...(await byItsFilter(3)), ...(await byItsFilter(new Error('no'))))
+        .flatMap((line) => (line.startsWith('2 ') ? [line, `At least ${line}`] : [line]))
+        .flatMap((line) => [
+          line,
+          line.replace('Case records', 'Case records under the records cloned'),
+        ]),
+    [
+      ['forge.leftOut.byFilter', 'forge.leftOut.withoutTheFilter'],
+      ['forge.leftOut.byFilterUnder', 'forge.leftOut.withoutTheFilter'],
+      ['forge.leftOut.atLeastByFilter', 'forge.leftOut.withoutTheFilter'],
+      ['forge.leftOut.atLeastByFilterUnder', 'forge.leftOut.withoutTheFilter'],
+      ['forge.leftOut.uncountedByFilter', 'forge.leftOut.withoutTheFilter'],
+      ['forge.leftOut.uncountedByFilterUnder', 'forge.leftOut.withoutTheFilter'],
     ],
   ],
   [
@@ -679,6 +902,46 @@ const TITLED: ReadonlyArray<
       'title.leftOut.atLeastUnder',
       'title.archived',
     ],
+  ],
+  [
+    'the rows a filter left out, and those not read under all they go with',
+    async () =>
+      titlesOf(
+        ...(await byItsFilter(3)),
+        ...(await byItsFilter(new Error('no'))),
+        ...(await notReadUnder(2)),
+        ...(await notReadUnder(new Error('no'))),
+      ).flatMap((title) =>
+        title.includes(': 2 ') ? [title, title.replace(': 2 ', ': at least 2 ')] : [title],
+      ),
+    [
+      'title.byFilter.counted',
+      'title.byFilter.atLeast',
+      'title.byFilter.notCounted',
+      'title.notUnder.counted',
+      'title.notUnder.atLeast',
+      'title.notUnder.notCounted',
+    ],
+  ],
+  [
+    'the calls of a write, and the rows of a job sent once more by REST',
+    () =>
+      ['not written', 'may have been written'].flatMap((what) =>
+        [
+          'Case batch 1/3 (Bulk API job)',
+          'Case batch 1/3, by REST',
+          'Case batch 1/3',
+          'Case, sent again',
+        ].map((call) => `${call}: 2 records ${what}`),
+      ),
+    ['notWritten', 'mayBeWritten'].flatMap((what) =>
+      ['inJob', 'byRest', 'inCall', 'sentAgain'].map((how) => `title.${what}.${how}`),
+    ),
+  ],
+  [
+    'the latest versions of the files',
+    () => ['(latest versions of the files)'],
+    ['title.filesLatest'],
   ],
   [
     'the records its graph stopped before',

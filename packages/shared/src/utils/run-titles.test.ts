@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RUN_NOUNS } from './run-notes.js';
 import { runTitleKeys, runTitleWordings, runTitleWords } from './run-titles.js';
 
 const RECORD_ID = '750000000000001AAA';
@@ -64,6 +65,11 @@ describe('what a clone calls the records a line is about', () => {
       '(more rows, which the Order records read after it cannot be written without)',
       'readForRequired',
     ],
+    ['Case batch 1/3, by REST: 2 records not written', 'notWritten.byRest'],
+    ['Case batch 1/3, by REST: 1 record may have been written', 'mayBeWritten.byRest'],
+    ['(latest versions of the files)', 'filesLatest'],
+    ['Case: at least 2 left out by its filter', 'byFilter.atLeast'],
+    ['Case: left out, not read under Account and Contact, not counted', 'notUnder.notCounted'],
     ['6 more', 'more'],
     ['(empty)', 'noField'],
     ['Order (6 more)', 'moreOfThem'],
@@ -85,8 +91,12 @@ describe('what a clone calls the records a line is about', () => {
     }
   });
 
+  it('gives with the wordings of the titles the nouns they name rows by', () => {
+    expect(runTitleWordings()).toEqual(expect.arrayContaining(RUN_NOUNS.map(({ said }) => said)));
+  });
+
   it('says each under a key of its own', () => {
     expect(runTitleKeys().every((key) => key.startsWith('runNotes.title.'))).toBe(true);
-    expect(runTitleKeys()).toHaveLength(runTitleWordings().length);
+    expect(runTitleKeys()).toHaveLength(runTitleWordings().length - RUN_NOUNS.length);
   });
 });

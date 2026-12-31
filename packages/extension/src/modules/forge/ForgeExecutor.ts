@@ -15293,7 +15293,9 @@ export class ForgeExecutor {
             given++;
             state.contactPoints?.wrote(copied.objectApiName, rowOf.get(row) ?? row, { sent });
           } else if (!answer?.success) {
-            refused.push(`${String(row['Id'])}: ${answer?.errors.join('; ') ?? 'no answer'}`);
+            refused.push(
+              `${String(row['Id'])}: ${answer?.errors.join('; ') ?? 'The org gave no answer for it.'}`,
+            );
           }
         });
       } catch (err) {

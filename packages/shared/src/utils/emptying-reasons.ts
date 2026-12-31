@@ -98,3 +98,8 @@ export const emptyingReasonWords = (text: string): RemovalReasonWords | undefine
 export function emptyingReasonKeys(): string[] {
   return REASONS.map(([key]) => key).sort();
 }
+
+/** What each of these says, those of every delete aside: read against what an emptying writes. */
+export function emptyingReasonWordings(): ReadonlyArray<string | RegExp> {
+  return REASONS.map(([, said]) => said);
+}

@@ -182,13 +182,13 @@ describe('RecordErrorGroups', () => {
         testIdPrefix="seed-result"
         module="seed"
         objectApiName="Account"
-        errors={['Insert failed after retries', 'Insert failed after retries']}
+        errors={['The approval of the day is closed', 'The approval of the day is closed']}
         recordsFailed={2}
       />,
     );
 
     const group = screen.getByTestId('seed-result-error-group-Account-0');
-    expect(group.textContent).toBe('2 × Insert failed after retries');
+    expect(group.textContent).toBe('2 × The approval of the day is closed');
   });
 
   it('opens the three largest groups and folds the others', () => {

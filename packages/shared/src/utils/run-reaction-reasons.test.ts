@@ -26,6 +26,15 @@ describe('runReactionReasonWords', () => {
     ).toEqual({ key: 'runReaction.reason.idsGone', params: {} });
   });
 
+  it('gives what the count would have cost and what the org has left, each a number', () => {
+    expect(
+      runReactionReasonWords(
+        'its 200 requests would have taken the run past what the org has left today: the org has ' +
+          '150 requests left today',
+      ),
+    ).toEqual({ key: 'runReaction.reason.apiBudget', params: { max: 200, number: 150 } });
+  });
+
   it('knows nothing of a sentence it does not hold', () => {
     expect(runReactionReasonWords('INSUFFICIENT_ACCESS')).toBeUndefined();
   });
