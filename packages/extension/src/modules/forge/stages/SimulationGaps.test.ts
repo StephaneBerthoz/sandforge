@@ -7,6 +7,7 @@ import {
   SimulationGaps,
   currencyGapOf,
   picklistGapsOf,
+  picklistGapsOfRows,
   recordTypeGapOf,
   rowGapsOf,
   uniqueCollisionGapOf,
@@ -234,6 +235,34 @@ describe('SimulationGaps', () => {
     gaps.add(currencyGapOf('B', 'USD', 1));
 
     expect(gaps.list(new Set()).map((gap) => gap.severity)).toEqual(['warning', 'info']);
+  });
+});
+
+describe('picklistGapsOfRows', () => {
+  it('says what the record type a change names takes, else what the list of the field holds', () => {
+    const refused = { field: 'Status__c', values: ['Old'] };
+    const found = picklistGapsOfRows('Case', {
+      cleanedRecords: [
+        { picklistChanges: [{ ...refused, reason: 'record-type', recordType: 'Support' }] },
+        {},
+        { picklistChanges: [{ ...refused, reason: 'not-in-target' }] },
+      ],
+      recordTypes: new Map([
+        [
+          '012000000000001AAA',
+          {
+            recordType: 'Support',
+            picklists: new Map([['Status__c', { values: ['Open'], defaultValue: null }]]),
+          },
+        ],
+      ]),
+      picklistValuesByField: new Map([['Status__c', new Set(['New', 'Open'])]]),
+      picklistFields: new Map([['Status__c', { multi: false, restricted: true, required: true }]]),
+    });
+
+    expect(found.map(({ detail }) => detail?.allowed)).toEqual([['Open'], ['New', 'Open']]);
+    // The target requires the field: leaving it empty is not offered.
+    expect(found.flatMap(({ decisions }) => decisions)).not.toContain('leave_empty');
   });
 });
 

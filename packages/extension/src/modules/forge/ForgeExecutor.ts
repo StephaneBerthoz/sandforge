@@ -107,7 +107,7 @@ import {
   SIMULATION_DECISIONS,
   SimulationGaps,
   currencyGapOf,
-  picklistGapsOf,
+  picklistGapsOfRows,
   recordTypeGapOf,
   requiredLeftEmpty,
   rowGapsOf,
@@ -18709,21 +18709,7 @@ export class ForgeExecutor {
     const { gaps } = state;
     if (!gaps) return new Map();
     const objectApiName = node.objectApiName;
-    const typedByName = new Map(
-      [...(rows.recordTypes?.values() ?? [])].map((typed) => [typed.recordType, typed]),
-    );
-    for (const { picklistChanges = [] } of rows.cleanedRecords) {
-      const allowedOf = (change: (typeof picklistChanges)[number]) => {
-        if (change.recordType !== undefined) {
-          return typedByName.get(change.recordType)?.picklists.get(change.field)?.values;
-        }
-        const known = rows.picklistValuesByField?.get(change.field);
-        return known ? [...known] : undefined;
-      };
-      const required = (field: string) => rows.picklistFields?.get(field)?.required ?? false;
-      const found = picklistGapsOf(objectApiName, picklistChanges, allowedOf, required);
-      for (const gap of found) gaps.add(gap);
-    }
+    for (const gap of picklistGapsOfRows(objectApiName, rows)) gaps.add(gap);
     if (rows.unmapped.size > 0) {
       const sourceTypes = await this.sourceRecordTypesOf(state, objectApiName);
       gaps.knowRecordTypes(objectApiName, 'source', sourceTypes);

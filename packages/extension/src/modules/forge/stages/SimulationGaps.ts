@@ -23,7 +23,7 @@ import {
   heldToAccountKind,
   leftOutForAccountKind,
 } from '../../../core/common/platformRecords.js';
-import type { PicklistChange, PicklistField } from './RecordTypePicklists.js';
+import type { PicklistChange, PicklistField, RecordTypeValues } from './RecordTypePicklists.js';
 import { CURRENCY_FIELD } from '../../../core/common/recordCurrencies.js';
 import {
   partsOfRecordType,
@@ -311,6 +311,36 @@ export function picklistGapsOf(
     }
   }
   return found;
+}
+
+/**
+ * What {@link picklistGapsOf} finds of each row of a write: the values allowed
+ * are those its record type takes, when the change names it, or those of the
+ * field's list.
+ */
+export function picklistGapsOfRows(
+  objectApiName: string,
+  rows: {
+    readonly cleanedRecords: ReadonlyArray<{
+      readonly picklistChanges?: readonly PicklistChange[];
+    }>;
+    readonly recordTypes: ReadonlyMap<string, RecordTypeValues> | undefined;
+    readonly picklistValuesByField: ReadonlyMap<string, ReadonlySet<string>> | null;
+    readonly picklistFields: ReadonlyMap<string, PicklistField> | undefined;
+  },
+): FoundGap[] {
+  const typedByName = new Map(
+    [...(rows.recordTypes?.values() ?? [])].map((typed) => [typed.recordType, typed]),
+  );
+  const allowedOf = ({ recordType, field }: PicklistChange): readonly string[] | undefined => {
+    if (recordType !== undefined) return typedByName.get(recordType)?.picklists.get(field)?.values;
+    const known = rows.picklistValuesByField?.get(field);
+    return known ? [...known] : undefined;
+  };
+  const required = (field: string): boolean => rows.picklistFields?.get(field)?.required ?? false;
+  return rows.cleanedRecords.flatMap(({ picklistChanges = [] }) =>
+    picklistGapsOf(objectApiName, picklistChanges, allowedOf, required),
+  );
 }
 
 export { CURRENCY_FIELD };
