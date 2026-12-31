@@ -1064,6 +1064,25 @@ describe('FrozenDatasetAnonymizer — free text under redact', () => {
     expect(new NonReidentificationControl().run(source, frozen, redacting).passed).toBe(true);
   });
 
+  it('leaves the picture of a redacted text to the character, the id of the link beside it replaced, and the control passes it', () => {
+    const caseLink = to18('500A000000ddddD');
+    // Between two slashes of the picture, fifteen letters and digits are no id.
+    const picture = 'iVBORw0KGgo/AAAANSUhEUgAAAAEAAA/bE5pWQq8WCmLqdW/Eo4p';
+    const html = (id: string): string =>
+      `<p><img src="data:image/png;base64,${picture}"> <a href="https://example.invalid/lightning/r/Case/${id}/view">case</a></p>`;
+    const source = extracted();
+    source.objects[0].records[0].fields.Description = html(caseLink);
+    const frozen = anonymizer.anonymize({
+      extracted: source,
+      rules: redacting,
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+
+    expect(frozen.objects[0].records[0].fields.Description).toBe(html('[RECORD ID]'));
+    expect(new NonReidentificationControl().run(source, frozen, redacting).passed).toBe(true);
+  });
+
   it("holds a redacted text to its field's length, as the source's describe gives it, a word cut in two left out whole", () => {
     // A subject near its limit naming a short address: the address redact
     // writes is longer, and the target refused the case as too long.
