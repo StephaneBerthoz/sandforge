@@ -112,7 +112,13 @@ import {
   type RefusedRow,
 } from './refusingRules.js';
 import { refusalReadsIn } from './refusalReads.js';
-import { RequiredLists, asLastLeft, givenIn, type RefusedForAList } from './requiredLists.js';
+import {
+  RequiredLists,
+  asLastLeft,
+  givenIn,
+  isGiven,
+  type RefusedForAList,
+} from './requiredLists.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import {
   contactPointsDrawn,
@@ -1158,6 +1164,9 @@ export class OrphanExpander {
             rules,
           })
         : named && { forms: {}, leftOut: named };
+      // The value given in place of one refused is refused too: without the
+      // field, it was refused for want of it.
+      if (step?.leftOut.some(({ field }) => isGiven(left, field))) break;
       const others = (left: readonly FieldToLeaveOut[]): FieldToLeaveOut[] =>
         left.filter(({ field }) => !how.fieldOf?.(field));
       const spent =

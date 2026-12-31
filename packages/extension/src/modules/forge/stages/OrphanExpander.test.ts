@@ -1804,6 +1804,47 @@ describe('OrphanExpander', () => {
       expect(expander.buildErrorReport()).toBeNull();
     });
 
+    it('fails a parent whose list refuses the value given too, sent three times, with that refusal last', async () => {
+      const refusedFor = (statusCode: string, message = 'Not so') =>
+        toSaveOutcome(
+          { success: false, errors: [{ statusCode, message, fields: ['Tier__c'] }] },
+          'Account',
+        );
+      const LIST = 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST';
+      const insertRecords = vi
+        .fn<ExpanderDeps['insertRecords']>()
+        .mockResolvedValueOnce([refusedFor(LIST, 'bad value: Gold')])
+        .mockResolvedValueOnce([refusedFor('REQUIRED_FIELD_MISSING')])
+        .mockResolvedValueOnce([refusedFor(LIST, 'bad value: Silver')])
+        // Sent without the field again, it would be refused for want of it, as before.
+        .mockResolvedValue([refusedFor('REQUIRED_FIELD_MISSING')]);
+      const deps = {
+        ...parentDeps(insertRecords),
+        recordTypePicklists: vi.fn(
+          async (): Promise<RecordTypePicklists> =>
+            new Map([['Tier__c', { values: ['Gold', 'Silver'], defaultValue: null }]]),
+        ),
+      };
+      const onWrittenWithoutFields = vi.fn();
+      const { input } = makeInput(deps, { onWrittenWithoutFields });
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(insertRecords.mock.calls.map(([, , rows]) => rows[0]['Tier__c'])).toEqual([
+        'Gold',
+        undefined,
+        'Silver',
+      ]);
+      expect(onWrittenWithoutFields).not.toHaveBeenCalled();
+      expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
+        `${LIST}: bad value: Silver [Tier__c]`,
+        `Sent again without Tier__c after the first refusal: ${LIST}: bad value: Gold [Tier__c]`,
+        'Sent again with Tier__c set to "Silver" after the second refusal: ' +
+          'REQUIRED_FIELD_MISSING: Not so [Tier__c]',
+      ]);
+    });
+
     it('fails a parent refused again, never sent a third time, with both refusals', async () => {
       const insertRecords = vi
         .fn<ExpanderDeps['insertRecords']>()
