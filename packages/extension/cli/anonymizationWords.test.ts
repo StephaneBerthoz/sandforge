@@ -68,7 +68,9 @@ describe('anonymizationWords', () => {
         'of a custom object whose own fields say its records are people, emails, phone numbers, the words typed in a phone field, birthdates, addresses, websites, a ' +
         'phone, a social security, a passport, a card or a bank account number held in a Number ' +
         'field, what the source org classifies as personal, and, ' +
-        "in texts, emails, phone numbers, the IP addresses of the long ones, the record's own " +
+        'in texts, emails, phone numbers, the social security, identity, passport, card and bank ' +
+        'account numbers that a word names or their check digits prove, ' +
+        "the IP addresses of the long ones, the record's own " +
         'names, the full names of the other people the run copies or its records point at and the ' +
         'company the record is tied to. ' +
         'Copied as they are: in a text, the first or last name alone of someone the record is not ' +

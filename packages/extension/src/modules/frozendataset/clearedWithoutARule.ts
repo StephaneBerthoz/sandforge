@@ -66,13 +66,19 @@ export function clearedWithoutARule(
   }));
 }
 
-/** What a manifest says of them: nothing when there is none. */
+/**
+ * What a manifest says of them, and of the texts the dataset holds without
+ * their end: nothing when there is none.
+ */
 export function clearedCoverage(
   extracted: Pick<ExtractedDataset, 'objects'>,
-  frozen: Pick<FrozenDataset, 'objects'>,
+  frozen: Pick<FrozenDataset, 'objects' | 'textsCut'>,
   rules: PseudonymRulesFile,
   schema: ReadonlyMap<string, readonly RuleSchemaField[]>,
-): { clearedWithoutARule?: FrozenValuesNotKept[] } {
+): { clearedWithoutARule?: FrozenValuesNotKept[]; textsCut?: FrozenValuesNotKept[] } {
   const cleared = clearedWithoutARule(extracted, frozen, rules, schema);
-  return cleared.length > 0 ? { clearedWithoutARule: cleared } : {};
+  return {
+    ...(cleared.length > 0 ? { clearedWithoutARule: cleared } : {}),
+    ...(frozen.textsCut ? { textsCut: frozen.textsCut } : {}),
+  };
 }

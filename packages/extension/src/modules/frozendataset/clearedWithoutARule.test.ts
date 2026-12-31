@@ -99,6 +99,14 @@ describe('clearedWithoutARule', () => {
     expect(clearedCoverage(extracted, { objects: [] }, rulesOf({}), new Map())).toEqual({});
   });
 
+  it('says beside them the texts the dataset holds without their end', () => {
+    const extracted = rowsOf('Case', { Subject: 'Lamp' });
+    const textsCut = [{ field: 'Case.Subject', values: 1 }];
+    expect(clearedCoverage(extracted, { objects: [], textsCut }, rulesOf({}), new Map())).toEqual({
+      textsCut,
+    });
+  });
+
   it('leaves out what no insert can set: every record has an hour it was created at', () => {
     const cases = rowsOf('Case', { CreatedDate: '2026-12-01T10:00:00.000Z', Reason: 'Lamp' });
     const schema = new Map([

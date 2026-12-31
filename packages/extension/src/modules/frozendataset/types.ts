@@ -25,6 +25,7 @@ import type {
   FrozenExclusionCost,
   FrozenRowsOfDrafts,
   FrozenPeopleNotRead,
+  FrozenValuesNotKept,
 } from '@sandforge/shared';
 import type { GivenRecordType } from '../../core/metadata/recordTypeGiven.js';
 import type { RecordTypeNameParts } from '../../core/metadata/recordTypeNames.js';
@@ -247,6 +248,12 @@ export interface FrozenDataset {
    * Set by the anonymizer, for the manifest; not written with the data.
    */
   filesLeftOut?: string[];
+  /**
+   * The texts cut to the length of their field once redacted, by
+   * `Object.Field`, with how many of each. Absent when none was; set and said
+   * as `filesLeftOut` is.
+   */
+  textsCut?: FrozenValuesNotKept[];
 }
 
 /**

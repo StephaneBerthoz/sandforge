@@ -55,7 +55,7 @@ import { numberAsTyped } from '../dataops/madeUpNumbers.js';
 import { halvesOfEach, type HalvesOfRow } from '../dataops/personNameParts.js';
 import { isNumberOfASender, NumbersOfPeople } from '../dataops/numbersOfPeople.js';
 import { nameOfTheirRecord } from '../dataops/senderNames.js';
-import type { TextsCutShort } from '../dataops/textsCut.js';
+import { TextsCutShort, textsCutCoverage } from '../dataops/textsCut.js';
 import { DatasetNames } from './datasetPeople.js';
 import { PostsOfTheDataset } from './datasetPosts.js';
 import { qualifiedRecordTypeName } from '../../core/metadata/recordTypeNames.js';
@@ -98,8 +98,6 @@ export interface AnonymizeOptions {
    * text is left as long as redact made it.
    */
   schema?: ReadonlyMap<string, readonly RuleSchemaField[]>;
-  /** What counts the texts cut to that length, for the manifest to name. */
-  textsCut?: TextsCutShort;
 }
 
 /**
@@ -133,6 +131,7 @@ export class FrozenDatasetAnonymizer {
       ...options.extracted,
       objects: options.extracted.objects.filter((o) => !filesLeftOut.includes(o.objectApiName)),
     };
+    const textsCut = new TextsCutShort();
 
     // sourceId → referenceId across ALL objects (link rewriting needs the
     // full map before any per-record pass).
@@ -210,7 +209,7 @@ export class FrozenDatasetAnonymizer {
       const rows = objectData.records.map((record) => record.fields);
       const beside = fieldsBesideInRecords(objectApiName, rows);
       const halvesOfRow = halvesOfEach(objectApiName, rows);
-      const lostItsEnd = options.textsCut?.of(objectApiName);
+      const lostItsEnd = textsCut.of(objectApiName);
       const records: FrozenRecord[] = objectData.records.map((record) => {
         const fields = this.anonymizeRecordFields(
           objectData.objectApiName,
@@ -260,6 +259,7 @@ export class FrozenDatasetAnonymizer {
       personContactSidecar: buildPersonContactSidecar(extracted, refBySourceId),
       ...(standardPricebook ? { standardPricebook } : {}),
       ...(filesLeftOut.length > 0 ? { filesLeftOut } : {}),
+      ...textsCutCoverage(textsCut),
     };
   }
 

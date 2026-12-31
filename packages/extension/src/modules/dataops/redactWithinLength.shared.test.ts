@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import { ErasedPeople } from './erasedPeople.js';
-import { TextsCutShort } from './textsCut.js';
 import { ForgeAnonymizer } from '../forge/ForgeAnonymizer.js';
 import { DeterministicPseudonymizer } from '../frozendataset/DeterministicPseudonymizer.js';
 import { FrozenDatasetAnonymizer } from '../frozendataset/FrozenDatasetAnonymizer.js';
@@ -103,7 +102,6 @@ const sync: Redactor = (text, length, lostItsEnd) => {
 };
 
 const frozen: Redactor = (text, length, lostItsEnd) => {
-  const textsCut = new TextsCutShort();
   const dataset = new FrozenDatasetAnonymizer().anonymize({
     extracted: {
       asOf: '2026-12-01T00:00:00Z',
@@ -129,12 +127,11 @@ const frozen: Redactor = (text, length, lostItsEnd) => {
     }),
     pseudonymizer: new DeterministicPseudonymizer('frozen-salt'),
     datasetVersion: '1.0.0',
-    textsCut,
     ...(length !== undefined
       ? { schema: new Map([['Contact', [{ name: FIELD, type: 'textarea', length }]]]) }
       : {}),
   });
-  for (const field of Object.keys(textsCut.report().textsCut?.Contact ?? {})) lostItsEnd?.(field);
+  for (const { field } of dataset.textsCut ?? []) lostItsEnd?.(field.replace('Contact.', ''));
   return String(dataset.objects[0].records[0].fields[FIELD]);
 };
 
