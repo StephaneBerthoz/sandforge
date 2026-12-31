@@ -514,6 +514,8 @@ describe('MonitorLimitsSection governor limits', () => {
   it('names each limit bar after the limit on its row', () => {
     renderSection();
     fireEvent.click(screen.getByRole('button', { name: 'Governor Limits' }));
-    expect(screen.getByRole('progressbar', { name: 'DailyApiRequests' })).toBeDefined();
+    expect(screen.getByRole('progressbar', { name: 'Daily API requests' })).toBeDefined();
+    // The name Salesforce's documentation lists it under, on hover.
+    expect(screen.getByText('Daily API requests').title).toBe('DailyApiRequests');
   });
 });

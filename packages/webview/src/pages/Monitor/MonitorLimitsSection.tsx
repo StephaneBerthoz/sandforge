@@ -20,6 +20,7 @@ import {
   usageVariant,
 } from './monitorUtils';
 import { formatNumber, formatPercent } from '../../utils/formatters';
+import { limitFigure, limitName } from './limitName';
 
 /**
  * Object the scan targets until the user picks another one. Account exists in
@@ -339,25 +340,29 @@ export const MonitorLimitsSection: React.FC<MonitorLimitsSectionProps> = React.m
               ) : (
                 sortedLimits.map((l) => {
                   const used = l.max - l.remaining;
+                  const name = limitName(l.name, t);
                   return (
                     <div
                       key={l.name}
                       className="flex items-center gap-3 px-3 py-1.5 rounded-sm hover:bg-surface-2 transition-colors"
                       data-testid={`limit-${l.name}`}
                     >
-                      <span className="text-xs font-medium text-text-primary w-48 truncate shrink-0">
-                        {l.name}
+                      <span
+                        className="text-xs font-medium text-text-primary w-48 truncate shrink-0"
+                        title={l.name}
+                      >
+                        {name}
                       </span>
                       <div className="flex-1">
                         <ProgressBar
                           value={l.usedPercent}
                           variant={usageVariant(l.usedPercent)}
                           size="sm"
-                          ariaLabel={l.name}
+                          ariaLabel={name}
                         />
                       </div>
                       <span className="text-xs tabular-nums text-text-secondary w-24 text-right shrink-0">
-                        {formatNumber(used)} / {formatNumber(l.max)}
+                        {limitFigure(l.name, used)} / {limitFigure(l.name, l.max)}
                       </span>
                       <span className="w-12 text-right shrink-0">
                         <Badge variant={usageBadge(l.usedPercent)}>

@@ -106,7 +106,7 @@ describe('FrozenKeptWithoutARule', () => {
 
     expect(screen.getByTestId('frozen-kept-without-rule-written').textContent).toBe(
       'Written to /home/me/.sandforge-sas/rules.json (rules 1.1.0): Contact.GenderIdentity ' +
-        'will be cleared. Run the extraction again for the dataset to clear them.',
+        'will be cleared. Run the extraction again for the dataset to clear it.',
     );
     expect(screen.getByTestId('frozen-kept-without-rule-already').textContent).toBe(
       'Already ruled in the file, left as declared: Case.Status.',

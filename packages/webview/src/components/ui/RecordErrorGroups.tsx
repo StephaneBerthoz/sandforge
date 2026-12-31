@@ -130,7 +130,7 @@ export const RecordErrorGroups: React.FC<RecordErrorGroupsProps> = ({
           className="text-text-secondary"
           data-testid={`${testIdPrefix}-errors-listed-${objectApiName}`}
         >
-          {t('common.recordErrors.listed', { listed: recordsListed, failed: recordsFailed })}
+          {t('common.recordErrors.listed', { count: recordsListed, failed: recordsFailed })}
         </p>
       )}
     </div>

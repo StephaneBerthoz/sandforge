@@ -325,7 +325,7 @@ describe('FrozenPage — what an extraction kept in clear text with no rule', ()
 
     expect(screen.getByTestId('frozen-kept-without-rule-written').textContent).toBe(
       'Written to /sas/rules.json (rules 1.1.0): Opportunity.StageName will be cleared. Run ' +
-        'the extraction again for the dataset to clear them.',
+        'the extraction again for the dataset to clear it.',
     );
   });
 

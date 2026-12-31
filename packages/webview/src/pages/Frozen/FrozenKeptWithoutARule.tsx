@@ -59,6 +59,7 @@ export const FrozenKeptWithoutARule: React.FC<FrozenKeptWithoutARuleProps> = ({ 
           {written.cleared.length > 0 && (
             <p className="text-status-success" data-testid="frozen-kept-without-rule-written">
               {t('frozen.keptWithoutARule.written', {
+                count: written.cleared.length,
                 path: written.rulesPath,
                 version: written.rulesVersion,
                 fields: written.cleared.join(', '),

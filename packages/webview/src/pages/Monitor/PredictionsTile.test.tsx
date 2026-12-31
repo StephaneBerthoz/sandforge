@@ -24,6 +24,13 @@ describe('PredictionsTile', () => {
     expect(screen.getByTestId('prediction-DailyAsyncApexExecutions')).toBeDefined();
   });
 
+  it('names each limit in words, the name Salesforce gives it on hover', () => {
+    render(<PredictionsTile predictions={samplePredictions} />);
+    const name = screen.getByText('Daily API requests');
+    expect(name.title).toBe('DailyApiRequests');
+    expect(screen.queryByText('DailyApiRequests')).toBeNull();
+  });
+
   it('should sort predictions by urgency (most urgent first)', () => {
     render(<PredictionsTile predictions={samplePredictions} />);
     const rows = screen.getAllByTestId(/^prediction-[A-Z]/);

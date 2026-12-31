@@ -102,7 +102,8 @@
     },
     "recordErrors": {
       "group": "{{n}} × {{reason}}",
-      "listed": "Grouped from the first {{listed}} of the {{failed}} records refused."
+      "listed_one": "Grouped from the first {{count}} of the {{failed}} records refused.",
+      "listed_other": "Grouped from the first {{count}} of the {{failed}} records refused."
     },
     "details": "Details",
     "optional": "Optional",
@@ -10359,7 +10360,8 @@
       "note": "Kept unmasked, with no rule, as values of the schema rather than anyone's words: {{fields}}. Review them: one that says something about a person is better cleared.",
       "clear": "Clear these",
       "clearHint": "Writes a clear rule for each into the rules file. To a required picklist so cleared, a load gives the value declared for it, else the first of the target's list; for any other required field, it asks a value.",
-      "written": "Written to {{path}} (rules {{version}}): {{fields}} will be cleared. Run the extraction again for the dataset to clear them.",
+      "written_one": "Written to {{path}} (rules {{version}}): {{fields}} will be cleared. Run the extraction again for the dataset to clear it.",
+      "written_other": "Written to {{path}} (rules {{version}}): {{fields}} will be cleared. Run the extraction again for the dataset to clear them.",
       "alreadyRuled": "Already ruled in the file, left as declared: {{fields}}.",
       "failed": "The rules file was not written: {{reason}}"
     },

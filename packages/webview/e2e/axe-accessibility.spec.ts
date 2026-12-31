@@ -7026,7 +7026,7 @@ for (const theme of SCANNED_THEMES) {
       await page.getByTestId('history-entry-alert-resolved').waitFor({ timeout: 10_000 });
       await page.getByRole('button', { name: 'Governor Limits' }).click();
       await page.getByTestId('limit-DailyApiRequests').waitFor({ timeout: 10_000 });
-      await expect(page.getByRole('progressbar', { name: 'DailyApiRequests' })).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: 'Daily API requests' })).toBeVisible();
       await expect(page.getByRole('progressbar', { name: 'Seed Account' })).toBeVisible();
 
       expectNoViolations(await checkAccessibility(page));

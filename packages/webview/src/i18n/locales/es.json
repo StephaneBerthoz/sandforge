@@ -102,7 +102,8 @@
     },
     "recordErrors": {
       "group": "{{n}} × {{reason}}",
-      "listed": "Agrupados a partir de los primeros {{listed}} de los {{failed}} registros rechazados."
+      "listed_one": "Agrupados a partir del primero de los {{failed}} registros rechazados.",
+      "listed_other": "Agrupados a partir de los primeros {{count}} de los {{failed}} registros rechazados."
     },
     "details": "Detalles",
     "optional": "Opcional",
@@ -10359,7 +10360,8 @@
       "note": "Conservados en claro sin regla, como valores del esquema y no palabras de alguien: {{fields}}. Revíselos: uno que dice algo de una persona conviene vaciarlo.",
       "clear": "Vaciar estos",
       "clearHint": "Escribe una regla clear para cada uno en el archivo de reglas. A una lista de selección obligatoria así vaciada, una carga le da el valor declarado para ella o, si no lo hay, el primero de la lista del destino; para cualquier otro campo obligatorio, pide un valor.",
-      "written": "Escrito en {{path}} (reglas {{version}}): {{fields}} se vaciarán. Vuelva a ejecutar la extracción para que el dataset los vacíe.",
+      "written_one": "Escrito en {{path}} (reglas {{version}}): {{fields}} se vaciará. Vuelva a ejecutar la extracción para que el dataset lo vacíe.",
+      "written_other": "Escrito en {{path}} (reglas {{version}}): {{fields}} se vaciarán. Vuelva a ejecutar la extracción para que el dataset los vacíe.",
       "alreadyRuled": "Ya tenían regla en el archivo, se dejan como se declararon: {{fields}}.",
       "failed": "El archivo de reglas no se escribió: {{reason}}"
     },

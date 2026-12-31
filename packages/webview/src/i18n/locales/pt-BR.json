@@ -102,7 +102,8 @@
     },
     "recordErrors": {
       "group": "{{n}} × {{reason}}",
-      "listed": "Agrupados a partir dos primeiros {{listed}} dos {{failed}} registros recusados."
+      "listed_one": "Agrupados a partir do primeiro dos {{failed}} registros recusados.",
+      "listed_other": "Agrupados a partir dos primeiros {{count}} dos {{failed}} registros recusados."
     },
     "details": "Detalhes",
     "optional": "Opcional",
@@ -10359,7 +10360,8 @@
       "note": "Mantidos sem mascaramento e sem regra, como valores do esquema e não palavras de alguém: {{fields}}. Revise-os: um que diz algo sobre uma pessoa é melhor esvaziar.",
       "clear": "Esvaziar estes",
       "clearHint": "Grava uma regra clear para cada um no arquivo de regras. A uma lista de opções obrigatória assim esvaziada, uma carga dá o valor declarado para ela ou, sem ele, o primeiro da lista do destino; para qualquer outro campo obrigatório, pede um valor.",
-      "written": "Gravado em {{path}} (regras {{version}}): {{fields}} serão esvaziados. Execute a extração novamente para que o dataset os esvazie.",
+      "written_one": "Gravado em {{path}} (regras {{version}}): {{fields}} será esvaziado. Execute a extração novamente para que o dataset o esvazie.",
+      "written_other": "Gravado em {{path}} (regras {{version}}): {{fields}} serão esvaziados. Execute a extração novamente para que o dataset os esvazie.",
       "alreadyRuled": "Já tinham regra no arquivo, mantidos como declarados: {{fields}}.",
       "failed": "O arquivo de regras não foi gravado: {{reason}}"
     },

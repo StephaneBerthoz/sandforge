@@ -793,8 +793,10 @@ describe('MonitorPage', () => {
     fireEvent.click(toggleButton!);
 
     // Now limit names should be visible
-    expect(screen.getByText('DailyApiRequests')).toBeDefined();
-    expect(screen.getByText('DataStorageMB')).toBeDefined();
+    expect(screen.getByText('Daily API requests')).toBeDefined();
+    expect(screen.getByText('Data storage')).toBeDefined();
+    // Its API name alone said the unit of the storage read.
+    expect(screen.getByTestId('limit-DataStorageMB').textContent).toContain('3.2 GB / 5.0 GB');
     expect(screen.getByText('HourlyTimeBasedWorkflow')).toBeDefined();
   });
 

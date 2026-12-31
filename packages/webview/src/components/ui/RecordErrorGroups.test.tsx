@@ -246,6 +246,27 @@ describe('RecordErrorGroups', () => {
     );
   });
 
+  it('says one record listed of several refused in the singular of the language', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <RecordErrorGroups
+          testIdPrefix="seed-result"
+          module="seed"
+          objectApiName="Account"
+          errors={['A: a']}
+          recordsFailed={10}
+        />,
+      );
+      expect(screen.getByTestId('seed-result-errors-listed-Account').textContent).toBe(
+        'Regroupés à partir du premier des 10 enregistrements refusés.',
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('says in the interface language that a row went again for a lock, after what the target said', async () => {
     const refusal = 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access to this record';
     i18n.addResourceBundle('fr', 'translation', fr);

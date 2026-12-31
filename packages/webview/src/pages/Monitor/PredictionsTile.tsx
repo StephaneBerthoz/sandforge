@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../theme';
 import { formatPercent, withUnit } from '../../utils/formatters';
+import { limitName } from './limitName';
 
 /** Single limit prediction entry. */
 export interface LimitPrediction {
@@ -95,8 +96,11 @@ export const PredictionsTile: React.FC<PredictionsTileProps> = ({ predictions, c
                 />
 
                 {/* Limit name */}
-                <span className="flex-1 truncate text-xs font-medium text-text-primary">
-                  {prediction.limitName}
+                <span
+                  className="flex-1 truncate text-xs font-medium text-text-primary"
+                  title={prediction.limitName}
+                >
+                  {limitName(prediction.limitName, t)}
                 </span>
 
                 {/* Current usage */}

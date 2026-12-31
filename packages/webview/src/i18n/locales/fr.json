@@ -102,7 +102,8 @@
     },
     "recordErrors": {
       "group": "{{n}} × {{reason}}",
-      "listed": "Regroupés à partir des {{listed}} premiers des {{failed}} enregistrements refusés."
+      "listed_one": "Regroupés à partir du premier des {{failed}} enregistrements refusés.",
+      "listed_other": "Regroupés à partir des {{count}} premiers des {{failed}} enregistrements refusés."
     },
     "details": "Détails",
     "optional": "Facultatif",
@@ -10359,7 +10360,8 @@
       "note": "Gardés en clair sans règle, comme valeurs du schéma plutôt que mots de quelqu'un : {{fields}}. Passez-les en revue : celui qui dit quelque chose d'une personne gagne à être vidé.",
       "clear": "Vider ceux-ci",
       "clearHint": "Écrit une règle clear pour chacun dans le fichier de règles. À une liste de sélection obligatoire ainsi vidée, un chargement donne la valeur déclarée pour elle, sinon la première de la liste de la cible ; pour tout autre champ obligatoire, il demande une valeur.",
-      "written": "Écrit dans {{path}} (règles {{version}}) : {{fields}} seront vidés. Relancez l'extraction pour que le jeu de données les vide.",
+      "written_one": "Écrit dans {{path}} (règles {{version}}) : {{fields}} sera vidé. Relancez l'extraction pour que le jeu de données le vide.",
+      "written_other": "Écrit dans {{path}} (règles {{version}}) : {{fields}} seront vidés. Relancez l'extraction pour que le jeu de données les vide.",
       "alreadyRuled": "Déjà réglés dans le fichier, laissés tels que déclarés : {{fields}}.",
       "failed": "Le fichier de règles n'a pas été écrit : {{reason}}"
     },

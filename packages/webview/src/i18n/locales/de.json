@@ -102,7 +102,8 @@
     },
     "recordErrors": {
       "group": "{{n}} × {{reason}}",
-      "listed": "Gruppiert aus den ersten {{listed}} der {{failed}} abgelehnten Datensätze."
+      "listed_one": "Gruppiert aus dem ersten der {{failed}} abgelehnten Datensätze.",
+      "listed_other": "Gruppiert aus den ersten {{count}} der {{failed}} abgelehnten Datensätze."
     },
     "details": "Details",
     "optional": "Optional",
@@ -10359,7 +10360,8 @@
       "note": "Ohne Regel im Klartext behalten, als Werte des Schemas statt Worte einer Person: {{fields}}. Prüfen Sie sie: Ein Feld, das etwas über eine Person aussagt, wird besser geleert.",
       "clear": "Diese leeren",
       "clearHint": "Schreibt für jedes eine clear-Regel in die Regeldatei. Einer so geleerten Pflicht-Auswahlliste gibt ein Ladevorgang den dafür deklarierten Wert, sonst den ersten der Liste des Ziels; für jedes andere Pflichtfeld verlangt er einen Wert.",
-      "written": "In {{path}} geschrieben (Regeln {{version}}): {{fields}} werden geleert. Führen Sie die Extraktion erneut aus, damit das Dataset sie leert.",
+      "written_one": "In {{path}} geschrieben (Regeln {{version}}): {{fields}} wird geleert. Führen Sie die Extraktion erneut aus, damit das Dataset es leert.",
+      "written_other": "In {{path}} geschrieben (Regeln {{version}}): {{fields}} werden geleert. Führen Sie die Extraktion erneut aus, damit das Dataset sie leert.",
       "alreadyRuled": "In der Datei bereits geregelt, wie deklariert belassen: {{fields}}.",
       "failed": "Die Regeldatei wurde nicht geschrieben: {{reason}}"
     },

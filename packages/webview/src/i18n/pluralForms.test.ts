@@ -199,7 +199,7 @@ const MORE_THAN_ONE: Record<string, readonly string[]> = {
   ],
   'said of several alone, or of the first of a longer list': [
     'checkpoint.take.holdRecords_one',
-    'common.recordErrors.listed',
+    'common.recordErrors.listed_one',
     'dataopsEmpty.note.backInDraftMore',
     'monitor.anomalyFound.duplicates_one',
     'monitor.insight.failuresDetail',
