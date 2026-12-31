@@ -49,6 +49,22 @@ export const TEXTS_THAT_GO: Readonly<Record<string, readonly TextThatGoes[]>> = 
       '\u30de\u30a4\u30ca\u30f3\u30d0\u30fc\uff1a[SSN]',
     ),
   ],
+  'a bank account however it is typed': [
+    goes('RIB : 20041 01005 0500013M026 06', 'RIB : [ACCOUNT NUMBER]'),
+    goes('RIB : 20041010050500013M02606', 'RIB : [ACCOUNT NUMBER]'),
+    goes('Le RIB est 30006 00001 12345678901 89, merci.', 'Le RIB est [ACCOUNT NUMBER], merci.'),
+    goes('Virement sur 20041 01005 0500013M026 06', 'Virement sur [ACCOUNT NUMBER]'),
+    goes('IBAN FR14 20041 01005 0500013M026 06', 'IBAN [IBAN]'),
+    goes('iban fr1420041010050500013m02606', 'iban [IBAN]'),
+    goes('Compte fr14 2004 1010 0505 0001 3m02 606.', 'Compte [IBAN].'),
+    goes('IBANFR1420041010050500013M02606', 'IBAN[IBAN]'),
+    goes('IBAN: FR14-2004-1010-0505-0001-3M02-606', 'IBAN: [IBAN]'),
+    goes('{"text":"Virement\\nFR1420041010050500013M02606"}', '{"text":"Virement\\n[IBAN]"}'),
+    // A figure wrong, or the last ones left out: the word says what it is.
+    goes('IBAN FR76 3000 6000 0112 3456 7890 180', 'IBAN [IBAN]'),
+    goes('IBAN: 2004 1010 0505 0001 3M02 606, merci', 'IBAN: [IBAN], merci'),
+    goes('IBAN gb29 nwbk 6016 1331 9268 19 on file', 'IBAN [IBAN] on file'),
+  ],
 };
 
 /** Texts next door: each comes out letter for letter, of one line or long. */
@@ -63,6 +79,14 @@ export const TEXTS_LEFT: Readonly<Record<string, readonly string[]>> = {
     'Envase sin 123456789 unidades',
     'National insurance certificate, page 12',
     'Part 756-1234, NIR of 12.5 %',
+  ],
+  'beside a bank account': [
+    'Part GC5060KW2B77810X4, serial FR14-2004-1010',
+    'IBAN sent on 12/03/2026 10:30, page 12 of 40',
+    'RIB n\u00b0 12 received, RIB missing',
+    'Open at20 hours a day for each of the 24 teams',
+    'Lot 2004A 01005 0500013M026 07',
+    'Tariff DE12 for 2026, SE45 for 2027, page 3 of 4',
   ],
 };
 

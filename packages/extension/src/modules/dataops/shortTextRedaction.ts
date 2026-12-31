@@ -63,6 +63,7 @@
 
 import { phoneDigits } from '@sandforge/shared';
 
+import { bankAccountsIn } from './bankAccounts.js';
 import { cardNumbersIn, isNamedAnIban } from './cardNumbersInText.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { encodedRead, inALink } from './encodedText.js';
@@ -83,7 +84,6 @@ import {
   REDACTION_TOKENS,
   asLookedUp,
   heldPhonesIn,
-  ibansOf,
   isContactPointValue,
   isLookedForAsWritten,
   isMadeOfNames,
@@ -397,14 +397,12 @@ function provenSpans(
     }
   }
   spans.push(...joined);
-  const ibans = ibansOf(text);
-  for (const [start, end] of ibans) add(start, end - start, REDACTION_TOKENS.iban);
   const nirs = nirsWithTheirKey(text);
   for (const [start, end] of nirs) add(start, end - start, REDACTION_TOKENS.ssn);
-  const named = namedNumbersIn(text);
+  const named = [...bankAccountsIn(text), ...namedNumbersIn(text)];
   for (const { start, end, kind } of named) add(start, end - start, REDACTION_TOKENS[kind]);
   /** What no other number is read in. */
-  const apart = [...ibans, ...named.map(({ start, end }): [number, number] => [start, end])];
+  const apart = named.map(({ start, end }): [number, number] => [start, end]);
   const phones = new Map<string, string>();
   const words: KnownValue[] = [];
   const givenNames: KnownValue[] = [];

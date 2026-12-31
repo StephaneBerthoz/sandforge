@@ -1365,6 +1365,13 @@ mask:
     `NISS 85.07.30-033.28`, `NINO: QQ123456C`, `SIN 046 454 286`,
     `マイナンバー：1234 5678 9012`. One between long dashes,
     `219–45–6789`, needs no word
+  - a bank account becomes `[IBAN]` or `[ACCOUNT NUMBER]`, whole: an IBAN in
+    lower case, with dashes or dots, in any groups or run into its word,
+    `iban fr1420041010050500013m02606`, `IBAN: FR14-2004-1010-0505-0001-3M02-606`,
+    and a French RIB, `20041 01005 0500013M026 06`, where the check digits or the
+    key hold, a word before it or not. After `IBAN`, `RIB` or `BBAN`, one with a
+    figure wrong or its last figures left out goes too; a code of the same
+    shape that no such word names stays
 
   A Redact rule of a template you write reads none of these forms, but for a
   plain address in a link: mask the texts that hold them by the automatic

@@ -1,6 +1,6 @@
 /**
- * The numbers of a text that prove whose they are: an IBAN whose check digits
- * hold, a card number that passes Luhn and is written as one, a French social
+ * The numbers of a text that prove whose they are: a bank account whose check
+ * digits hold or that its word names (`bankAccounts.ts`), a card number that passes Luhn and is written as one, a French social
  * security number whose key holds or in its own groups, a US one, one the word
  * before it names (`namedNumbers.ts`), a phone after its country code or in the
  * groups a country dials it by.
@@ -12,16 +12,17 @@
  * Pure: a text in, where its numbers stand out.
  */
 
+import { bankAccountsIn } from './bankAccounts.js';
 import { cardNumbersIn } from './cardNumbersInText.js';
 import { namedNumbersIn } from './namedNumbers.js';
 import { nationalPhonesIn } from './nationalPhones.js';
-import { ibansOf, withPlainSeparators } from './textRedaction.js';
+import { withPlainSeparators } from './textRedaction.js';
 
 /** A number of a text that proves what it is. */
 export interface ProvenNumber {
   start: number;
   end: number;
-  kind: 'iban' | 'card' | 'ssn' | 'phone';
+  kind: 'iban' | 'account' | 'card' | 'ssn' | 'phone';
 }
 
 /**
@@ -80,7 +81,7 @@ function noneOverAnother(numbers: readonly ProvenNumber[]): ProvenNumber[] {
 export function provenNumbersIn(written: string): ProvenNumber[] {
   if (!/\d/.test(written)) return [];
   const text = withPlainSeparators(written);
-  const ibans = ibansOf(text);
+  const accounts = bankAccountsIn(text);
   const nirs = nirsWithTheirKey(text);
   const named = namedNumbersIn(text);
   const of = (read: string, pattern: RegExp): Array<[number, number]> =>
@@ -89,12 +90,11 @@ export function provenNumbersIn(written: string): ProvenNumber[] {
     (kind: ProvenNumber['kind']) =>
     ([start, end]: readonly [number, number]): ProvenNumber => ({ start, end, kind });
   const told = noneOverAnother([
-    ...ibans.map(as('iban')),
+    ...accounts,
     ...named,
     ...cardNumbersIn(text, [
-      ...ibans,
       ...nirs,
-      ...named.map(({ start, end }): [number, number] => [start, end]),
+      ...[...accounts, ...named].map(({ start, end }): [number, number] => [start, end]),
     ]).map(as('card')),
     ...[...nirs, ...of(text, NIR_IN_ITS_GROUPS), ...of(text, US_SSN)].map(as('ssn')),
   ]);

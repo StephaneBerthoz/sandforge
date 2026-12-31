@@ -19,7 +19,8 @@
  *   stood there; an IBAN whose check digits hold and a card number that
  *   passes Luhn, as the detector takes them (`paymentIdentifiers`); in the mode
  *   `everything`, a number the word before it names too, whatever signs part it
- *   (`namedNumbers.ts`);
+ *   (`namedNumbers.ts`), and a bank account however it is typed
+ *   (`bankAccounts.ts`);
  * - a value the same run masks in another field of the record — a name, an
  *   email, a phone, an address — becomes what the run writes there, so that
  *   the text still speaks of the record's made-up person; the web address it
@@ -59,6 +60,7 @@ import {
   ibanLengthAt,
   passesLuhn,
 } from '../../core/precheck/paymentIdentifiers.js';
+import { bankAccountsIn } from './bankAccounts.js';
 import {
   NUMBER_IN_TEXT,
   US_SSN_AMONG,
@@ -1704,11 +1706,11 @@ function changesIn(
     const written = phoneWrittenInALink(digits, known.phones);
     if (written !== undefined) found.push({ start, end, rank: 4, replacement: written });
   }
-  const ibans = ibansOf(text).filter(([start]) => !inLink(start));
-  for (const [start, end] of ibans) add(start, end - start, 2, REDACTION_TOKENS.iban);
-  const named = (known.encoded ? namedNumbersIn(text, known.before) : []).filter(
-    ({ start }) => !inLink(start),
-  );
+  const named = (
+    known.encoded
+      ? [...bankAccountsIn(text, known.before), ...namedNumbersIn(text, known.before)]
+      : ibansOf(text).map(([start, end]) => ({ start, end, kind: 'iban' as const }))
+  ).filter(({ start }) => !inLink(start));
   for (const { start, end, kind } of named) add(start, end - start, 2, REDACTION_TOKENS[kind]);
   for (const { index, found: nir } of matchesOf(NIR_IN_TEXT, text)) {
     // Fifteen digits after "IMEI" are a device's, though they have the shape.
@@ -1734,10 +1736,7 @@ function changesIn(
     if (replaced) add(start, end - start, 4, madeUpMachineAddress(text.slice(start, end), digest));
   }
   /** What no number is read in: a bank account, a number named, a machine's address, a version. */
-  const apart = [
-    ...ibans,
-    ...[...named, ...machines].map(({ start, end }): [number, number] => [start, end]),
-  ];
+  const apart = [...named, ...machines].map(({ start, end }): [number, number] => [start, end]);
   apart.sort((a, b) => a[0] - b[0]);
   const cards = cardNumbersIn(text, [...apart, ...held.map(ownDigitsOf)]).filter(
     ([start]) => !inLink(start),

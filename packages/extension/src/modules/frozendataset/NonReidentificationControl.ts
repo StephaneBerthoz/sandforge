@@ -106,6 +106,7 @@ const EMAIL_REGEX = /^[a-z0-9-]+@example\.invalid(?:; [a-z0-9-]+@example\.invali
 /** A number left in a redacted text, by what it proves to be: the number itself is not repeated. */
 const NUMBER_LEFT: Readonly<Record<ReturnType<typeof provenNumbersLeftIn>[number], string>> = {
   iban: 'an IBAN',
+  account: 'a bank account number',
   card: 'a card number',
   ssn: 'a social security number',
   phone: 'a phone number',
