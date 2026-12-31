@@ -65,6 +65,16 @@ describe('attributeSaidIn', () => {
     expect(read('Pessoa_com_Deficiencia__c', 'boolean')).toEqual({ label: 'disability' });
   });
 
+  it('reads “invalido” as someone where a word says so, and not as a record that is not valid', () => {
+    expect(read('Invalido_Civile__c', 'boolean')).toEqual({ label: 'disability' });
+    expect(read('Grado_Invalidita__c', 'double')).toEqual({ label: 'disability' });
+    expect(read('Persona_Invalida__c', 'boolean')).toEqual({ label: 'disability', beside: true });
+    for (const name of ['Invalido__c', 'Invalida__c', 'Lead_Invalido__c', 'Es_Invalido__c']) {
+      expect(read(name, 'boolean'), name).toBeUndefined();
+      expect(read(name, 'picklist'), name).toBeUndefined();
+    }
+  });
+
   it('reads a label, its accents folded', () => {
     expect(attributeSaidIn('nacionalidad del titular', 'string')).toEqual({ label: 'nationality' });
     expect(attributeSaidIn('genero musical', 'string')).toBeUndefined();

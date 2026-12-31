@@ -152,13 +152,15 @@ const ATTRIBUTES: readonly AttributeWords[] = [
       '(?:pessoa|portador|portadora) (?:com|de) deficiencia',
       'grad (?:der )?behinderung|behinderungsgrad|(?:schwer|geh|seh|koerper)behinder(?:t|te|ter|ung)',
       'schwerbehindertenausweis|gleichgestellt mit schwerbehinderten',
-      'invalidita civile|(?:grado|percentuale) (?:di )?(?:invalidita|disabilita?)|persona con disabilita?',
+      'invalidita civile|invalid[oa] civile|persona con disabilita?',
+      '(?:grado|percentuale) (?:di )?(?:invalidita|invalid[oa]|disabilita?)',
       '(?:lichamelijke|verstandelijke|geestelijke|visuele) beperking|arbeidsbeperking|arbeidshandicap',
       'arbeidsongeschikt(?:heid)?|invaliditeit',
       'shou?gaisha|shou?gai (?:techou?|toukyu|shubetsu)',
     ],
+    // Not "invalido" alone: said of a lead or an email, it is one that is not valid.
     doubtful: [
-      'deficiencia|disabilita?|disabile|invalidita|invalido|invalida|pcd|behinderung|beperking|shou?gai',
+      'deficiencia|disabilita?|disabile|invalidita|persona invalida|pcd|behinderung|beperking|shou?gai',
     ],
   },
   {
