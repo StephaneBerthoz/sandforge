@@ -126,7 +126,7 @@ const ForgeTableRow = memo(function ForgeTableRow({
             statusColors[node.status],
           )}
         >
-          {t(`forgeRun.nodeStatus.${node.status}`)}
+          {t(`forge.nodeStatus.${node.status}`)}
         </span>
       </td>
       <td className="px-3 py-2 text-text-secondary">
@@ -189,7 +189,7 @@ export const ForgeTableView = memo(function ForgeTableView({
     // A status sorts by the word the column shows, in the panel's language:
     // by its code, "Échoué" sorted where "error" did.
     const valueOf = (node: ForgeGraphNode): string | number =>
-      sortField === 'status' ? t(`forgeRun.nodeStatus.${node.status}`) : node[sortField];
+      sortField === 'status' ? t(`forge.nodeStatus.${node.status}`) : node[sortField];
     const { compare } = collator();
     return [...filtered].sort((a, b) => {
       const aVal = valueOf(a);

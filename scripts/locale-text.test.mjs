@@ -214,6 +214,18 @@ const SAME_IN_A_HOST_BUNDLE = new Map([
     { bundles: ['bundle.l10n.fr.json'], why: 'French writes minutes as English does' },
   ],
   [
+    '• {0}: {1}',
+    {
+      bundles: [
+        'bundle.l10n.de.json',
+        'bundle.l10n.es.json',
+        'bundle.l10n.ja.json',
+        'bundle.l10n.pt-br.json',
+      ],
+      why: 'a line of a list, an object before its records: no word, and these four write the colon as English does',
+    },
+  ],
+  [
     '{object}: {note}',
     {
       bundles: ['bundle.l10n.de.json', 'bundle.l10n.es.json', 'bundle.l10n.pt-br.json'],

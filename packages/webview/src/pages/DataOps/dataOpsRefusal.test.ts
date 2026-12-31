@@ -198,7 +198,7 @@ describe('what the DataOps page is refused, in the interface language', () => {
         'was written.',
     }).replace(/[\u00a0\u202f]/g, ' ');
     expect(said).toContain(
-      'environ 1 200 e-mails individuels, 5 sur 15 restants; environ 40 e-mails de workflow, 0 sur 10 restants',
+      'environ 1 200 e-mails individuels, 5 sur 15 restants ; environ 40 e-mails de workflow, 0 sur 10 restants',
     );
     expect(said).toContain(fr.dataops.refused.emailsWay);
     expect(said).not.toContain('sourdine');
@@ -261,7 +261,7 @@ describe('what the DataOps page is refused, in the interface language', () => {
     });
     expect(partial.replace(/\s/gu, ' ')).toBe(
       "Une partie seulement des valeurs a pu être conservée d'abord (Contact, 5 000 sur 12 345 " +
-        "(la sauvegarde s'est arrêtée à son plafond); Lead, aucun (la sauvegarde s'est arrêtée " +
+        "(la sauvegarde s'est arrêtée à son plafond) ; Lead, aucun (la sauvegarde s'est arrêtée " +
         'avant)), et une restauration ne pourrait pas remettre le reste : ' +
         "rien n'a été masqué.",
     );

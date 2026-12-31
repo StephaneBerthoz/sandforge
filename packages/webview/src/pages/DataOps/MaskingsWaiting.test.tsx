@@ -524,7 +524,7 @@ describe('the maskings that stopped, on the Masking tab', () => {
       'Maskings that ended with something left',
     );
     expect(section).not.toHaveTextContent(/stopped/i);
-    expect(section).toHaveTextContent('8 records left with their values');
+    expect(section).toHaveTextContent('8 records it did not mask');
     expect(screen.getByTestId('waiting-run-1')).toHaveTextContent('Ended ');
     expect(screen.getByTestId('waiting-resume-run-1')).toBeEnabled();
 

@@ -13,6 +13,7 @@ import type {
   MutedAutomationAlsoLifted,
 } from '@sandforge/shared';
 import {
+  FORGE_GAP_DETAIL_VALUES,
   adminChangesOf,
   forgeGapDetailShown,
   gapAssignments,
@@ -114,10 +115,11 @@ function detailText(
   key: string,
   value: string | number | boolean | string[],
 ): string {
-  if (isForgeGapDetailValue(key, value)) {
-    return key === 'type'
-      ? t(`common.fieldType.${value}`)
-      : t(`forgeRun.gaps.detailValue.${key}.${value}`);
+  if (key === 'type') {
+    const type = FORGE_GAP_DETAIL_VALUES.type.find((name) => name === value);
+    if (type) return t(`common.fieldType.${type}`);
+  } else if (isForgeGapDetailValue(key, value)) {
+    return t(`forgeRun.gaps.detailValue.${key}.${value}`);
   }
   if (typeof value === 'number') return formatNumber(value);
   return Array.isArray(value) ? value.join(', ') : String(value);

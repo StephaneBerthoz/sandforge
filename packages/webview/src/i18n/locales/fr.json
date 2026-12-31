@@ -7711,7 +7711,17 @@
         "name": "Test interne — minimal",
         "description": "Léger : seulement les identifiants directs évidents (e-mail, mobile). Quand la sandbox clonée reste dans l'équipe et que le risque sur les données personnelles est faible."
       }
-    }
+    },
+    "nodeStatus": {
+      "idle": "Non démarré",
+      "scanning": "Analyse en cours",
+      "running": "En cours",
+      "done": "Terminé",
+      "error": "Échoué",
+      "skipped": "Ignoré",
+      "stopped": "Arrêté"
+    },
+    "runCancelled": "Vous avez arrêté l'exécution avant sa fin."
   },
   "forgeRun": {
     "rehearsal": {
@@ -7760,7 +7770,6 @@
     "executeForge": "Exécuter le Forge",
     "executeSample": "Copier l'échantillon",
     "runStoppedOn": "L'exécution s'est arrêtée avant sa fin : {{message}}.",
-    "runCancelled": "Vous avez arrêté l'exécution avant sa fin.",
     "runStoppedWrote_one": "Avant de s'arrêter, elle avait créé {{count}} enregistrement dans l'org cible.",
     "runStoppedWrote_other": "Avant de s'arrêter, elle avait créé {{count}} enregistrements dans l'org cible.",
     "runStoppedMayHold_one": "Un appel à l'org cible n'a jamais eu de réponse : {{count}} enregistrement s'y trouve peut-être.",
@@ -8654,16 +8663,9 @@
       "errors_one": "{{count}} erreur",
       "errors_other": "{{count}} erreurs",
       "records_one": "{{records}} enregistrement",
-      "records_other": "{{records}} enregistrements"
-    },
-    "nodeStatus": {
-      "idle": "Non démarré",
-      "scanning": "Analyse en cours",
-      "running": "En cours",
-      "done": "Terminé",
-      "error": "Échoué",
-      "skipped": "Ignoré",
-      "stopped": "Arrêté"
+      "records_other": "{{records}} enregistrements",
+      "masterDetail": "Principal-détails",
+      "lookup": "Recherche"
     },
     "statusFilterLabel": "Filtrer par statut",
     "files": {
@@ -17369,6 +17371,13 @@
       "filtered": "{{apiName}} où {{filter}}",
       "outsideMost": "{{apiName}} {{number}} au plus",
       "outsideOf": "{{apiName}} {{number}}"
+    },
+    "deployState": {
+      "pending": "En attente",
+      "queued": "En file d'attente",
+      "inProgress": "En cours",
+      "canceling": "Annulation en cours",
+      "finalizing": "Finalisation en cours"
     }
   }
 }

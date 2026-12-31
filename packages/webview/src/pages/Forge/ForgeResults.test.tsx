@@ -2892,10 +2892,10 @@ describe('ForgeResults', () => {
       render(<ForgeResults />);
 
       expect(statusBadges()).toEqual([
-        fr.forgeRun.nodeStatus.done,
-        fr.forgeRun.nodeStatus.skipped,
-        fr.forgeRun.nodeStatus.done,
-        fr.forgeRun.nodeStatus.error,
+        fr.forge.nodeStatus.done,
+        fr.forge.nodeStatus.skipped,
+        fr.forge.nodeStatus.done,
+        fr.forge.nodeStatus.error,
       ]);
       await act(async () => {
         fireEvent.click(screen.getByTestId('forge-copy-report'));

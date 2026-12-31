@@ -24,11 +24,11 @@ const INSTANTS: ReadonlySet<string> = new Set(['loadedAt', 'beganAt', 'sentAt'])
 const BOUNDS: ReadonlySet<string> = new Set(['windowFrom', 'windowTo']);
 /** Where the Metadata API says a deployment, or a retrieval, stands before its end. */
 const DEPLOY_STATES: Readonly<Record<string, string>> = {
-  Pending: 'monitor.orgStatus.pending',
-  Queued: 'monitor.orgStatus.queued',
-  InProgress: 'monitor.orgStatus.inProgress',
-  Canceling: 'monitor.orgStatus.canceling',
-  FinalizingDeploy: 'monitor.orgStatus.finalizing',
+  Pending: 'refusals.deployState.pending',
+  Queued: 'refusals.deployState.queued',
+  InProgress: 'refusals.deployState.inProgress',
+  Canceling: 'refusals.deployState.canceling',
+  FinalizingDeploy: 'refusals.deployState.finalizing',
 };
 /** A figure, and the unit of a size after it: `12.3 MB`. */
 const A_FIGURE = /^(\d+(?:,\d{3})*(?:\.\d+)?)(?: ([KMGT]?B))?$/;

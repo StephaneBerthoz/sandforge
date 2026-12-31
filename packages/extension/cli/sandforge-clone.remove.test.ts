@@ -761,7 +761,7 @@ describe('sandforge-clone --remove', () => {
         // As the removal asks before its first delete, once it has read the records.
         vi.mocked(removeRunRecords).mockImplementation(async (_org, _plan, options) =>
           code === 'UNDELETABLE_NOT_LEFT' &&
-          !(await options.onUndeletable?.([{ objectApiName: 'Account', records: 1 }]))
+          !(await options.onUndeletable?.([{ objectApiName: 'Account', records: 1 }], []))
             ? { ...TOOK_ALL, objects: [], stoppedForUndeletable: true }
             : TOOK_ALL,
         );

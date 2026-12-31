@@ -967,7 +967,7 @@ describe('BridgeProvider', () => {
     });
 
     expect(useNotificationStore.getState().notifications).toHaveLength(1);
-    expect(result.current.error).toContain('sync:config:save');
+    expect(result.current.error).toBe(i18n.t('bridge.rejected'));
   });
 
   it('should set loading on operation:started and clear on operation:completed', () => {

@@ -225,7 +225,7 @@ export const ForgeNodeDetail: React.FC<ForgeNodeDetailProps> = ({
           data-testid="node-status-badge"
           className={cn('rounded-full px-2 py-0.5 text-xs font-medium', statusColors[node.status])}
         >
-          {t(`forgeRun.nodeStatus.${node.status}`)}
+          {t(`forge.nodeStatus.${node.status}`)}
         </span>
       </m.div>
 

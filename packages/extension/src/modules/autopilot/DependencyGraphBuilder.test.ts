@@ -347,7 +347,9 @@ describe('DependencyGraphBuilder', () => {
 
   it('counts the update that fills in the links of a cycle, once its objects are written', () => {
     const graph = builder.build(
-      new Map([['Account', makeDescribe('Account', [{ fieldName: 'ParentId', referenceTo: ['Account'] }])]]),
+      new Map([
+        ['Account', makeDescribe('Account', [{ fieldName: 'ParentId', referenceTo: ['Account'] }])],
+      ]),
       new Map([['Account', 250]]),
       200,
     );

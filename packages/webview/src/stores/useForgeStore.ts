@@ -1509,7 +1509,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     const line = forgeLogEntry(
       status === 'error' ? 'error' : status === 'stopped' ? 'warn' : 'info',
       update.message ??
-        `${withColon(objectName)} ${i18n.t(`forgeRun.nodeStatus.${status}`)}${
+        `${withColon(objectName)} ${i18n.t(`forge.nodeStatus.${status}`)}${
           progress !== undefined ? ` (${formatPercent(progress)})` : ''
         }`,
     );
@@ -2342,7 +2342,7 @@ function takeRunMessage(event: MessageEvent): void {
         : undefined) ??
       endedSessionWords(payload, (key, options) => i18n.t(key, options)) ??
       (code === RUN_CANCELLED && said !== undefined && STOPPED_BY_ITS_USER.test(said)
-        ? i18n.t('forgeRun.runCancelled')
+        ? i18n.t('forge.runCancelled')
         : said) ??
       i18n.t('forge.executeFailed');
     const stoppedRun =

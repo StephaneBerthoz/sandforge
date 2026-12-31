@@ -4,6 +4,7 @@ import {
   type RunCheckpointInfo,
 } from '@sandforge/shared';
 import { connectionFactsOf, endedSessionWords, saidFacts } from './connectionWords';
+import { noteEndedSession } from './endedSessions';
 
 /**
  * What refused a checkpoint a run was to take first, by the take's code, in
@@ -46,7 +47,8 @@ export function checkpointRefusalWords(
  * between the two, which the error carries beside its code. A Sync run, a
  * seed, a CSV import and a clone are refused alike; the host's words are
  * English. A connection that failed names its org, or its proxy, from what
- * the error carries of it.
+ * the error carries of it. Which org an ended session is of is kept with the
+ * words, for the page that then holds them alone (`endedSessionOrg`).
  *
  * @param payload - The error's payload, read for its `checkpointRefusal` and its `connection`.
  * @param t - Translates a key in the interface language.
@@ -66,7 +68,9 @@ export function panelRefusalWords(
           t,
         )} `
       : '';
-  return `${t(worded.explanationKey, saidFacts(worded.vars ?? {}))} ${why}${t(worded.actionKey)}`;
+  const said = `${t(worded.explanationKey, saidFacts(worded.vars ?? {}))} ${why}${t(worded.actionKey)}`;
+  if (code === 'ORG_AUTH_EXPIRED') noteEndedSession(said, payload.orgId);
+  return said;
 }
 
 /**

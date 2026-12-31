@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { isForgeGapDetailValue } from '@sandforge/shared';
+import { FORGE_GAP_DETAIL_VALUES } from '@sandforge/shared';
 
 /**
  * A field's type in the reader's words, those Forge's Review says it with:
@@ -7,6 +7,8 @@ import { isForgeGapDetailValue } from '@sandforge/shared';
  * without words stays as the org names it.
  */
 export function fieldTypeText(type: string, t: TFunction): string {
-  const code = [type, type.toLowerCase()].find((name) => isForgeGapDetailValue('type', name));
+  const code = FORGE_GAP_DETAIL_VALUES.type.find(
+    (name) => name === type || name === type.toLowerCase(),
+  );
   return code === undefined ? type : t(`common.fieldType.${code}`);
 }

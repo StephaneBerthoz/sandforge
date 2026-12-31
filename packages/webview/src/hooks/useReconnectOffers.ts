@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { BaseMessage } from '@sandforge/shared';
-import { endedSessionOrg, offerReconnect, withdrawReconnect } from '../bridge/offerReconnect';
+import { offerReconnect, withdrawReconnect } from '../bridge/offerReconnect';
 import { isRequestFromHere } from '../bridge/sendBridgeMessage';
 import { useOrgStore } from '../stores/useOrgStore';
+import { endedSessionOrg } from '../utils/endedSessions';
 import { useLatestRef } from './useLatestRef';
 
 /** What a Real-Time session that did not start, or could not be reopened, is said by: no error. */

@@ -5,7 +5,7 @@ import type { TFunction } from 'i18next';
  * restores and deletes, and the removal of what a run created files under the
  * module of that run. A clone, a load or a seed is named by its module.
  */
-const ACTS: ReadonlySet<string> = new Set([
+const ACTS = [
   'anonymize_execute',
   'backup_create',
   'backup_restore',
@@ -22,9 +22,10 @@ const ACTS: ReadonlySet<string> = new Set([
   'metadata_deploy',
   'realtime_sync',
   'users_apply',
-]);
+] as const;
 
 /** What a run did, in a word or two; undefined when its module says it, or its entry does not. */
 export function runAct(t: TFunction, action: string | undefined): string | undefined {
-  return action !== undefined && ACTS.has(action) ? t(`home.acts.${action}`) : undefined;
+  const act = ACTS.find((name) => name === action);
+  return act && t(`home.acts.${act}`);
 }

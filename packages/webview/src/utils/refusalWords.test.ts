@@ -39,10 +39,10 @@ describe('refusalText', () => {
     const said = (text: string) => refusalText(i18n.t, text).replace(/[\u00a0\u202f]/g, ' ');
     expect(
       said(
-        "No object has a root in the draw: roots made from 2025-01-01T00:00:00Z to before 2025-07-01T00:00:00Z; Account where Rating = 'Hot'. The source holds roots outside them: Account 1500, Task at most 20. Nothing was written, and the counts sent 12 request(s) of the source. Widen the window (under Which roots), or loosen the filters on the roots (under Which roots), or draw without them.",
+        "No object has a root in the draw: roots made from 2025-01-01T00:00:00Z to before 2025-07-01T00:00:00Z; Account where Rating = 'Hot'. The source holds roots outside them: Account 1500, Contact at most 20. Nothing was written, and the counts sent 12 request(s) of the source. Widen the window (under Which roots), or loosen the filters on the roots (under Which roots), or draw without them.",
       ),
     ).toBe(
-      "Aucun objet n'a de racine dans le tirage : racines créées du 1 janv. 2025, 00:00 UTC au 1 juil. 2025, 00:00 UTC exclu ; Account où Rating = 'Hot'. Racines que la source contient hors de ce choix : Account 1 500 ; Task 20 au plus. Rien n'a été écrit. Requêtes envoyées à la source pour compter : 12. Élargissez la fenêtre, assouplissez les filtres des racines, ou tirez sans eux.",
+      "Aucun objet n'a de racine dans le tirage : racines créées du 1 janv. 2025, 00:00 UTC au 1 juil. 2025, 00:00 UTC exclu ; Account où Rating = 'Hot'. Racines que la source contient hors de ce choix : Account 1 500 ; Contact 20 au plus. Rien n'a été écrit. Requêtes envoyées à la source pour compter : 12. Élargissez la fenêtre, assouplissez les filtres des racines, ou tirez sans eux.",
     );
     expect(
       said(

@@ -88,7 +88,7 @@ const ForgeExecutionRow = memo(function ForgeExecutionRow({
           )}
         >
           <StatusIcon status={node.status} />
-          {t(`forgeRun.nodeStatus.${node.status}`)}
+          {t(`forge.nodeStatus.${node.status}`)}
         </span>
       </td>
       <td className="px-3 py-1.5">

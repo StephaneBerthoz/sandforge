@@ -6963,7 +6963,17 @@
         "name": "社内テスト — 最小限",
         "description": "軽量: 明らかな直接識別子 (メール、携帯電話) だけを対象にします。クローンした Sandbox をチーム内だけで使い、個人データのリスクが低い場合に使います。"
       }
-    }
+    },
+    "nodeStatus": {
+      "idle": "未開始",
+      "scanning": "スキャン中",
+      "running": "実行中",
+      "done": "完了",
+      "error": "失敗",
+      "skipped": "スキップ",
+      "stopped": "停止"
+    },
+    "runCancelled": "完了前に実行を停止しました。"
   },
   "forgeRun": {
     "rehearsal": {
@@ -7011,7 +7021,6 @@
     "executeForge": "Forge を実行",
     "executeSample": "サンプルをコピー",
     "runStoppedOn": "実行は完了前に停止しました：{{message}}。",
-    "runCancelled": "完了前に実行を停止しました。",
     "runStoppedWrote_other": "停止する前に、ターゲット組織に {{count}} 件のレコードを作成していました。",
     "runStoppedMayHold_other": "ターゲット組織への呼び出しに応答がありませんでした。{{count}} 件のレコードが組織にある可能性があります。",
     "runStoppedLeftDrafts_other": "停止する前に、ターゲット組織に {{count}} 件のレコードをドラフトのまま残しました。",
@@ -7800,16 +7809,9 @@
       "showDetails": "{{object}} の詳細を表示",
       "stopped": "完了前に停止",
       "errors_other": "エラー {{count}} 件",
-      "records_other": "{{records}} 件のレコード"
-    },
-    "nodeStatus": {
-      "idle": "未開始",
-      "scanning": "スキャン中",
-      "running": "実行中",
-      "done": "完了",
-      "error": "失敗",
-      "skipped": "スキップ",
-      "stopped": "停止"
+      "records_other": "{{records}} 件のレコード",
+      "masterDetail": "主従関係",
+      "lookup": "参照"
     },
     "statusFilterLabel": "ステータスで絞り込む",
     "files": {
@@ -15772,6 +15774,13 @@
       "filtered": "{{filter}} を満たす {{apiName}}",
       "outsideMost": "{{apiName}} 最大 {{number}} 件",
       "outsideOf": "{{apiName}} {{number}} 件"
+    },
+    "deployState": {
+      "pending": "待機中",
+      "queued": "キュー待ち",
+      "inProgress": "進行中",
+      "canceling": "キャンセル中",
+      "finalizing": "最終処理中"
     }
   }
 }

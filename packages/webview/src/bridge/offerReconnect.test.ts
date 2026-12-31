@@ -1,12 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { act } from '@testing-library/react';
 import '../i18n';
-import {
-  endedSessionOrg,
-  noticeFailure,
-  offerReconnect,
-  withdrawReconnect,
-} from './offerReconnect';
+import { noticeFailure, offerReconnect, withdrawReconnect } from './offerReconnect';
+import { endedSessionOrg } from '../utils/endedSessions';
 import { handlerErrorWords } from '../hooks/useMessageResponse';
 import { useNotificationStore } from '../stores/useNotificationStore';
 import { useAppStore } from '../stores/useAppStore';

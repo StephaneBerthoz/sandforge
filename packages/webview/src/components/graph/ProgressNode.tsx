@@ -190,8 +190,8 @@ export const ProgressNode: React.FC<NodeProps<ProgressFlowNode>> = ({ data }) =>
               data-testid="edge-type-badge"
               title={t(
                 edgeType === 'master-detail'
-                  ? 'autopilot.graph.masterDetail'
-                  : 'autopilot.graph.lookup',
+                  ? 'forgeRun.node.masterDetail'
+                  : 'forgeRun.node.lookup',
               )}
               className={cn(
                 'text-[9px] font-bold px-1 rounded-sm no-underline',
@@ -205,7 +205,7 @@ export const ProgressNode: React.FC<NodeProps<ProgressFlowNode>> = ({ data }) =>
           )}
           <StatusIcon status={status} />
           <span id={`${idBase}-status`} className="sr-only">
-            {t(`forgeRun.nodeStatus.${status}`)}
+            {t(`forge.nodeStatus.${status}`)}
           </span>
         </div>
       </div>

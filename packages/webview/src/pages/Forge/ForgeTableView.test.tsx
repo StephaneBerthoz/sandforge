@@ -331,7 +331,7 @@ describe('ForgeTableView', () => {
         />,
       );
       expect(screen.getByTestId('forge-table-status-Account').textContent).toBe(
-        fr.forgeRun.nodeStatus.error,
+        fr.forge.nodeStatus.error,
       );
       expect(screen.getAllByRole('columnheader').map((head) => head.textContent)).toContain(
         'Champs personnels',

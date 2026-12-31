@@ -7711,7 +7711,17 @@
         "name": "Internal test — minimal",
         "description": "Lightweight: only obvious direct identifiers (email, mobile). Use when sharing the cloned sandbox stays inside the team and PII risk is low."
       }
-    }
+    },
+    "nodeStatus": {
+      "idle": "Not started",
+      "scanning": "Scanning",
+      "running": "Running",
+      "done": "Done",
+      "error": "Failed",
+      "skipped": "Skipped",
+      "stopped": "Stopped"
+    },
+    "runCancelled": "You stopped the run before its end."
   },
   "forgeRun": {
     "rehearsal": {
@@ -7760,7 +7770,6 @@
     "executeForge": "Execute Forge",
     "executeSample": "Copy the sample",
     "runStoppedOn": "The run stopped before its end: {{message}}.",
-    "runCancelled": "You stopped the run before its end.",
     "runStoppedWrote_one": "Before it stopped, it had created {{count}} record in the target org.",
     "runStoppedWrote_other": "Before it stopped, it had created {{count}} records in the target org.",
     "runStoppedMayHold_one": "A call to the target org never had its answer: {{count}} record may be there.",
@@ -8654,16 +8663,9 @@
       "errors_one": "{{count}} error",
       "errors_other": "{{count}} errors",
       "records_one": "{{records}} record",
-      "records_other": "{{records}} records"
-    },
-    "nodeStatus": {
-      "idle": "Not started",
-      "scanning": "Scanning",
-      "running": "Running",
-      "done": "Done",
-      "error": "Failed",
-      "skipped": "Skipped",
-      "stopped": "Stopped"
+      "records_other": "{{records}} records",
+      "masterDetail": "Master-Detail",
+      "lookup": "Lookup"
     },
     "statusFilterLabel": "Filter by status",
     "files": {
@@ -17369,6 +17371,13 @@
       "filtered": "{{apiName}} where {{filter}}",
       "outsideMost": "{{apiName}} {{number}} at most",
       "outsideOf": "{{apiName}} {{number}}"
+    },
+    "deployState": {
+      "pending": "Pending",
+      "queued": "Queued",
+      "inProgress": "In progress",
+      "canceling": "Canceling",
+      "finalizing": "Finalizing"
     }
   }
 }

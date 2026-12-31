@@ -1726,7 +1726,7 @@ describe('useForgeStore', () => {
         result: kept,
       });
       expect(getState().runError).toEqual({
-        message: en.forgeRun.runCancelled,
+        message: en.forge.runCancelled,
         code: 'RUN_CANCELLED',
         cancelled: true,
         stoppedRun: kept,

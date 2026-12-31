@@ -7711,7 +7711,17 @@
         "name": "Teste interno — mínimo",
         "description": "Leve: só os identificadores diretos evidentes (e-mail, celular). Para quando a sandbox clonada fica na equipe e o risco com dados pessoais é baixo."
       }
-    }
+    },
+    "nodeStatus": {
+      "idle": "Não iniciado",
+      "scanning": "Analisando",
+      "running": "Em execução",
+      "done": "Concluído",
+      "error": "Falhou",
+      "skipped": "Ignorado",
+      "stopped": "Interrompido"
+    },
+    "runCancelled": "Você parou a execução antes do fim."
   },
   "forgeRun": {
     "rehearsal": {
@@ -7760,7 +7770,6 @@
     "executeForge": "Executar Forge",
     "executeSample": "Copiar a amostra",
     "runStoppedOn": "A execução foi interrompida antes do fim: {{message}}.",
-    "runCancelled": "Você parou a execução antes do fim.",
     "runStoppedWrote_one": "Antes de ser interrompida, ela tinha criado {{count}} registro na org de destino.",
     "runStoppedWrote_other": "Antes de ser interrompida, ela tinha criado {{count}} registros na org de destino.",
     "runStoppedMayHold_one": "Uma chamada à org de destino nunca teve resposta: {{count}} registro talvez esteja lá.",
@@ -8654,16 +8663,9 @@
       "errors_one": "{{count}} erro",
       "errors_other": "{{count}} erros",
       "records_one": "{{records}} registro",
-      "records_other": "{{records}} registros"
-    },
-    "nodeStatus": {
-      "idle": "Não iniciado",
-      "scanning": "Analisando",
-      "running": "Em execução",
-      "done": "Concluído",
-      "error": "Falhou",
-      "skipped": "Ignorado",
-      "stopped": "Interrompido"
+      "records_other": "{{records}} registros",
+      "masterDetail": "Mestre e detalhes",
+      "lookup": "Pesquisa"
     },
     "statusFilterLabel": "Filtrar por status",
     "files": {
@@ -17369,6 +17371,13 @@
       "filtered": "{{apiName}} em que {{filter}}",
       "outsideMost": "{{apiName}} {{number}} no máximo",
       "outsideOf": "{{apiName}} {{number}}"
+    },
+    "deployState": {
+      "pending": "Pendente",
+      "queued": "Na fila",
+      "inProgress": "Em andamento",
+      "canceling": "Em cancelamento",
+      "finalizing": "Em finalização"
     }
   }
 }

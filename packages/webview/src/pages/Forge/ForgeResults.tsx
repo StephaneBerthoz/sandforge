@@ -679,7 +679,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
       sortField === 'recordCount'
         ? (row.records ?? -1)
         : sortField === 'status'
-          ? t(`forgeRun.nodeStatus.${row.status}`)
+          ? t(`forge.nodeStatus.${row.status}`)
           : row.objectApiName;
     const { compare } = collator();
     return [...filtered].sort((a, b) => {
@@ -1079,7 +1079,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     stoppedOn === null
       ? ''
       : stoppedByCancel
-        ? t('forgeRun.runCancelled')
+        ? t('forge.runCancelled')
         : t('forgeRun.runStoppedOn', { message: stoppedOn });
 
   /** Whether the run offers to be taken up, retried or cloned again: said beside its refusals. */
@@ -1983,7 +1983,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                           statusBadgeStyles[row.status] ?? 'bg-surface-2 text-text-secondary',
                         )}
                       >
-                        {t(`forgeRun.nodeStatus.${row.status}`)}
+                        {t(`forge.nodeStatus.${row.status}`)}
                       </span>
                     </td>
                     <td className="px-4 py-2 text-text-secondary">

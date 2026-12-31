@@ -7711,7 +7711,17 @@
         "name": "Prueba interna — mínimo",
         "description": "Ligero: solo los identificadores directos evidentes (correo, móvil). Para cuando el sandbox clonado se queda en el equipo y el riesgo sobre los datos personales es bajo."
       }
-    }
+    },
+    "nodeStatus": {
+      "idle": "Sin iniciar",
+      "scanning": "Analizando",
+      "running": "En ejecución",
+      "done": "Hecho",
+      "error": "Fallido",
+      "skipped": "Omitido",
+      "stopped": "Detenido"
+    },
+    "runCancelled": "Detuvo la ejecución antes de que terminara."
   },
   "forgeRun": {
     "rehearsal": {
@@ -7760,7 +7770,6 @@
     "executeForge": "Ejecutar Forge",
     "executeSample": "Copiar la muestra",
     "runStoppedOn": "La ejecución se detuvo antes de terminar: {{message}}.",
-    "runCancelled": "Detuvo la ejecución antes de que terminara.",
     "runStoppedWrote_one": "Antes de detenerse, había creado {{count}} registro en la org de destino.",
     "runStoppedWrote_other": "Antes de detenerse, había creado {{count}} registros en la org de destino.",
     "runStoppedMayHold_one": "Una llamada a la org de destino nunca tuvo respuesta: quizá haya allí {{count}} registro.",
@@ -8654,16 +8663,9 @@
       "errors_one": "{{count}} error",
       "errors_other": "{{count}} errores",
       "records_one": "{{records}} registro",
-      "records_other": "{{records}} registros"
-    },
-    "nodeStatus": {
-      "idle": "Sin iniciar",
-      "scanning": "Analizando",
-      "running": "En ejecución",
-      "done": "Hecho",
-      "error": "Fallido",
-      "skipped": "Omitido",
-      "stopped": "Detenido"
+      "records_other": "{{records}} registros",
+      "masterDetail": "Principal-detalle",
+      "lookup": "Búsqueda"
     },
     "statusFilterLabel": "Filtrar por estado",
     "files": {
@@ -17369,6 +17371,13 @@
       "filtered": "{{apiName}} donde {{filter}}",
       "outsideMost": "{{apiName}} {{number}} como máximo",
       "outsideOf": "{{apiName}} {{number}}"
+    },
+    "deployState": {
+      "pending": "Pendiente",
+      "queued": "En cola",
+      "inProgress": "En curso",
+      "canceling": "Cancelándose",
+      "finalizing": "Finalizándose"
     }
   }
 }

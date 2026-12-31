@@ -333,7 +333,7 @@ export const ForgeExecution: React.FC = () => {
             {!(runErrorHint && SAID_BY_THEIR_CODE.has(runError.code ?? '')) && (
               <p data-testid="forge-execution-error-message">
                 {runError.cancelled
-                  ? t('forgeRun.runCancelled')
+                  ? t('forge.runCancelled')
                   : t('forgeRun.runStoppedOn', { message: runErrorSaid })}
               </p>
             )}
@@ -630,7 +630,7 @@ export const ForgeExecution: React.FC = () => {
           {/* Nothing waits its turn once the run has ended. */}
           <KPICard
             icon="clock"
-            label={t(stopped ? 'forgeRun.nodeStatus.idle' : 'forgeRun.queued')}
+            label={t(stopped ? 'forge.nodeStatus.idle' : 'forgeRun.queued')}
             value={kpis.queued}
             variant="warning"
           />
