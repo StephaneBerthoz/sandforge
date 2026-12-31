@@ -62,6 +62,7 @@ import { lostCallLines } from './autopilotLostCalls.js';
 import { autopilotWayOnLines } from './autopilotStop.js';
 import { countInTargetOver } from '../src/core/common/earlierCopies.js';
 import { autopilotAuditObjects } from '../src/modules/autopilot/autopilotAudit.js';
+import { expectedRequestsOf, planWriteGateOf } from '../src/modules/autopilot/autopilotPlanGate.js';
 import { autopilotRunDroppedWords } from '../src/modules/autopilot/autopilotRunsDropped.js';
 import {
   AutopilotRunKeeper,
@@ -1684,6 +1685,12 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     for (const refused of refusedFor) log(`  ${wouldBeRefusedLine(refused)}`);
     const elapsedMs = elapsedSince(t0);
     if (args.json) {
+      // The calls it is expected to make, as the page shows them: what the
+      // gate weighs of the two orgs, where the plan alone counts its batches.
+      const estimatedApiCalls = expectedRequestsOf(
+        plan,
+        planWriteGateOf(writePlan, check, api, sourceApi && { org: args.source, check: sourceApi }),
+      );
       process.stdout.write(
         `${JSON.stringify(
           {
@@ -1693,7 +1700,10 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
             // The records it writes: of the relations of emails, those left out
             // for want of an address are counted beside, absent when none is,
             // and why they could not be, when the source would not say.
-            ...withoutRelations({ graph, plan }, relationsLeftOut.count),
+            ...withoutRelations(
+              { graph, plan: { ...plan, estimatedApiCalls } },
+              relationsLeftOut.count,
+            ),
             ...(relationsLeftOut.count > 0
               ? { emailRelationsWithoutAddress: relationsLeftOut.count }
               : {}),

@@ -1314,6 +1314,7 @@ export class AutopilotHandler implements DomainHandler {
     const { targetOrgId, sourceOrgId } = operation;
     const [api, source] = await Promise.all([
       autopilotApiCheck(writePlan, storage, () => this.readApiBudgetOf(targetOrgId), checkpoint, {
+        readBack: autopilotReadBackOf(writePlan),
         picklistReads: await this.picklistReadsOf(operation, writePlan),
       }),
       writePlan.totalRows > 0
