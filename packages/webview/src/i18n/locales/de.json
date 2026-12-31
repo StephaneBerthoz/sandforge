@@ -7491,9 +7491,9 @@
       "statusFailure": "Fehlgeschlagen",
       "remove": "Die von diesem Lauf erstellten Datensätze löschen",
       "removeLeft": "Die verbliebenen Datensätze dieses Laufs löschen",
-      "removeNotRecorded": "Aufgezeichnet, bevor Läufe festhielten, was sie erstellen: Die Datensätze lassen sich hier nicht löschen. Ein vor dem Lauf erstellter Prüfpunkt bringt die Org auf den Stand davor zurück und löscht dabei, was seitdem hinzugefügt wurde: Prüfpunkte → Zurücksetzen…. Ohne einen Prüfpunkt leert „DataOps → Leeren → Objekte leeren“ die Objekte, in die der Lauf geschrieben hat — alle ihre Datensätze, nicht nur die dieses Laufs.",
+      "removeNotRecorded": "Aufgezeichnet, bevor Läufe festhielten, was sie erstellen: Die Datensätze lassen sich hier nicht löschen. Mit „Prüfpunkte → Zurücksetzen…“ bringt ein vor dem Lauf erstellter Prüfpunkt die Org auf den Stand davor zurück und löscht dabei, was seitdem hinzugefügt wurde. Ohne einen Prüfpunkt leert „DataOps → Leeren → Objekte leeren“ die Objekte, in die der Lauf geschrieben hat — alle ihre Datensätze, nicht nur die dieses Laufs.",
       "removeOrgGone": "Die Org, in die dieser Lauf geschrieben hat, ist nicht mehr registriert: Die Datensätze lassen sich hier nicht löschen.",
-      "journalGone": "Die Ids der Datensätze dieses Laufs lagen in seinem Journal, das nicht mehr existiert: Die Datensätze lassen sich hier nicht mehr löschen, prüfen, erneut versuchen oder speichern. Ein vor dem Lauf erstellter Prüfpunkt bringt die Org auf den Stand davor zurück und löscht dabei, was seitdem hinzugefügt wurde: Prüfpunkte → Zurücksetzen…. Ohne einen Prüfpunkt leert „DataOps → Leeren → Objekte leeren“ die Objekte, in die der Lauf geschrieben hat — alle ihre Datensätze, nicht nur die dieses Laufs.",
+      "journalGone": "Die Ids der Datensätze dieses Laufs lagen in seinem Journal, das nicht mehr existiert: Die Datensätze lassen sich hier nicht mehr löschen, prüfen, erneut versuchen oder speichern. Mit „Prüfpunkte → Zurücksetzen…“ bringt ein vor dem Lauf erstellter Prüfpunkt die Org auf den Stand davor zurück und löscht dabei, was seitdem hinzugefügt wurde. Ohne einen Prüfpunkt leert „DataOps → Leeren → Objekte leeren“ die Objekte, in die der Lauf geschrieben hat — alle ihre Datensätze, nicht nur die dieses Laufs.",
       "sweepAction": "Löschen, was die Automatisierung des Ziels erstellt hat",
       "roots_one": "{{formatted}} {{object}}-Datensatz, von seiner Abfrage ausgewählt, davon {{written}} im Ziel",
       "roots_other": "{{formatted}} {{object}}-Datensätze, von seiner Abfrage ausgewählt, davon {{written}} im Ziel",
@@ -7978,8 +7978,8 @@
       "truncatedExaminedAction": "Graph nach {{examined}} untersuchten Objekten abgeschnitten, leere eingeschlossen, der Höchstzahl bei einer Objektgrenze von {{cap}} — erhöhen Sie die Grenze, bis höchstens {{most}}, und ermitteln Sie erneut, wenn etwas fehlt",
       "truncatedAtMost": "Graph bei {{cap}} Objekten abgeschnitten, dem Höchsten, das die Ermittlung nimmt — wenn etwas fehlt, wählen Sie eine geringere Tiefe, klonen Sie aus einer Abfrage oder klonen Sie die ganze Org (ALL), die keine Objektgrenze hat",
       "truncatedExaminedAtMost": "Graph nach {{examined}} untersuchten Objekten abgeschnitten, leere eingeschlossen, der Höchstzahl, die die Ermittlung untersucht — wenn etwas fehlt, wählen Sie eine geringere Tiefe, klonen Sie aus einer Abfrage oder klonen Sie die ganze Org (ALL), die keine Objektgrenze hat",
-      "willClone": "Wird geklont",
-      "willMap": "Wird zugeordnet",
+      "willClone": "Zu klonen",
+      "willMap": "Zuzuordnen",
       "skippedExcluded": "Übersprungen (ausgeschlossen)",
       "leftOutByYou": "Von Ihnen ausgelassen",
       "skippedEmpty": "Übersprungen (leer)",
@@ -10803,7 +10803,7 @@
         "userUnread": "Der Benutzer, als der der Lauf geschrieben hat, konnte nicht gelesen werden ({{said}}): Das Aufräumen löscht nichts.",
         "userGone": "Der Benutzer, als der der Lauf geschrieben hat, ist unbekannt: Keiner seiner Datensätze ist noch in der Org oder in ihrem Papierkorb, um es zu sagen. Das Aufräumen löscht nichts.",
         "userGoneSaid": "Der Benutzer, als der der Lauf geschrieben hat, ist unbekannt: Keiner seiner Datensätze ist noch in der Org oder in ihrem Papierkorb, um es zu sagen ({{said}}). Das Aufräumen löscht nichts.",
-        "idsGone": "Die Ids der Datensätze dieses Laufs lagen in seinem Journal, das nicht mehr existiert: Die Datensätze lassen sich hier nicht mehr löschen, prüfen, erneut versuchen oder speichern. Ein vor dem Lauf erstellter Prüfpunkt bringt die Org auf den Stand davor zurück und löscht dabei, was seitdem hinzugefügt wurde: Prüfpunkte → Zurücksetzen…. Ohne einen Prüfpunkt leert „DataOps → Leeren → Objekte leeren“ die Objekte, in die der Lauf geschrieben hat — alle ihre Datensätze, nicht nur die dieses Laufs.",
+        "idsGone": "Die Ids der Datensätze dieses Laufs lagen in seinem Journal, das nicht mehr existiert: Die Datensätze lassen sich hier nicht mehr löschen, prüfen, erneut versuchen oder speichern. Mit „Prüfpunkte → Zurücksetzen…“ bringt ein vor dem Lauf erstellter Prüfpunkt die Org auf den Stand davor zurück und löscht dabei, was seitdem hinzugefügt wurde. Ohne einen Prüfpunkt leert „DataOps → Leeren → Objekte leeren“ die Objekte, in die der Lauf geschrieben hat — alle ihre Datensätze, nicht nur die dieses Laufs.",
         "guardBlocked": "Production Guard hat es abgelehnt: {{said}}",
         "declined": "Es wurde bei der Bestätigung von Production Guard abgebrochen.",
         "handWork": "Der Benutzer des Laufs hat im Zeitfenster Datensätze ohne Verbindung zum Lauf erstellt, in Objekten, die man von Hand füllt ({{objects}}): wohl Handarbeit. Sie bleiben, wie alles ohne Verbindung zum Lauf: Handarbeit lässt sich nicht von dem unterscheiden, was die Automatisierung erstellt hat.",
@@ -13590,7 +13590,7 @@
     },
     "journalGone": {
       "explanation": "Die IDs der Datensätze dieses Laufs wurden in seinem Journal auf diesem Rechner gehalten, das nicht mehr da ist: Nichts hier unterscheidet sie mehr von den übrigen Datensätzen der Org. Es wurde nichts gelesen oder geschrieben.",
-      "action": "Ein vor dem Lauf erstellter Prüfpunkt bringt die Org auf den Stand davor zurück und löscht dabei, was seitdem hinzugefügt wurde: Prüfpunkte → Zurücksetzen…. Ohne einen Prüfpunkt leert „DataOps → Leeren → Objekte leeren“ die Objekte, in die der Lauf geschrieben hat — alle ihre Datensätze, nicht nur die dieses Laufs.",
+      "action": "Mit „Prüfpunkte → Zurücksetzen…“ bringt ein vor dem Lauf erstellter Prüfpunkt die Org auf den Stand davor zurück und löscht dabei, was seitdem hinzugefügt wurde. Ohne einen Prüfpunkt leert „DataOps → Leeren → Objekte leeren“ die Objekte, in die der Lauf geschrieben hat — alle ihre Datensätze, nicht nur die dieses Laufs.",
       "goingOnAction": "Löschen Sie zuerst, was dieser Lauf geschrieben hat, und führen Sie den Klon dann erneut aus der Überprüfung aus: Ohne das Löschen erneut ausgeführt, schreibt er diese Datensätze ein zweites Mal. Ein vor dem Lauf erstellter Prüfpunkt bringt die Org auf den Stand davor zurück (Prüfpunkte → Zurücksetzen…). Ohne einen Prüfpunkt leert „DataOps → Leeren → Objekte leeren“ die Objekte, in die der Lauf geschrieben hat, alle ihre Datensätze."
     },
     "verifyImpossible": {
@@ -14896,7 +14896,7 @@
         "foreign": "Das ist keine Prüfpunktdatei, die SandForge exportiert hat: Sie beginnt nicht mit dem Kopf einer solchen Datei.",
         "newer": "Diese Datei wurde mit SandForge {{name}} erstellt, im Prüfpunktformat {{number}} und Dateiformat {{of}}, die dieses SandForge nicht liest: Aktualisieren Sie SandForge, und importieren Sie sie dann.",
         "changed": "Diese Prüfpunktdatei wurde nach ihrem Export geändert oder beschädigt: Lassen Sie sie sich erneut geben, oder exportieren Sie sie erneut.",
-        "gone": "Dieses Fenster kennt die zu importierende Datei nicht mehr: Wählen Sie sie erneut mit Importieren…."
+        "gone": "Dieses Fenster kennt die zu importierende Datei nicht mehr: Klicken Sie auf „Importieren…“ und wählen Sie sie erneut."
       },
       "key": {
         "wrong": "Dieser Schlüssel ist nicht der, mit dem die Datei exportiert wurde.",

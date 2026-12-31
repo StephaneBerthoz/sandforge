@@ -157,7 +157,7 @@ describe('a refusal of a checkpoint, on a page in French', () => {
     );
     expect(
       said(
-        'This window no longer knows the file to import: choose it again with Import…. Nothing ' +
+        'This window no longer knows the file to import: click Import… and choose it again. Nothing ' +
           'was imported.',
       ),
     ).toContain(t('checkpoint.transfer.import'));

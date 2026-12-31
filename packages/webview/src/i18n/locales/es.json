@@ -7491,9 +7491,9 @@
       "statusFailure": "Fallida",
       "remove": "Eliminar los registros que creó esta ejecución",
       "removeLeft": "Eliminar lo que queda de los registros de esta ejecución",
-      "removeNotRecorded": "Registrada antes de que las ejecuciones guardaran lo que crean: sus registros no se pueden eliminar desde aquí. Un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella y elimina lo que se añadió desde entonces: Puntos de control → Retroceder…. Sin uno, DataOps → Vaciado → Vaciar objetos vacía los objetos en los que escribió — elimina todos sus registros, no solo los de esta ejecución.",
+      "removeNotRecorded": "Registrada antes de que las ejecuciones guardaran lo que crean: sus registros no se pueden eliminar desde aquí. Con Puntos de control → Retroceder…, un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella y elimina lo que se añadió desde entonces. Sin uno, DataOps → Vaciado → Vaciar objetos vacía los objetos en los que escribió — elimina todos sus registros, no solo los de esta ejecución.",
       "removeOrgGone": "La org en la que escribió esta ejecución ya no está registrada: sus registros no se pueden eliminar desde aquí.",
-      "journalGone": "Los Ids de los registros de esta ejecución se guardaban en su diario, que ya no existe: ya no se pueden eliminar, verificar, reintentar ni guardar desde aquí. Un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella y elimina lo que se añadió desde entonces: Puntos de control → Retroceder…. Sin uno, DataOps → Vaciado → Vaciar objetos vacía los objetos en los que escribió — elimina todos sus registros, no solo los de esta ejecución.",
+      "journalGone": "Los Ids de los registros de esta ejecución se guardaban en su diario, que ya no existe: ya no se pueden eliminar, verificar, reintentar ni guardar desde aquí. Con Puntos de control → Retroceder…, un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella y elimina lo que se añadió desde entonces. Sin uno, DataOps → Vaciado → Vaciar objetos vacía los objetos en los que escribió — elimina todos sus registros, no solo los de esta ejecución.",
       "sweepAction": "Eliminar lo que creó la automatización del destino",
       "roots_one": "{{formatted}} registro {{object}} que eligió su consulta, {{written}} de ellos en el destino",
       "roots_other": "{{formatted}} registros {{object}} que eligió su consulta, {{written}} de ellos en el destino",
@@ -7978,8 +7978,8 @@
       "truncatedExaminedAction": "Grafo cortado tras examinar {{examined}} objetos, incluidos los vacíos, el máximo con un tope de {{cap}} objetos — suba el tope, hasta {{most}}, y vuelva a descubrir si falta algo",
       "truncatedAtMost": "Grafo cortado en {{cap}} objetos, lo máximo que toma el descubrimiento — si falta algo, elija una profundidad menor, clone desde una consulta o clone toda la org (ALL), que no tiene tope de objetos",
       "truncatedExaminedAtMost": "Grafo cortado tras examinar {{examined}} objetos, incluidos los vacíos, el máximo que examina el descubrimiento — si falta algo, elija una profundidad menor, clone desde una consulta o clone toda la org (ALL), que no tiene tope de objetos",
-      "willClone": "Se clonará",
-      "willMap": "Se asignará",
+      "willClone": "Por clonar",
+      "willMap": "Por asignar",
       "skippedExcluded": "Omitido (excluido)",
       "leftOutByYou": "Dejado fuera por usted",
       "skippedEmpty": "Omitido (vacío)",
@@ -10803,7 +10803,7 @@
         "userUnread": "no se pudo leer con qué usuario escribió la ejecución ({{said}}): no se barre nada.",
         "userGone": "no se sabe con qué usuario escribió la ejecución: ninguno de sus registros queda en la org ni en su papelera para decirlo. No se barre nada.",
         "userGoneSaid": "no se sabe con qué usuario escribió la ejecución: ninguno de sus registros queda en la org ni en su papelera para decirlo ({{said}}). No se barre nada.",
-        "idsGone": "Los Ids de los registros de esta ejecución se guardaban en su diario, que ya no existe: ya no se pueden eliminar, verificar, reintentar ni guardar desde aquí. Un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella y elimina lo que se añadió desde entonces: Puntos de control → Retroceder…. Sin uno, DataOps → Vaciado → Vaciar objetos vacía los objetos en los que escribió — elimina todos sus registros, no solo los de esta ejecución.",
+        "idsGone": "Los Ids de los registros de esta ejecución se guardaban en su diario, que ya no existe: ya no se pueden eliminar, verificar, reintentar ni guardar desde aquí. Con Puntos de control → Retroceder…, un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella y elimina lo que se añadió desde entonces. Sin uno, DataOps → Vaciado → Vaciar objetos vacía los objetos en los que escribió — elimina todos sus registros, no solo los de esta ejecución.",
         "guardBlocked": "Production Guard lo rechazó: {{said}}",
         "declined": "se canceló en la confirmación de Production Guard.",
         "handWork": "el usuario de la ejecución creó en la ventana registros sin vínculo con la ejecución, en objetos que se rellenan a mano ({{objects}}): probablemente trabajo manual. Se dejan, como todo lo que no tiene vínculo: nada distingue lo hecho a mano de lo que creó la automatización.",
@@ -13590,7 +13590,7 @@
     },
     "journalGone": {
       "explanation": "Los Id de los registros de esta ejecución se guardaban en su diario en este equipo, que ya no existe: nada aquí los distingue ya de los demás registros de la org. No se leyó ni se escribió nada.",
-      "action": "Un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella y elimina lo que se añadió desde entonces: Puntos de control → Retroceder…. Sin uno, DataOps → Vaciado → Vaciar objetos vacía los objetos en los que escribió — elimina todos sus registros, no solo los de esta ejecución.",
+      "action": "Con Puntos de control → Retroceder…, un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella y elimina lo que se añadió desde entonces. Sin uno, DataOps → Vaciado → Vaciar objetos vacía los objetos en los que escribió — elimina todos sus registros, no solo los de esta ejecución.",
       "goingOnAction": "Elimine primero lo que escribió esta ejecución y vuelva a ejecutar la clonación desde la revisión: ejecutada de nuevo sin la eliminación, escribe esos registros por segunda vez. Un punto de control tomado antes de la ejecución devuelve la org a como estaba antes de ella (Puntos de control → Retroceder…). Sin uno, DataOps → Vaciado → Vaciar objetos vacía los objetos en los que escribió, todos sus registros."
     },
     "verifyImpossible": {
@@ -14896,7 +14896,7 @@
         "foreign": "Este no es un archivo de punto de control exportado por SandForge: no empieza por el encabezado de un archivo de ese tipo.",
         "newer": "Este archivo lo hizo SandForge {{name}}, con formato de punto de control {{number}} y formato de archivo {{of}}, que este SandForge no lee: actualice SandForge y después impórtelo.",
         "changed": "Este archivo de punto de control se modificó o se dañó después de exportarse: pídalo de nuevo, o vuelva a exportarlo.",
-        "gone": "Esta ventana ya no conoce el archivo que se va a importar: elíjalo de nuevo con Importar…."
+        "gone": "Esta ventana ya no conoce el archivo que se va a importar: haga clic en Importar… y elíjalo de nuevo."
       },
       "key": {
         "wrong": "Esta clave no es aquella con la que se exportó el archivo.",

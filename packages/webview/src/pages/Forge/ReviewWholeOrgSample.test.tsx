@@ -436,6 +436,23 @@ describe('ReviewWholeOrgSample', () => {
     );
   });
 
+  it.each([
+    [9_000, 'about 9,000, of 14,000 left today out of 15,000.'],
+    [14_001, 'about 14,001, past the 14,000 left today out of 15,000.'],
+  ])('says %i requests past what is left only when they are', (estimate, said) => {
+    renderBlock({ ...WHOLE_ORG, sample: {} });
+    answer(
+      sampleBudget({
+        planReads: {
+          source: { verdict: 'exceeds', estimate, max: 15_000, remaining: 14_000 },
+          seconds: 1_200,
+        },
+      }),
+    );
+
+    expect(screen.getByTestId('review-sample-cost').textContent).toContain(said);
+  });
+
   it('reads the budget with the roots it draws among, and says what drawing them reads as at most', () => {
     // Read without them, a draw held to a window was priced as a draw of
     // every root, the count of the source's roots it adds unsaid.

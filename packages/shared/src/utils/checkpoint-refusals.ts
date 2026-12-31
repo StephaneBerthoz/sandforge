@@ -639,7 +639,7 @@ const FILES: readonly Wording[] = [
   ),
   wording(
     'checkpoint.refused.file.gone',
-    'This window no longer knows the file to import: choose it again with Import….',
+    'This window no longer knows the file to import: click Import… and choose it again.',
   ),
   wording('checkpoint.refused.key.wrong', 'This key is not the one the file was exported with.'),
   wording(

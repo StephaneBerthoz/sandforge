@@ -7491,9 +7491,9 @@
       "statusFailure": "Failed",
       "remove": "Delete the records this run created",
       "removeLeft": "Delete what is left of this run's records",
-      "removeNotRecorded": "Recorded before runs kept what they created: its records cannot be deleted from here. A checkpoint taken before the run returns the org to before it, deleting what was added since: Checkpoints → Rewind…. Without one, DataOps → Emptying → Empty objects empties the objects it wrote — every record of them, not this run's alone.",
+      "removeNotRecorded": "Recorded before runs kept what they created: its records cannot be deleted from here. With Checkpoints → Rewind…, a checkpoint taken before the run returns the org to before it, deleting what was added since. Without one, DataOps → Emptying → Empty objects empties the objects it wrote — every record of them, not this run's alone.",
       "removeOrgGone": "The org this run wrote to is no longer registered: its records cannot be deleted from here.",
-      "journalGone": "The ids of this run's records were kept in its journal, which is gone: they can no longer be deleted, verified, retried against or saved from here. A checkpoint taken before the run returns the org to before it, deleting what was added since: Checkpoints → Rewind…. Without one, DataOps → Emptying → Empty objects empties the objects it wrote — every record of them, not this run's alone.",
+      "journalGone": "The ids of this run's records were kept in its journal, which is gone: they can no longer be deleted, verified, retried against or saved from here. With Checkpoints → Rewind…, a checkpoint taken before the run returns the org to before it, deleting what was added since. Without one, DataOps → Emptying → Empty objects empties the objects it wrote — every record of them, not this run's alone.",
       "sweepAction": "Delete what the target's automation created",
       "roots_one": "{{formatted}} {{object}} record its query chose, {{written}} of them in the target",
       "roots_other": "{{formatted}} {{object}} records its query chose, {{written}} of them in the target",
@@ -10803,7 +10803,7 @@
         "userUnread": "The user the run wrote as could not be read ({{said}}): the sweep deletes nothing.",
         "userGone": "The user the run wrote as could not be read: none of its records is left in the org or its recycle bin to tell it. The sweep deletes nothing.",
         "userGoneSaid": "The user the run wrote as could not be read: none of its records is left in the org or its recycle bin to tell it ({{said}}). The sweep deletes nothing.",
-        "idsGone": "The ids of this run's records were kept in its journal, which is gone: they can no longer be deleted, verified, retried against or saved from here. A checkpoint taken before the run returns the org to before it, deleting what was added since: Checkpoints → Rewind…. Without one, DataOps → Emptying → Empty objects empties the objects it wrote — every record of them, not this run's alone.",
+        "idsGone": "The ids of this run's records were kept in its journal, which is gone: they can no longer be deleted, verified, retried against or saved from here. With Checkpoints → Rewind…, a checkpoint taken before the run returns the org to before it, deleting what was added since. Without one, DataOps → Emptying → Empty objects empties the objects it wrote — every record of them, not this run's alone.",
         "guardBlocked": "Production Guard refused it: {{said}}",
         "declined": "It was cancelled at Production Guard's confirmation.",
         "handWork": "The run's user created records in the window tied to nothing of the run, on objects people make by hand ({{objects}}): hand work, likely. They are left, and so is everything tied to nothing: what was made by hand could not be told from what the automation made.",
@@ -13590,7 +13590,7 @@
     },
     "journalGone": {
       "explanation": "The ids of this run's records were kept in its journal on this machine, which is gone: nothing here tells them from the org's other records any more. Nothing was read or written.",
-      "action": "A checkpoint taken before the run returns the org to before it, deleting what was added since: Checkpoints → Rewind…. Without one, DataOps → Emptying → Empty objects empties the objects it wrote — every record of them, not this run's alone.",
+      "action": "With Checkpoints → Rewind…, a checkpoint taken before the run returns the org to before it, deleting what was added since. Without one, DataOps → Emptying → Empty objects empties the objects it wrote — every record of them, not this run's alone.",
       "goingOnAction": "Take what this run wrote back first, then run the clone again from Review: run again without that, it writes those records a second time. A checkpoint taken before the run returns the org to before it (Checkpoints → Rewind…). Without one, DataOps → Emptying → Empty objects empties the objects it wrote, every record of them."
     },
     "verifyImpossible": {
@@ -14896,7 +14896,7 @@
         "foreign": "This is not a checkpoint file SandForge exported: it does not start with a checkpoint file’s header.",
         "newer": "This file was made by SandForge {{name}}, with checkpoint format {{number}} in file format {{of}}, which this SandForge does not read: update SandForge, then import it.",
         "changed": "This checkpoint file was changed or damaged after it was exported: ask for it again, or export it again.",
-        "gone": "This window no longer knows the file to import: choose it again with Import…."
+        "gone": "This window no longer knows the file to import: click Import… and choose it again."
       },
       "key": {
         "wrong": "This key is not the one the file was exported with.",

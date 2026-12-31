@@ -7491,9 +7491,9 @@
       "statusFailure": "Falhou",
       "remove": "Excluir os registros que esta execução criou",
       "removeLeft": "Excluir o que resta dos registros desta execução",
-      "removeNotRecorded": "Registrada antes de as execuções guardarem o que criam: seus registros não podem ser excluídos daqui. Um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela, excluindo o que foi adicionado desde então: Pontos de verificação → Retroceder…. Sem ele, DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos em que ela gravou — todos os registros deles, não só os desta execução.",
+      "removeNotRecorded": "Registrada antes de as execuções guardarem o que criam: seus registros não podem ser excluídos daqui. Com Pontos de verificação → Retroceder…, um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela, excluindo o que foi adicionado desde então. Sem ele, DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos em que ela gravou — todos os registros deles, não só os desta execução.",
       "removeOrgGone": "A org em que esta execução gravou não está mais registrada: seus registros não podem ser excluídos daqui.",
-      "journalGone": "Os Ids dos registros desta execução ficavam no seu diário, que não existe mais: eles não podem mais ser excluídos, verificados, tentados de novo nem salvos daqui. Um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela, excluindo o que foi adicionado desde então: Pontos de verificação → Retroceder…. Sem ele, DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos em que ela gravou — todos os registros deles, não só os desta execução.",
+      "journalGone": "Os Ids dos registros desta execução ficavam no seu diário, que não existe mais: eles não podem mais ser excluídos, verificados, tentados de novo nem salvos daqui. Com Pontos de verificação → Retroceder…, um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela, excluindo o que foi adicionado desde então. Sem ele, DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos em que ela gravou — todos os registros deles, não só os desta execução.",
       "sweepAction": "Excluir o que a automação do destino criou",
       "roots_one": "{{formatted}} registro {{object}} escolhido pela consulta, {{written}} deles no destino",
       "roots_other": "{{formatted}} registros {{object}} escolhidos pela consulta, {{written}} deles no destino",
@@ -7978,8 +7978,8 @@
       "truncatedExaminedAction": "Grafo cortado depois de {{examined}} objetos examinados, incluindo os vazios, o máximo com um teto de {{cap}} objetos — aumente o teto, até {{most}}, e descubra de novo se algo estiver faltando",
       "truncatedAtMost": "Grafo cortado em {{cap}} objetos, o máximo que a descoberta pega — se algo estiver faltando, escolha uma profundidade menor, clone a partir de uma consulta ou clone a org inteira (ALL), que não tem teto de objetos",
       "truncatedExaminedAtMost": "Grafo cortado depois de {{examined}} objetos examinados, incluindo os vazios, o máximo que a descoberta examina — se algo estiver faltando, escolha uma profundidade menor, clone a partir de uma consulta ou clone a org inteira (ALL), que não tem teto de objetos",
-      "willClone": "Será clonado",
-      "willMap": "Será mapeado",
+      "willClone": "A clonar",
+      "willMap": "A mapear",
       "skippedExcluded": "Ignorado (deixado de fora)",
       "leftOutByYou": "Deixado de fora por você",
       "skippedEmpty": "Ignorado (vazio)",
@@ -10803,7 +10803,7 @@
         "userUnread": "não foi possível ler com qual usuário a execução gravou ({{said}}): a varredura não exclui nada.",
         "userGone": "não se sabe com qual usuário a execução gravou: nenhum dos registros dela resta na org nem na lixeira para dizer. A varredura não exclui nada.",
         "userGoneSaid": "não se sabe com qual usuário a execução gravou: nenhum dos registros dela resta na org nem na lixeira para dizer ({{said}}). A varredura não exclui nada.",
-        "idsGone": "Os Ids dos registros desta execução ficavam no seu diário, que não existe mais: eles não podem mais ser excluídos, verificados, tentados de novo nem salvos daqui. Um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela, excluindo o que foi adicionado desde então: Pontos de verificação → Retroceder…. Sem ele, DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos em que ela gravou — todos os registros deles, não só os desta execução.",
+        "idsGone": "Os Ids dos registros desta execução ficavam no seu diário, que não existe mais: eles não podem mais ser excluídos, verificados, tentados de novo nem salvos daqui. Com Pontos de verificação → Retroceder…, um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela, excluindo o que foi adicionado desde então. Sem ele, DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos em que ela gravou — todos os registros deles, não só os desta execução.",
         "guardBlocked": "o Production Guard a recusou: {{said}}",
         "declined": "ela foi cancelada na confirmação do Production Guard.",
         "handWork": "o usuário da execução criou na janela registros sem vínculo com a execução, em objetos que se preenchem à mão ({{objects}}): provavelmente trabalho manual. Eles são deixados, como tudo o que não tem vínculo: nada distingue o que foi feito à mão do que a automação criou.",
@@ -13590,7 +13590,7 @@
     },
     "journalGone": {
       "explanation": "Os Ids dos registros desta execução eram guardados no diário dela nesta máquina, que não existe mais: nada aqui os distingue mais dos outros registros da org. Nada foi lido nem gravado.",
-      "action": "Um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela, excluindo o que foi adicionado desde então: Pontos de verificação → Retroceder…. Sem ele, DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos em que ela gravou — todos os registros deles, não só os desta execução.",
+      "action": "Com Pontos de verificação → Retroceder…, um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela, excluindo o que foi adicionado desde então. Sem ele, DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos em que ela gravou — todos os registros deles, não só os desta execução.",
       "goingOnAction": "Exclua primeiro o que esta execução gravou e execute a clonagem de novo a partir da revisão: executada de novo sem a exclusão, ela grava esses registros uma segunda vez. Um ponto de verificação criado antes da execução leva a org de volta a como estava antes dela (Pontos de verificação → Retroceder…). Sem ele, DataOps → Esvaziamento → Esvaziar objetos esvazia os objetos em que ela gravou, todos os registros deles."
     },
     "verifyImpossible": {
@@ -14896,7 +14896,7 @@
         "foreign": "Este não é um arquivo de ponto de verificação exportado pelo SandForge: ele não começa com o cabeçalho de um arquivo desses.",
         "newer": "Este arquivo foi feito pelo SandForge {{name}}, com formato de ponto de verificação {{number}} e formato de arquivo {{of}}, que este SandForge não lê: atualize o SandForge e depois importe-o.",
         "changed": "Este arquivo de ponto de verificação foi alterado ou danificado depois de exportado: peça-o de novo, ou exporte-o novamente.",
-        "gone": "Esta janela já não conhece o arquivo a importar: escolha-o de novo com Importar…."
+        "gone": "Esta janela já não conhece o arquivo a importar: clique em Importar… e escolha-o de novo."
       },
       "key": {
         "wrong": "Esta chave não é aquela com que o arquivo foi exportado.",

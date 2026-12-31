@@ -11,6 +11,7 @@ import {
   type ForgeSampleBudgetResponse,
   type ForgeSampleDraw,
   type ForgeSampleOptions,
+  type ForgeWholeOrgAllowanceCheck,
   type ForgeWholeOrgStorageCheck,
   type WholeOrgSampleBudget,
 } from '@sandforge/shared';
@@ -38,6 +39,16 @@ const FLOOR_PRESETS = [0, 1, 5, 10, 50, 100] as const;
 
 /** The most MB a sample may be asked to take, as the extension bounds it. */
 const MOST_MB = 1_000_000;
+
+/**
+ * What drawing reads against what the source has left. The draw is refused
+ * past a tenth of that, which the line under it says: up to the whole of it,
+ * 9,000 requests are not said to be past the 14,000 left.
+ */
+function drawCostWords(t: TFunction, check: ForgeWholeOrgAllowanceCheck): string {
+  const within = check.verdict === 'exceeds' && check.estimate <= check.remaining;
+  return allowanceWords(t, within ? { ...check, verdict: 'fits' } : check);
+}
 
 /** A size typed in the field of the MB asked, or null when it is not one; empty asks none. */
 function withinOf(draft: string): number | null | undefined {
@@ -405,7 +416,7 @@ export const ReviewWholeOrgSample: React.FC<ReviewWholeOrgSampleProps> = ({
                   cost.atMost ? 'forgeRun.review.sample.costAtMost' : 'forgeRun.review.sample.cost',
                   {
                     source,
-                    allowance: allowanceWords(t, cost.source),
+                    allowance: drawCostWords(t, cost.source),
                     duration: formatEstimateSec(cost.seconds),
                   },
                 )}

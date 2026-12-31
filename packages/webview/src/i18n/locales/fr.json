@@ -7491,9 +7491,9 @@
       "statusFailure": "Échec",
       "remove": "Supprimer les enregistrements créés par cette exécution",
       "removeLeft": "Supprimer ce qui reste des enregistrements de cette exécution",
-      "removeNotRecorded": "Enregistrée avant que les exécutions gardent ce qu'elles créent : ses enregistrements ne peuvent pas être supprimés d'ici. Un point de contrôle pris avant l'exécution ramène l'org à son état d'avant l'exécution, en supprimant tout ce qui a été ajouté depuis : Points de contrôle → Revenir à ce point…. Sans point de contrôle, DataOps → Vidage → Vider des objets vide les objets qu'elle a écrits — tous leurs enregistrements, pas seulement ceux de cette exécution.",
+      "removeNotRecorded": "Enregistrée avant que les exécutions gardent ce qu'elles créent : ses enregistrements ne peuvent pas être supprimés d'ici. Avec Points de contrôle → Revenir à ce point…, un point de contrôle pris avant l'exécution ramène l'org à son état d'avant l'exécution, en supprimant ce qui a été ajouté depuis. Sans point de contrôle, DataOps → Vidage → Vider des objets vide les objets qu'elle a écrits — tous leurs enregistrements, pas seulement ceux de cette exécution.",
       "removeOrgGone": "L'org où cette exécution a écrit n'est plus enregistrée : ses enregistrements ne peuvent pas être supprimés d'ici.",
-      "journalGone": "Les Ids des enregistrements de cette exécution étaient gardés dans son journal, qui n'existe plus : ils ne peuvent plus être supprimés, vérifiés ni enregistrés d'ici, ni servir à une relance. Un point de contrôle pris avant l'exécution ramène l'org à son état d'avant l'exécution, en supprimant tout ce qui a été ajouté depuis : Points de contrôle → Revenir à ce point…. Sans point de contrôle, DataOps → Vidage → Vider des objets vide les objets qu'elle a écrits — tous leurs enregistrements, pas seulement ceux de cette exécution.",
+      "journalGone": "Les Ids des enregistrements de cette exécution étaient gardés dans son journal, qui n'existe plus : ils ne peuvent plus être supprimés, vérifiés ni enregistrés d'ici, ni servir à une relance. Avec Points de contrôle → Revenir à ce point…, un point de contrôle pris avant l'exécution ramène l'org à son état d'avant l'exécution, en supprimant ce qui a été ajouté depuis. Sans point de contrôle, DataOps → Vidage → Vider des objets vide les objets qu'elle a écrits — tous leurs enregistrements, pas seulement ceux de cette exécution.",
       "sweepAction": "Supprimer ce que l'automatisation de la cible a créé",
       "roots_one": "{{formatted}} enregistrement {{object}} choisi par sa requête, {{written}} dans la cible",
       "roots_other": "{{formatted}} enregistrements {{object}} choisis par sa requête, dont {{written}} dans la cible",
@@ -7978,8 +7978,8 @@
       "truncatedExaminedAction": "Graphe coupé après {{examined}} objets examinés, vides compris, le maximum pour un plafond de {{cap}} objets — augmentez le plafond, jusqu'à {{most}}, et relancez la découverte s'il manque quelque chose",
       "truncatedAtMost": "Graphe coupé à {{cap}} objets, le maximum que prend la découverte — s'il manque quelque chose, choisissez une profondeur moindre, clonez depuis une requête, ou clonez toute l'org (ALL), qui n'a pas de plafond d'objets",
       "truncatedExaminedAtMost": "Graphe coupé après {{examined}} objets examinés, vides compris, le maximum qu'examine la découverte — s'il manque quelque chose, choisissez une profondeur moindre, clonez depuis une requête, ou clonez toute l'org (ALL), qui n'a pas de plafond d'objets",
-      "willClone": "Sera cloné",
-      "willMap": "Sera mappé",
+      "willClone": "À cloner",
+      "willMap": "À mapper",
       "skippedExcluded": "Ignoré (exclu)",
       "leftOutByYou": "Écarté par vous",
       "skippedEmpty": "Ignoré (vide)",
@@ -10803,7 +10803,7 @@
         "userUnread": "impossible de lire l'utilisateur sous lequel l'exécution a écrit ({{said}}) : le balayage ne supprime rien.",
         "userGone": "impossible de savoir sous quel utilisateur l'exécution a écrit : aucun de ses enregistrements ne reste dans l'org ni dans sa corbeille pour le dire. Le balayage ne supprime rien.",
         "userGoneSaid": "impossible de savoir sous quel utilisateur l'exécution a écrit : aucun de ses enregistrements ne reste dans l'org ni dans sa corbeille pour le dire ({{said}}). Le balayage ne supprime rien.",
-        "idsGone": "Les Ids des enregistrements de cette exécution étaient gardés dans son journal, qui n'existe plus : ils ne peuvent plus être supprimés, vérifiés ni enregistrés d'ici, ni servir à une relance. Un point de contrôle pris avant l'exécution ramène l'org à son état d'avant l'exécution, en supprimant ce qui a été ajouté depuis : Points de contrôle → Revenir à ce point…. Sans point de contrôle, DataOps → Vidage → Vider des objets vide les objets qu'elle a écrits — tous leurs enregistrements, pas seulement ceux de cette exécution.",
+        "idsGone": "Les Ids des enregistrements de cette exécution étaient gardés dans son journal, qui n'existe plus : ils ne peuvent plus être supprimés, vérifiés ni enregistrés d'ici, ni servir à une relance. Avec Points de contrôle → Revenir à ce point…, un point de contrôle pris avant l'exécution ramène l'org à son état d'avant l'exécution, en supprimant ce qui a été ajouté depuis. Sans point de contrôle, DataOps → Vidage → Vider des objets vide les objets qu'elle a écrits — tous leurs enregistrements, pas seulement ceux de cette exécution.",
         "guardBlocked": "Production Guard l'a refusé : {{said}}",
         "declined": "il a été annulé à la confirmation de Production Guard.",
         "handWork": "l'utilisateur de l'exécution a créé dans la plage horaire de celle-ci des enregistrements sans lien avec elle, sur des objets que l'on remplit à la main ({{objects}}) : travail à la main, sans doute. Ils sont laissés, comme tout ce qui est sans lien : rien ne distingue ce qui a été fait à la main de ce que l'automatisation a créé.",
@@ -13590,7 +13590,7 @@
     },
     "journalGone": {
       "explanation": "Les Id des enregistrements de cette exécution étaient gardés dans son journal sur cette machine, qui n'existe plus : plus rien ici ne les distingue des autres enregistrements de l'org. Rien n'a été lu ni écrit.",
-      "action": "Un point de contrôle pris avant l'exécution ramène l'org à son état d'avant l'exécution, en supprimant ce qui a été ajouté depuis : Points de contrôle → Revenir à ce point…. Sans point de contrôle, DataOps → Vidage → Vider des objets vide les objets qu'elle a écrits — tous leurs enregistrements, pas seulement ceux de cette exécution.",
+      "action": "Avec Points de contrôle → Revenir à ce point…, un point de contrôle pris avant l'exécution ramène l'org à son état d'avant l'exécution, en supprimant ce qui a été ajouté depuis. Sans point de contrôle, DataOps → Vidage → Vider des objets vide les objets qu'elle a écrits — tous leurs enregistrements, pas seulement ceux de cette exécution.",
       "goingOnAction": "Supprimez d'abord ce que cette exécution a écrit, puis relancez le clonage depuis la revue : relancé sans cette suppression, il écrit ces enregistrements une seconde fois. Un point de contrôle pris avant l'exécution ramène l'org à son état d'avant (Points de contrôle → Revenir à ce point…). Sans point de contrôle, DataOps → Vidage → Vider des objets vide les objets qu'elle a écrits, tous leurs enregistrements."
     },
     "verifyImpossible": {
@@ -14896,7 +14896,7 @@
         "foreign": "Ce n'est pas un fichier de point de contrôle exporté par SandForge : il ne commence pas par l'en-tête d'un tel fichier.",
         "newer": "Ce fichier a été produit par SandForge {{name}}, au format de point de contrôle {{number}} et au format de fichier {{of}}, que cette version de SandForge ne lit pas : mettez SandForge à jour, puis importez-le.",
         "changed": "Ce fichier de point de contrôle a été modifié ou abîmé après son export : redemandez-le, ou exportez-le de nouveau.",
-        "gone": "Cette fenêtre ne connaît plus le fichier à importer : choisissez-le de nouveau avec Importer…."
+        "gone": "Cette fenêtre ne connaît plus le fichier à importer : cliquez sur Importer… et choisissez-le de nouveau."
       },
       "key": {
         "wrong": "Cette clé n'est pas celle avec laquelle le fichier a été exporté.",
