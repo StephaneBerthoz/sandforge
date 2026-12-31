@@ -1,6 +1,6 @@
 import { refusalWords, type SyncNoteValue, type SyncNoteWords } from '@sandforge/shared';
 import type { TFunction } from 'i18next';
-import { formatNumber, localInstant } from './formatters';
+import { formatNumber, localInstant, utcInstant } from './formatters';
 
 /** What holds a figure: the rest is a name, or someone's words. */
 const FIGURES: ReadonlySet<string> = new Set([
@@ -15,6 +15,8 @@ const FIGURES: ReadonlySet<string> = new Set([
 ]);
 /** What holds an instant, as a file keeps it: said at the reader's clock. */
 const INSTANTS: ReadonlySet<string> = new Set(['loadedAt', 'beganAt', 'sentAt']);
+/** What bounds a window of dates, in UTC. */
+const BOUNDS: ReadonlySet<string> = new Set(['windowFrom', 'windowTo']);
 /** A figure, and the unit of a size after it: `12.3 MB`. */
 const A_FIGURE = /^(\d+(?:,\d{3})*(?:\.\d+)?)( [KMGT]?B)?$/;
 
@@ -39,6 +41,7 @@ function paramWords(t: TFunction, name: string, value: SyncNoteValue): string | 
     return figure === undefined ? value : formatNumber(Number(figure.replace(/,/g, ''))) + unit;
   }
   if (INSTANTS.has(name)) return localInstant(value, 'medium');
+  if (BOUNDS.has(name)) return utcInstant(value);
   // A reason is the org's own words, or one of SandForge's.
   return name === 'why' ? refusalText(t, value) : value;
 }
@@ -60,6 +63,9 @@ const ITEM = '- ';
  * that lists what is wrong, a line each, is said line by line.
  */
 export function refusalText(t: TFunction, text: string): string {
+  // The org's words within a sentence may be of several lines themselves.
+  const words = refusalWords(text);
+  if (words) return words.map((each) => sentence(t, each)).join(' ');
   if (text.includes('\n')) {
     return text
       .split('\n')
@@ -70,9 +76,5 @@ export function refusalText(t: TFunction, text: string): string {
       )
       .join('\n');
   }
-  return (
-    refusalWords(text)
-      ?.map((each) => sentence(t, each))
-      .join(' ') ?? text
-  );
+  return text;
 }

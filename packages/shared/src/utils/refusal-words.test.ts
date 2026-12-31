@@ -103,6 +103,10 @@ describe('refusalWords', () => {
       user: 'Ada',
       lookup: 'Contact.AccountId',
       quoted: 'Any',
+      windowFrom: '2025-07-01T00:00:00Z',
+      windowTo: '2025-01-01T00:00:00Z',
+      chosenBy: 'roots made to before 2025-01-01T00:00:00Z',
+      rootsOutside: 'Account 150',
       _: 'Account',
       leftOut: 'The case a the test is about was not written by the run: the test is left out',
       leaves: 'Contact (2: 1 changed since the load; 1 that could not be read)',
@@ -123,8 +127,11 @@ describe('refusalWords', () => {
     for (const { keys, said } of REFUSAL_WORDINGS) {
       const text = said
         .replace(
-          /\{\{(\w+)\??(?::(\w+))?\}\}/g,
-          (_, name: string, list?: string) => FILLED[list ?? name] ?? 'Account',
+          /\{\{(\w+)(\?)?(?::(\w+))?\}\}/g,
+          (_, name: string, bracketed?: string, list?: string) => {
+            const held = FILLED[list ?? name] ?? 'Account';
+            return bracketed ? ` (${held})` : held;
+          },
         )
         .replace(/\[([^|\]]*)\|[^\]]*\]/g, '$1');
       expect({ text, keys: keysOf(text) }).toEqual({ text, keys });

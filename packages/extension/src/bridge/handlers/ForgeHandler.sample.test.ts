@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { refusalWords } from '@sandforge/shared';
 import type {
   BaseMessage,
   ForgeConfig,
@@ -922,6 +923,7 @@ describe('forge:execute of a sample of the whole org', () => {
         gate: { code: 'SAMPLE_DRAW_INVALID', sample: { requests: 0 } },
       });
       expect(String(error.message)).toMatch(/Account\.Name/);
+      expect(refusalWords(String(error.message))).toBeDefined();
       expect(posted('forge:execute:response')).toEqual([]);
       expect(rowsWritten()).toBe(0);
     });
@@ -939,6 +941,7 @@ describe('forge:execute of a sample of the whole org', () => {
       // The page has no flag to set: it sets the roots under Which roots.
       expect(message).not.toMatch(/--[a-z]/);
       expect(message).toMatch(/Which roots/);
+      expect(refusalWords(message)).toBeDefined();
       expect(rowsWritten()).toBe(0);
     });
 
@@ -970,6 +973,7 @@ describe('forge:execute of a sample of the whole org', () => {
         'Filter the roots of Account instead, under Which roots: Id IN (SELECT AccountId FROM Contact WHERE …).',
       );
       expect(String(error.message)).not.toMatch(/--[a-z]/);
+      expect(refusalWords(String(error.message))).toBeDefined();
       expect(source.requests).toBe(0);
     });
 
@@ -993,6 +997,7 @@ describe('forge:execute of a sample of the whole org', () => {
       expect(message).toMatch(/No object has a root in the draw/);
       expect(message).not.toMatch(/--[a-z]/);
       expect(message).toMatch(/Which roots/);
+      expect(refusalWords(message)).toBeDefined();
       expect(rowsWritten()).toBe(0);
     });
 

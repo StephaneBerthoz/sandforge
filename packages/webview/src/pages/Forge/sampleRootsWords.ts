@@ -1,28 +1,12 @@
 import type { TFunction } from 'i18next';
 import type { ForgeSampleWindow, WholeOrgSampleRoots } from '@sandforge/shared';
-import { uiLocale } from '../../utils/formatters';
+import { uiLocale, utcInstant } from '../../utils/formatters';
 
 /*
  * How a sample's roots were chosen, in the words of the Forge page itself:
  * its history says them as the simulation and the results do, and loads no
  * English of Review, the run or the results to say them.
  */
-
-/**
- * An instant of a window, in UTC as the window holds it, in the interface
- * language: the date and the time, said as UTC. One that does not read is
- * said as written.
- */
-export function windowInstantWords(instant: string): string {
-  const time = Date.parse(instant);
-  if (!Number.isFinite(time)) return instant;
-  const said = new Date(time).toLocaleString(uiLocale(), {
-    timeZone: 'UTC',
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-  return `${said} UTC`;
-}
 
 /**
  * The dates a sample's roots were drawn in, as a list of what chose them
@@ -42,11 +26,11 @@ export function windowWords(t: TFunction, window: ForgeSampleWindow): string {
       days: window.lastDays.toLocaleString(uiLocale()),
     });
     return window.from !== undefined
-      ? t('forge.sampleRoots.window.lastFrom', { last, from: windowInstantWords(window.from) })
+      ? t('forge.sampleRoots.window.lastFrom', { last, from: utcInstant(window.from) })
       : last;
   }
-  const from = window.from !== undefined ? windowInstantWords(window.from) : undefined;
-  const to = window.to !== undefined ? windowInstantWords(window.to) : undefined;
+  const from = window.from !== undefined ? utcInstant(window.from) : undefined;
+  const to = window.to !== undefined ? utcInstant(window.to) : undefined;
   if (from !== undefined && to !== undefined) {
     return t('forge.sampleRoots.window.between', { made, from, to });
   }

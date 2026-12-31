@@ -18,6 +18,7 @@ import {
   roundedUpMegabytes,
   shareRoundedDown,
   uiLocale,
+  utcInstant,
 } from './formatters';
 
 describe('roundedUpMegabytes', () => {
@@ -58,6 +59,13 @@ describe('localInstant', () => {
 
   it('gives back what is no date as it was kept', () => {
     expect(localInstant('soon')).toBe('soon');
+  });
+});
+
+describe('utcInstant', () => {
+  it('says a bound of a window in UTC, whatever the clock here, and one that does not read as written', () => {
+    expect(utcInstant('2025-07-01T00:00:00Z')).toBe('Jul 1, 2025, 12:00 AM UTC');
+    expect(utcInstant('not an instant')).toBe('not an instant');
   });
 });
 

@@ -1,15 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import i18n from '../../i18n';
-import { rootsChosenWords, windowInstantWords, windowWords } from './sampleRootsWords';
+import { rootsChosenWords, windowWords } from './sampleRootsWords';
 
 const t = i18n.t.bind(i18n);
 
 describe('the words of the roots a sample was drawn among', () => {
-  it('says an instant of a window in UTC, and one that does not read as written', () => {
-    expect(windowInstantWords('2025-07-01T00:00:00Z')).toBe('Jul 1, 2025, 12:00 AM UTC');
-    expect(windowInstantWords('not an instant')).toBe('not an instant');
-  });
-
   it('says a window by its date and bounds, or by its last days', () => {
     expect(
       windowWords(t, {

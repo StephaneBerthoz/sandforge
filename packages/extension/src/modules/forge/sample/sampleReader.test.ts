@@ -1,3 +1,4 @@
+import { refusalWords } from '@sandforge/shared';
 import { describe, expect, it } from 'vitest';
 
 import { MAX_STATEMENT_URI_CHARS } from '../../../core/common/wideRead.js';
@@ -824,6 +825,35 @@ describe('the roots a draw chooses', () => {
     expect(org.sent).toHaveLength(2);
   });
 
+  it('says each refusal of a count in sentences the page has words for, the org’s own kept in them', async () => {
+    const org = describedOrg();
+    accountsAndContacts(org, 3);
+    const read = { objectApiName: 'Account', carriers: [{ field: 'ParentId' }] };
+    const wordsOf = async (reader: SampleSourceReader, asked: Partial<RootRead>) => {
+      const refused: unknown = await reader
+        .countRoots([{ ...read, ...asked }])
+        .then(() => undefined)
+        .catch((error: unknown) => error);
+      return refusalWords((refused as Error).message)?.map(({ key }) =>
+        key.replace('refusals.draw.', ''),
+      );
+    };
+
+    expect(await wordsOf(readerOf(org), { where: "Nope_Field__c = 'x'" })).toEqual([
+      'countRefused',
+      'requests',
+      'wayWhere',
+    ]);
+    expect(await wordsOf(readerOf(org), { stratifiedBy: 'Description' })).toEqual([
+      'countRefused',
+      'requests',
+      'wayStrata',
+    ]);
+    expect(
+      await wordsOf(readerOf(org, {}, { countsBy: () => false }), { stratifiedBy: 'Description' }),
+    ).toEqual(['notCountedBy', 'requests', 'wayStrata']);
+  });
+
   it('leaves a refusal of a count neither restricted nor stratified as the org gave it', async () => {
     const org = describedOrg();
     accountsAndContacts(org, 3);
@@ -911,18 +941,23 @@ describe('the strata of a draw', () => {
     org.pageSize = 2;
     const reader = readerOf(org);
 
-    await expect(
-      reader.countRoots([
-        {
-          objectApiName: 'Account',
-          carriers: [{ field: 'ParentId' }],
-          stratifiedBy: 'RecordTypeId',
-        },
-      ]),
-    ).rejects.toThrow(
+    const counted = reader.countRoots([
+      {
+        objectApiName: 'Account',
+        carriers: [{ field: 'ParentId' }],
+        stratifiedBy: 'RecordTypeId',
+      },
+    ]);
+    await expect(counted).rejects.toThrow(
       'Account.RecordTypeId has too many values among the roots of the draw to stratify them: ' +
         'the source counts them in one answer of fewer than 2000, and this one had more after it.',
     );
+    const refused: unknown = await counted.catch((error: unknown) => error);
+    expect(refusalWords((refused as Error).message)?.map(({ key }) => key)).toEqual([
+      'refusals.draw.pastOneAnswer',
+      'refusals.draw.requests',
+      'refusals.draw.wayStrata',
+    ]);
   });
 
   it('reads every root of an object stratified with its value, and hands a page on value by value', async () => {

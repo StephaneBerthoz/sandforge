@@ -198,6 +198,19 @@ export function localInstant(at: string, timeStyle: 'short' | 'medium' = 'short'
   return formatStoredDate(at, dateTimeFormat({ dateStyle: 'medium', timeStyle }).format) ?? at;
 }
 
+/**
+ * An instant that bounds a window of dates, in UTC as the window holds it and
+ * said so, in the interface language: at the reader's clock, a window of whole
+ * days would start in the evening before. One that does not read is said as
+ * written.
+ */
+export function utcInstant(at: string): string {
+  const said = formatStoredDate(at, (date) =>
+    date.toLocaleString(uiLocale(), { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }),
+  );
+  return said === null ? at : `${said} UTC`;
+}
+
 /** Date display format options. */
 export type DateFormatStyle = 'short' | 'medium' | 'long';
 

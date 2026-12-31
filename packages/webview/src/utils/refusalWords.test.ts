@@ -24,6 +24,38 @@ describe('refusalText', () => {
     );
   });
 
+  it('says a draw refused, its window in UTC, its figures and the days they count', async () => {
+    await i18n.changeLanguage('fr');
+    const said = (text: string) => refusalText(i18n.t, text).replace(/[\u00a0\u202f]/g, ' ');
+    expect(
+      said(
+        "No object has a root in the draw: roots made from 2025-01-01T00:00:00Z to before 2025-07-01T00:00:00Z; Account where Rating = 'Hot'. The source holds roots outside them: Account 1500, Task at most 20. Nothing was written, and the counts sent 12 request(s) of the source. Widen the window (under Which roots), or loosen the filters on the roots (under Which roots), or draw without them.",
+      ),
+    ).toBe(
+      "Aucun objet n'a de racine dans le tirage : racines créées du 1 janv. 2025, 00:00 UTC au 1 juil. 2025, 00:00 UTC exclu ; Account où Rating = 'Hot'. Racines que la source contient hors de ce choix : Account 1 500 ; Task 20 au plus. Rien n'a été écrit. Requêtes envoyées à la source pour compter : 12. Élargissez la fenêtre, assouplissez les filtres des racines, ou tirez sans eux.",
+    );
+    expect(
+      said(
+        'No object has a root in the draw: roots last modified in the last 1 days, from 2025-01-01T00:00:00Z.',
+      ),
+    ).toBe(
+      "Aucun objet n'a de racine dans le tirage : racines modifiées pour la dernière fois le dernier jour, à partir du 1 janv. 2025, 00:00 UTC.",
+    );
+  });
+
+  it('keeps an org’s refusal of several lines as it came, inside the sentence that quotes it', async () => {
+    await i18n.changeLanguage('fr');
+    const why = "MALFORMED_QUERY: \nWHERE Nope__c = 'x'\n^\nERROR at Row:1. unexpected token.";
+    expect(
+      refusalText(
+        i18n.t,
+        `The source refused to count the roots of Account in the draw: ${why} Nothing was written, and the counts sent 3 request(s) of the source.`,
+      ),
+    ).toBe(
+      `La source a refusé de compter les racines de Account du tirage : ${why} Rien n'a été écrit. Requêtes envoyées à la source pour compter : 3.`,
+    );
+  });
+
   it('words the reason in a refusal when it is one of SandForge’s, and leaves the org’s', async () => {
     await i18n.changeLanguage('fr');
     const said = refusalText(

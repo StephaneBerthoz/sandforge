@@ -134,6 +134,9 @@ const SHAPED: Readonly<Record<string, string>> = {
   loadedAt: AN_INSTANT,
   beganAt: AN_INSTANT,
   sentAt: AN_INSTANT,
+  /** The bounds of a window of dates, as a statement writes them: in UTC, to the second. */
+  windowFrom: '\\d{4}-\\d\\d-\\d\\dT[\\d:]+Z',
+  windowTo: '\\d{4}-\\d\\d-\\d\\dT[\\d:]+Z',
   /** The status of an HTTP answer, with its standard words. */
   httpStatus: 'HTTP \\d{3}(?: [a-z ]+)?',
   /** Objects with how many records of each, as in `Case (3), Task (1)`. */

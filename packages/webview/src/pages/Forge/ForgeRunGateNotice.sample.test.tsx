@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, act, fireEvent } from '@testing-library/react';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
+import { loadRefusalWords } from '../../hooks/useRefusalText';
 import type { ForgeConfig } from '@sandforge/shared';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useForgeRunGateStore } from './runGate';
@@ -343,6 +345,33 @@ describe('ForgeRunGateNotice, of a sample of the whole org', () => {
       expect(useSampleRootsAsk.getState().asked).toBe(before + 1);
     },
   );
+
+  it('says what refused a draw in the language of the page', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await loadRefusalWords();
+    await i18n.changeLanguage('fr');
+    try {
+      onReview({ ...WHOLE_ORG, sample: { strata: ['Account.Name'] } });
+      act(() =>
+        useForgeRunGateStore.getState().setStop(
+          { code: 'SAMPLE_DRAW_INVALID', sample: { requests: 0 } },
+          {
+            checkpointAsked: false,
+            said: 'Account.Name is a string field, of too many values to stratify by. Its roots are stratified by a field of few values — a picklist, a checkbox, the record type (RecordTypeId) or the owner (OwnerId): of Account, Industry, Rating. Nothing was written, and no root was counted or read: the requests sent before the draw were discovery’s and the target’s.',
+          },
+        ),
+      );
+      render(<ForgeRunGateNotice />);
+
+      expect(screen.getByTestId('forge-run-gate-said').textContent).toBe(
+        "Ce qui l'a refusé : Account.Name est un champ de trop de valeurs pour stratifier par lui. Ses racines se stratifient par un champ de peu de valeurs : une liste de sélection, une case à cocher, le type d'enregistrement (RecordTypeId) ou le propriétaire (OwnerId). Sur Account : Industry, Rating. Rien n'a été écrit, et aucune racine n'a été comptée ni lue : les requêtes envoyées avant le tirage étaient celles de la découverte et de la cible.",
+      );
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
+  });
 
   it('offers no choice of roots to a stop the roots have nothing to do with', () => {
     onReview({ ...WHOLE_ORG, sample: {} });

@@ -1,3 +1,4 @@
+import { refusalWords } from '@sandforge/shared';
 import { describe, expect, it } from 'vitest';
 import { countedStorageBytes, isForgeRunGateError } from '../ForgeRunGate';
 import {
@@ -118,7 +119,7 @@ function rootsOf(
   });
 }
 
-/** The problems the options are refused with. */
+/** The problems the options are refused with, each one the page has words for. */
 function problemsOf(
   options: SampleRootsInput['options'],
   extra: Partial<SampleRootsInput> = {},
@@ -126,8 +127,10 @@ function problemsOf(
   try {
     rootsOf(options, extra);
   } catch (error) {
-    if (error instanceof SampleDrawInvalid) return error.problems;
-    throw error;
+    if (!(error instanceof SampleDrawInvalid)) throw error;
+    expect(error.problems.filter((problem) => refusalWords(problem) === undefined)).toEqual([]);
+    expect(refusalWords(error.message)).toBeDefined();
+    return error.problems;
   }
   throw new Error('The options were not refused.');
 }
@@ -259,6 +262,7 @@ describe('sampleRootsOf: the filter on the roots', () => {
       'PricebookEntry has no root of its own: its records come as the records the sample keeps name them, and it takes no filter on its roots. The objects whose roots are drawn are Account, Contact, FeedItem, Lead, Opportunity, Signal__c.',
       'Every record of OpportunityLineItem comes under the Opportunity it cannot be written without (OpportunityId): it has no root, and takes no filter on its roots. Filter the roots of Opportunity instead: --fit-where "Opportunity=Id IN (SELECT OpportunityId FROM OpportunityLineItem WHERE …)".',
     ]);
+    expect(refusalWords((refused as SampleDrawInvalid).message)).toBeDefined();
     expect((refused as SampleDrawInvalid).message).toMatch(
       / Nothing was written, and no root was counted or read: the requests sent before the draw were discovery’s and the target’s\.$/,
     );

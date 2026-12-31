@@ -1,3 +1,4 @@
+import { refusalWords } from '@sandforge/shared';
 import { describe, expect, it } from 'vitest';
 
 import { SampleSourceOrg } from '../../../test/sampleSourceOrg.js';
@@ -1051,6 +1052,15 @@ describe('a sample whose roots are chosen', () => {
           'The source holds roots outside them: Account 150, Task at most 150.',
         ),
       });
+      // Each sentence of it has its words on the page.
+      const refused: unknown = await drawn.catch((error: unknown) => error);
+      expect(refusalWords((refused as Error).message)?.map(({ key }) => key)).toEqual([
+        'refusals.draw.empty',
+        'refusals.draw.notDated',
+        'refusals.draw.outside',
+        'refusals.draw.requests',
+        'refusals.draw.widen',
+      ]);
     });
   });
 

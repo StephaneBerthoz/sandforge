@@ -10,6 +10,7 @@
  * wording here: the page shows one it does not know as it came.
  */
 import { CONNECTION_LISTS, CONNECTION_SENTENCES } from './connection-notes.js';
+import { DRAW_LISTS, NOT_DRAWN } from './draw-refusals.js';
 import { NOT_A_KEY, RUN_FAILED } from './run-failures.js';
 import { NO_APEX_CLASS, NOT_PLANNED, NOT_READ } from './unread-refusals.js';
 import {
@@ -995,6 +996,7 @@ export const REFUSAL_WORDINGS: readonly Wording[] = [
   ...SYNC,
   ...KEPT_RUN,
   ...FORGE,
+  ...NOT_DRAWN,
   ...SEED,
   ...AGENT_TESTS,
   ...AUTOPILOT,
@@ -1095,6 +1097,7 @@ const LOAD_WAYS: readonly Wording[] = [
  * begins as another does stands before it.
  */
 const LISTS: WordingLists = {
+  ...DRAW_LISTS,
   /** Why the target cannot find a record by the field a configuration matches on. */
   notAKey: NOT_A_KEY,
   /** What a removal of the loads a reload replaces would leave, an object after another. */
