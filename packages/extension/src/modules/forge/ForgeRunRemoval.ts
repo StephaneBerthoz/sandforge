@@ -1767,6 +1767,13 @@ export interface RunRemovalOutcome {
    */
   previewKept?: ReadonlySet<string>;
   /**
+   * Set with {@link preview}: the run's records, by key, it found neither in
+   * the org nor in its recycle bin, and those the org did not let it read. The
+   * removal deletes none of them, and a record out of the user's sight is in
+   * the org all the same. Absent when it found and read them all.
+   */
+  previewUnseen?: ReadonlySet<string>;
+  /**
    * Set with {@link preview} when it reads what hangs from the records: the
    * ids of what the target's automation likely made for the run that alone
    * holds the records counted under `heldByAutomation`, which a sweep takes
@@ -2970,6 +2977,7 @@ async function recordsRemoved(
     /** The run's records the preview would not send: they stay, and hold their parents. */
     const notSent = new Set<string>();
     const kept = new Set<string>();
+    const unseen = new Set<string>();
     const ofOtherParts = new Set<string>();
     let held: PreviewReading['held'];
     if (options.previewHeld === true) {
@@ -3024,6 +3032,7 @@ async function recordsRemoved(
       stopped,
       copiesOf,
       kept,
+      unseen,
       ofOtherParts,
       underKept,
       underOthers,
@@ -3042,6 +3051,7 @@ async function recordsRemoved(
       ...(relations ? { relations: relations.said() } : {}),
       ...(duplicateSets.length > 0 ? { duplicateSets } : {}),
       ...(kept.size > 0 ? { previewKept: kept } : {}),
+      ...(unseen.size > 0 ? { previewUnseen: unseen } : {}),
       ...(held && held.madeByAutomation.size > 0
         ? { previewMadeByAutomation: held.madeByAutomation }
         : {}),
@@ -3596,6 +3606,8 @@ interface PreviewReading {
   };
   /** The keys of the run's records it keeps one by one, which it fills as it goes. */
   kept?: Set<string>;
+  /** The keys of those it found nowhere, or could not read, which it fills as it goes. */
+  unseen?: Set<string>;
   /** The keys of the records of the run's other parts that go along with one it sends, which it fills as it goes. */
   ofOtherParts?: Set<string>;
   /** The run's own records under those it keeps as changed: see {@link RunRemovalOptions.sayTakenUnderKept}. */
@@ -3744,7 +3756,10 @@ async function previewOf(
       object.reasons.push(snapshot?.error ?? 'The org gave no reason.');
       // Never sent, its records stay, and hold their parents.
       for await (const page of records.pages(objectApiName)) {
-        for (const id of page) wouldRefuse(recordKey(id));
+        for (const id of page) {
+          wouldRefuse(recordKey(id));
+          reading.unseen?.add(recordKey(id));
+        }
       }
       continue;
     }
@@ -3772,13 +3787,17 @@ async function previewOf(
         const key = recordKey(id);
         if (snapshot.missing.has(key)) {
           if (snapshot.binned.has(key)) object.alreadyGone++;
-          else object.notVisible++;
+          else {
+            object.notVisible++;
+            reading.unseen?.add(key);
+          }
         } else if (reading.undeletable.has(objectApiName)) {
           object.undeletable++;
           wouldRefuse(key);
         } else if (articles?.unread !== undefined) {
           object.unread++;
           wouldRefuse(key);
+          reading.unseen?.add(key);
         } else if (reading.changed.has(key)) {
           object.changedSince++;
           changedIds.push(id);

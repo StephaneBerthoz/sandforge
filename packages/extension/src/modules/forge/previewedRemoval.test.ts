@@ -109,4 +109,10 @@ describe('takenByRemoval', () => {
 
     expect(keysOf(ACCOUNT, CONTACT, OTHER).map(goes)).toEqual([false, true, false]);
   });
+
+  it('is false of what the preview found nowhere or could not read, which the removal deletes none of', () => {
+    const goes = takenByRemoval(CREATED, { previewUnseen: new Set(keysOf(ACCOUNT, OTHER)) });
+
+    expect(keysOf(ACCOUNT, CONTACT, OTHER).map(goes)).toEqual([false, true, false]);
+  });
 });

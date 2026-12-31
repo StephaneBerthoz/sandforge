@@ -203,6 +203,19 @@ describe('a removal asked for a preview alone', () => {
     expect([...(outcome.previewKept ?? [])]).toEqual([CONTACTS[0].slice(0, 15)]);
   });
 
+  it('names those it found nowhere, and every one of an object the org did not let it read, apart from those it keeps', async () => {
+    const options = { ...SPAN, includeChanged: false, previewOnly: true };
+    const nowhere = await removeRunRecords(target(), PLAN, options);
+    const org = target();
+    org.refuseRead.set('Account', { errorCode: 'QUERY_TIMEOUT', message: 'It ran too long.' });
+    const unread = await removeRunRecords(org, PLAN, options);
+
+    const keys = (ids: readonly string[]): string[] => ids.map((id) => id.slice(0, 15));
+    // Those in the recycle bin are gone, and are not among them.
+    expect([...(nowhere.previewUnseen ?? [])]).toEqual(keys([CONTACTS[3]]));
+    expect([...(unread.previewUnseen ?? [])].sort()).toEqual(keys([...ACCOUNTS, CONTACTS[3]]));
+  });
+
   it('names the objects the user may not delete without asking, and leaves their records', async () => {
     const org = target();
     org.undeletable.add('Account');

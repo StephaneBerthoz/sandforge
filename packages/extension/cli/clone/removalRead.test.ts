@@ -28,9 +28,10 @@ describe('goesByRemovalRead', () => {
     return [HELD, FREE, ACCOUNT, LINE].filter((each) => takes(key(each)));
   };
 
-  it('names the records of the part, and those it takes up of the others, but for those it would keep', () => {
+  it('names the records of the part, and those it takes up of the others, but for those it would keep, found nowhere or could not read', () => {
     expect(goes({})).toEqual([HELD, FREE, ACCOUNT]);
     expect(goes({ previewKept: new Set([key(HELD), key(ACCOUNT)]) })).toEqual([FREE]);
+    expect(goes({ previewUnseen: new Set([key(ACCOUNT)]) })).toEqual([HELD, FREE]);
     expect(goes({ undeletable: [{ objectApiName: 'Account', records: 1 }] })).toEqual([HELD, FREE]);
   });
 

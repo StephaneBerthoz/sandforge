@@ -125,6 +125,8 @@ class GateOrg extends MemoryRemovalOrg {
   readonly undeletable = new Set<string>();
   /** Whether its describes give `SystemModstamp`, by which a sweep dates a run's last write. */
   stamped = false;
+  /** Records out of the user's sight, which no read returns, in the org all the same. */
+  readonly hidden = new Set<string>();
 
   constructor(now: () => number) {
     super(GATE_CHILDREN, { now });
@@ -168,6 +170,10 @@ class GateOrg extends MemoryRemovalOrg {
         ...lookups,
       ],
     };
+  }
+
+  protected override visible(objectApiName: string, scanAll: boolean): MemoryRow[] {
+    return super.visible(objectApiName, scanAll).filter(({ Id }) => !this.hidden.has(String(Id)));
   }
 
   protected override removed(objectApiName: string, row: MemoryRow): void {
@@ -821,32 +827,54 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
       expect(left()).toEqual({});
     });
 
-    it('they count what it would keep of it, changed since, and end as it does, exit 3', async () => {
+    /** What the preview, the list and the removal each say the cut part would still hold. */
+    const accountLeft = () => ({
+      journal,
+      records: 1,
+      parts: [{ part: 0, objects: [{ objectApiName: 'Account', records: 1 }] }],
+    });
+
+    it.each<[string, () => void]>([
+      [
+        'would keep of it, changed since',
+        () => org.edit('Account', ACCOUNT.target, { Name: 'Edited' }, COLLEAGUE),
+      ],
+      ['does not find of it, out of the user’s sight', () => org.hidden.add(ACCOUNT.target)],
+      [
+        'cannot read of it',
+        () =>
+          org.refuseRead.set('Account', {
+            errorCode: 'QUERY_TIMEOUT',
+            message: 'Your query request was running for too long.',
+          }),
+      ],
+    ])('they count what it %s, and end as it does, exit 3', async (_, since) => {
       const { s1, s2 } = theRun();
       await remove(s1, at('10:05:00'));
       setClock(at('10:05:30'));
-      org.edit('Account', ACCOUNT.target, { Name: 'Edited' }, COLLEAGUE);
-      const ACCOUNT_LEFT = {
-        journal,
-        records: 1,
-        parts: [{ part: 0, objects: [{ objectApiName: 'Account', records: 1 }] }],
-      };
+      since();
 
       const previewed = await previewEnds(s2, at('10:06:00'));
-      expect(previewed).toMatchObject({ exit: 3, others: ACCOUNT_LEFT });
+      expect(previewed).toMatchObject({ exit: 3, others: accountLeft() });
       expect(previewed.notes.join('\n')).toContain('still holds 1 record(s) that no removal');
+      expect(previewed.notes.join('\n')).toContain(
+        'this line deletes what the whole run created: ',
+      );
 
-      await sweepListOf(s2, at('10:07:00'));
+      setClock(at('10:07:00'));
+      stderr = [];
+      expect(await run(['--remove', s2, '--target', 'TGT', '--sweep-list', '--json'])).toBe(3);
       expect(stderr).toContain(
         "a sweep of this summary leaves the 2 record(s) of the run's part 0 (its summary's " +
           "\"part\"), the run's own, never the target's automation's: an earlier --remove of " +
           'that part left them, which the removal of this summary deletes once its own records ' +
           'are gone, but for 1 it would keep (--preview says why)',
       );
+      expect(stderr.at(-1)).toContain('another part of the run holds records, or may');
 
       const resumed = await remove(s2, at('10:08:00'));
       expect(resumed.exit).toBe(3);
-      expect(resumed.result).toMatchObject({ status: 'partial', otherPartsLeft: ACCOUNT_LEFT });
+      expect(resumed.result).toMatchObject({ status: 'partial', otherPartsLeft: accountLeft() });
       expect(left()).toEqual({ Account: 1 });
     });
   });

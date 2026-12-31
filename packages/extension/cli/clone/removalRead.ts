@@ -18,7 +18,7 @@ import {
 } from '../../src/modules/forge/ForgeRunRemoval.js';
 import type { SweepParts } from '../../src/modules/forge/ForgeRunSweep.js';
 import type { EarlierRemovals } from '../../src/modules/forge/cloneRunRemovals.js';
-import { takenByRemoval } from '../../src/modules/forge/previewedRemoval.js';
+import { takenByRemoval, type LeftOneByOne } from '../../src/modules/forge/previewedRemoval.js';
 import { countedByPartsOf } from '../cloneRunParts.js';
 import type { RunInParts } from '../removal/sweepCli.js';
 import { relationsFilledOption } from './relationsToEmpty.js';
@@ -85,7 +85,8 @@ export function readRemoval(org: RemovalOrg, asked: RemovalAsked): Promise<RunRe
  * Whether the removal read takes the record of the run of a key, the first
  * fifteen characters of its id: those of the part it is given, those it takes
  * up of the parts an earlier removal left some of, and those of another part
- * that go along with one of its own; not one it would keep.
+ * that go along with one of its own; not one it would keep, nor one it found
+ * nowhere or could not read.
  *
  * @param created - Every record the part it is given created: those an earlier
  *   removal took are gone.
@@ -93,7 +94,7 @@ export function readRemoval(org: RemovalOrg, asked: RemovalAsked): Promise<RunRe
 export function goesByRemovalRead(
   { withParts }: Pick<PartsTaken, 'withParts'>,
   created: PartsTaken['first']['plan'],
-  outcome: Pick<RunRemovalOutcome, 'undeletable' | 'previewKept' | 'otherPartsTook'>,
+  outcome: Pick<RunRemovalOutcome, 'undeletable' | 'otherPartsTook'> & LeftOneByOne,
 ): (key: string) => boolean {
   const plans = [...created, ...withParts.flatMap(({ taken }) => taken.plan)];
   const takes = takenByRemoval(plans, outcome);

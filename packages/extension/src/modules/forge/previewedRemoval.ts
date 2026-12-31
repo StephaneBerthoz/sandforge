@@ -68,20 +68,36 @@ export function previewedRemovalStatus(
 /** What tells a record by either length of its id. */
 const keyOf = (id: string): string => id.slice(0, 15);
 
+/** What a preview says of the run's records its removal would leave, one by one. */
+export type LeftOneByOne = Pick<RunRemovalOutcome, 'previewKept' | 'previewUnseen'>;
+
+/**
+ * The records of the run, by key, the removal a preview read would leave one
+ * by one: those it would keep, and those it found nowhere or could not read,
+ * which it deletes none of. Counted as going, an account out of the user's
+ * sight was one the list of a sweep said the removal would delete, ending on
+ * 0, and that removal left it and ended on 3.
+ */
+export function leftOneByOne({ previewKept, previewUnseen }: LeftOneByOne): ReadonlySet<string> {
+  return new Set([...(previewKept ?? []), ...(previewUnseen ?? [])]);
+}
+
 /**
  * Whether the removal a preview read takes the record of the run of a key,
- * the first fifteen characters of its id: of those the run `created`, all but what it would keep and
- * what the user may not delete. What the sweep asked with it finds above one
- * of these, or pointed at by one, stays with it (`SweepParts.foreseen`).
+ * the first fifteen characters of its id: of those the run `created`, all but
+ * what it would leave ({@link leftOneByOne}) and what the user may not delete.
+ * What the sweep asked with it finds above one of these, or pointed at by one,
+ * stays with it (`SweepParts.foreseen`).
  */
 export function takenByRemoval(
   created: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>,
-  { undeletable = [], previewKept }: Pick<RunRemovalOutcome, 'undeletable' | 'previewKept'>,
+  { undeletable = [], ...outcome }: Pick<RunRemovalOutcome, 'undeletable'> & LeftOneByOne,
 ): (key: string) => boolean {
   const notDeletable = new Set(undeletable.map(({ objectApiName }) => objectApiName));
+  const left = leftOneByOne(outcome);
   const going = new Set(
     created.flatMap(({ objectApiName, ids }) =>
-      notDeletable.has(objectApiName) ? [] : ids.map(keyOf).filter((key) => !previewKept?.has(key)),
+      notDeletable.has(objectApiName) ? [] : ids.map(keyOf).filter((key) => !left.has(key)),
     ),
   );
   return (key) => going.has(key);
