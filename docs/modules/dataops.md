@@ -1556,7 +1556,8 @@ mask:
   bare number of sixteen digits that passes Luhn and starts as an issuer's,
   which one reference in ten may, is replaced: nothing in the text tells it
   from a card --, a number
-  written after its country code (`+`), one written as it is dialled at home
+  written after its country code (`+`, or since 1.96.0 none before a French one
+  in its groups, `33 1 98 76 54 32`), one written as it is dialled at home
   since 1.95.0 -- in the groups of a country, `06 12 34 56 78`,
   `(212) 555-0123`, `212-555-0123`, `020 7946 0958`, or in any layout after a
   word that says phone, `Tel 0612345678`, `Mobile: 06.12.34.56.78` --, the
@@ -3304,7 +3305,8 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     anonymizer knows one (a name, an email, a phone, an address), nothing where
     the field may be empty. Since 1.96.0 a phone number takes one of the range
     kept for fiction, in the layout it has on each record, `06 39 98 XX XX` for
-    `01 98 76 54 32`: one for the same number on two of the records, two for two. A checkbox that says something of a person by its
+    `01 98 76 54 32`: one for the same number on two of the records, two for two,
+    and in a text that holds it the same again, in the layout found there. A checkbox that says something of a person by its
     name, its label or the org's classification is unticked, and the review
     names it; one that says what the person chose, an opt-out, a refusal or a
     consent, is left as it is, and the review and the result name it too. A field that held nothing is left empty, and a
