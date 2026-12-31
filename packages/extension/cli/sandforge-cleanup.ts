@@ -480,8 +480,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // The session every headless tool shares. This script used to read its own
   // from `sf org display`, whose token CLI 2.150 prints as "[REDACTED] …":
   // every run sent that sentence as the token.
-  // A refusal of sf — an alias it does not know, a sign-in to renew — said as
-  // it is: it was printed after "FATAL:" as a fault, frames and all.
+  // A refusal of sf — an alias it does not know, a sign-in to renew — ends it
+  // here, before a connection is made.
   let org: Awaited<ReturnType<typeof loadOrg>>;
   try {
     org = await loadOrg(args.target);
@@ -907,7 +907,7 @@ if (/sandforge-cleanup\.[cm]?[jt]s$/.test(process.argv[1] ?? '')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err) => {
-      console.error(`FATAL: ${saidThrown(err, { stack: true })}`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       process.exit(1);
     });
 }

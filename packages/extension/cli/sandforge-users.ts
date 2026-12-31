@@ -1309,7 +1309,7 @@ if (/sandforge-users\.[cm]?[jt]s$/.test(process.argv[1] ?? '')) {
   main()
     .then(() => process.exit(process.exitCode ?? 0))
     .catch((err: unknown) => {
-      process.stderr.write(`${saidThrown(err, { stack: true })}\n`);
+      process.stderr.write(`${saidThrown(err)}\n`);
       process.exit(FAILED_EXIT);
     });
 }

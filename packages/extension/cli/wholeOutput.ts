@@ -21,13 +21,16 @@
  * Every script calls it first, which makes it the one place a script's end is
  * heard from: a run whose org stopped taking its session says which, and how
  * to sign in again (`lostSession.ts`); with `--json`, a failure said on stderr
- * alone is answered on stdout too (`jsonFailure.ts`). Then the process ends,
- * whatever V8 is still compiling (`collectAtExit.ts`).
+ * alone is answered on stdout too (`jsonFailure.ts`). An error nothing of it
+ * catches is said in its words, never by the frames of its stack
+ * (`uncaughtSaid.ts`). Then the process ends, whatever V8 is still compiling
+ * (`collectAtExit.ts`).
  */
 
 import { endOnceToldTo } from './collectAtExit.js';
 import { answerFailuresInJson } from './jsonFailure.js';
 import { sayLostSession } from './lostSession.js';
+import { sayUncaught } from './uncaughtSaid.js';
 
 /** A stream as Node holds it underneath: its handle, when it has one that can block. */
 interface HandleOf {
@@ -62,6 +65,8 @@ export function holdOutputWhole(): void {
     // Once a stream: the dispatcher asks before the script it loads does.
     stream.off('error', outliveItsReader).on('error', outliveItsReader);
   }
+  // An error nothing catches ends the script on its words, as one its main throws.
+  sayUncaught();
   // Before the answer in JSON, which reads what the run ended on.
   sayLostSession();
   answerFailuresInJson();

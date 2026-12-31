@@ -34,7 +34,7 @@ export const SLOW_FILES = {
   'packages/extension/src/bridge/handlers/CheckpointHandler.test.ts': [29, 18, 190],
   'packages/extension/cli/sandforge-checkpoint.host.test.ts': [20, 16, 147],
   'packages/extension/cli/jsonFailure.scripts.test.ts': [100, 107, 122],
-  'packages/extension/cli/scriptsEnd.scripts.test.ts': [90, 90, 1],
+  'packages/extension/cli/scriptsEnd.scripts.test.ts': [115, 115, 1],
   'packages/extension/src/modules/checkpoint/undoRewind.test.ts': [21, 14, 120],
   'packages/extension/src/modules/forge/journalRecords.memory.test.ts': [79, 108, 106],
   'packages/extension/cli/env/envApply.property.test.ts': [103, 68, 31],

@@ -53,7 +53,6 @@ import { z } from 'zod';
 import { loadOrgPair } from './orgPair.js';
 import { countRequests, loadOrg, makeConn } from './sfSession.js';
 import { journalDirOf } from './journalDir.js';
-import { SfSessionError } from './sfFailure.js';
 import {
   anonymizationOfPlan,
   anonymizedFieldsLine,
@@ -8623,21 +8622,14 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
 }
 
 /**
- * How the command ends on what it threw: a refusal it expects — sf that does
- * not know the alias or wants a sign-in renewed, an alias that is no alias —
- * said as it is, in its words; anything else a fault, with its stack after
- * FATAL. "FATAL:" before "sf does not know SRC" read as a crash of the
- * command, not a line to give otherwise. Exported so it can be tested.
+ * How the command ends on what it threw: its words, whatever threw it, as
+ * every command does. "FATAL:" and a stack read as a crash of the command,
+ * over a call cut on its way as over a fault. An alias that is no alias is a
+ * line to give otherwise, exit 2. Exported so it can be tested.
  */
 export function endOfAThrow(err: unknown): { line: string; exitCode: number } {
-  if (err instanceof SfSessionError) return { line: saidThrown(err), exitCode: 1 };
-  if (err instanceof Error && err.message.startsWith('Invalid SF org alias:')) {
-    return { line: saidLine(err.message), exitCode: 2 };
-  }
-  return {
-    line: `FATAL: ${saidThrown(err, { stack: true })}`,
-    exitCode: 1,
-  };
+  const given = err instanceof Error && err.message.startsWith('Invalid SF org alias:');
+  return { line: saidThrown(err), exitCode: given ? 2 : 1 };
 }
 
 // Only when run as a script: importing the module must not start a clone.

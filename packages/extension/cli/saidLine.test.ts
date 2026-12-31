@@ -69,13 +69,19 @@ describe('saidThrown', () => {
     ).toBe('refused (NO_KEY): No key to match on.\nrefused (EMAILS): It emails.');
   });
 
-  it('keeps the frames of a stack, the words above them on one line', () => {
+  it('says what an error without words of its own holds, or is, never a blank line', () => {
+    const refused = (address: string): Error => new Error(`connect ECONNREFUSED ${address}`);
+    expect(saidThrown(new AggregateError([refused('::1'), refused('127.0.0.1')]))).toBe(
+      'connect ECONNREFUSED ::1; connect ECONNREFUSED 127.0.0.1',
+    );
+    expect(saidThrown(Object.assign(new Error(''), { code: 'ECONNRESET' }))).toBe('ECONNRESET');
+    expect(saidThrown(new TypeError())).toBe('TypeError');
+  });
+
+  it('says none of the frames of a stack', () => {
     const err = new Error('first\n::error::second $& third');
     err.stack = `Error: ${err.message}\n    at main (cli.ts:1:1)\n    at run (cli.ts:2:2)`;
-    expect(saidThrown(err, { stack: true })).toBe(
-      'Error: first ::error::second $& third\n    at main (cli.ts:1:1)\n    at run (cli.ts:2:2)',
-    );
-    expect(saidThrown('a\nb', { stack: true })).toBe('a b');
+    expect(saidThrown(err)).toBe('first ::error::second $& third');
   });
 });
 

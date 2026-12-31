@@ -15,8 +15,10 @@ import { freezeDataset } from './testing/frozenDataset.js';
  * Every command run as a CI step runs it, in a process of its own under tsx's
  * loader, with an org it does not get to use: nothing listens where the org
  * is, the org takes the session no longer, or a call is cut as its answer
- * comes. Each says so and ends: a connection still open, a timer of a call
- * given up or a wait before a new try would keep a job there, its answer read.
+ * comes, the first or those after it. Each says so and ends: a connection
+ * still open, a timer of a call given up or a wait before a new try would keep
+ * a job there, its answer read. And each says it in a sentence, never by the
+ * frames of a stack.
  *
  * No sf is on the PATH but the test's own, and the home is the test's: no org
  * is reached, and nothing of the machine's is read.
@@ -35,8 +37,12 @@ const SITUATIONS = {
   unreachable: 'its org at a port nothing listens on',
   ended: 'its org refusing the session',
   cut: 'its calls cut as their answer comes',
+  'cut-later': 'its calls cut once it has said what it is, read in a terminal',
 } as const;
 type Situation = keyof typeof SITUATIONS;
+
+/** Those a line asks no `--json` of: what it says then is on stderr and stdout, in words. */
+const IN_WORDS: ReadonlySet<Situation> = new Set(['cut-later']);
 
 /** The exit code of a command that did not get to use its org: 1, but where its table says another. */
 const EXIT: Readonly<Partial<Record<Tool, number>>> = {
@@ -44,6 +50,11 @@ const EXIT: Readonly<Partial<Record<Tool, number>>> = {
   pipeline: 2,
   // The server answered its client, which then left.
   mcp: 0,
+};
+/** Those whose code says something else once their org has said what it is. */
+const EXIT_LATER: Readonly<Partial<Record<Tool, number>>> = {
+  // Its plan is made, and names the resource that could not be read as blocked.
+  env: 0,
 };
 
 /** What one run of a command came to. */
@@ -64,7 +75,7 @@ const bins = {} as Record<Situation, string>;
 let files: Record<'config' | 'env' | 'frozen' | 'pipeline', string>;
 
 /** The line of each command that reads its org first; `mcp` is asked for it by its client. */
-function lineOf(tool: Tool): readonly string[] {
+function lineOf(tool: Tool, situation: Situation): readonly string[] {
   const pair = ['--source', 'SRC', '--target', 'DEV'];
   const lines: Readonly<Record<Tool, readonly string[]>> = {
     audit: ['--org', 'DEV', '--left', '--recount'],
@@ -88,7 +99,7 @@ function lineOf(tool: Tool): readonly string[] {
     sync: [...pair, '--object', 'Account', '--dry-run'],
     users: ['plan', '--org', 'DEV', '--config', files.config],
   };
-  return tool === 'mcp' ? lines.mcp : [...lines[tool], '--json'];
+  return tool === 'mcp' || IN_WORDS.has(situation) ? lines[tool] : [...lines[tool], '--json'];
 }
 
 /** What a client of the server says: who it is, then a call that reads the org. */
@@ -119,7 +130,7 @@ function run(tool: Tool, situation: Situation): Promise<Ended> {
     }
     const child = spawn(
       process.execPath,
-      ['--import', 'tsx', join(__dirname, `sandforge-${tool}.ts`), ...lineOf(tool)],
+      ['--import', 'tsx', join(__dirname, `sandforge-${tool}.ts`), ...lineOf(tool, situation)],
       {
         cwd: EXTENSION,
         env: {
@@ -209,7 +220,8 @@ async function writeFiles(): Promise<void> {
   writeFileSync(files.config, '{"users":[{"username":"qa@example.invalid","email":"keep"}]}');
   writeFileSync(
     files.env,
-    'version: 1\nname: ends\nresources:\n  crm:\n    kind: seed\n    template: prebuilt-minimal-demo\n',
+    'version: 1\nname: ends\ntargets:\n  kinds: [sandbox]\n  sandboxes: [00D000000000002AAA]\n' +
+      'resources:\n  crm:\n    kind: seed\n    template: prebuilt-minimal-demo\n',
   );
   const datasetDir = await freezeDataset(at('dataset'), {
     accounts: 1,
@@ -277,7 +289,19 @@ describe.skipIf(process.platform === 'win32')('every command, once it has answer
     mkdirSync(home);
     await writeFiles();
     const listening = createServer((request, response) => {
-      if (request.url?.startsWith('/cut/') === true) {
+      const asked = decodeURIComponent(request.url ?? '');
+      if (
+        asked.startsWith('/cut-later/') &&
+        /\bFROM Organization\b/.test(asked.replace(/\+/g, ' '))
+      ) {
+        const n = request.headers.authorization?.includes('DEV') === true ? 2 : 1;
+        const attributes = { type: 'Organization', url: '' };
+        const record = { attributes, Id: `00D00000000000${n}AAA`, IsSandbox: true };
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ totalSize: 1, done: true, records: [record] }));
+        return;
+      }
+      if (asked.startsWith('/cut')) {
         // Half of an answer, then nothing: the connection is closed under it.
         response.writeHead(200, { 'content-type': 'application/json', 'content-length': '4096' });
         response.write('{"totalSize":1,"done":true,"records":[', () => request.socket.destroy());
@@ -292,6 +316,7 @@ describe.skipIf(process.platform === 'win32')('every command, once it has answer
     bins.unreachable = standInFor('unreachable', 'https://127.0.0.1:9');
     bins.ended = standInFor('ended', url);
     bins.cut = standInFor('cut', `${url}/cut`);
+    bins['cut-later'] = standInFor('cut-later', `${url}/cut-later`);
     let next = 0;
     await Promise.all(
       Array.from({ length: AT_ONCE }, async () => {
@@ -316,7 +341,14 @@ describe.skipIf(process.platform === 'win32')('every command, once it has answer
       if (ran === undefined) return;
       const { code, held, stdout, stderr } = ran;
       expect(held, `${stdout}\n${stderr}`).toBeUndefined();
-      expect(code, stderr).toBe(EXIT[tool] ?? 1);
+      const later = situation === 'cut-later' ? EXIT_LATER[tool] : undefined;
+      expect(code, stderr).toBe(later ?? EXIT[tool] ?? 1);
+      // One sentence for whoever reads it, on either stream: no frame of a stack.
+      expect(`${stdout}\n${stderr}`).not.toMatch(/\bFATAL\b|^\s*(?:\\n)?\s+at \S/m);
+      if (IN_WORDS.has(situation)) {
+        expect(`${stdout}${stderr}`.trim()).not.toBe('');
+        return;
+      }
       // Its whole answer, not the start of one.
       const answers = tool === 'mcp' ? stdout.trimEnd().split('\n') : [stdout];
       expect(answers).toHaveLength(tool === 'mcp' ? ASKED.length : 1);

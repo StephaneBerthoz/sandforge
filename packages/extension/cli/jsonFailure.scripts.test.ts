@@ -219,7 +219,7 @@ beforeAll(async () => {
   chmodSync(join(silentSf, 'sf'), 0o755);
   // An org sf shows at a port of this machine nothing listens on, or at no URL
   // at all: the first request fails, after its retries or at once, and the
-  // script ends on that error and its stack.
+  // script ends on that error's words.
   for (const [dir, instanceUrl] of [
     [closedSf, 'https://127.0.0.1:9'],
     [badUrlSf, 'not-a-url'],
@@ -406,25 +406,21 @@ describe('a script that ends on a failure with --json', () => {
       // the network within them, on its line and with no stack.
       'ORG_UNTYPED',
       /^DEV was not reached, and sandforge clone writes to no org it cannot tell from a production one\. DEV could not be reached \(connect ECONNREFUSED\)\. Check the network .* Nothing was written\.$/,
-      false,
     ],
     [
       'cleanup',
       'its org at no URL',
       ['--target', 'DEV', '--since', 'today', '--dry-run', '--json'],
       'FAILED',
-      /^FATAL: TypeError: Only absolute URLs are supported$/,
-      true,
+      /^Only absolute URLs are supported$/,
     ],
   ] as const)(
     'answers the reason %s gave for a fault, %s, never a frame of its stack nor a path of this machine',
-    async (tool, _org, args, code, reason, stack) => {
+    async (tool, _org, args, code, reason) => {
       const ran = await run(tool, args, tool === 'clone' ? closedSf : badUrlSf);
 
       expect(ran.code, ran.stderr).toBe(1);
-      // The stack of a fault is there, on stderr, as before; a refusal says none.
-      if (stack) expect(ran.stderr).toMatch(/\n\s+at /);
-      else expect(ran.stderr).not.toMatch(/FATAL|\n\s+at /);
+      expect(ran.stderr).not.toMatch(/FATAL|\n\s+at /);
       const answer = JSON.parse(ran.stdout) as { refused: { code: string; message: string } };
       expect(answer.refused.code).toBe(code);
       expect(answer.refused.message).toMatch(reason);

@@ -62,8 +62,8 @@ export class SfSessionError extends Error {
   ) {
     super(`${reason} Nothing was read from ${alias}.`, options);
     this.name = 'SfSessionError';
-    // A refusal, not a fault: the clone and the cleanup print a fault's stack
-    // after FATAL, and the frames of this one would bury what to do.
+    // A refusal, not a fault: printed whole, as a log prints an error, the
+    // frames of this one would bury what to do.
     this.stack = this.message;
     noteRefusal(code, this.message, reason);
   }

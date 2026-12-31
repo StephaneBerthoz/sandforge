@@ -799,7 +799,7 @@ describe('sandforge-clone, its refusals and what they name', () => {
   });
 
   describe('how the command ends on what it threw', () => {
-    it('says a refusal of sf as it is, without FATAL and its frames', () => {
+    it('says it in its words, a refusal of sf as a fault, without FATAL and its frames', () => {
       const refused = new SfSessionError(
         'SRC',
         'sf does not know SRC: sf org login web --alias SRC adds it.',
@@ -813,9 +813,8 @@ describe('sandforge-clone, its refusals and what they name', () => {
         line: 'Invalid SF org alias: "-x" (an alias)',
         exitCode: 2,
       });
-      const fault = new Error('boom');
-      expect(endOfAThrow(fault).line).toBe(`FATAL: ${fault.stack ?? ''}`);
-      expect(endOfAThrow(fault).exitCode).toBe(1);
+      const cut = 'The connection to org.example.invalid was cut before the end of the answer.';
+      expect(endOfAThrow(new Error(cut))).toEqual({ line: cut, exitCode: 1 });
     });
   });
 });

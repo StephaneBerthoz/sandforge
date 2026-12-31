@@ -1101,7 +1101,7 @@ async function planIn(
         org: each.key,
         message: untyped
           ? err.message
-          : `${each.alias} could not be reached: ${err instanceof Error ? err.message : String(err)}`,
+          : `${each.alias} could not be reached: ${(err instanceof Error ? err.message : String(err)).replace(/\.$/, '')}.`,
         wayOut: untyped
           ? `give the user ${each.alias} signs in as View Setup and Configuration, or sign in under that alias as a user who has it.`
           : `"sf org display --target-org ${each.alias}" says what sf holds for it; sign in to it under that alias.`,

@@ -63,17 +63,26 @@ export function saidList(text: string): string {
 const NEXT_REFUSAL = /\n(?=refused \([A-Z][A-Z0-9_]*\): )/;
 
 /**
- * What a command ends on, thrown out of its `main`: the error's words on one
- * line, each refusal of a run refused for several on its own.
- *
- * @param how.stack - The frames of its stack follow, a line each, as a fault's do.
+ * An error's own words. One that has none, as Node's of an address that
+ * refused each of its connections, has those of the errors it holds, or else
+ * its code or its name: the frames of its stack alone said something of it.
  */
-export function saidThrown(err: unknown, how: { stack?: boolean } = {}): string {
-  const message = err instanceof Error ? err.message : String(err);
-  const words = message.split(NEXT_REFUSAL).map(saidLine).join('\n');
-  const stack = how.stack && err instanceof Error ? err.stack : undefined;
-  if (stack === undefined) return words;
-  const at = stack.indexOf(message);
-  if (at < 0) return saidLines(stack);
-  return `${stack.slice(0, at)}${words}${saidLines(stack.slice(at + message.length))}`;
+function wordsOfError(err: Error): string {
+  if (err.message.trim() !== '') return err.message;
+  const held = err instanceof AggregateError ? err.errors : [];
+  const said = held.flatMap((each: unknown) =>
+    each instanceof Error && each.message.trim() !== '' ? [each.message] : [],
+  );
+  if (said.length > 0) return [...new Set(said)].join('; ');
+  return 'code' in err && typeof err.code === 'string' ? err.code : err.name;
+}
+
+/**
+ * What a command ends on, thrown out of its `main`: the error's words on one
+ * line, each refusal of a run refused for several on its own. Never the
+ * frames of its stack: whoever runs it reads why it ended, not where in it.
+ */
+export function saidThrown(err: unknown): string {
+  const message = err instanceof Error ? wordsOfError(err) : String(err);
+  return message.split(NEXT_REFUSAL).map(saidLine).join('\n');
 }
