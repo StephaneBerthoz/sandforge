@@ -356,6 +356,50 @@ describe('what a record does not hold between the two names of someone', () => {
     expect(found(expected)).toEqual([]);
   });
 
+  // An order number, a role, a state: the text says them, and no one is called so.
+  it.each([
+    ['Robert (order 4417) Kesselring called', 'Alex (order 4417) Ashbury called'],
+    ['Robert (4417) Kesselring', 'Alex (4417) Ashbury'],
+    ['Robert [order 4417] Kesselring', 'Alex [order 4417] Ashbury'],
+    ['Robert "4417" Kesselring', 'Alex "4417" Ashbury'],
+    ['Robert "Client" Kesselring', 'Alex "Client" Ashbury'],
+    ['Robert (client) Kesselring', 'Alex (client) Ashbury'],
+    ['Robert (Manager) Kesselring', 'Alex (Manager) Ashbury'],
+    ['Robert (Absent) Kesselring', 'Alex (Absent) Ashbury'],
+    ['ROBERT (ABSENT) KESSELRING', 'Alex (ABSENT) Ashbury'],
+    ['Robert (VIP) Kesselring', 'Alex (VIP) Ashbury'],
+    ['Robert (he/him) Kesselring', 'Alex (he/him) Ashbury'],
+    ['Robert (on leave) Kesselring', 'Alex (on leave) Ashbury'],
+    ['Robert (Monday) Kesselring', 'Alex (Monday) Ashbury'],
+    ['Robert (Paris) Kesselring', 'Alex (Paris) Ashbury'],
+    [
+      'Robert (away until the end of next week) Kesselring',
+      'Alex (away until the end of next week) Ashbury',
+    ],
+    ['Robert (order 4417, urgent) Kesselring', 'Alex (order 4417, urgent) Ashbury'],
+    ['Marie (malade) Dupont (présente)', 'Drew (malade) Dunmere (présente)'],
+    ['Robert (order\n4417) Kesselring', 'Alex (order\n4417) Ashbury'],
+    ['Robert (rk@acme.example) Kesselring', 'Alex (redacted-aaaaaaaa@example.invalid) Ashbury'],
+    ['Robert John (absent) Kesselring', 'Alex (absent) Ashbury'],
+    ['Robert (vu avec Marie Dupont) Kesselring', 'Alex (vu avec Drew Dunmere) Ashbury'],
+    ['Владимир (заявка 4417) Зуев', 'Blair (заявка 4417) Birchwood'],
+  ])('keeps in its brackets what is no nickname: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  it.each([
+    ['Robert (bobby) Kesselring', 'Alex Ashbury'],
+    ['Robert (née Hahn) Kesselring', 'Alex Ashbury'],
+    ['Robert "the boss" Kesselring', 'Alex Ashbury'],
+    ['ROBERT (BOB) KESSELRING', 'Alex Ashbury'],
+    ['Marie (DURAND) Dupont', 'Drew Dunmere'],
+    ['Владимир (Вова) Зуев', 'Blair Birchwood'],
+  ])('and takes a nickname with them: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+  });
+
   it('is the name of their father after their first name, on their own records', () => {
     expect(read('Владимир Иванович звонил', 1)).toBe('Blair звонил');
     expect(read('Владимир Иванович звонил')).toBe('Владимир Иванович звонил');
@@ -368,6 +412,8 @@ describe('what a record does not hold between the two names of someone', () => {
     'Robert, John Kesselring',
     'Robert\nJohn Kesselring',
     'Robert met with Mr Quorvath (Kesselring)',
+    'Robert (order 4417)\nKesselring',
+    'Robert (order 4417), Kesselring',
     'In May the new price list',
     'may (new) price',
     'Marie et Paul Dupont',
@@ -376,13 +422,15 @@ describe('what a record does not hold between the two names of someone', () => {
     expect(found(text)).toEqual([]);
   });
 
-  it.each(['May Special Price', 'ROBERT CALLED KESSELRING', 'May (new) Price list'])(
-    'lists for someone to read again what may be words: %s',
-    (text) => {
-      expect(read(text)).toBe(text);
-      expect(doubts(text)).toHaveLength(1);
-    },
-  );
+  it.each([
+    'May Special Price',
+    'ROBERT CALLED KESSELRING',
+    'May (new) Price list',
+    'May (order 4417) price',
+  ])('lists for someone to read again what may be words: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(doubts(text)).toHaveLength(1);
+  });
 
   it('takes whoever the run holds before what may be someone’s middle name', () => {
     expect(read('Marie Martin Dupont')).toBe('Emery Eastlake Dupont');

@@ -76,8 +76,8 @@ export interface HeldThere {
 export interface NamesHeld {
   /** The first or the last names that start at a word, each with the word past its end. */
   namesAt: (at: number, which: 'first' | 'last') => Iterable<{ name: string; end: number }>;
-  /** Where the last name may start past a first name, with what stands between the two. */
-  pastAt: (at: number) => Iterable<number>;
+  /** Where the last name may start past a first name, and whether a note stands between the two. */
+  pastAt: (at: number) => Iterable<{ last: number; kept?: object }>;
   /**
    * Someone of one of the two names, the other of which begins so.
    *
@@ -212,8 +212,8 @@ export function nameCutIn(read: EndRead, held: NamesHeld): NameCut | undefined {
     if (read.joinAfter(at - 1) === 'hyphen' || read.isCutBefore(at)) continue;
     for (const which of ['first', 'last'] as const) {
       for (const { name, end } of held.namesAt(at, which)) {
-        const others = which === 'first' ? held.pastAt(end) : [end];
-        for (const other of new Set([end, ...others])) {
+        const past = which === 'first' ? [...held.pastAt(end)] : [];
+        for (const other of new Set([end, ...past.map(({ last }) => last)])) {
           if (other >= count) continue;
           const join = read.joinAfter(other - 1);
           if (join !== 'space' && !(other > end) && !(which === 'last' && join === 'comma')) {
@@ -224,7 +224,10 @@ export function nameCutIn(read: EndRead, held: NamesHeld): NameCut | undefined {
           const between = other === end ? plain.slice(ends[end - 1], starts[other]) : ' ';
           const someone = held.goingOn(which, name, start, between);
           if (!someone) continue;
-          const found = take(starts[at], someone, areTheirs(at, name, other, someone.isAbout));
+          // "Robert (order 4417) Kess": the note is no part of what the field cut.
+          const isWhole = !past.some(({ last, kept }) => last === other && kept !== undefined);
+          const isSure = isWhole && areTheirs(at, name, other, someone.isAbout);
+          const found = take(starts[at], someone, isSure);
           if (found) return found;
         }
       }

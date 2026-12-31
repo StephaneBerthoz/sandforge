@@ -243,6 +243,7 @@ const CALENDAR = setOf(`
 `);
 
 const COMMON = setOf(ENGLISH, FRENCH, GERMAN, SPANISH, PORTUGUESE, PLACES);
+const PLACE = setOf(PLACES);
 
 /** Particles of a last name, which no one is called by alone: "de la Tour" is Tour as well. */
 const PARTICLE = setOf(`
@@ -296,6 +297,11 @@ export function isAWordOfWork(word: string): boolean {
 /** Whether a word is what a text says right after someone, and no last name: "Tel", "Dossier". */
 export function isALabel(word: string): boolean {
   return LABEL.has(word);
+}
+
+/** Whether a word is a town or a country, which a note says someone is in. */
+export function isAPlace(word: string): boolean {
+  return PLACE.has(word);
 }
 
 /** Whether a last name is a month, a day or a season as well. */

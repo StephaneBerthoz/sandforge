@@ -3,7 +3,7 @@ import { isAPatronymic, lastNamesPast, type WordsBetween } from './namesBetween.
 
 /** A text as its words are read, spaces, hyphens and what is no join between them. */
 function wordsOf(plain: string): WordsBetween {
-  const matches = [...plain.matchAll(/[\p{L}\p{M}]+/gu)];
+  const matches = [...plain.matchAll(/[\p{L}\p{M}\p{N}]+/gu)];
   const starts = matches.map(({ index }) => index);
   const ends = matches.map(({ index, 0: word }) => index + word.length);
   const isCapital = (at: number): boolean => /^\p{Lu}/u.test(matches[at]![0]);
@@ -55,6 +55,36 @@ describe('lastNamesPast', () => {
     'Robert "Bob, Kesselring',
   ])('goes past nothing in %s', (text) => {
     expect(past(text)).toEqual([]);
+  });
+
+  it.each([
+    ['Robert (order 4417) Kesselring', '(order 4417)'],
+    ['Robert "4417" Kesselring', '"4417"'],
+    ['Robert (client) Kesselring', '(client)'],
+    ['Robert (Absent) Kesselring', '(Absent)'],
+    [
+      'Robert (seen on Monday, then again on Friday) Kesselring',
+      '(seen on Monday, then again on Friday)',
+    ],
+    ['Robert John (client) Kesselring', '(client)'],
+  ])('says what is to stay between the two in %s', (text, stays) => {
+    const read = wordsOf(text);
+    const { last, kept } = lastNamesPast(read, 1).at(-1)!;
+    expect(read.words[last]).toBe('kesselring');
+    expect(kept).toBeDefined();
+    const [from, to] = [read.starts[kept!.from]!, read.ends[kept!.to - 1]!];
+    expect(text.slice(from - 1, to + 1)).toBe(stays);
+  });
+
+  it.each(['Robert (Bob) Kesselring', 'Robert "the old man" Kesselring', 'Robert J. Kesselring'])(
+    'and nothing of it is in %s',
+    (text) => {
+      expect(lastNamesPast(wordsOf(text), 1).map(({ kept }) => kept)).toEqual([undefined]);
+    },
+  );
+
+  it('reads no further than a note goes', () => {
+    expect(past(`Robert (${'word '.repeat(5_000)}) Kesselring`)).toEqual([]);
   });
 
   it('goes no further than three parts, whatever the text', () => {

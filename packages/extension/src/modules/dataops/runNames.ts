@@ -429,6 +429,8 @@ interface Match {
   until?: number;
   /** Of two names run together, the words of the two ({@link NameFound.together}). */
   together?: string;
+  /** Of two names a note stands between, its words, and each of the two as written. */
+  around?: { from: number; to: number; first: string; last: string };
 }
 
 /** Whether no name was found yet between two places of a text. */
@@ -1516,8 +1518,7 @@ export class RunNames {
         ...looked.flatMap(({ begins }) => namesAt(begins, read, at, which)),
         ...read.formsAt(at).map(({ name }) => ({ name, end: at + 1 })),
       ],
-      pastAt: (from) =>
-        lastNamesPast(read, from).flatMap(({ last, says }) => (says === 'never' ? [] : [last])),
+      pastAt: (from) => lastNamesPast(read, from).filter(({ says }) => says !== 'never'),
       goingOn: (which, name, start, between) => {
         let first: HeldThere | undefined;
         for (const each of looked) {
@@ -1649,10 +1650,28 @@ export class RunNames {
     const declined = read.asDeclined();
     const { about, own, held, wrote, called, looked: lasts } = around;
     const soFar = this.soFar(around, named);
+    /** The last name of someone past a note, whose words are read in between. */
+    let pastTheNote: { at: number; end: number; found: NameFound } | undefined;
     const take = (at: number, match: Match | undefined, isFree: IsFree): number => {
       if (!match) return at;
       const start = read.starts[at];
       const end = match.until ?? read.ends[match.end - 1];
+      const { around: note } = match;
+      if (note) {
+        const first = { start, end: read.ends[note.from - 1], replacement: note.first };
+        const own = { start: read.starts[note.to], end, replacement: note.last };
+        const isApart = [first, own].some((each) =>
+          apart.some(([from, to]) => from < each.end && each.start < to),
+        );
+        if (isApart) return at;
+        if (match.last) {
+          soFar.add({ words: match.last.last.split(' '), written: match.last.written, last: true });
+        }
+        if (match.called) soFar.add(match.called);
+        found.push(first);
+        pastTheNote = { at: note.to, end: match.end, found: { ...own, beside: true } };
+        return note.from - 1;
+      }
       if (apart.some(([from, to]) => from < end && start < to)) return at;
       if (match.replacement === text.slice(start, end)) return at;
       const { alone, last, until } = match;
@@ -1696,6 +1715,12 @@ export class RunNames {
     };
     const isFree: IsFree = (from) => (found.at(-1)?.end ?? 0) <= from;
     for (let at = 0; at < read.count; at++) {
+      if (pastTheNote?.at === at) {
+        found.push(pastTheNote.found);
+        at = pastTheNote.end - 1;
+        pastTheNote = undefined;
+        continue;
+      }
       // Someone the run holds a record of, before whoever gave the same name;
       // a full name, before a first or a last name alone; and after a
       // civility a last name, before a first one: "M. Martin".
@@ -2361,7 +2386,7 @@ export class RunNames {
   ): Match | undefined {
     for (const { name: first, end: from } of namesAt(looked.begins, read, at, 'first')) {
       let best: Match | undefined;
-      for (const { last, says } of lastNamesPast(read, from)) {
+      for (const { last, says, kept: note } of lastNamesPast(read, from)) {
         eachLast(looked, read, last, (name, end) => {
           const key = `${first}|${name}`;
           const kept = person(looked, key, about) ?? personInUse(looked, key, about);
@@ -2374,9 +2399,16 @@ export class RunNames {
           if (!isSure && !doubtful) return;
           best = { end, replacement: composed(kept.first, ' ', kept.last, kept) };
           const { whole } = kept;
-          best.last = { last: name, written: whole === undefined ? kept.last : lastOfWhole(whole) };
-          if (!isLongEnough(first)) return;
           const written = whole === undefined ? kept.first : firstOfWhole(whole);
+          best.last = { last: name, written: whole === undefined ? kept.last : lastOfWhole(whole) };
+          if (note) {
+            best.around = {
+              ...note,
+              first: written || REDACTED_VALUE_TOKEN,
+              last: best.last.written || REDACTED_VALUE_TOKEN,
+            };
+          }
+          if (!isLongEnough(first)) return;
           best.called = { words: first.split(' '), written };
         });
       }

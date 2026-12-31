@@ -13,6 +13,10 @@
  * what stands between them is to be a name people have: "May Special Price" is
  * for someone to read again.
  *
+ * A note is no part of them: in "Robert (order 4417) Kesselring", "Robert
+ * (absent) Kesselring", the two names are his, and what the brackets hold
+ * stays between them.
+ *
  * Pure: the words of a text in, where the last name may start out.
  */
 
@@ -20,6 +24,7 @@ import { isAFirstName } from './firstNamesKnown.js';
 import {
   isALabel,
   isAParticle,
+  isAPlace,
   isAWordOfWork,
   isOfTheCalendar,
   readsAs,
@@ -46,17 +51,47 @@ export type SaysOne = 'always' | 'of names' | 'never';
 export interface LastNamePast {
   last: number;
   says: SaysOne;
+  /** The words of a note between the two, which stay: its first one, and the one past it. */
+  kept?: Kept;
+}
+
+/** The words of a note. */
+interface Kept {
+  from: number;
+  to: number;
 }
 
 /** The most parts there may be between the two, and the most words of a nickname. */
 const PARTS = 3;
 const WORDS_OF_A_NICKNAME = 3;
+const WORDS_OF_A_NOTE = 12;
 
 /** What opens a nickname right after a first name, and what closes it before the next word. */
 const OPENS =
   /^[^\S\r\n]*(?:["\u201c-\u201e\u00ab\u2039([]|(?<=\s)['\u2018\u2019\u201a]{1,2})[^\S\r\n]*$/;
 const CLOSES =
   /^[^\S\r\n]*(?:["\u201c-\u201f\u00bb\u203a)\]]|['\u2018\u2019]{1,2}(?=\s))[^\S\r\n]*$/;
+
+/** The same of brackets, whatever signs a note starts or ends with: "(+33 6 12)", "[absent!]". */
+const OPENS_A_NOTE = /^[^\S\r\n]*[([][^\p{L}\r\n()[\]]*$/u;
+const CLOSES_A_NOTE = /^[^()[\]]*[)\]][^\S\r\n]*$/;
+
+/** What no nickname holds: a digit, or the sign of an address, a date or a pair, "he/him". */
+const OF_NO_NICKNAME = /[\p{N}@/:;,=+%#]/u;
+
+/** What a note says of someone, whom no one calls so, their accents off. */
+const STATE = new Set(
+  `
+  absent away busy deceased dead former ill invited late left missing off out pending present
+  remote retired sick unavailable assistant ceo cfo coo cto intern trainee
+  absente conge decede decedee excuse excusee malade parti partie presente retraite retraitee stagiaire
+  abwesend anwesend krank praktikant praktikantin urlaub verstorben
+  ausente baja enfermo enferma jubilado jubilada vacaciones
+  assente ferie malato malata doente ferias
+  `
+    .trim()
+    .split(/\s+/),
+);
 
 /** The end of a patronymic, its accents off: "Иванович", "Ильич", "Кузьминична", "Ivanovna". */
 const OF_A_FATHER =
@@ -90,16 +125,60 @@ const SAYS_LESS: readonly SaysOne[] = ['always', 'of names', 'never'];
 const lessOf = (one: SaysOne, other: SaysOne): SaysOne =>
   SAYS_LESS[Math.max(SAYS_LESS.indexOf(one), SAYS_LESS.indexOf(other))];
 
-/** Where a nickname that opens right after a word ends, the word past it; undefined for none. */
-function pastANickname(read: WordsBetween, at: number): number | undefined {
+/** Whether a word says something of someone, and is no name they are called by. */
+const isOfANote = (word: string): boolean =>
+  !isAFirstName(word) &&
+  (isAWordOfWork(word) ||
+    isALabel(word) ||
+    isOfTheCalendar(word) ||
+    isAPlace(word) ||
+    STATE.has(word));
+
+/**
+ * Whether the words of a nickname are a note of the text's: a number, a role,
+ * a day, a town; and in brackets words with no capital, "(on leave)", or an
+ * abbreviation, "(VIP)", none of them a first name. "Marie (DURAND) Dupont"
+ * says what she was called before.
+ */
+function isANote(read: WordsBetween, from: number, to: number, isInBrackets: boolean): boolean {
+  if (OF_NO_NICKNAME.test(read.plain.slice(read.starts[from], read.ends[to - 1]))) return true;
+  let isCalled = !isInBrackets;
+  for (let at = from; at < to; at++) {
+    const word = read.words[at];
+    if (isOfANote(word)) return true;
+    const written = read.plain.slice(read.starts[at], read.ends[at]);
+    // A script with no capitals gives a nickname none.
+    isCalled ||= isAFirstName(word) || !/^\p{Ll}|^\p{Lu}{1,3}$/u.test(written);
+  }
+  return !isCalled;
+}
+
+/** What opens right after a word, a nickname or a note: the word past it, and whether it stays; undefined for neither. */
+function pastWhatOpens(
+  read: WordsBetween,
+  at: number,
+): { end: number; stays: boolean } | undefined {
   const { length } = read.words;
   const between = (word: number): string =>
     read.plain.slice(read.ends[word], read.starts[word + 1]);
-  if (at + 2 >= length || !OPENS.test(between(at))) return undefined;
-  for (let end = at + 1; end <= at + WORDS_OF_A_NICKNAME && end + 1 < length; end++) {
-    if (CLOSES.test(between(end))) return end + 1;
-    const join = read.joinAfter(end);
-    if (join === undefined || join === 'comma') return undefined;
+  if (at < 0 || at + 2 >= length) return undefined;
+  const opens = between(at);
+  const isInBrackets = OPENS_A_NOTE.test(opens);
+  if (!isInBrackets && !OPENS.test(opens)) return undefined;
+  if (OPENS.test(opens)) {
+    for (let end = at + 1; end <= at + WORDS_OF_A_NICKNAME && end + 1 < length; end++) {
+      if (CLOSES.test(between(end))) {
+        return { end: end + 1, stays: isANote(read, at + 1, end + 1, isInBrackets) };
+      }
+      const join = read.joinAfter(end);
+      if (join === undefined || join === 'comma') break;
+    }
+  }
+  if (!isInBrackets) return undefined;
+  for (let end = at + 1; end <= at + WORDS_OF_A_NOTE && end + 1 < length; end++) {
+    const after = between(end);
+    if (CLOSES_A_NOTE.test(after)) return { end: end + 1, stays: true };
+    if (/[()[\]]/.test(after)) return undefined;
   }
   return undefined;
 }
@@ -121,11 +200,20 @@ export function lastNamesPast(read: WordsBetween, from: number): LastNamePast[] 
   let isPast = isOnItsLine(from - 1);
   // "Marie Martin de Marie Dupont" is one name, then another: after a particle comes the last name.
   let isParticled = false;
+  let kept: Kept | undefined;
+  const add = (last: number, itSays: SaysOne): void => {
+    found.push({ last, says: itSays, ...(kept ? { kept } : {}) });
+  };
   for (let part = 0; part < PARTS; part++) {
-    const past = pastANickname(read, at - 1);
-    if (past !== undefined) {
-      says = lessOf(says, isAFirstName(read.words[at]) ? 'always' : 'of names');
-      at = past;
+    const past = pastWhatOpens(read, at - 1);
+    if (past) {
+      if (past.stays) {
+        if (kept) return found;
+        kept = { from: at, to: past.end };
+      }
+      const isAName = !past.stays && isAFirstName(read.words[at]);
+      says = lessOf(says, isAName ? 'always' : 'of names');
+      at = past.end;
     } else {
       if (!isPast) return found;
       for (let isJoined = true; isJoined; at++) {
@@ -136,8 +224,7 @@ export function lastNamesPast(read: WordsBetween, from: number): LastNamePast[] 
         says = lessOf(says, there);
         isJoined = read.joinAfter(at) === 'hyphen';
         // "Robert Hahn-Kesselring", and the first half of "Jean-Paul".
-        if (isJoined && read.isCapital(at))
-          found.push({ last: at + 1, says: lessOf(says, 'of names') });
+        if (isJoined && read.isCapital(at)) add(at + 1, lessOf(says, 'of names'));
       }
       if (!isOnItsLine(at - 1)) {
         // A nickname after a middle name: `Robert John "Bob" Kesselring`.
@@ -146,7 +233,7 @@ export function lastNamesPast(read: WordsBetween, from: number): LastNamePast[] 
       }
     }
     isPast = true;
-    found.push({ last: at, says });
+    add(at, says);
   }
   return found;
 }
