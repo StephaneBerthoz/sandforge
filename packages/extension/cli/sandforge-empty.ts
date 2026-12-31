@@ -1336,7 +1336,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
         message:
           err instanceof SfSessionError
             ? `${err.reason} Nothing was read or deleted.`
-            : `${args.target} could not be reached: ${err instanceof Error ? err.message : String(err)}. Nothing was read or deleted.`,
+            : `${args.target} could not be reached: ${(err instanceof Error ? err.message : String(err)).replace(/\.$/, '')}. Nothing was read or deleted.`,
       });
     }
     const accord = { ...args.accord };
