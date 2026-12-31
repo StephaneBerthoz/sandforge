@@ -52,6 +52,33 @@ function journalRead(alike: number): ForgeRunJournalRead {
   };
 }
 
+describe('the rows a run a closed window stopped was still to write', () => {
+  const deals = Array.from(
+    { length: HISTORY_IDS_BOUND + 1 },
+    (_, n) => `006S${String(n).padStart(11, '0')}AAA`,
+  );
+
+  it('are on its entry, for a retry of it to look for them', () => {
+    const rowsLeft = [{ objectApiName: 'Opportunity', sourceIds: deals.slice(0, 2) }];
+    const entry = interruptedRunOf({ ...journalRead(0), rowsLeft }, GRAPH);
+
+    expect(entry.rowsLeft).toEqual(rowsLeft);
+    expect(whatTheLineLeft([entry]).rowsLeft).toEqual(rowsLeft);
+    expect(interruptedRunOf(journalRead(0), GRAPH)).not.toHaveProperty('rowsLeft');
+  });
+
+  it('are named up to the bound of the history, and left to the journal with the ids of what it wrote', () => {
+    const rowsLeft = [{ objectApiName: 'Opportunity', sourceIds: deals }];
+
+    const [kept] = interruptedRunOf({ ...journalRead(0), rowsLeft }, GRAPH).rowsLeft ?? [];
+    expect(kept?.sourceIds).toHaveLength(HISTORY_IDS_BOUND);
+    expect(kept?.more).toBe(1);
+    const past = interruptedRunOf({ ...journalRead(HISTORY_IDS_BOUND + 1), rowsLeft }, GRAPH);
+    expect(past.remapInJournal).toBe(true);
+    expect(past).not.toHaveProperty('rowsLeft');
+  });
+});
+
 describe('toldItsEndAgain', () => {
   const kept = (entry: Partial<ForgeExecutionResult>): ForgeExecutionResult[] => [
     {

@@ -6674,6 +6674,7 @@ export class ForgeHandler implements DomainHandler {
           idRemapExisting: ids.existing,
           idRemapCreated: ids.createdByObject,
           ...(ids.unattributed ? { unattributed: ids.unattributed } : {}),
+          ...(ids.rowsLeft ? { rowsLeft: ids.rowsLeft } : {}),
           ...(left ? { removalLeft: left } : {}),
           ...(Object.keys(stamps).length > 0 ? { removalStamps: stamps } : {}),
           ...(withTheirRecord && ids.withTheirRecord

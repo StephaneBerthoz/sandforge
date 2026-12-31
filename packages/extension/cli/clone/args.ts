@@ -879,7 +879,11 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          with the objects it began with, whatever moved in the
                          source since: a table filled since is read too, an
                          object made since is left out, and each is said, by
-                         name, before anything is written. A run begun
+                         name, before anything is written. The record a clone
+                         starts from, or one it was still to write, deleted from
+                         the source since is named by its Id and not copied, and
+                         the run ends partial, exit 3: once it is restored from
+                         the recycle bin there, the same line copies it. A run begun
                          before 1.96.0 that anonymizes replaces, in what it has
                          left to write, the personal fields it had copied as
                          read, and names by object, before it writes, those the
@@ -1393,7 +1397,8 @@ Exit codes:
      (ROOTS_PLAN_GONE, ROOTS_PLAN_MISMATCH), and a run taken up whose journal
      names none of the roots it read (ROOTS_PLAN_GONE)
   3  the run was partial and --fail-on-partial was given, or was a clone of
-     the whole org; the removal left
+     the whole org, or took one up whose source no longer holds the record it
+     starts from, or one it was still to write (goneFromSource); the removal left
      records of the run in the org: kept, or refused, or found neither in the
      org nor in its recycle bin, as the user it ran as sees them, or of another
      part of a run stopped and taken up, whose journal deletes them; or a Bulk

@@ -8169,6 +8169,14 @@
       "title": "Notes d'exécution",
       "hint": "Aucune de ces notes n'est un enregistrement en échec ni un objet ignoré : chacune dit ce que l'exécution a fait autrement, ou n'a pas pu vérifier — un champ de référence laissé vide parce que son enregistrement n'est pas dans le clone, des enregistrements que la plateforme écrit elle-même, une vérification de l'org cible qui n'a pas pu être faite. Les totaux et le journal d'audit n'en comptent aucune comme un échec."
     },
+    "goneFromSource": {
+      "title": "Disparus de l'org source, non copiés",
+      "hint": "Cette exécution fait suite à une autre. L'org source ne contient plus ces enregistrements, ou l'utilisateur qui y est connecté ne les voit plus : ils n'ont pas été copiés, pas plus que ce qui a été supprimé avec un enregistrement dont part le clone. Aucun des totaux d'ici ne les compte.",
+      "wayOut": "Restaurez-les depuis la corbeille de l'org source, puis choisissez « {{action}} » : ils sont relus et copiés.",
+      "startsFrom": "le clone part de {{ids}}",
+      "records_one": "{{formatted}} enregistrement non copié : {{ids}}",
+      "records_other": "{{formatted}} enregistrements non copiés : {{ids}}"
+    },
     "refusedEarlier": {
       "title": "Refusés par une partie précédente de cette exécution",
       "hint": "L'exécution a été reprise : ces enregistrements avaient été refusés ou retenus avant son arrêt, et cette partie ne les a pas renvoyés. Cette exécution ne les a donc pas écrits, et aucun des totaux d'ici ne les compte. Les résultats de la partie précédente en donnaient la raison.",
@@ -12480,6 +12488,12 @@
         "uncountedNotUnder": "Les enregistrements {{object}} des enregistrements {{parents}} clonés n'ont pas pu être comptés : ceux que le clone n'a pas lus ont été laissés de côté, car il n'est pas descendu jusqu'à {{object}} depuis chacun d'eux.",
         "startFromThem": "Un clone qui part de ces enregistrements {{parents}} les apporte."
       },
+      "due": {
+        "noLongerRead_one": "{{count}} enregistrement {{object}} que cette exécution devait encore écrire est dans l'org source, mais n'est plus parmi ceux qu'elle lit : il n'est pas copié ({{text}}).",
+        "noLongerRead_other": "{{count}} enregistrements {{object}} que cette exécution devait encore écrire sont dans l'org source, mais ne sont plus parmi ceux qu'elle lit : ils ne sont pas copiés ({{text}}).",
+        "notNamed_one": "L'exécution précédente a laissé à écrire {{count}} enregistrement {{object}} de plus que l'historique n'en nomme. Ceux que l'org source contient encore sont relus ; ceux qui y ont été supprimés depuis ne sont pas signalés.",
+        "notNamed_other": "L'exécution précédente a laissé à écrire {{count}} enregistrements {{object}} de plus que l'historique n'en nomme. Ceux que l'org source contient encore sont relus ; ceux qui y ont été supprimés depuis ne sont pas signalés."
+      },
       "emailTasks": {
         "given_one": "{{count}} écrite par la plateforme à la place d'une tâche qu'elle a supprimée, et remplie avec ce que celle-ci contenait.",
         "given_other": "{{count}} écrites par la plateforme à la place d'une tâche qu'elle a supprimée, et remplies avec ce que celle-ci contenait.",
@@ -12641,6 +12655,12 @@
         "counted_one": "{{apiName}} : {{count}} laissé de côté par son filtre",
         "counted_other": "{{apiName}} : {{count}} laissés de côté par son filtre",
         "notCounted": "{{apiName}} : laissés de côté par son filtre, non comptés"
+      },
+      "due": {
+        "noLongerRead_one": "{{apiName}} : {{count}} n'est plus lu",
+        "noLongerRead_other": "{{apiName}} : {{count}} ne sont plus lus",
+        "notNamed_one": "{{apiName}} : {{count}} laissé par l'exécution précédente, non nommé",
+        "notNamed_other": "{{apiName}} : {{count}} laissés par l'exécution précédente, non nommés"
       }
     },
     "template": {

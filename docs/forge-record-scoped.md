@@ -758,7 +758,11 @@ the earlier parts still owed given with this part's own, and none of what
 they wrote counted as this part's. The rows they lost of an object read after
 its checkpoint are kept there too (`lost`: how many, and the target's status
 codes, never its words): this part reports them (`refusedEarlier`), fails none
-of them, ends `partial`, and holds back a row that needs one of them. The extension keeps the journal of every
+of them, ends `partial`, and holds back a row that needs one of them. A clone
+that reads every record before it writes one names in its journal, once its gate
+let it through, the rows it is about to write (`due`, their source ids): a part
+or a retry that does not read one of them again asks the source for it, reports
+it when it is gone (`goneFromSource`), and ends `partial`. The extension keeps the journal of every
 run that writes, and of one that stopped offers it to be taken up where it
 stopped from the run's results, **History** and Live Operations
 (`forge:resume-run`): refused when the org it wrote to is no longer that org,

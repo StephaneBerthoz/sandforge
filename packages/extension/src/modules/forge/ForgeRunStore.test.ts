@@ -1004,6 +1004,38 @@ describe('ForgeRunStore', () => {
     });
   });
 
+  describe('the rows a run is about to write', () => {
+    it('are named in the journal at once, a thousand a line, and read back by the part that takes the run up', () => {
+      const { store, file } = freshStore();
+      const cases = Array.from({ length: 1_001 }, (_, n) => src('500', n).slice(0, 18));
+      expect(store.rowsOwedBefore()).toEqual([]);
+      store.owesRows('Case', cases);
+      store.owesRows('Task', ['00TS00000000001AAA']);
+
+      const lines = file.text().split('\n');
+      expect(lines.filter((line) => line.startsWith('{"due":'))).toHaveLength(3);
+      // Its own are no earlier part's.
+      expect(store.rowsOwedBefore()).toEqual([]);
+      expect(ForgeRunStore.open(memoryRunFile(file.text())).rowsOwedBefore()).toEqual([
+        { objectApiName: 'Case', sourceIds: cases },
+        { objectApiName: 'Task', sourceIds: ['00TS00000000001AAA'] },
+      ]);
+    });
+
+    it('are none of a line that does not read as such', () => {
+      const lines = [
+        '{"run":{"journalId":"j"}}',
+        '{"due":null}',
+        '{"due":{"object":"Case"}}',
+        '{"due":{"object":"Case WHERE","ids":["500S00000000001AAA"]}}',
+        `{"due":{"object":"Case","ids":["x' OR 1"]}}`,
+        '{"due":{"object":"Case","ids":[42]}}',
+      ];
+      const store = ForgeRunStore.open(memoryRunFile(`${lines.join('\n')}\n`));
+      expect(store.rowsOwedBefore()).toEqual([]);
+    });
+  });
+
   describe('the roots of a clone from records', () => {
     const SHA = 'b'.repeat(64);
     const roots = {

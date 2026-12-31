@@ -4238,6 +4238,34 @@ describe('ForgeResults', () => {
       expect(screen.getByTestId('forge-retry-failed')).toBeTruthy();
     });
 
+    it('says the records gone from the source of a run taken up, and the button that copies them once back', () => {
+      const gone: ForgeExecutionError = {
+        objectApiName: 'Account',
+        stage: 'scope',
+        failedCount: 0,
+        attemptedCount: 0,
+        goneFromSource: { rows: 0, ids: [], startedFrom: ['001000000000001AAA'] },
+        samples: [{ recordSummary: '(gone)', messages: ['in English'] }],
+      };
+      mockResult = Object.assign(makeMockResult(), {
+        status: 'partial',
+        errors: [gone, sentOnTheirOwn],
+      });
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-results-gone-from-source').textContent).toContain(
+        'Account the clone starts from 001000000000001AAA',
+      );
+      expect(screen.getByTestId('forge-results-gone-from-source-way-out').textContent).toContain(
+        `“${screen.getByTestId('forge-retry-failed').textContent}”`,
+      );
+      // Said once, in the panel's language, and not among the notes.
+      expect(objectsIn(screen.getByTestId('forge-notes-panel'), 'forge-notes-row')).toEqual([
+        'Contact',
+      ]);
+      expect(screen.queryByTestId('forge-errors-panel')).toBeNull();
+    });
+
     it('says under a lookup left empty what it means and what to do, once for its note', () => {
       mockResult = Object.assign(makeMockResult(), { errors: [lookupsLeftEmpty, sentOnTheirOwn] });
       render(<ForgeResults />);

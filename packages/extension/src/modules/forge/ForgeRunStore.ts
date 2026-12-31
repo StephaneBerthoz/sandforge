@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { closeSync, fstatSync, openSync, readSync, writeSync } from 'node:fs';
-import type { ForgeRelationFilled, ForgeRelationWrites } from '@sandforge/shared';
+import type { ForgeRelationFilled, ForgeRelationWrites, ForgeRowsLeft } from '@sandforge/shared';
 import type { CallNoted, CallsOut } from '../sync/callsOut.js';
 import type { ReadClock } from '../sync/clockReadings.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -229,6 +229,18 @@ export interface StoredRoots {
 
 /** A record id, as a line of roots names one. */
 const ROOT_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
+
+/** The rows a line `{"due":…}` of a journal names (`ForgeRunStore.owesRows`), or undefined when it does not read. */
+export function rowsOwedOf(line: object): ForgeRowsLeft | undefined {
+  const due = (line as { due?: unknown }).due;
+  if (typeof due !== 'object' || due === null) return undefined;
+  const { object, ids } = due as Record<string, unknown>;
+  if (typeof object !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(object)) return undefined;
+  if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string' && ROOT_ID.test(id))) {
+    return undefined;
+  }
+  return { objectApiName: object, sourceIds: ids as string[] };
+}
 
 /** The roots a line names, or nothing when it does not read as roots. */
 export function storedRootsOf(value: unknown): StoredRoots | undefined {
@@ -515,6 +527,8 @@ const FLUSH_BYTES = 1024 * 1024;
 const SCAN_BYTES = 1024 * 1024;
 /** Records the cache holds: a few pages of rows and what they name. */
 const CACHE_SIZE = 20_000;
+/** Ids a line of `ForgeRunStore.owesRows` holds. */
+const ROWS_OWED_A_LINE = 1_000;
 /** Ids read held before they are kept: see `noteRead`. */
 const READS_HELD = 20_000;
 /** Fullness of the index past which it doubles. */
@@ -831,6 +845,8 @@ export class ForgeRunStore {
   /** The plan of the sample the run writes, the last the journal named. */
   private plan?: StoredSamplePlan;
   private rootsNamed?: StoredRoots;
+  /** By object, the rows earlier parts were to write: see {@link owesRows}. */
+  private readonly rowsOwed = new Map<string, string[]>();
 
   private readonly file: HeldRunFile;
   private toldRefused?: (why: string) => void;
@@ -990,6 +1006,25 @@ export class ForgeRunStore {
   /** The roots the journal names, the last named, in any part; none for any other run. */
   get roots(): StoredRoots | undefined {
     return this.rootsNamed ? { ...this.rootsNamed, ids: [...this.rootsNamed.ids] } : undefined;
+  }
+
+  /**
+   * Keep which rows of `objectApiName` the part is about to write, by source
+   * id, once its gate let them through: a part that takes the run up reads
+   * its records anew, and says by them which the source no longer holds.
+   */
+  owesRows(objectApiName: string, sourceIds: readonly string[]): void {
+    for (let at = 0; at < sourceIds.length; at += ROWS_OWED_A_LINE) {
+      this.write({
+        due: { object: objectApiName, ids: sourceIds.slice(at, at + ROWS_OWED_A_LINE) },
+      });
+    }
+    this.keep();
+  }
+
+  /** The rows earlier parts were to write, those written since among them; none of a journal kept before 1.96.0. */
+  rowsOwedBefore(): ForgeRowsLeft[] {
+    return [...this.rowsOwed].map(([objectApiName, sourceIds]) => ({ objectApiName, sourceIds }));
   }
 
   /* ---- what the run wrote: source id to target id ---- */
@@ -2117,6 +2152,12 @@ export class ForgeRunStore {
         // Only the read at the object's turn says which of its records an
         // earlier part mapped past where it stood: a pass reads other rows.
         if (pass === undefined) this.earlierPastCheckpoint.delete(object);
+      } else if ('due' in parsed) {
+        const due = rowsOwedOf(parsed);
+        if (!due) continue;
+        const owed = this.rowsOwed.get(due.objectApiName) ?? [];
+        for (const id of due.sourceIds) owed.push(id);
+        this.rowsOwed.set(due.objectApiName, owed);
       }
     }
   }

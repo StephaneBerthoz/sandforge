@@ -329,6 +329,16 @@ const SAID_OTHERWISE: Readonly<Record<string, readonly string[]>> = {
       '<> were not given the fields of their contact: the run was stopped first, and the next run gives them.',
       "An account was not given its contact's fields: <>",
     ],
+  'the records gone from the source since the run was stopped, which the page draws in a card of their own, from `goneFromSource`':
+    [
+      '(<>: gone from the source org)',
+      'Restored from its recycle bin, ',
+      ', or the user connected there no longer sees ',
+      '<> <> record this clone starts from is no longer in the source org<>it: what is left to copy of it, and of what was deleted with it, is not copied (<>). <>it is read again when the run is taken up or retried.',
+      '<> <> records this clone starts from are no longer in the source org<>them: what is left to copy of them, and of what was deleted with them, is not copied (<>). <>they are read again when the run is taken up or retried.',
+      '<> <> record this run was still to write is no longer in the source org<>it: it is not copied (<>). <>it goes in when the run is taken up or retried.',
+      '<> <> records this run was still to write are no longer in the source org<>them: they are not copied (<>). <>they go in when the run is taken up or retried.',
+    ],
   'the name of an object and a field, or of one record: no words of a language': [
     'OwnerId → User (<> record)',
     'OwnerId → User (<> records)',

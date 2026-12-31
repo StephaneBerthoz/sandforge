@@ -49,6 +49,8 @@ export interface ChosenRoots {
   readonly sourceRequestsLeft?: number;
   /** Those named by id the filter on their object left out, once it was read: `RootsRead.ts`. */
   outsideFilter?: readonly string[];
+  /** Of a run that goes on from another, those gone from the source since: `RootsRead.ts`. */
+  goneSince?: ReadonlySet<string>;
   /** Those read that no run writes, with why: `rootsNotCloned.ts`. */
   notCloned?: readonly RootNotCloned[];
 }
@@ -136,7 +138,9 @@ export function rootsResultOf(
   const copyOf = (source: string): string | undefined =>
     run.simulated === null ? remapper.get(source) : undefined;
   for (const id of roots.ids) {
-    if (!run.idsRead.has(id)) {
+    const inTarget = remapper.wasWritten(id) || remapper.isExisting(id);
+    // Read by the part before this one, and never written: gone since.
+    if (!run.idsRead.has(id) || (roots.goneSince?.has(id) === true && !inTarget)) {
       if (!outsideFilter.has(id)) gone.push(id);
       named(id);
       continue;

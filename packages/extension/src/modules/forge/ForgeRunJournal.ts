@@ -17,6 +17,7 @@ import {
   type ForgeRelationWrites,
   type ForgeStampedAtResume,
   type ForgeRemovalPlan,
+  type ForgeRowsLeft,
   type ForgeWrittenBetween,
   type IdMapRow,
   type RunCheckpointTaken,
@@ -33,6 +34,7 @@ import {
   journalLines,
   nodeRunFile,
   publicationOf,
+  rowsOwedOf,
   RUN_FILE_MODE,
   LEFT_AS_SET,
   STATUS_KEPT,
@@ -448,6 +450,8 @@ export interface ForgeRunJournalIds {
    * part was matched to since. Absent when there were none.
    */
   unattributed?: ForgeRemovalPlan['objects'];
+  /** The rows the run was to write and did not (`ForgeRunJournalRead.rowsLeft`). Absent when none is known. */
+  rowsLeft?: ForgeRowsLeft[];
   /** Whether a line that says what the run did does not read: the records it names are in none of these. */
   linesUnread?: true;
 }
@@ -531,6 +535,12 @@ export interface ForgeRunJournalRead {
    * parts names is left out. Absent when there is none.
    */
   unattributed?: ForgeRemovalPlan['objects'];
+  /**
+   * Per object, the rows the run was to write once a gate of it was passed
+   * (`ForgeRunStore.owesRows`) and that no part wrote or linked, by source id.
+   * Absent when there is none, and from a journal kept before 1.96.0.
+   */
+  rowsLeft?: ForgeRowsLeft[];
   /**
    * The relations of contacts the target held whose empty fields the parts
    * read filled (`ForgeRunStore.filled`): what a removal empties again.
@@ -1330,6 +1340,7 @@ export class ForgeRunJournal {
       existing: Object.keys(all.remap.table).filter((sourceId) => !created.has(sourceId)),
       ...(mine.remap.withTheirRecord ? { withTheirRecord: mine.remap.withTheirRecord } : {}),
       ...(unattributed.length > 0 ? { unattributed } : {}),
+      ...(all.rowsLeft ? { rowsLeft: all.rowsLeft } : {}),
       ...(all.linesUnread ? { linesUnread: true } : {}),
     };
   }
@@ -1714,6 +1725,8 @@ export class ForgeRunJournal {
     let givenShort: ForgeRelationWrites | undefined;
     /** The roots of a clone from records, the last line that names them. */
     let roots: StoredRoots | undefined;
+    /** The rows every part was to write, by source id, but those one wrote or linked. */
+    const due = new Map<string, string>();
     let linesUnread = false;
     const newPart = (): void => {
       parts++;
@@ -1786,6 +1799,7 @@ export class ForgeRunJournal {
           continue;
         }
         if (tag !== 'c' && tag !== 'e' && tag !== 'u') continue;
+        due.delete(String(sourceId));
         if (!reading()) continue;
         if (!idSchema.safeParse(sourceId).success || !idSchema.safeParse(targetId).success) {
           linesUnread = true;
@@ -1803,6 +1817,11 @@ export class ForgeRunJournal {
       }
       if (typeof value === 'object' && value !== null && 'roots' in value) {
         roots = storedRootsOf((value as { roots: unknown }).roots) ?? roots;
+        continue;
+      }
+      if (typeof value === 'object' && value !== null && 'due' in value) {
+        const owed = rowsOwedOf(value);
+        if (owed) for (const id of owed.sourceIds) due.set(id, owed.objectApiName);
         continue;
       }
       const part = partSchema.safeParse(value);
@@ -1856,6 +1875,12 @@ export class ForgeRunJournal {
     const listed = (kept: ReadonlyMap<string, string[]>) =>
       [...kept].map(([objectApiName, sourceIds]) => ({ objectApiName, sourceIds }));
     const createdByObject = listed(byObject);
+    const dueOf = new Map<string, string[]>();
+    for (const [id, object] of due) {
+      const ids = dueOf.get(object) ?? [];
+      ids.push(id);
+      dueOf.set(object, ids);
+    }
     const ofThePlatform = Object.keys(idRemapTable).filter((id) => withTheirRecord.has(id));
     // A record a reconciliation matched to its row afterwards is among the
     // records created already: never taken twice. One a row was linked to
@@ -1899,6 +1924,7 @@ export class ForgeRunJournal {
         ...(ofThePlatform.length > 0 ? { withTheirRecord: ofThePlatform } : {}),
       },
       ...(unmatched.length > 0 ? { unattributed: unmatched } : {}),
+      ...(dueOf.size > 0 ? { rowsLeft: listed(dueOf) } : {}),
       ...(filled.relations.length > 0 ? { relationsFilled: filled.relations } : {}),
       ...(filled.filledAt !== undefined ? { relationsFilledAt: filled.filledAt } : {}),
       ...(givenShort ? { relationsGivenShort: givenShort } : {}),

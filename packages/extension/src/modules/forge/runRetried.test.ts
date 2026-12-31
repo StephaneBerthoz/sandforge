@@ -28,6 +28,15 @@ describe('what the line of a run retried left in the target', () => {
     expect(whatTheLineLeft([second, first]).linkedOnly).toEqual(['b']);
   });
 
+  it('says the rows the run retried left, and none of a run before it, which it read anew', () => {
+    const left = (sourceId: string) => [{ objectApiName: 'Case', sourceIds: [sourceId] }];
+
+    expect(
+      whatTheLineLeft([run({ rowsLeft: left('b') }), run({ rowsLeft: left('a') })]).rowsLeft,
+    ).toEqual(left('b'));
+    expect(whatTheLineLeft([run({}), run({ rowsLeft: left('a') })])).not.toHaveProperty('rowsLeft');
+  });
+
   it('says when the line first wrote, by the target, whichever of its runs did', () => {
     const wrote = (first: string): Partial<RunInItsLine> => ({
       writtenBetween: { first, last: first },

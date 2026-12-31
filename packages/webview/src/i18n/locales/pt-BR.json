@@ -8169,6 +8169,14 @@
       "title": "Notas de execução",
       "hint": "Nenhuma destas notas é um registro com falha nem um objeto ignorado: cada uma diz o que a execução fez de outro modo, ou não conseguiu verificar — um campo de pesquisa deixado vazio porque seu registro não está no clone, registros que a plataforma grava ela mesma, uma verificação da org de destino que não pôde ser feita. Os totais e a trilha de auditoria não contam nenhuma delas como falha."
     },
+    "goneFromSource": {
+      "title": "Não estão mais na org de origem, não copiados",
+      "hint": "Esta execução dá continuidade a uma anterior. A org de origem não contém mais estes registros, ou o usuário conectado lá não os vê mais: eles não foram copiados, nem o que foi excluído com um registro do qual o clone parte. Nenhum dos totais daqui os conta.",
+      "wayOut": "Restaure-os da lixeira da org de origem e depois escolha “{{action}}”: eles são lidos de novo e copiados.",
+      "startsFrom": "o clone parte de {{ids}}",
+      "records_one": "{{formatted}} registro não copiado: {{ids}}",
+      "records_other": "{{formatted}} registros não copiados: {{ids}}"
+    },
     "refusedEarlier": {
       "title": "Recusados por uma parte anterior desta execução",
       "hint": "A execução foi retomada: estes registros foram recusados ou retidos antes de ela parar, e esta parte não os enviou de novo. Portanto, esta execução não os gravou, e nenhum dos totais daqui os conta. Os resultados da parte anterior diziam o motivo.",
@@ -12480,6 +12488,12 @@
         "uncountedNotUnder": "Não foi possível contar os registros {{object}} dos registros {{parents}} clonados: os que o clone não leu foram deixados de fora, pois ele não desceu até {{object}} a partir de cada um deles.",
         "startFromThem": "Um clone que parta desses registros {{parents}} os traz."
       },
+      "due": {
+        "noLongerRead_one": "{{count}} registro {{object}} que esta execução ainda devia gravar está na org de origem, mas não mais entre os que ela lê: ele não é copiado ({{text}}).",
+        "noLongerRead_other": "{{count}} registros {{object}} que esta execução ainda devia gravar estão na org de origem, mas não mais entre os que ela lê: eles não são copiados ({{text}}).",
+        "notNamed_one": "A execução anterior deixou sem gravar {{count}} registro {{object}} a mais do que o histórico cita. Os que a org de origem ainda contém são lidos de novo; os que foram excluídos lá desde então não são indicados.",
+        "notNamed_other": "A execução anterior deixou sem gravar {{count}} registros {{object}} a mais do que o histórico cita. Os que a org de origem ainda contém são lidos de novo; os que foram excluídos lá desde então não são indicados."
+      },
       "emailTasks": {
         "given_one": "{{count}} gravada pela plataforma no lugar de uma que ela excluiu, e preenchida com o que a excluída tinha.",
         "given_other": "{{count}} gravadas pela plataforma no lugar de uma que ela excluiu, e preenchidas com o que a excluída tinha.",
@@ -12641,6 +12655,12 @@
         "counted_one": "{{apiName}}: {{count}} deixado de fora pelo filtro",
         "counted_other": "{{apiName}}: {{count}} deixados de fora pelo filtro",
         "notCounted": "{{apiName}}: deixados de fora pelo filtro, não contados"
+      },
+      "due": {
+        "noLongerRead_one": "{{apiName}}: {{count}} não é mais lido",
+        "noLongerRead_other": "{{apiName}}: {{count}} não são mais lidos",
+        "notNamed_one": "{{apiName}}: {{count}} deixado pela execução anterior, não citado",
+        "notNamed_other": "{{apiName}}: {{count}} deixados pela execução anterior, não citados"
       }
     },
     "template": {

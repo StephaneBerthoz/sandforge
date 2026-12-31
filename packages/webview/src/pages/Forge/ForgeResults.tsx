@@ -82,6 +82,7 @@ import {
   orphanParentsCopiedReportLines,
 } from './ForgeOrphanParentsCopied';
 import { ForgeParentsLeftAlone, parentsLeftAloneReportLines } from './ForgeParentsLeftAlone';
+import { ForgeGoneFromSource } from './ForgeGoneFromSource';
 import { ForgeRefusedEarlier } from './ForgeRefusedEarlier';
 import { ForgeSentAgainForALock, sentAgainReportLines } from './ForgeSentAgainForALock';
 import { ForgeDirectRelations } from './ForgeDirectRelations';
@@ -442,8 +443,12 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
       notes: reports.filter(isRunNote),
     };
   }, [result?.errors]);
-  // Records an earlier part of the run lost are said on their own, above the notes.
-  const notesShown = useMemo(() => notes.filter((note) => !note.refusedEarlier), [notes]);
+  // Records an earlier part of the run lost, and those gone from the source
+  // before they were copied, are said on their own, above the notes.
+  const notesShown = useMemo(
+    () => notes.filter((note) => !note.refusedEarlier && !note.goneFromSource),
+    [notes],
+  );
 
   /**
    * Per object, the rows the run read to clone it; null for a result recorded
@@ -618,10 +623,10 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
    * were was offered no retry. A simulation wrote nothing to retry against,
    * and once a removal took the run's records, the extension refuses one.
    * What an earlier part of the run lost is written by a retry too, which
-   * links to what every part of it wrote.
+   * links to what every part of it wrote, and so are records gone from the
+   * source once they are back.
    */
-  const retryWanted =
-    retryable || failures.length > 0 || notes.some((note) => note.refusedEarlier !== undefined);
+  const retryWanted = retryable || failures.length > 0 || notes.length > notesShown.length;
 
   /*
    * The graph the history keeps of a clone of the whole org has no relations
@@ -1175,6 +1180,10 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             )}
             {/* Nor does any count hold what an earlier part of the run lost. */}
             <ForgeRefusedEarlier reports={notes} />
+            <ForgeGoneFromSource
+              reports={notes}
+              {...(retryOffered ? { action: t(retryLabel) } : {})}
+            />
             <ForgeOrphanParentsCopied
               entries={result?.orphanParentsCopied}
               simulation={simulation}

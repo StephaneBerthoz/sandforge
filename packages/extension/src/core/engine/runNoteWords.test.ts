@@ -58,6 +58,7 @@ import {
   RowsNoStatusNeeds,
   sayWhatIsPastTheGraph,
 } from '../../modules/forge/stages/PastTheGraph.js';
+import { RowsDue } from '../../modules/forge/stages/RowsDue.js';
 import { recordTypeReadSample } from '../../modules/forge/stages/RecordTypePicklists.js';
 import {
   CANCELLED_AS_THEY_WERE,
@@ -384,6 +385,20 @@ const titlesOf = (...reports: readonly (Reported | undefined)[]): string[] =>
   reports.flatMap(
     (report) => report?.samples.map(({ recordSummary }) => recordSummary ?? '') ?? [],
   );
+
+/** What a run taken up says of a row it no longer reads and the source holds, and of those its history names none of. */
+const rowsStillThere = async (): Promise<Reported[]> => {
+  const row = '006000000000001AAA';
+  const due = new RowsDue(
+    [{ objectApiName: 'Opportunity', sourceIds: [row, '006000000000002AAA'], more: 40 }],
+    () => false,
+  );
+  const said = await due.reports(
+    async (_object, soql) => (soql.includes(row) ? [{ Id: row }] : []),
+    () => false,
+  );
+  return said.filter(({ goneFromSource }) => goneFromSource === undefined);
+};
 
 const ACCOUNT_ID = '001000000000001AAA';
 /** The rows an object's read left out, of which the source counts `left`. */
@@ -754,6 +769,11 @@ const CLONED: ReadonlyArray<
     [['forge.file.noRoom']],
   ],
   [
+    'rows a run taken up no longer reads, and those the history names none of',
+    async () => linesOf(...(await rowsStillThere())),
+    [['forge.due.noLongerRead'], ['forge.due.notNamed']],
+  ],
+  [
     'archived activities',
     () => [...archived(false), ...archived(true)],
     [
@@ -959,6 +979,11 @@ const TITLED: ReadonlyArray<
       'title.pastTheGraph.atLeast',
       'title.pastTheGraph.atLeast',
     ],
+  ],
+  [
+    'rows a run taken up no longer reads, and those the history names none of',
+    async () => titlesOf(...(await rowsStillThere())),
+    ['title.due.noLongerRead', 'title.due.notNamed'],
   ],
   [
     'a job, a journal, the files and the values of a record type',

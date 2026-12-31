@@ -12,7 +12,9 @@ import type { ForgeExecutionResult, ForgeFieldsAnonymized, ForgeGraph } from '@s
 
 import { directRelationsFell } from '../../core/common/directRelations.js';
 import type { ExecutionSummary } from './ForgeExecutor.js';
+import { HISTORY_IDS_BOUND } from './ForgeRunJournal.js';
 import { directRelationsKept } from './stages/DirectRelations.js';
+import { rowsLeftKept } from './stages/RowsDue.js';
 import type { CloneToVerify } from './forgeMaskingVerify.js';
 
 /** The entry the second pass reports the lookups it left empty under. */
@@ -43,6 +45,8 @@ export type ForgeRunStatus = ForgeExecutionResult['status'];
  * not read the names it reads its texts for, though every record is in: a text
  * may still name someone it anonymized. So did a run taken up whose parts before
  * lost rows: it never sends them again, and ended a success that left them out.
+ * So did one that goes on from another whose source no longer holds the record
+ * it starts from, or a row it was still to write.
  *
  * A missing parent it brought along for a record it was asked for is no part of
  * the job on its own: a clone of one record the target refused, its parent
@@ -67,7 +71,12 @@ export function finishedRunStatus(
     (error) => error.objectApiName === SECOND_PASS && error.failedCount > 0,
   );
   const leftDrafts = errors.some((error) => error.leftDraft === true && error.failedCount > 0);
-  const refusedEarlier = errors.some((error) => error.refusedEarlier !== undefined);
+  // Lost by an earlier part, or gone from the source before they were copied:
+  // counted by this run in nothing.
+  const notCopied = errors.some(
+    ({ refusedEarlier, goneFromSource }) =>
+      refusedEarlier !== undefined || goneFromSource !== undefined,
+  );
   if (
     summary.failedCount === 0 &&
     summary.failedReads.length === 0 &&
@@ -77,7 +86,7 @@ export function finishedRunStatus(
   ) {
     // A relation left without a field of the source's the target refused is a
     // record the clone did not copy whole.
-    return refusedEarlier ||
+    return notCopied ||
       summary.namesInTexts?.unread?.length ||
       directRelationsFell(summary.directRelations)
       ? 'partial'
@@ -312,6 +321,9 @@ export function forgeRunResult(
     // The rows a call may have written before its answer was lost: in the
     // target maybe, out of reach of the removal.
     ...(summary.mayHaveBeenWritten ? { mayHaveBeenWritten: summary.mayHaveBeenWritten } : {}),
+    // The rows it left, for a retry to say which its source holds no more:
+    // with the ids of what it wrote, in its journal or here, a bounded few.
+    ...(summary.remapInJournal ? {} : rowsLeftKept(summary.rowsLeft, HISTORY_IDS_BOUND)),
     // Past the bound, the ids are in the run's journal and the tables above
     // are empty: whoever records the run names the journal.
     ...(summary.remapInJournal ? { remapInJournal: true as const } : {}),

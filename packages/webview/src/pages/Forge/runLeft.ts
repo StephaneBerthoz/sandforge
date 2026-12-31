@@ -55,7 +55,8 @@ export function stoppedPartWay(run: ForgeExecutionResult): boolean {
 /**
  * Whether a run left something for a retry to write: it stopped before its
  * end, failed a row, a read or an object, or an earlier part of it did, which
- * a retry writes too.
+ * a retry writes too; or its source no longer held a record it was to copy,
+ * which a retry writes once it is back.
  */
 export function leftToWrite(run: ForgeExecutionResult): boolean {
   if (run.dryRun) return false;
@@ -63,7 +64,9 @@ export function leftToWrite(run: ForgeExecutionResult): boolean {
   return (
     stoppedPartWay(run) ||
     failuresOf(reports).length > 0 ||
-    reports.some((report) => report.refusedEarlier !== undefined) ||
+    reports.some(
+      (report) => report.refusedEarlier !== undefined || report.goneFromSource !== undefined,
+    ) ||
     (run.failedReads ?? []).length > 0
   );
 }

@@ -43,6 +43,26 @@ describe('what a retry is built on', () => {
     });
   });
 
+  it('hands every row the run left, from its journal while it is kept when its entry names the first of many', async () => {
+    const named = [{ objectApiName: 'Case', sourceIds: ['b'] }];
+    const cut = [{ ...named[0], more: 1 }];
+    const whole = [{ objectApiName: 'Case', sourceIds: ['b', 'c'] }];
+    const read = vi.fn(async () => ({ rowsLeft: whole }) as never);
+    const leftBy = async (rowsLeft: ForgeExecutionResult['rowsLeft'], journalId?: string) => {
+      const entry = run({ rowsLeft, ...(journalId === undefined ? {} : { journalId }) });
+      const base = await runToRetry('last', 'tgt', sources([entry], { journal: { read } }));
+      return 'left' in base ? base.left.rowsLeft : base;
+    };
+
+    expect(await leftBy(named, 'j1')).toEqual(named);
+    expect(read).not.toHaveBeenCalled();
+    expect(await leftBy(cut, 'j1')).toEqual(whole);
+    // Gone with the run that ended, the entry says how many it does not name.
+    expect(await leftBy(cut)).toEqual(cut);
+    read.mockRejectedValueOnce(new Error('EACCES'));
+    expect(await leftBy(cut, 'j1')).toEqual(cut);
+  });
+
   it('reads the ids once the lost calls were looked for, so that the rows found are among them', async () => {
     const base = await runToRetry(
       'last',

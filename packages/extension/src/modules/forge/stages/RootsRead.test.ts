@@ -214,12 +214,94 @@ describe('leaveOutRootsNotRead', () => {
         },
       },
     ],
-  ])('leaves %s its roots, gone or not', async (_label, over) => {
-    const { run, forgotten } = runOf([], over);
+  ])('leaves %s its roots, and tells those the source no longer holds', async (_label, over) => {
+    const startedFromGone = vi.fn();
+    const { run, forgotten } = runOf([], { ...over, due: { has: () => false, startedFromGone } });
+    const read = vi.fn(async () => []);
 
-    await leaveOutRootsNotRead(run, 'Account', [], vi.fn());
+    await leaveOutRootsNotRead(run, 'Account', [], read);
 
     expect(forgotten).toEqual([]);
+    expect(read).toHaveBeenCalledExactlyOnceWith(`SELECT Id FROM Account WHERE Id IN ('${A}')`);
+    expect(startedFromGone).toHaveBeenCalledExactlyOnceWith('Account', [A]);
+  });
+
+  describe('of a run that takes another up', () => {
+    const due = (...ids: string[]) => ({
+      has: (id: string) => ids.includes(id),
+      startedFromGone: vi.fn(),
+    });
+
+    it('tells, of several, those the run before it read, was to write or wrote, and none it was told of', async () => {
+      const D = '001000000000004AAA';
+      const known = due(B);
+      const { run } = runOf([A, C], {
+        roots: named(A, B, C, D),
+        store: { resumes: true },
+        due: known,
+      });
+
+      // D was not there for the run before either, which said so.
+      await leaveOutRootsNotRead(run, 'Account', rowsOf(A), async () => []);
+
+      expect(known.startedFromGone).toHaveBeenCalledExactlyOnceWith('Account', [B, C]);
+      expect([...(run.roots?.goneSince ?? [])]).toEqual([B, C, D]);
+    });
+
+    it('tells one of those the run before it wrote', async () => {
+      const known = due();
+      const { run } = runOf([A], {
+        roots: named(A, B),
+        due: known,
+        config: { writtenBefore: new WrittenBefore(new Map([[B, C]])) },
+      });
+
+      await leaveOutRootsNotRead(run, 'Account', rowsOf(A), async () => []);
+
+      expect(known.startedFromGone).toHaveBeenCalledExactlyOnceWith('Account', [B]);
+    });
+
+    it('takes one the filter leaves out for there still', async () => {
+      const known = due(A, B);
+      const { run } = runOf([], {
+        roots: named(A, B),
+        store: { resumes: true },
+        due: known,
+        config: { objectSoqlFilters: { Account: "Industry = 'Energy'" } },
+      });
+
+      await leaveOutRootsNotRead(run, 'Account', [], async () => rowsOf(A));
+
+      expect(run.roots?.outsideFilter).toEqual([A]);
+      expect(known.startedFromGone).toHaveBeenCalledExactlyOnceWith('Account', [B]);
+    });
+
+    it('asks the source nothing when each is read again, named by 15 characters or 18', async () => {
+      const known = due(A);
+      const read = vi.fn();
+      const { run } = runOf([A], {
+        due: known,
+        store: { resumes: true },
+        config: { rootRecordId: A.slice(0, 15) },
+      });
+
+      await leaveOutRootsNotRead(run, 'Account', rowsOf(A), read);
+
+      expect(read).not.toHaveBeenCalled();
+      expect(known.startedFromGone).not.toHaveBeenCalled();
+    });
+
+    it('says none gone over a call cut: the read fails with it', async () => {
+      const known = due(A);
+      const { run } = runOf([], { roots: named(A), store: { resumes: true }, due: known });
+
+      await expect(
+        leaveOutRootsNotRead(run, 'Account', [], async () => {
+          throw new Error('socket hang up');
+        }),
+      ).rejects.toThrow('socket hang up');
+      expect(known.startedFromGone).not.toHaveBeenCalled();
+    });
   });
 });
 

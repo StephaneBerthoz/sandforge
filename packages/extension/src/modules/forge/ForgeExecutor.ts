@@ -18,8 +18,6 @@ import type {
   ForgeGraph,
   ForgeGraphEdge,
   ForgeGraphNode,
-  ForgeLookupsOwed,
-  ForgeParentsNotCopied,
   ForgeLookupsLeftEmpty,
   ForgeNodeStatus,
   ForgeOrphanParentsCapped,
@@ -31,6 +29,7 @@ import type {
   ForgeReadRecords,
   ForgeRemapObjectCounts,
   ForgeRootsFrom,
+  ForgeRowsLeft,
   ForgeRunRoots,
   ForgeWrittenBetween,
   ForgeArticles,
@@ -146,6 +145,7 @@ import { sayPeopleNotInThePlan } from './peopleNotInThePlan.js';
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { RowsNoStatusNeeds, noteReadUnder, sayWhatIsPastTheGraph } from './stages/PastTheGraph.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
+import { RowsDue } from './stages/RowsDue.js';
 import { leaveUntied, leaveUntiedOfTheRound } from './stages/EmailRelationsTied.js';
 import { directRelationsOfTheTables, relationsAtTheGate } from './stages/relationsAtTheGate.js';
 import {
@@ -1839,8 +1839,27 @@ export interface ExecutionErrorSample {
   messages: string[];
 }
 
-/** Aggregated error report for a single object that failed during execution. */
-export interface ExecutionObjectError extends Pick<ForgeExecutionError, 'notSent' | 'code'> {
+/**
+ * Aggregated error report for a single object that failed during execution:
+ * what tells one report apart from the others is said of each field of
+ * `ForgeExecutionError`.
+ */
+export interface ExecutionObjectError extends Pick<
+  ForgeExecutionError,
+  | 'referenceData'
+  | 'skipped'
+  | 'leftDraft'
+  | 'perhapsDraft'
+  | 'leftDraftAsAsked'
+  | 'lookupsOwed'
+  | 'lookupsSetSince'
+  | 'valuesSetSince'
+  | 'refusedEarlier'
+  | 'goneFromSource'
+  | 'parentsNotCopied'
+  | 'notSent'
+  | 'code'
+> {
   /** API name of the object. */
   objectApiName: string;
   /** Stage where the failure happened — 'query' (read source), 'insert', 'scope'. */
@@ -1851,37 +1870,6 @@ export interface ExecutionObjectError extends Pick<ForgeExecutionError, 'notSent
   attemptedCount: number;
   /** Up to 3 sample failures (truncated to keep payloads UI-friendly). */
   samples: ExecutionErrorSample[];
-  /**
-   * Set on the report of reference data rows the target holds no match for:
-   * see `ForgeExecutionError.referenceData`. Absent from every other report.
-   */
-  referenceData?: boolean;
-  /**
-   * Set on the report of an object skipped whole — a parent its rows cannot
-   * be written without failed, or the target takes no insert of it while the
-   * clone holds records of it: see `ForgeExecutionError.skipped`. Absent from
-   * every other report.
-   */
-  skipped?: boolean;
-  /**
-   * Set on the report of records written as drafts the run could not give
-   * their status back: see `ForgeExecutionError.leftDraft`. Absent from every
-   * other report.
-   */
-  leftDraft?: boolean;
-  /** Of those, how many may have their status: see `ForgeExecutionError.perhapsDraft`. */
-  perhapsDraft?: number;
-  /** Those left drafts because the run excludes what their status needs: see `ForgeExecutionError.leftDraftAsAsked`. */
-  leftDraftAsAsked?: boolean;
-  /** The lookups the second pass still owes, and those someone set since: see `ForgeExecutionError`. */
-  lookupsOwed?: ForgeLookupsOwed[];
-  lookupsSetSince?: ForgeLookupsOwed[];
-  /** The other fields someone set since: see `ForgeExecutionError.valuesSetSince`. */
-  valuesSetSince?: ForgeLookupsOwed[];
-  /** The rows the earlier parts of the run lost: see `ForgeExecutionError.refusedEarlier`. */
-  refusedEarlier?: RowsLost;
-  /** The parents it could not bring along, by object: see `ForgeExecutionError.parentsNotCopied`. */
-  parentsNotCopied?: ForgeParentsNotCopied[];
 }
 
 /**
@@ -2207,6 +2195,8 @@ export interface ExecutionSummary extends UnattributedSaid, AnonymizedSaid, Writ
    * call was answered.
    */
   mayHaveBeenWritten?: Array<{ objectApiName: string; sourceIds: string[] }>;
+  /** The rows it was to write and did not: see `ForgeExecutionResult.rowsLeft`. */
+  rowsLeft?: ForgeRowsLeft[];
   /**
    * The objects a call of which threw, a read of them that no org answered
    * among them: rows of them were never sent, or never answered. Absent when none.
@@ -2892,6 +2882,8 @@ interface ExecutionState {
    * `sayLookupsOutsideTheClone`.
    */
   readonly idsRead: ReadIds;
+  /** The rows still to write, those of the runs before it and its own. */
+  readonly due: RowsDue;
   /**
    * Catalog nodes read once the rest of the graph has been read, so their
    * scope is what the records read point at: those put off, and those read
@@ -3544,7 +3536,9 @@ function noteIdsRead(state: ExecutionState, rows: readonly Record<string, unknow
   state.ownersRead.add(rows);
   for (const row of rows) {
     const id = row['Id'];
-    if (typeof id === 'string' && id !== '') state.idsRead.add(id);
+    if (typeof id !== 'string' || id === '') continue;
+    state.idsRead.add(id);
+    state.due.read(id);
   }
 }
 
@@ -6058,6 +6052,10 @@ export class ForgeExecutor {
       idsRead: store
         ? { add: (id: string) => store.noteRead(id), has: (id: string) => store.wasRead(id) }
         : new Set<string>(),
+      due: new RowsDue(
+        [...(options?.retried?.rowsLeft ?? []), ...(store?.rowsOwedBefore() ?? [])],
+        (id) => state.remapper.get(id) !== undefined,
+      ),
       catalogNodes: [],
       preread: new Map<string, PrereadNode>(),
       readByObject: new Map<string, number>(),
@@ -6982,6 +6980,12 @@ export class ForgeExecutor {
     if (twoPhase) {
       await sayWhatIsLeftOut(state, this.deps.countRecords);
       await sayWhatIsPastTheGraph(state, this.deps);
+      state.errors.push(
+        ...(await state.due.reports(
+          (object, soql) => this.readWholeOf(state, object, soql),
+          (object) => this.readsArchived(state, object),
+        )),
+      );
       // Before a record of theirs is anonymized: see `ForgeRunAnonymization.meet`.
       await config.anonymization?.meet?.(objectsRead(state.preread));
       // Whom its texts may name: those it read, and those they point at.
@@ -7063,6 +7067,7 @@ export class ForgeExecutor {
         dryRun: config.dryRun,
       });
       await this.afterTheGate(state, answer, objects);
+      if (!config.dryRun) state.due.toWrite(objects, state.store);
     }
 
     // The write pass. Every row is in hand, so the order is free to be the
@@ -12345,6 +12350,7 @@ export class ForgeExecutor {
         ? { decisionsApplied: state.decisionsApplied.list() }
         : {}),
       ...(mayHaveBeenWritten.length > 0 ? { mayHaveBeenWritten } : {}),
+      ...(simulated ? {} : state.due.left()),
       ...(state.cutShort.size > 0 ? { cutShort: [...state.cutShort] } : {}),
       ...sampleResultOrNothing(this.sampleResultOf(state)),
       ...(state.roots ? { roots: rootsResultOf(state, state.roots, withTheirRecord) } : {}),

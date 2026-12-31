@@ -71,6 +71,19 @@ describe('finishedRunStatus', () => {
     expect(finishedRunStatus(summary({ errors: [earlier] }))).toBe('success');
   });
 
+  it('calls a run taken up partial when its source no longer holds what it was to copy', () => {
+    const gone = {
+      objectApiName: 'Account',
+      stage: 'scope' as const,
+      failedCount: 0,
+      attemptedCount: 0,
+      samples: [],
+      goneFromSource: { rows: 0, ids: [], startedFrom: ['001000000000001AAA'] },
+    };
+
+    expect(finishedRunStatus(summary({ errors: [gone] }))).toBe('partial');
+  });
+
   it('calls a run that failed some records and settled others partial, however it settled them', () => {
     const failing = {
       successCount: 0,

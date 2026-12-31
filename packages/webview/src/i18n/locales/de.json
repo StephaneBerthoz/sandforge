@@ -8169,6 +8169,14 @@
       "title": "Ausführungshinweise",
       "hint": "Keiner dieser Hinweise ist ein fehlgeschlagener Datensatz oder ein übersprungenes Objekt: Jeder sagt, was der Lauf anders gemacht hat oder nicht prüfen konnte — ein Nachschlagefeld, das leer blieb, weil sein Datensatz nicht im Klon ist, Datensätze, die die Plattform selbst schreibt, eine Prüfung der Ziel-Org, die nicht möglich war. Die Summen und das Audit-Protokoll zählen keinen davon als Fehler."
     },
+    "goneFromSource": {
+      "title": "In der Quell-Org nicht mehr vorhanden, nicht kopiert",
+      "hint": "Dieser Lauf schließt an einen früheren an. Die Quell-Org enthält diese Datensätze nicht mehr, oder der dort verbundene Benutzer sieht sie nicht mehr: Sie wurden nicht kopiert, ebenso wenig wie das, was mit einem Ausgangsdatensatz des Klons gelöscht wurde. Keine der Summen hier zählt sie.",
+      "wayOut": "Stellen Sie sie aus dem Papierkorb der Quell-Org wieder her und wählen Sie dann „{{action}}“: Sie werden erneut gelesen und kopiert.",
+      "startsFrom": "der Klon geht von {{ids}} aus",
+      "records_one": "{{formatted}} Datensatz nicht kopiert: {{ids}}",
+      "records_other": "{{formatted}} Datensätze nicht kopiert: {{ids}}"
+    },
     "refusedEarlier": {
       "title": "Von einem früheren Teil dieses Laufs abgelehnt",
       "hint": "Der Lauf wurde fortgesetzt: Diese Datensätze wurden abgelehnt oder zurückgehalten, bevor er angehalten wurde, und dieser Teil hat sie nicht erneut gesendet. Dieser Lauf hat sie also nicht geschrieben, und keine der Summen hier zählt sie. Die Ergebnisse des früheren Teils nannten den Grund.",
@@ -12480,6 +12488,12 @@
         "uncountedNotUnder": "Die Datensätze {{object}} der geklonten Datensätze {{parents}} konnten nicht gezählt werden: Die, die der Klon nicht gelesen hat, wurden weggelassen, da er nicht von jedem von ihnen bis zu {{object}} hinunterging.",
         "startFromThem": "Ein Klon, der von diesen Datensätzen {{parents}} ausgeht, bringt sie mit."
       },
+      "due": {
+        "noLongerRead_one": "{{count}} Datensatz {{object}}, den dieser Lauf noch schreiben sollte, ist in der Quell-Org vorhanden, gehört aber nicht mehr zu denen, die er liest: Er wird nicht kopiert ({{text}}).",
+        "noLongerRead_other": "{{count}} Datensätze {{object}}, die dieser Lauf noch schreiben sollte, sind in der Quell-Org vorhanden, gehören aber nicht mehr zu denen, die er liest: Sie werden nicht kopiert ({{text}}).",
+        "notNamed_one": "Der vorherige Lauf hat {{count}} Datensatz {{object}} mehr ungeschrieben gelassen, als der Verlauf nennt. Was die Quell-Org noch enthält, wird erneut gelesen; was dort seither gelöscht wurde, wird nicht gemeldet.",
+        "notNamed_other": "Der vorherige Lauf hat {{count}} Datensätze {{object}} mehr ungeschrieben gelassen, als der Verlauf nennt. Was die Quell-Org noch enthält, wird erneut gelesen; was dort seither gelöscht wurde, wird nicht gemeldet."
+      },
       "emailTasks": {
         "given_one": "{{count}} von der Plattform anstelle einer von ihr gelöschten Aufgabe geschrieben und mit deren Inhalt gefüllt.",
         "given_other": "{{count}} von der Plattform anstelle einer von ihr gelöschten Aufgabe geschrieben und mit deren Inhalt gefüllt.",
@@ -12641,6 +12655,12 @@
         "counted_one": "{{apiName}}: {{count}} durch seinen Filter ausgelassen",
         "counted_other": "{{apiName}}: {{count}} durch seinen Filter ausgelassen",
         "notCounted": "{{apiName}}: durch seinen Filter ausgelassen, nicht gezählt"
+      },
+      "due": {
+        "noLongerRead_one": "{{apiName}}: {{count}} nicht mehr gelesen",
+        "noLongerRead_other": "{{apiName}}: {{count}} nicht mehr gelesen",
+        "notNamed_one": "{{apiName}}: {{count}} vom vorherigen Lauf offen gelassen, nicht genannt",
+        "notNamed_other": "{{apiName}}: {{count}} vom vorherigen Lauf offen gelassen, nicht genannt"
       }
     },
     "template": {

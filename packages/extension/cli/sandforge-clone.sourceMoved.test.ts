@@ -318,9 +318,10 @@ describe('clone --resume once the source moved', () => {
       describes,
     });
 
-    expect(taken.code).toBeUndefined();
+    // The visit it was still to write went with its object: named, and not copied.
+    expect(taken.code).toBe(3);
     expect(sentNames(taken.creates)).toMatchObject({ Contact: ['One', 'One bis'] });
-    expect(taken.said).toContain('Visit__c');
+    expect(taken.said).toContain('  Visit__c: 1 gone from the source org before they were copied');
   });
 
   it('takes up one that left out an object and a field its source no longer has', async () => {

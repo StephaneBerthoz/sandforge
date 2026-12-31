@@ -1092,11 +1092,12 @@ describe('a clone from records, run against the orgs', () => {
       source.rows.get('Account')!.filter((row) => row['Id'] !== ROWS.energyOne),
     );
 
-    expect(await run(argv(undefined, ...line, '--resume', join(dir, journal)))).toBeUndefined();
+    expect(await run(argv(undefined, ...line, '--resume', join(dir, journal)))).toBe(3);
 
     const resumed = sentNames(target.creates.slice(createdBefore));
     expect(resumed.Account ?? []).toEqual([]);
     expect(resumed.Opportunity).toEqual(['Deal 1']);
+    expect(printed.join('\n')).toContain(`Account  the clone starts from ${ROWS.energyOne}`);
   });
 });
 

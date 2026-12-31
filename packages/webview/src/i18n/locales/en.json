@@ -8169,6 +8169,14 @@
       "title": "Execution notes",
       "hint": "None of these is a failed record or a skipped object: each says what the run did differently, or could not check — a lookup left empty because its record is not in the clone, records the platform writes itself, a check of the target org that could not be made. The totals and the audit trail count none of them as a failure."
     },
+    "goneFromSource": {
+      "title": "Gone from the source org, not copied",
+      "hint": "This run goes on from an earlier one. The source org no longer holds these records, or the user connected there no longer sees them: they were not copied, nor was what was deleted with a record the clone starts from. None of the totals here counts them.",
+      "wayOut": "Restore them from the recycle bin of the source org, then choose “{{action}}”: they are read again and copied.",
+      "startsFrom": "the clone starts from {{ids}}",
+      "records_one": "{{formatted}} record not copied: {{ids}}",
+      "records_other": "{{formatted}} records not copied: {{ids}}"
+    },
     "refusedEarlier": {
       "title": "Refused by an earlier part of this run",
       "hint": "The run was resumed: these records were refused or held back before it stopped, and this part did not send them again. So this run did not write them, and none of the totals here counts them. The results of the earlier part said why.",
@@ -12480,6 +12488,12 @@
         "uncountedNotUnder": "The {{object}} records of the {{parents}} records cloned could not be counted: any the clone did not read was left out, as it did not go down to {{object}} from each of them.",
         "startFromThem": "A clone that starts from those {{parents}} records brings them."
       },
+      "due": {
+        "noLongerRead_one": "{{count}} {{object}} record this run was still to write is in the source org, and no longer among those it reads: it is not copied ({{text}}).",
+        "noLongerRead_other": "{{count}} {{object}} records this run was still to write are in the source org, and no longer among those it reads: they are not copied ({{text}}).",
+        "notNamed_one": "The run before this one left {{count}} more {{object}} record to write than the history names. Those the source org still holds are read again; any deleted there since is not told.",
+        "notNamed_other": "The run before this one left {{count}} more {{object}} records to write than the history names. Those the source org still holds are read again; any deleted there since is not told."
+      },
       "emailTasks": {
         "given_one": "{{count}} written by the platform in place of one it deleted, and given what that one held.",
         "given_other": "{{count}} written by the platform in place of one it deleted, and given what that one held.",
@@ -12641,6 +12655,12 @@
         "counted_one": "{{apiName}}: {{count}} left out by its filter",
         "counted_other": "{{apiName}}: {{count}} left out by its filter",
         "notCounted": "{{apiName}}: left out by its filter, not counted"
+      },
+      "due": {
+        "noLongerRead_one": "{{apiName}}: {{count}} no longer read",
+        "noLongerRead_other": "{{apiName}}: {{count}} no longer read",
+        "notNamed_one": "{{apiName}}: {{count}} left by the run before, not named",
+        "notNamed_other": "{{apiName}}: {{count}} left by the run before, not named"
       }
     },
     "template": {

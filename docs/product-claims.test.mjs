@@ -5714,7 +5714,10 @@ test('the Forge reference says how a clone its target left part way ends, and a 
     /const aFault = !byTheUser && !unkept && !\(err instanceof ForgeTargetLostError\);\s+if \(partial && \(!aFault \|\| \(wrote && !args\.dryRun\)\)\)[^]*?process\.exit\(byTheUser \? [^:]*: FAILED_EXIT\);/,
     'the exit code of a clone its target left part way moved: re-point this gate',
   );
-  assert.match(clone, /runExitCode\(status, args\.failOnPartial \|\| wholeOrg\)/);
+  assert.match(
+    clone,
+    /runExitCode\(status, args\.failOnPartial \|\| wholeOrg \|\| someGoneFromSource\(summary\.errors\)\)/,
+  );
   assert.match(
     read(...FORGE_SRC, 'targetWatch.ts'),
     /export type TargetLoss = 'session' \| 'unreached' \| 'requests';/,
@@ -5731,7 +5734,7 @@ test('the Forge reference says how a clone its target left part way ends, and a 
   );
   assert.match(
     exitCodes,
-    /unless `--fail-on-partial` is given or the clone is of the whole org \(`--depth all`\), which then exits `3`/,
+    /unless `--fail-on-partial` is given or the clone is of the whole org \(`--depth all`\), which then exits `3`, as Seed, Sync and Autopilot do with that flag, and as a clone taken up with `--resume` does, flag or not, once its source no longer holds the record it starts from, or one it was still to write;/,
   );
   const three = read('ci-examples', 'README.md')
     .split('\n')

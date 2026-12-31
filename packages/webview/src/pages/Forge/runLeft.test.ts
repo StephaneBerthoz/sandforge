@@ -142,7 +142,7 @@ describe('a run that stopped before its end', () => {
 });
 
 describe('what a run left to write', () => {
-  it('is a row refused, a read that failed, or what an earlier part of it lost', () => {
+  it('is a row refused, a read that failed, what an earlier part of it lost, or what its source no longer held', () => {
     expect(leftToWrite(PARTIAL)).toBe(true);
     expect(leftToWrite({ ...PARTIAL, errors: [], failedReads: ['Case'] })).toBe(true);
     const earlier = report('Contact', {
@@ -151,6 +151,12 @@ describe('what a run left to write', () => {
       refusedEarlier: { rows: 2, codes: ['REQUIRED_FIELD_MISSING'] },
     });
     expect(leftToWrite({ ...PARTIAL, errors: [earlier] })).toBe(true);
+    const gone = report('Contact', {
+      stage: 'scope',
+      failedCount: 0,
+      goneFromSource: { rows: 1, ids: ['003000000000001AAA'] },
+    });
+    expect(leftToWrite({ ...PARTIAL, errors: [gone] })).toBe(true);
   });
 
   it('is nothing of a run that wrote it all, whatever it noted', () => {

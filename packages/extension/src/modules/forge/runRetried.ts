@@ -16,6 +16,7 @@ import {
   forgeRunCreatedRecords,
   type ForgeExecutionResult,
   type ForgeRelationWrites,
+  type ForgeRowsLeft,
   type ForgeRunObjectRecords,
 } from '@sandforge/shared';
 
@@ -53,6 +54,12 @@ export interface RunRetried {
   relationsGivenShort?: readonly ForgeRelationWrites[];
   /** When the target dated the first write of the line: what Salesforce wrote with it is no older. */
   wroteFrom?: string;
+  /**
+   * The rows the run retried was to write and did not: the retry reads its
+   * records anew, and says which of them the source no longer holds. Absent
+   * when each was written, or none is known.
+   */
+  rowsLeft?: readonly ForgeRowsLeft[];
 }
 
 /** What is read of a run of the history. */
@@ -71,6 +78,7 @@ export type RunInItsLine = Pick<
   | 'mayHaveBeenWritten'
   | 'directRelations'
   | 'writtenBetween'
+  | 'rowsLeft'
 >;
 
 /** Whether a run went through its second pass, and every lookup it owed was taken. */
@@ -131,6 +139,7 @@ export function whatTheLineLeft(line: ReadonlyArray<RunInItsLine | undefined>): 
     ...(created.length > 0 ? { created } : {}),
     ...(givenShort.length > 0 ? { relationsGivenShort: givenShort } : {}),
     ...(wroteFrom !== undefined ? { wroteFrom } : {}),
+    ...(line[0]?.rowsLeft ? { rowsLeft: line[0].rowsLeft } : {}),
   };
 }
 

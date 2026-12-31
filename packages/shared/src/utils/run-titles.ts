@@ -194,6 +194,12 @@ const TITLES: readonly Wording[] = [
   ),
   wording('runNotes.title.byFilter.notCounted', '{{apiName}}: left out by its filter, not counted'),
   wording('runNotes.title.byFilter.counted', '{{apiName}}: {{count}} left out by its filter'),
+  // Of the rows the run before was still to write.
+  wording('runNotes.title.due.noLongerRead', '{{apiName}}: {{count}} no longer read'),
+  wording(
+    'runNotes.title.due.notNamed',
+    '{{apiName}}: {{count}} left by the run before, not named',
+  ),
 
   // How many records hold a lookup, a record type or a value.
   wording('runNotes.title.records.every', `every {{noun:nouns}} ${RECORDS}`),

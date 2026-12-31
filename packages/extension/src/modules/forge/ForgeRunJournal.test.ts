@@ -712,6 +712,29 @@ describe("a run's journal", () => {
     expect(read?.created).toHaveLength(2);
   });
 
+  it('says the rows a run was to write and no part of it did, and none of a journal that names none', async () => {
+    const { deps } = memoryDisk();
+    const journal = new ForgeRunJournal(deps);
+    await runThatWrote(journal, 'plain');
+    await journal.begin('due', 'tgt-org', STARTED);
+    const deals = [1, 2].map((n) => `006S0000000000${n}AAA`);
+    const store = journal.open('due');
+    store.beginPart(STARTED);
+    store.owesRows('Account', [ACCOUNT_A, ACCOUNT_B]);
+    store.owesRows('Opportunity', deals);
+    store.setMapping('created', ACCOUNT_A, NEW_ACCOUNT_A, 'Account');
+    store.beginPart(STARTED);
+    store.setMapping('existing', ACCOUNT_B, NEW_ACCOUNT_B, 'Account');
+    store.close();
+
+    const rowsLeft = [{ objectApiName: 'Opportunity', sourceIds: deals }];
+    // Read of its last part alone, what the first wrote is left no more either.
+    expect((await journal.read('due'))?.rowsLeft).toEqual(rowsLeft);
+    expect((await journal.idsOf('due', 0))?.rowsLeft).toEqual(rowsLeft);
+    expect(await journal.read('plain')).not.toHaveProperty('rowsLeft');
+    expect(await journal.idsOf('plain', 0)).not.toHaveProperty('rowsLeft');
+  });
+
   it('gives the ids of a part as its summary would hold them: every part mapped, what this part created apart', async () => {
     const { deps } = memoryDisk();
     const journal = new ForgeRunJournal(deps);

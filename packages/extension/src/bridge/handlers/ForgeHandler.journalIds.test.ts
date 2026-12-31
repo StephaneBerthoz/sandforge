@@ -827,6 +827,32 @@ describe('a run whose ids are in its journal', () => {
     expect(options?.writtenBefore?.[sourceOf('003', 7)]).toBe(targetOf('003', 7));
   });
 
+  it('hands the retry the rows its journal says the run was to write and did not', async () => {
+    const wrote = endsAfter();
+    execute.mockImplementation(async (graph, config, options) => {
+      options?.stream?.store?.owesRows('Case', [sourceOf('500', 1), sourceOf('500', 2)]);
+      return wrote(graph, config, options);
+    });
+    const entry = await runPastTheBound();
+    expect(entry).not.toHaveProperty('rowsLeft');
+    execute.mockImplementation(async () => ({ ...entry, forgeId: 'forge-retry' }));
+
+    await send('wv-retry', 'forge:execute', {
+      graph: GRAPH,
+      config: CONFIG,
+      retryOf: entry.forgeId,
+    });
+
+    const [, , options] = execute.mock.calls[1] as unknown as [
+      unknown,
+      unknown,
+      Pick<ExecuteOptions, 'retried'>,
+    ];
+    expect(options.retried?.rowsLeft).toEqual([
+      { objectApiName: 'Case', sourceIds: [sourceOf('500', 1), sourceOf('500', 2)] },
+    ]);
+  });
+
   it('saves its Id map from the journal, a line per record, as the results page writes one', async () => {
     const entry = await runPastTheBound();
 

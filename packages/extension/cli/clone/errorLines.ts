@@ -5,6 +5,7 @@
 import {
   FORGE_STEP_REPORTS,
   forgeReportName,
+  idsNamed,
   isForgeStepReport,
   parentsNotCopiedBy,
   refusalAdviceLines,
@@ -37,6 +38,37 @@ function refusedEarlierLines(errors: readonly ForgeExecutionError[]): string[] {
   ];
 }
 
+/** Whether a report of the run is of records its source no longer holds. */
+export function someGoneFromSource(errors: readonly ForgeExecutionError[]): boolean {
+  return errors.some(({ goneFromSource }) => goneFromSource !== undefined);
+}
+
+/**
+ * The records the source no longer holds of a run that goes on from another:
+ * those the clone starts from, and those it was still to write. Said apart
+ * from the errors: nothing of them was tried.
+ */
+function goneFromSourceLines(errors: readonly ForgeExecutionError[]): string[] {
+  const lines = errors.flatMap(({ objectApiName, goneFromSource }) => {
+    if (!goneFromSource) return [];
+    const { rows, ids, startedFrom = [] } = goneFromSource;
+    return [
+      ...(startedFrom.length > 0
+        ? [`  ${objectApiName}  the clone starts from ${idsNamed(startedFrom)}`]
+        : []),
+      ...(rows > 0 ? [`  ${objectApiName}  ${rows} record(s): ${idsNamed(ids, rows)}`] : []),
+    ];
+  });
+  if (lines.length === 0) return [];
+  const objects = errors.filter(({ goneFromSource }) => goneFromSource).length;
+  return [
+    '',
+    `gone from the source org since the run it takes up, not copied (${objects} object(s)):`,
+    ...lines,
+    '  Nor is what was deleted with a record the clone starts from.',
+  ];
+}
+
 /** A report of the run's refusals as `--json` gives it, a step of the run named in words beside its key. */
 export function cloneErrorJson(e: ForgeExecutionError) {
   return {
@@ -59,6 +91,8 @@ export function cloneErrorJson(e: ForgeExecutionError) {
     ...(e.lookupsOwed ? { lookupsOwed: e.lookupsOwed } : {}),
     // Lost by an earlier part of a run taken up, and counted by this one in nothing.
     ...(e.refusedEarlier ? { refusedEarlier: e.refusedEarlier } : {}),
+    // Deleted in the source before a run that goes on from another copied them.
+    ...(e.goneFromSource ? { goneFromSource: e.goneFromSource } : {}),
     ...(e.lookupsSetSince ? { lookupsSetSince: e.lookupsSetSince } : {}),
     ...(e.valuesSetSince ? { valuesSetSince: e.valuesSetSince } : {}),
     ...(e.parentsNotCopied ? { parentsNotCopied: e.parentsNotCopied } : {}),
@@ -80,8 +114,8 @@ export function neverSentWords(errors: readonly ForgeExecutionError[]): string {
  * own words say something else than what happened.
  */
 export function cloneErrorLines(reports: readonly ForgeExecutionError[]): string[] {
-  const lines = refusedEarlierLines(reports);
-  const errors = reports.filter((report) => !report.refusedEarlier);
+  const lines = [...refusedEarlierLines(reports), ...goneFromSourceLines(reports)];
+  const errors = reports.filter((report) => !report.refusedEarlier && !report.goneFromSource);
   if (errors.length === 0) return lines;
   lines.push('', `errors (${errors.length} object(s)):`);
   for (const e of errors) {
@@ -109,15 +143,39 @@ export function cloneErrorLines(reports: readonly ForgeExecutionError[]): string
  * name is nothing the clone was to write. The rows an earlier part of the run
  * lost are counted: they may be all that makes this part end partial. The
  * parents brought along for a record are counted under the objects they are of.
+ * Those gone from the source are said, and refused by nobody: counted in none.
  */
 export function leftOutOfTheClone(errors: readonly ForgeExecutionError[]): LeftOutOfTheRun[] {
   return errors
     .filter(
       (e) =>
         e.referenceData !== true &&
-        (e.failedCount > 0 || e.skipped === true || e.refusedEarlier !== undefined),
+        (e.failedCount > 0 ||
+          e.skipped === true ||
+          e.refusedEarlier !== undefined ||
+          e.goneFromSource !== undefined),
     )
     .flatMap((e): LeftOutOfTheRun[] => {
+      if (e.goneFromSource) {
+        const { rows, startedFrom = [] } = e.goneFromSource;
+        return [
+          {
+            objectApiName: e.objectApiName,
+            count: 0,
+            lines: [
+              ...(startedFrom.length > 0
+                ? [
+                    `  ${e.objectApiName}: ${idsNamed(startedFrom)}, which the clone starts from, ` +
+                      'is gone from the source org',
+                  ]
+                : []),
+              ...(rows > 0
+                ? [`  ${e.objectApiName}: ${rows} gone from the source org before they were copied`]
+                : []),
+            ],
+          },
+        ];
+      }
       if (e.refusedEarlier) {
         const { rows, codes } = e.refusedEarlier;
         const why = 'why is in the summary that part ended on';

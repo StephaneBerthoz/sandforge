@@ -1710,6 +1710,15 @@ export interface ForgeExecutionError {
    */
   refusedEarlier?: { rows: number; codes: string[] };
   /**
+   * Set on the report of an object a run that takes another up, or retries it,
+   * finds records of gone from the source org: of `startedFrom`, those the
+   * clone starts from, whether their copies went in or not; and of `rows`,
+   * those the run before was still to write, the first of them in `ids`. All
+   * by source id. `failedCount` is 0, as none was tried; the run ends
+   * `partial` all the same. Absent from every other report.
+   */
+  goneFromSource?: { rows: number; ids: string[]; startedFrom?: string[] };
+  /**
    * The lookups the run left empty, in this part or an earlier one, and
    * someone set to another record since: left as they are, and owed no more.
    * Absent when there are none.
@@ -1740,6 +1749,15 @@ export interface ForgeExecutionError {
    * requests all used. Absent when nothing told it.
    */
   code?: string;
+}
+
+/** The rows of an object a run was to write and did not. */
+export interface ForgeRowsLeft {
+  objectApiName: string;
+  /** By their ids in the source. */
+  sourceIds: string[];
+  /** How many more the entry of a run in the history counts, past the ids it holds. */
+  more?: number;
 }
 
 /** The lookups of one field a run could not set, and the records they are of. */
@@ -4892,6 +4910,14 @@ export interface ForgeExecutionResult {
    * removal of its records. Absent when every call was answered.
    */
   mayHaveBeenWritten?: Array<{ objectApiName: string; sourceIds: string[] }>;
+  /**
+   * Per object, the rows the run was to write and did not, by source id: a
+   * retry reads its records anew, and says by them which the source no longer
+   * holds. Absent when each was written, when the ids of the run are in its
+   * journal (`remapInJournal`), which holds these too, and from runs recorded
+   * before they were kept.
+   */
+  rowsLeft?: ForgeRowsLeft[];
   /**
    * The lookups a lookup filter of the target refused, which the run left
    * empty, per object and field, by record: a verification counts them as

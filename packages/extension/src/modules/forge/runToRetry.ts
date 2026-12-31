@@ -27,7 +27,7 @@ import type {
   InFlightObjectRows,
   InFlightReconciliation,
 } from './ForgeInFlight.js';
-import type { ForgeRunJournal } from './ForgeRunJournal.js';
+import type { ForgeRunJournal, ForgeRunJournalRead } from './ForgeRunJournal.js';
 import type { StoredRoots } from './ForgeRunStore.js';
 import { leftByTheLine, type RunRetried } from './runRetried.js';
 import { rootsSha256, sortedRootIds } from './stages/QueryRoots.js';
@@ -271,7 +271,10 @@ export async function runToRetry(
   const { underway: jobsUnderway, keyMissing } = looked.reconciled ?? {};
   return {
     written,
-    left: await leftByTheLine(line, withIdsOf),
+    left: {
+      ...(await leftByTheLine(line, withIdsOf)),
+      ...(await everyRowLeft(read.entry, sources.journal)),
+    },
     ...(entry.journalId !== undefined ? { journalId: entry.journalId } : {}),
     ...(roots ? { roots } : {}),
     ...(rows.length > 0
@@ -284,6 +287,30 @@ export async function runToRetry(
         }
       : {}),
   };
+}
+
+/** What the journal of the run retried says, while it is kept and reads. */
+async function journalOfTheRunRetried(
+  entry: ForgeExecutionResult,
+  journal: RetrySources['journal'],
+): Promise<ForgeRunJournalRead | undefined> {
+  if (entry.journalId === undefined || !journal) return undefined;
+  return journal.read(entry.journalId).catch((err: unknown) => {
+    logger.warn(
+      `Forge retry: the journal of the run retried could not be read (${extractErrorMessage(err)})`,
+    );
+    return undefined;
+  });
+}
+
+/** The rows the run retried left, whole, from its journal: its entry names the first of many. */
+async function everyRowLeft(
+  entry: ForgeExecutionResult,
+  journal: RetrySources['journal'],
+): Promise<Pick<RunRetried, 'rowsLeft'>> {
+  if (!entry.rowsLeft?.some(({ more }) => more !== undefined)) return {};
+  const kept = await journalOfTheRunRetried(entry, journal);
+  return kept?.rowsLeft ? { rowsLeft: kept.rowsLeft } : {};
 }
 
 /**
@@ -301,21 +328,13 @@ async function rootsOfTheRunRetried(
 ): Promise<StoredRoots | undefined> {
   const ran = entry.roots;
   if (!ran) return undefined;
-  if (entry.journalId !== undefined && journal) {
-    const kept = await journal.read(entry.journalId).catch((err: unknown) => {
-      logger.warn(
-        `Forge retry: the journal of the run retried could not be read (${extractErrorMessage(err)})`,
-      );
-      return undefined;
-    });
-    const named = kept?.roots;
-    if (
-      named &&
-      named.objectApiName.toLowerCase() === ran.objectApiName.toLowerCase() &&
-      rootsSha256(named.ids) === named.sha256
-    ) {
-      return named;
-    }
+  const named = (await journalOfTheRunRetried(entry, journal))?.roots;
+  if (
+    named &&
+    named.objectApiName.toLowerCase() === ran.objectApiName.toLowerCase() &&
+    rootsSha256(named.ids) === named.sha256
+  ) {
+    return named;
   }
   if (!ran.ids || ran.idsLeftOut !== undefined || ran.ids.length !== ran.asked) return undefined;
   const ids = sortedRootIds(ran.ids.map((root) => root.source));

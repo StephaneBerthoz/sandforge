@@ -105,6 +105,22 @@ describe('what a clone from records did of its roots', () => {
     });
   });
 
+  it('counts gone, not refused, a root an earlier part read and the source no longer holds', () => {
+    const remapper = new IdRemapper();
+    remapper.add(source(1), copy(1), 'Account');
+    remapper.add(source(2), copy(2), 'Account');
+    const ids = [1, 2, 3].map((n) => source(n));
+
+    // The second was written before it went: it is in the target.
+    const result = rootsResultOf(
+      ranWith(remapper, ids),
+      chosen(ids, { goneSince: new Set([source(2), source(3)]) }),
+      [],
+    );
+
+    expect(result).toMatchObject({ written: 2, gone: [source(3)], failed: [] });
+  });
+
   it('says a root nothing refused is not written, and names no copy on a dry run', () => {
     const remapper = new IdRemapper();
     remapper.add(source(1), copy(1), 'Account');

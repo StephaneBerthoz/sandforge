@@ -636,6 +636,7 @@ import {
   cloneErrorLines,
   neverSentWords,
   sayPartialClone,
+  someGoneFromSource,
 } from './clone/errorLines.js';
 import { orphanParentsCopiedLines } from './clone/orphanParentsCopiedLines.js';
 import { parentsLeftAloneLines } from './clone/parentsLeftAloneLines.js';
@@ -8586,7 +8587,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // Of the run, as Sync's and Seed's: 1 when it produced only failures, 0 when
   // it did part of its work, unless --fail-on-partial, which makes it 3. A
   // clone of the whole org the target refused part of ends 3 unasked: a copy
-  // of an org that left records out is no copy of it.
+  // of an org that left records out is no copy of it. So does a clone taken up
+  // whose source no longer holds what it starts from, or was still to copy.
   const ran = codeOfAStoppedClone(
     {
       signal: interrupted,
@@ -8595,7 +8597,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       summaryPath: args.summary,
       journal: keptJournal(),
     },
-    runExitCode(status, args.failOnPartial || wholeOrg),
+    runExitCode(status, args.failOnPartial || wholeOrg || someGoneFromSource(summary.errors)),
     say,
   );
   if (!args.dryRun && interrupted === undefined) sayPartialClone(summary.errors, status, ran);

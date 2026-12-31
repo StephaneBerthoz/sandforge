@@ -401,7 +401,8 @@ const FILES: ReadonlySet<string> = new Set(['ContentDocument', 'Attachment']);
  * each: the records never sent, a call or a read having thrown; the files
  * whose answer was lost, each sent, and perhaps in the target; the lookups its
  * second pass could not set, by the records that lack them; the orders and
- * contracts still drafts, and those that may be, the target not having said.
+ * contracts still drafts, and those that may be, the target not having said;
+ * the records its source no longer holds, which may be restored there.
  * Nothing of a run that left none of them.
  */
 export function leftToTakeUp(
@@ -413,7 +414,15 @@ export function leftToTakeUp(
   const files = cutShort.filter((object) => FILES.has(object));
   const records = cutShort.filter((object) => !FILES.has(object));
   const { still, perhaps } = draftsIn(errors);
+  const gone = errors.filter(({ goneFromSource }) => goneFromSource !== undefined);
   return [
+    ...(gone.length > 0
+      ? [
+          `${gone.map(({ objectApiName }) => objectApiName).join(', ')}: records this clone starts ` +
+            `from, or was still to write, are gone from the source org. ${again} copies them once ` +
+            'they are restored there, from its recycle bin.',
+        ]
+      : []),
     ...(records.length > 0
       ? [
           `${records.join(', ')}: a call failed, and the records after it were not sent to ` +

@@ -1,10 +1,12 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
+import type { ForgeExecutionError } from '@sandforge/shared';
 import {
   cloneErrorJson,
   cloneErrorLines,
   leftOutOfTheClone,
   neverSentWords,
   sayPartialClone,
+  someGoneFromSource,
 } from './errorLines.js';
 
 const parent = (objectApiName: string, count: number) => ({ objectApiName, count });
@@ -35,6 +37,58 @@ describe('cloneErrorLines', () => {
       `      └ ${refusal}`,
     ]);
     expect(lines.at(-1)).toContain('    what to do: the account it names is a person account');
+  });
+
+  describe('of records gone from the source', () => {
+    const gone = (
+      objectApiName: string,
+      goneFromSource: NonNullable<ForgeExecutionError['goneFromSource']>,
+    ): ForgeExecutionError => ({
+      stage: 'scope',
+      objectApiName,
+      failedCount: 0,
+      attemptedCount: 0,
+      samples: [{ recordSummary: '(gone)', messages: ['said below'] }],
+      goneFromSource,
+    });
+    const reports = [
+      gone('Account', { rows: 0, ids: [], startedFrom: ['001A'] }),
+      gone('Contact', { rows: 212, ids: ['003A', '003B'], startedFrom: ['003C'] }),
+    ];
+
+    it('says apart those it starts from and those it was still to write, and no error', () => {
+      expect(cloneErrorLines(reports)).toEqual([
+        '',
+        'gone from the source org since the run it takes up, not copied (2 object(s)):',
+        '  Account  the clone starts from 001A',
+        '  Contact  the clone starts from 003C',
+        '  Contact  212 record(s): 003A, 003B (+210)',
+        '  Nor is what was deleted with a record the clone starts from.',
+      ]);
+      expect(someGoneFromSource(reports)).toBe(true);
+      expect(someGoneFromSource([{ ...reports[0], goneFromSource: undefined }])).toBe(false);
+      expect(cloneErrorJson(reports[0])).toMatchObject({
+        goneFromSource: { rows: 0, ids: [], startedFrom: ['001A'] },
+      });
+    });
+
+    it('says them last of a partial run, refused by nobody', () => {
+      expect(leftOutOfTheClone(reports)).toEqual([
+        {
+          objectApiName: 'Account',
+          count: 0,
+          lines: ['  Account: 001A, which the clone starts from, is gone from the source org'],
+        },
+        {
+          objectApiName: 'Contact',
+          count: 0,
+          lines: [
+            '  Contact: 003C, which the clone starts from, is gone from the source org',
+            '  Contact: 212 gone from the source org before they were copied',
+          ],
+        },
+      ]);
+    });
   });
 
   it('says apart the rows an earlier part of the run lost, which this one counts in no error', () => {

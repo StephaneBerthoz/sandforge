@@ -1044,6 +1044,21 @@ const FILE_SENTENCES: readonly Wording[] = [
   ),
 ];
 
+/** Of the rows a run was still to write, and that the run going on from it did not read. */
+const DUE_SENTENCES: readonly Wording[] = [
+  wording(
+    'runNotes.forge.due.noLongerRead',
+    '{{count}} {{object}} [record|records] this run was still to write [is|are] in the source ' +
+      'org, and no longer among those it reads: [it is|they are] not copied ({{text}}).',
+  ),
+  wording(
+    'runNotes.forge.due.notNamed',
+    'The run before this one left {{count}} more {{object}} [record|records] to write than the ' +
+      'history names. Those the source org still holds are read again; any deleted there since ' +
+      'is not told.',
+  ),
+];
+
 /** Of the calls a limit of the target's automation refused, and what sending them smaller cost. */
 const LIMIT_SENTENCES: readonly Wording[] = [
   wording(
@@ -1092,6 +1107,7 @@ export const FORGE_SENTENCES: readonly Wording[] = [
   ...CALL_SENTENCES,
   ...LIMIT_SENTENCES,
   ...FILE_SENTENCES,
+  ...DUE_SENTENCES,
 ];
 
 /** What a clone says before the words of an org: asked last, as each takes in whatever follows it. */

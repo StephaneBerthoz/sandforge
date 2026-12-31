@@ -28,6 +28,7 @@ import {
 import { createdTogether, unattributedTogether } from './idsTogether.js';
 import { writtenByThePlatformOf } from './runResult.js';
 import { directRelationsKept } from './stages/DirectRelations.js';
+import { rowsLeftKept } from './stages/RowsDue.js';
 
 /** What a search of the target for a run's lost calls put in its journal as the run's. */
 type RowsFound = Pick<InFlightReconciliation, 'found' | 'newlyUnattributed'>;
@@ -116,6 +117,7 @@ export function interruptedRunOf(
           idRemapExisting: read.remap.linked,
           idRemapCreated: read.remap.createdByObject,
           ...(read.unattributed ? { unattributed: read.unattributed } : {}),
+          ...rowsLeftKept(read.rowsLeft, HISTORY_IDS_BOUND),
           ...(withTheirRecord.length > 0 ? { idRemapWithTheirRecord: withTheirRecord } : {}),
         };
   // The relations of contacts the target held whose empty fields the part

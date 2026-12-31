@@ -517,12 +517,13 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
     expect(result.copiedAsReadBefore).toEqual(copied);
   });
 
-  it('takes a run up though a table of its source was emptied since, and says nothing was set up otherwise', async () => {
+  it('takes a run up though a table of its source was emptied since, says nothing was set up otherwise, and names the rows gone', async () => {
     contacts = 'aborted';
     await ask('forge:execute', { graph: await nothingSelected(), config: CONFIG });
     const [run] = await history();
     contacts = 'taken';
     sent = [];
+    const ids = (source.rows.get('Contact') ?? []).map((row) => String(row['Id']));
     source.rows.set('Contact', []);
 
     const { result } = await answered<{ result: ForgeExecutionResult }>(
@@ -532,7 +533,14 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
     );
 
     expect(sent).toEqual([]);
-    expect(result.status).toBe('success');
+    expect(result.status).toBe('partial');
+    expect(
+      result.errors?.flatMap(({ objectApiName, goneFromSource }) =>
+        goneFromSource ? [{ objectApiName, ...goneFromSource }] : [],
+      ),
+    ).toEqual([{ objectApiName: 'Contact', rows: ids.length, ids }]);
+    // Kept with it, for a retry to look for them again.
+    expect(result.rowsLeft).toEqual([{ objectApiName: 'Contact', sourceIds: ids }]);
   });
 
   describe('whose contacts each name a region, met only as they are read', () => {

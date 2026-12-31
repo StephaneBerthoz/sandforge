@@ -106,6 +106,20 @@ describe('how a clone whose rows were not all sent goes on', () => {
     ]);
   });
 
+  it('names the objects of the records gone from the source, and how the same line copies them', () => {
+    const gone = (objectApiName: string) => ({
+      ...orders,
+      objectApiName,
+      goneFromSource: { rows: 1, ids: ['001A'] },
+    });
+    expect(
+      leftToTakeUp({ errors: [gone('Account'), orders, gone('Contact')] }, 'TGT', journal),
+    ).toEqual([
+      'Account, Contact: records this clone starts from, or was still to write, are gone from the ' +
+        `source org. ${again} copies them once they are restored there, from its recycle bin.`,
+    ]);
+  });
+
   it('names the records a lookup is not set on, and the line that sets it', () => {
     const errors = [
       {
