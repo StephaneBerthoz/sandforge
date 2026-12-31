@@ -8,7 +8,11 @@ describe('the table of numbers in texts', () => {
     const all = [...goes.map(({ says }) => says), ...Object.values(TEXTS_LEFT).flat()];
 
     expect(new Set(all).size).toBe(all.length);
-    expect(goes.filter(({ says, becomes }) => says === becomes)).toEqual([]);
+    expect(
+      goes.filter(
+        ({ says, becomes, inALongText = becomes }) => says === becomes && says === inALongText,
+      ),
+    ).toEqual([]);
   });
 
   it('writes the made-up phone and address of any run in one way', () => {

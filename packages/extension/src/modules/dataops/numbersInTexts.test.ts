@@ -14,8 +14,8 @@ describe.each(Object.entries(TEXTS_THAT_GO))('%s', (_what, texts) => {
 
     expect(asTheTableWrites(long)).toBe(inALongText);
     expect(asTheTableWrites(redactShortText(says, everything))).toBe(becomes);
-    // What replaces is what verifies.
-    if (/\[|\{phone\}/.test(inALongText)) expect(provenNumbersLeftIn(says)).not.toEqual([]);
+    // What replaces is what verifies, but for a phone by its shape in a long text alone.
+    if (/\[|\{phone\}/.test(becomes)) expect(provenNumbersLeftIn(says)).not.toEqual([]);
     expect(provenNumbersLeftIn(long)).toEqual([]);
   });
 });

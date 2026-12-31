@@ -13,6 +13,16 @@ describe('figuresIn', () => {
     expect(read('2026-01-15 2026-02-15')).toEqual(['2026-01-15', '2026-02-15']);
   });
 
+  it('tells an amount and a reference apart from the digits beside them', () => {
+    expect(read('Total 250000.00 0612345678')).toEqual(['250000.00']);
+    expect(read('10 12.50 125.00')).toEqual(['12.50', '125.00']);
+    expect(read('06 12 34.56 250000.00')).toEqual(['250000.00']);
+    expect(read('0612345678 48.85 2.35')).toEqual(['48.85', '2.35']);
+    expect(read('2026-000123-01 0612345678')).toEqual(['2026-000123-01']);
+    expect(figuresIn('1234567890')).toEqual([]);
+    expect(figuresIn('1234567890', () => 'EUR ')).toEqual([[0, 10]]);
+  });
+
   it('finds none in a phone, nor after a country code', () => {
     for (const text of ['06 12 34 56 78', '+31 12 2026 1234', '(212) 555-0123', '1234567']) {
       expect(read(text), text).toEqual([]);
@@ -20,7 +30,22 @@ describe('figuresIn', () => {
   });
 
   it('takes a time in proportion to the text', () => {
-    for (const text of ['1', '12 ', '123 ', '2026 ', '2026-12-31 ', '1.', '12.', '1-', '31 12 ']) {
+    for (const text of [
+      '1',
+      '12 ',
+      '123 ',
+      '2026 ',
+      '2026-12-31 ',
+      '1.',
+      '12.',
+      '1-',
+      '31 12 ',
+      '0,1',
+      '123 456 ',
+      '1.5 ',
+      '12 500 000,',
+      '$1 ',
+    ]) {
       const start = performance.now();
       figuresIn(text.repeat(131_072 / text.length));
       expect(performance.now() - start, text).toBeLessThan(2_000);

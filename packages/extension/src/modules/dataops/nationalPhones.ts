@@ -122,7 +122,8 @@ const LIST_STEP = 5;
 
 /** The words of a tax or of a register, just before a company's number: "TVA", "KBO nr". */
 const REGISTER_BEFORE = new RegExp(
-  String.raw`(?<!\p{L})(?:vat|tva|btw|mwst|ust|partita iva|tax|bce|kbo|kvk|abn|acn|rsin)(?!\p{L})` +
+  String.raw`(?<!\p{L})(?:vat|tva|btw|mwst|ust|partita iva|p\. ?iva|iva|tax|bce|kbo|kvk|abn|acn|rsin|siren|siret|cif|nif|nipc|` +
+    String.raw`cnpj|cuit|rut|ruc|nit|ein|nip|regon|krs|org\.? ?nr|orgnr|cvr|uen|crn|company (?:id|registration))(?!\p{L})` +
     String.raw`[\s.:#-]*(?:${NUMBER_WORD}(?!\p{L}))?[\s.:#-]*(?:be)?[\s.:#-]*$`,
   'iu',
 );
@@ -134,6 +135,38 @@ const BELGIAN_COMPANY_BEFORE = new RegExp(
     String.raw`(?!\p{L})[\s.:#-]*$`,
   'iu',
 );
+
+/** The letters a code starts with, run into its digits: "INV-4500-123456", "#4500-123456". */
+const LETTERS_OF_A_CODE = /(?:(?<![\p{L}\p{N}])\p{Lu}{3,8}[-_/]|#)$/u;
+
+/**
+ * Whether a long text says that a number in groups is no phone: a code's,
+ * after its word or its letters, "Order 4500-123456", or a company's. One that starts with a
+ * zero or a bracket, or that is in the groups of a national layout, is read as
+ * a phone all the same, and so is one that ends with such a phone, "Order 45
+ * 0612345678".
+ *
+ * @param before - What stands just before it, its last {@link CODE_REACH} characters at least.
+ */
+export function isSaidNoPhone(written: string, before: string): boolean {
+  if (/^[+(]/.test(written)) return false;
+  if (isCompanyNumber(written, before)) return true;
+  if (!namesACode(before) && !LETTERS_OF_A_CODE.test(before)) return false;
+  for (let at = 0; at >= 0; at = nextGroup(written, at)) {
+    const rest = written.slice(at);
+    const digits = rest.replace(/\D/g, '').length;
+    if (digits < 8) return true;
+    if (rest.startsWith('0') || nationalPhonesIn(rest).length > 0) return false;
+    if (at > 0 && /^\d{9,}/.test(rest)) return false;
+  }
+  return true;
+}
+
+/** Where the group past the next space of a number starts; -1 past the last. */
+function nextGroup(written: string, at: number): number {
+  const space = written.indexOf(' ', at);
+  return space === -1 ? -1 : space + 1;
+}
 
 /**
  * Whether a number in the groups of a phone is a company's: after a word that

@@ -70,7 +70,7 @@ import {
   readsAsACard,
 } from './cardNumbersInText.js';
 import { mayBeACivility } from './civilities.js';
-import { namesACode } from './codeWords.js';
+import { CODE_REACH, namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { disguisedAddressesIn, mayHoldADisguised } from './disguisedAddresses.js';
 import { addressCutAtTheEnd, emailsIn } from './emailsInText.js';
@@ -84,7 +84,7 @@ import { machineAddressesIn, madeUpMachineAddress } from './machineAddresses.js'
 import { partsOfAMessage, type PartOfAMessage } from './mimeBodies.js';
 import { namedNumbersIn } from './namedNumbers.js';
 import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
-import { phonesSaidIn } from './nationalPhones.js';
+import { isSaidNoPhone, phonesSaidIn } from './nationalPhones.js';
 import {
   loginsIn,
   mayHoldALogin,
@@ -1063,6 +1063,7 @@ function* matchesOf(pattern: RegExp, text: string): Generator<{ index: number; f
  * @param before - The text just before it, where the words that name an account or a code are.
  * @param after - The text just after it, where an amount's currency is.
  * @param asWritten - The number as the text writes it, a space written as an entity read as one.
+ * @param ahead - The text just before it, with the label or the cell that stands before that text.
  */
 function numberReplacement(
   number: string,
@@ -1071,6 +1072,7 @@ function numberReplacement(
   known: Known,
   digest: (input: string) => string,
   asWritten: string,
+  ahead: () => string,
 ): string | undefined {
   if (DATE_SHAPES.some((shape) => shape.test(number))) return undefined;
   if (US_SSN.test(number)) return REDACTION_TOKENS.ssn;
@@ -1095,6 +1097,7 @@ function numberReplacement(
   // "Commande 7004512345": a code's, but for the ten or eleven digits after
   // one zero that a phone is dialled by at home, "pour toute commande 0612345678".
   if (!written && namesACode(before) && !/^0[1-9]\d{8,9}$/.test(digits)) return undefined;
+  if (known.encoded && written && isSaidNoPhone(number, ahead())) return undefined;
   return madeUpPhone(digits, digest);
 }
 
@@ -1804,7 +1807,7 @@ function changesIn(
       )
     : [];
   /** What is no one's number, but where the record's phone or one the text says is written so. */
-  const figures = (known.encoded ? figuresIn(text) : []).filter(
+  const figures = (known.encoded ? figuresIn(text, known.before) : []).filter(
     ([start, end]) =>
       ![...held, ...said, ...named, ...machines].some(
         (each) => each.start < end && each.end > start,
@@ -1837,6 +1840,10 @@ function changesIn(
             known,
             digest,
             decoded.slice(start, end),
+            () =>
+              start < CODE_REACH
+                ? known.before() + text.slice(0, start)
+                : text.slice(start - CODE_REACH, start),
           );
     if (replacement !== undefined) add(start, end - start, 4, replacement);
     else if (card !== undefined) {

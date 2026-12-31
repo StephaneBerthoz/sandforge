@@ -12,8 +12,9 @@
  * Pure: a text in, where its figures stand.
  */
 
+import { amountAt, fractionsIn } from './amountsInText.js';
 import { NUMBER_IN_TEXT } from './cardNumbersInText.js';
-import { dateAt } from './datesInText.js';
+import { dateAt, endOfFirst } from './datesInText.js';
 
 /** Where a figure starts and ends in the text. */
 export type Figure = readonly [start: number, end: number];
@@ -22,27 +23,56 @@ export type Figure = readonly [start: number, end: number];
 const LEAST_DIGITS = 8;
 const HOLDS_AS_MANY = new RegExp(String.raw`\d(?:\D*\d){${LEAST_DIGITS - 1}}`);
 
+/** A reference that starts with its year: "2026-000123", "INV-2026-000123-01". */
+const REFERENCE = /20[0-4]\d-\d{5,7}(?:-\d{1,3})?(?![.-]?\d)/uy;
+
 /** What parts two figures of one run. */
 const SIGN = /[ .-]/;
 
+/** A group a phone starts with, and the digits from which it is whole. */
+const STARTS_A_PHONE = /^(?:0\d|\()/;
+const WHOLE_PHONE = 10;
+
+/** How far before a number what says it is one is read. */
+const BEFORE_REACH = 40;
+
 /** The figures of one run of digits and signs, first to last. */
-function figuresOfARun(text: string, start: number, end: number): Figure[] {
+function figuresOfARun(
+  text: string,
+  start: number,
+  end: number,
+  before: (at: number) => string,
+): Figure[] {
   const figures: Figure[] = [];
   let at = start;
   let isFirst = true;
   let isAfterADay = false;
+  let previous = '';
+  /** The digits of a phone that may have begun, not whole yet. */
+  let ofAPhone = 0;
   while (at < end) {
     const day = dateAt(text, at, { isFirst, isAfterADay });
-    if (day !== undefined) {
-      figures.push([at, day]);
-      at = SIGN.test(text.charAt(day)) ? day + 1 : day;
-      isAfterADay = true;
+    const last =
+      day ??
+      (isFirst ? endOfFirst([REFERENCE], text, at) : undefined) ??
+      amountAt(text, at, before(at), { isInAPhone: ofAPhone > 0, previous });
+    if (last !== undefined) {
+      figures.push([at, last]);
+      at = SIGN.test(text.charAt(last)) ? last + 1 : last;
+      isAfterADay = day !== undefined;
       isFirst = true;
+      previous = '';
+      ofAPhone = 0;
       if (!/\d/.test(text.charAt(at))) break;
       continue;
     }
     const space = text.indexOf(' ', at);
     if (space === -1 || space >= end) break;
+    previous = text.slice(at, space);
+    if (ofAPhone > 0 || STARTS_A_PHONE.test(previous)) {
+      ofAPhone += previous.replace(/\D/g, '').length;
+      if (ofAPhone >= WHOLE_PHONE) ofAPhone = 0;
+    }
     at = space + 1;
     isFirst = false;
     isAfterADay = false;
@@ -55,14 +85,21 @@ function figuresOfARun(text: string, start: number, end: number): Figure[] {
  * none over another.
  *
  * @param text - Its spaces and hyphens written as such (`withPlainSeparators`).
+ * @param before - What stands before it: the label, or the cell, that says
+ *   what a number it starts with is.
  */
-export function figuresIn(text: string): Figure[] {
+export function figuresIn(text: string, before: () => string = () => ''): Figure[] {
   if (!HOLDS_AS_MANY.test(text)) return [];
-  const figures: Figure[] = [];
+  let ahead: string | undefined;
+  const beforeIt = (at: number): string =>
+    at >= BEFORE_REACH
+      ? text.slice(at - BEFORE_REACH, at)
+      : ((ahead ??= before()) + text.slice(0, at)).slice(-BEFORE_REACH);
+  const figures: Figure[] = [...fractionsIn(text)];
   for (const { 0: number, index } of text.matchAll(NUMBER_IN_TEXT)) {
     // A number after its country code is a phone.
     if (number.startsWith('+') || !HOLDS_AS_MANY.test(number)) continue;
-    figures.push(...figuresOfARun(text, index, index + number.length));
+    figures.push(...figuresOfARun(text, index, index + number.length, beforeIt));
   }
-  return figures;
+  return figures.sort((a, b) => a[0] - b[0]);
 }

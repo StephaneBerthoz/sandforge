@@ -1411,6 +1411,18 @@ mask:
     an hour to another, `09.00-17.30`, and years, `2023 2024`. A day whose year
     has two figures is one where nothing but an hour, another day or a phone
     comes after it, `31.12.26 14:30`
+  - an amount, a quantity and a ratio: with a decimal point, `250000.00`, or in
+    thousands with their cents or round to a thousand, `12 500 000,50`,
+    `10 000 000`, a currency beside them or not; any other beside a currency, by
+    its sign, its code or its name, `1234567890 €`, `12 345 678 F CFA`,
+    `EUR 45000-55000`, before `%`, or before what it counts, `1073741824 bytes`,
+    `12 345 678 rows`. Digits past the first groups of a phone are more of it,
+    `212 555.0123`, and in groups of three with none of these they are a phone,
+    `612 345 678`
+  - a code in groups after its word or its letters, `Order 4500-123456`,
+    `Invoice 2026-000123`, `SAP-4500-123456`, but for one in the groups of a
+    phone of a country, `Order 212-555-0123`; and a company's number after its
+    word, `SIREN 732 829 320`, `TVA BE 0412.345.678`
 
   A Redact rule of a template you write reads none of these forms, but for a
   plain address in a link: mask the texts that hold them by the automatic

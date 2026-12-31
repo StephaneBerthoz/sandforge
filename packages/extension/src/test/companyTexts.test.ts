@@ -602,36 +602,44 @@ const NUMBERED = [
   ...text,
   id: companyRecordId('Case', at + 100),
 }));
+const PART = 100;
+const PARTS = Array.from({ length: Math.ceil(NUMBERED.length / PART) }, (_each, at) =>
+  NUMBERED.slice(at * PART, (at + 1) * PART),
+);
 
 describe.each(ENGINES)(
   'the numbers and the addresses of a text, read by $engine',
   ({ run, overALongText }) => {
-    it('are replaced where the text names them, and nothing next door is', async () => {
-      const org = new Org();
-      const isOfOneLine = (says: string): boolean => !says.includes('\n') && says.length <= 255;
-      org.rows.Case.push(
-        ...NUMBERED.map(({ id, says }) => ({
-          Id: id,
-          Subject: isOfOneLine(says) ? says : null,
-          Description: says,
-          AccountId: null,
-          ContactId: null,
-        })),
-      );
-      const written = await run(org, EVERY_OBJECT);
-      const said = (id: string, field: string): string =>
-        asTheTableWrites(String(written.get(id)?.[field] ?? ''));
+    // In parts: Autopilot asks for two hundred records at once, and the org here gives no more.
+    it.each(PARTS)(
+      'are replaced where the text names them, and nothing next door is (%#)',
+      async (...part) => {
+        const org = new Org();
+        const isOfOneLine = (says: string): boolean => !says.includes('\n') && says.length <= 255;
+        org.rows.Case.push(
+          ...part.map(({ id, says }) => ({
+            Id: id,
+            Subject: isOfOneLine(says) ? says : null,
+            Description: says,
+            AccountId: null,
+            ContactId: null,
+          })),
+        );
+        const written = await run(org, EVERY_OBJECT);
+        const said = (id: string, field: string): string =>
+          asTheTableWrites(String(written.get(id)?.[field] ?? ''));
 
-      expect(NUMBERED.map(({ id }) => said(id, 'Description'))).toEqual(
-        NUMBERED.map(({ inALongText }) => overALongText ?? inALongText),
-      );
-      const subjects = NUMBERED.filter(({ says }) => isOfOneLine(says));
-      // A frozen dataset and a masking in place read a subject as a long text.
-      const wrong = subjects.filter(
-        ({ id, becomes, inALongText }) => ![becomes, inALongText].includes(said(id, 'Subject')),
-      );
-      expect(wrong.map(({ id, says }) => [says, said(id, 'Subject')])).toEqual([]);
-    });
+        expect(part.map(({ id }) => said(id, 'Description'))).toEqual(
+          part.map(({ inALongText }) => overALongText ?? inALongText),
+        );
+        const subjects = part.filter(({ says }) => isOfOneLine(says));
+        // A frozen dataset and a masking in place read a subject as a long text.
+        const wrong = subjects.filter(
+          ({ id, becomes, inALongText }) => ![becomes, inALongText].includes(said(id, 'Subject')),
+        );
+        expect(wrong.map(({ id, says }) => [says, said(id, 'Subject')])).toEqual([]);
+      },
+    );
   },
 );
 
