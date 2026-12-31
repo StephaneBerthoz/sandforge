@@ -105,6 +105,7 @@ import {
   withElementsNamed,
   withItsEnd,
   withLineEnds,
+  withNamesApart,
   withTagsLeftOut,
   withinLength,
   wordsAsRead,
@@ -737,7 +738,8 @@ export function redactShortText(text: string, options: ShortTextOptions): string
   };
   const written = (): string => {
     const changes = withTagsLeftOut(decoded, changesOf(decoded), changesOf, overTags);
-    return changed(text, withItsEnd(text, reading?.back(changes) ?? changes, own, options));
+    const all = withNamesApart(decoded, changes, names);
+    return changed(text, withItsEnd(text, reading?.back(all) ?? all, own, options));
   };
   let redacted = written();
   if (numberOf && outgrows(redacted, options.length)) {

@@ -50,7 +50,12 @@ import {
 import { isFullName } from '../dataops/namesInLinks.js';
 import { loginsIn } from '../dataops/namesRunTogether.js';
 import { readingsOf, wordsJoined } from '../dataops/textAsRead.js';
-import { linesReadIn, type NameFound, type NamesAround } from '../dataops/textRedaction.js';
+import {
+  linesReadIn,
+  namesApartIn,
+  type NameFound,
+  type NamesAround,
+} from '../dataops/textRedaction.js';
 import { linksOf, wordsOfLinks } from '../dataops/webAddresses.js';
 
 type Row = Readonly<Record<string, unknown>>;
@@ -305,6 +310,7 @@ export class PeopleOfTheRun {
       take(own?.foundIn(words) ?? []);
     };
     takeInOrder(withoutThem(text, this.apart(text)));
+    if (this.everyForm) take(keysOf(namesApartIn(text, around), text));
     /** The two names of someone, side by side in words. */
     const takeBoth = (words: string): void =>
       take(keysOf(around.foundIn(words, []).filter(isFullName), words));

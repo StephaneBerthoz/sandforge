@@ -95,6 +95,7 @@ import { saysTheirWord } from './lastNameAlone.js';
 import { machineAddressesIn, madeUpMachineAddress } from './machineAddresses.js';
 import { partsOfAMessage, type PartOfAMessage } from './mimeBodies.js';
 import { namedNumbersIn } from './namedNumbers.js';
+import { mayNameApart, withTagsAsSigns } from './labelledNames.js';
 import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
 import { isSaidNoPhone, phonesSaidIn } from './nationalPhones.js';
 import {
@@ -281,6 +282,18 @@ export interface NamesAround {
     ahead?: string,
     behind?: string,
     everyForm?: boolean,
+  ) => NameFound[];
+  /**
+   * The first and the last name of someone each under its label or in its
+   * cell, in a page read whole (`labelledNames.ts`); {@link foundIn} has those
+   * of a text with no markup.
+   *
+   * @param apart - As {@link foundIn} takes it, and `named` likewise.
+   */
+  foundApart?: (
+    text: string,
+    apart: ReadonlyArray<readonly [number, number]>,
+    named?: NamedInText[],
   ) => NameFound[];
   /**
    * The full names a link holds, or words an underscore joins, given with a
@@ -2737,6 +2750,37 @@ function isAWordOfAName(word: string, { names, together }: Known): boolean {
   return isTheirOwn(word, together) || names?.loginOf?.(word) !== undefined;
 }
 
+/**
+ * The changes of a page with those of the two names of someone it writes
+ * apart, "<td>Robert</td><td>Kesselring</td>", none over another.
+ *
+ * @param named - As {@link NamesAround.foundIn} takes it.
+ */
+export function withNamesApart(
+  text: string,
+  changes: readonly Change[],
+  names: NamesAround | undefined,
+  named?: NamedInText[],
+): readonly Change[] {
+  if (!names?.foundApart || !text.includes('<') || !mayNameApart(text)) return changes;
+  const tags = tagsOf(text, true);
+  const { text: page, back } = readable(withTagsAsSigns(text, tags), true);
+  return besides(changes, back(names.foundApart(page, linksOf(page), named)));
+}
+
+/** The names {@link NamesAround.foundApart} finds in a page, for a verification that reads it by its lines. */
+export function namesApartIn(text: string, names: NamesAround): NameFound[] {
+  const found: NameFound[] = [];
+  withNamesApart(text, [], {
+    ...names,
+    foundApart: (...read) => {
+      found.push(...(names.foundApart?.(...read) ?? []));
+      return [];
+    },
+  });
+  return found;
+}
+
 /** What a rich text becomes, each part between two tags by itself, and what its tags say. */
 function changesInRich(
   { text, tags, behinds, forms, lines }: CutAtItsTags,
@@ -2868,7 +2912,8 @@ export function redactText(text: string, options: RedactionOptions): string {
     }));
   const changes = (): Change[] =>
     parts.flatMap(({ start, reading, read }) => {
-      const own = changesInRich(read, known, options.digest);
+      const rich = changesInRich(read, known, options.digest);
+      const own = known.encoded ? withNamesApart(read.text, rich, known.names, known.named) : rich;
       return shifted(reading?.back(own) ?? own, start);
     });
   let all = changes();
@@ -2921,6 +2966,10 @@ export function namesReadIn(text: string, names: NamesAround, encoded = false): 
         : {}),
       foundIn: (...read) => {
         found.push(...names.foundIn(...read));
+        return [];
+      },
+      foundApart: (...read) => {
+        found.push(...(names.foundApart?.(...read) ?? []));
         return [];
       },
       inALink: (words) => {

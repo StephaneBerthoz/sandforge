@@ -31,6 +31,8 @@
  *   Lindqvist", and so does the other half of a name a hyphen joins
  *   (`lastNameParts`). The first name of someone it does not hold beside it,
  *   "Tor Lindqvist", becomes the token (`firstNamesBeside`).
+ * - Their two names each under its own label or in its own cell, "First name:
+ *   Marie", then "Last name: Dupont", or "Marie;Dupont" (`labelledNames.ts`).
  * - Their two names run together, "ZelmirandeQuorvath", but for two words of a
  *   sentence and a name of three letters, and in a login their last name with
  *   an initial, "zquorvath" (`namesRunTogether.ts`).
@@ -77,6 +79,7 @@ import { isSomeoneBeside, namesThemAlone, saysWillThere } from './firstNameAlone
 import { firstNamesBeside } from './firstNameBeside.js';
 import { isAFirstName } from './firstNamesKnown.js';
 import { beginningsOf, isInJapanese, lastNamesInJapanese } from './japaneseNames.js';
+import { namedApartIn, type NameApart, type NameThere } from './labelledNames.js';
 import { initialBeside, initialsOf, namesJoinedTo, type PartBeside } from './lastNameParts.js';
 import {
   lastNameAgainAt,
@@ -1035,6 +1038,13 @@ export class RunNames {
         if (this.kept === 0 && !own) return [];
         return this.read(text, apart, lookedNow(), named, ahead, behind, everyForm);
       },
+      foundApart: (text, apart, named = []) => {
+        if (this.kept === 0 && !own) return [];
+        const around = lookedNow();
+        const found: NameFound[] = [];
+        this.takeApart(new WordsOfText(text), around, apart, this.soFar(around, named), found);
+        return found;
+      },
       lastBeginning: (words) => {
         if (this.kept === 0 && !own) return -1;
         const begin = this.lookedForIn(lookedNow()).map(({ begins }) => begins);
@@ -1130,6 +1140,13 @@ export class RunNames {
     return this.read(text, apart, this.lookedAround(about), named, ahead, behind);
   }
 
+  /** Whom a text has named so far, by the list its caller holds. */
+  private soFar({ named: each, called }: LookedAround, named: NamedInText[]): NamedSoFar {
+    const soFar = each.get(named) ?? new NamedSoFar(named, called);
+    each.set(named, soFar);
+    return soFar;
+  }
+
   /** {@link foundIn}, of a record whose texts are read for `around`. */
   private read(
     text: string,
@@ -1143,8 +1160,7 @@ export class RunNames {
     const found: NameFound[] = [];
     const read = new WordsOfText(text, ahead, apart, behind, everyForm);
     const { about, own, held, wrote, called, looked: lasts } = around;
-    const soFar = around.named.get(named) ?? new NamedSoFar(named, called);
-    around.named.set(named, soFar);
+    const soFar = this.soFar(around, named);
     const take = (at: number, match: Match | undefined, isFree: IsFree): number => {
       if (!match) return at;
       const start = read.starts[at];
@@ -1206,6 +1222,7 @@ export class RunNames {
         isFree,
       );
     }
+    if (everyForm) this.takeApart(read, around, apart, soFar, found);
     if (!soFar.isEmpty) this.takeAgain(read, soFar, found, take);
     this.takeInJapanese(read.plain, around, found);
     // "marie_dupont" is both of her names, whichever of them stands alone in it.
@@ -1364,6 +1381,7 @@ export class RunNames {
       });
       at = end - 1;
     }
+    if (everyForm) wide.push(...this.apartIn(read, around, true).flatMap(({ found }) => found));
     if (wide.length === 0) return wide;
     const sure: ReadonlyArray<readonly [number, number]> = [
       ...this.read(text, apart, around, [], '', '', everyForm).map(
@@ -1372,6 +1390,84 @@ export class RunNames {
       ...apart,
     ];
     return wide.filter(({ start, end }) => !sure.some(([from, to]) => from < end && start < to));
+  }
+
+  /**
+   * The first and the last name of someone that a text writes each by itself,
+   * under its label or in its cell (`labelledNames.ts`).
+   *
+   * @param doubtful - Whether those that may be someone else's are asked, and no other.
+   */
+  private apartIn(
+    read: WordsOfText,
+    around: LookedAround,
+    doubtful = false,
+  ): Array<{ first: NamedInText; last: LastName; found: NameFound[]; isLabelled?: true }> {
+    const looked = this.lookedForIn(around);
+    const pairs = namedApartIn(read, {
+      firstsAt: (at) => looked.flatMap(({ begins }) => namesAt(begins, read, at, 'first')),
+      lastsAt: (at) => looked.flatMap(({ begins }) => namesAt(begins, read, at, 'last')),
+      whose: (first, last) => {
+        for (const each of looked) {
+          const kept = person(each, `${first}|${last}`, around.about);
+          if (kept) return kept;
+        }
+        return undefined;
+      },
+      isAbout: ({ id }) => id === '' || around.about.has(idKey(id)),
+    });
+    return pairs.flatMap(({ who, first, last, isSure, isLabelled }) => {
+      if (isSure === doubtful) return [];
+      const { whole } = who;
+      const names = [
+        whole === undefined ? who.first : firstOfWhole(whole),
+        whole === undefined ? who.last : lastOfWhole(whole),
+      ] as const;
+      const each = ({ at, end }: NameApart, written: string | null): NameFound => ({
+        start: read.starts[at],
+        end: read.ends[end - 1],
+        replacement: written || REDACTED_VALUE_TOKEN,
+      });
+      return [
+        {
+          first: { words: first.name.split(' '), written: names[0] },
+          last: { last: last.name, written: names[1] },
+          found: [each(first, names[0]), each(last, names[1])],
+          ...(isLabelled ? { isLabelled } : {}),
+        },
+      ];
+    });
+  }
+
+  /** Those of {@link apartIn}, put among what was found already, and whom they name. */
+  private takeApart(
+    read: WordsOfText,
+    around: LookedAround,
+    apart: ReadonlyArray<readonly [number, number]>,
+    soFar: NamedSoFar,
+    found: NameFound[],
+  ): void {
+    const already = found.length;
+    for (const { first, last, found: both, isLabelled } of this.apartIn(read, around)) {
+      // In "Dupont; Marie Dupont", the first is of another name than the two after it.
+      const isOfAnother = ({ start, end }: NameFound): boolean =>
+        found.some(
+          (other) =>
+            other.start < end && start < other.end && !(other.start === start && other.end === end),
+        );
+      if (!isLabelled && both.some(isOfAnother)) continue;
+      const free = both.filter(
+        ({ start, end, replacement }) =>
+          replacement !== read.plain.slice(start, end) &&
+          !found.some((other) => other.start < end && start < other.end) &&
+          !apart.some(([from, to]) => from < end && start < to),
+      );
+      if (free.length === 0) continue;
+      found.push(...free);
+      if (first.words.join('').length >= ALONE_FEWEST) soFar.add(first);
+      soFar.add({ words: last.last.split(' '), written: last.written, last: true });
+    }
+    if (found.length > already) found.sort((a, b) => a.start - b.start);
   }
 
   /**
@@ -1679,6 +1775,24 @@ function eachLast(
     const last = read.name(at, length);
     if (last !== undefined) each(last, at + length);
   }
+}
+
+/** The names of one of the two kinds that may start at a word, the longest first. */
+function namesAt(
+  begins: Looked['begins'],
+  read: WordsOfText,
+  at: number,
+  which: 'first' | 'last',
+): NameThere[] {
+  const bits = begins.get(read.words[at]) ?? 0;
+  const shift = which === 'first' ? 0 : FIRST_WORDS;
+  const names: NameThere[] = [];
+  for (let length = which === 'first' ? FIRST_WORDS : LAST_WORDS; length > 0; length--) {
+    if ((bits & (1 << (shift + length - 1))) === 0) continue;
+    const name = read.name(at, length);
+    if (name !== undefined) names.push({ name, end: at + length });
+  }
+  return names;
 }
 
 /**
