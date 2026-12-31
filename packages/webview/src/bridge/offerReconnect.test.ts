@@ -1,7 +1,13 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { act } from '@testing-library/react';
 import '../i18n';
-import { offerReconnect, withdrawReconnect } from './offerReconnect';
+import {
+  endedSessionOrg,
+  noticeFailure,
+  offerReconnect,
+  withdrawReconnect,
+} from './offerReconnect';
+import { handlerErrorWords } from '../hooks/useMessageResponse';
 import { useNotificationStore } from '../stores/useNotificationStore';
 import { useAppStore } from '../stores/useAppStore';
 import { useOrgStore } from '../stores/useOrgStore';
@@ -66,6 +72,48 @@ describe('offerReconnect', () => {
     offerReconnect({ code: 'ORG_AUTH_EXPIRED', orgId: 'org-1' });
 
     expect(offered()).toEqual(['org-1']);
+  });
+});
+
+describe('noticeFailure', () => {
+  const ended = { code: 'ORG_AUTH_EXPIRED', orgId: 'org-1', sessionEnded: true };
+  /** What the hook that sent the request hands the page. */
+  const said = (payload: Record<string, unknown>) =>
+    handlerErrorWords('compare:execute', 'compare:error', payload).words;
+  const titles = () =>
+    useNotificationStore.getState().notifications.map(({ level, title }) => [level, title]);
+
+  it('leaves an ended session to the Reconnect offered of its org', () => {
+    offerReconnect(ended);
+
+    noticeFailure('Compare', said(ended));
+
+    expect(endedSessionOrg(said(ended))).toBe('org-1');
+    expect(titles()).toEqual([['warning', 'Session expired']]);
+  });
+
+  it('says it once that Reconnect was dismissed', () => {
+    offerReconnect(ended);
+    useNotificationStore.setState({ notifications: [] });
+
+    noticeFailure('Compare', said(ended));
+
+    expect(titles()).toEqual([['error', 'Compare']]);
+  });
+
+  it('notifies a failure that says more than the end of a session, and any other', () => {
+    offerReconnect({ ...ended, code: 'UNKNOWN' });
+
+    noticeFailure('Sync', '12 records were written before the session ended.');
+    noticeFailure('Compare', 'The comparison ran out of time.');
+
+    expect(titles()).toEqual([
+      ['error', 'Compare'],
+      ['error', 'Sync'],
+      ['warning', 'Session expired'],
+    ]);
+    expect(endedSessionOrg('The comparison ran out of time.')).toBeUndefined();
+    expect(endedSessionOrg(null)).toBeUndefined();
   });
 });
 

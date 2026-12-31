@@ -82,8 +82,8 @@ describe('OrgDropdown', () => {
       return text;
     };
     expect(picked('connected')).toBe('DevOrg');
-    expect(picked('expired')).toBe('DevOrgSession Expired');
-    expect(picked('error')).toBe('DevOrgConnection Error');
+    expect(picked('expired')).toBe('DevOrgSession expired');
+    expect(picked('error')).toBe('DevOrgConnection error');
     expect(picked('refreshing')).toBe('DevOrgRefreshing...');
   });
 
@@ -207,7 +207,7 @@ describe('OrgDropdown status without colour', () => {
       />,
     );
     expect(
-      screen.getByRole('button', { name: 'Source Org: ProdOrg, status: Session Expired' }),
+      screen.getByRole('button', { name: 'Source Org: ProdOrg, status: Session expired' }),
     ).toBeDefined();
   });
 
@@ -303,7 +303,7 @@ describe('OrgDropdown status without colour', () => {
       />,
     );
     fireEvent.click(screen.getByTestId('test-dd'));
-    expect(screen.getByTestId('test-dd-option-org-2').textContent).toContain('Session Expired');
+    expect(screen.getByTestId('test-dd-option-org-2').textContent).toContain('Session expired');
     expect(screen.getByTestId('test-dd-option-org-1').textContent).toContain('Connected');
   });
 

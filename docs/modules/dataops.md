@@ -2195,8 +2195,9 @@ sends no Bulk API batch.
 
 A masking that stopped, or that read every record and was refused some, is kept
 by its org, its template, its objects and its filter. Masking anything else -- another object, another filter, another
-template -- changes nothing of it, and the records it left keep their values
-until it is resumed.
+template -- changes nothing of it: it stays listed until it is resumed or
+given up. The records it left keep their values until then, unless another
+masking has gone over them since, which the number it left does not know.
 
 - **Where they are listed.** The Masking tab lists each masking of the org that
   stopped, with its objects, its filter, the template, how many records it left

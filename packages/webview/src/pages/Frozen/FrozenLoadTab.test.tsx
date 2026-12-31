@@ -2196,7 +2196,7 @@ describe('FrozenLoadTab', () => {
 
         const picker = screen.getByTestId('frozen-load-target');
         expect(picker.textContent).toContain('QA-SANDBOX');
-        expect(picker.getAttribute('aria-label')).toContain('Session Expired');
+        expect(picker.getAttribute('aria-label')).toContain('Session expired');
         fireEvent.click(picker);
         expect(
           screen.getByTestId('frozen-load-target-option-org-qa').getAttribute('aria-current'),

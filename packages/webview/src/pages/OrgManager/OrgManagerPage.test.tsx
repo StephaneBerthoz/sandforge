@@ -650,7 +650,7 @@ describe('OrgManagerPage', () => {
 
     const banner = screen.getByTestId('org-connect-error');
     expect(banner.textContent).toContain('sf CLI not found on PATH');
-    expect(banner.textContent).toContain('Connection Error');
+    expect(banner.textContent).toContain('Connection error');
   });
 
   it('says why the import or the sign-in failed in the language of the page, as its toast does', async () => {
@@ -1238,7 +1238,7 @@ describe('OrgManagerPage', () => {
     });
 
     it('opens Back into service on it, selected first, from its card', () => {
-      // A refreshed sandbox showed Session Expired and Try Reconnect, and
+      // A refreshed sandbox showed Session expired and Try Reconnect, and
       // nothing on Organizations led to what follows a refresh.
       useOrgStore.setState({
         orgs: [

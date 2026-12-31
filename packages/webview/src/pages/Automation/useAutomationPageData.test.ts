@@ -81,8 +81,10 @@ const addNotification = (input: NotificationInput): string => {
 const notificationStoreSlice = { addNotification };
 
 vi.mock('../../stores/useNotificationStore', () => ({
-  useNotificationStore: (selector: (s: Record<string, unknown>) => unknown) =>
-    selector(notificationStoreSlice),
+  useNotificationStore: Object.assign(
+    (selector: (s: Record<string, unknown>) => unknown) => selector(notificationStoreSlice),
+    { getState: () => ({ notifications: [], ...notificationStoreSlice }) },
+  ),
 }));
 
 /**

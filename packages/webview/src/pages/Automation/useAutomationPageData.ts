@@ -29,6 +29,8 @@ import type {
 } from '@sandforge/shared';
 import { guardTierOf, isTriggeredRun, orgDisplayName } from '@sandforge/shared';
 import { useNotificationStore } from '../../stores/useNotificationStore';
+import { noticeFailure } from '../../bridge/offerReconnect';
+import { useClearsOnReconnect } from '../../hooks/useReconnectOffers';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
@@ -1164,11 +1166,7 @@ export function useAutomationPageData(): AutomationPageData {
       revokeMutation.error;
     if (bridgeError) {
       setError(bridgeError);
-      addNotification({
-        level: 'error',
-        title: t('automation.title'),
-        message: bridgeError,
-      });
+      noticeFailure(t('automation.title'), bridgeError);
     }
   }, [
     pipelinesQuery.error,
@@ -1181,9 +1179,9 @@ export function useAutomationPageData(): AutomationPageData {
     installMutation.error,
     grantMutation.error,
     revokeMutation.error,
-    addNotification,
     t,
   ]);
+  useClearsOnReconnect(error, () => setError(null));
 
   // Announce the save only once the host has acknowledged it.
   //

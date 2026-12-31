@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { BaseMessage } from '@sandforge/shared';
-import { offerReconnect, withdrawReconnect } from '../bridge/offerReconnect';
+import { endedSessionOrg, offerReconnect, withdrawReconnect } from '../bridge/offerReconnect';
 import { isRequestFromHere } from '../bridge/sendBridgeMessage';
 import { useOrgStore } from '../stores/useOrgStore';
+import { useLatestRef } from './useLatestRef';
 
 /** What a Real-Time session that did not start, or could not be reopened, is said by: no error. */
 const SESSION_SAID: ReadonlySet<string> = new Set(['realtime:started', 'realtime:status:response']);
@@ -40,4 +41,29 @@ export function useReconnectOffers(): void {
       stopWatching();
     };
   }, []);
+}
+
+/**
+ * Takes down a page's banner that says a session ended once its org is
+ * connected again: it went on telling to reconnect an org that was.
+ *
+ * @param error - What the banner says, or null.
+ * @param clear - Takes it down, or reads again what the session refused.
+ */
+export function useClearsOnReconnect(error: string | null, clear: () => void): void {
+  // As the error was heard: the sentence is the same for another org after it.
+  const org = useMemo(() => endedSessionOrg(error), [error]);
+  const connected = useOrgStore((s) => s.orgs.find(({ id }) => id === org)?.status === 'connected');
+  // An error can come before the panel is told the org's new status: only an
+  // org that comes back is one reconnected.
+  const goneAs = useRef<string | null>(null);
+  const cleared = useLatestRef(clear);
+  useEffect(() => {
+    if (org === undefined) goneAs.current = null;
+    else if (!connected) goneAs.current = error;
+    else if (goneAs.current === error) {
+      goneAs.current = null;
+      cleared.current();
+    }
+  }, [org, connected, error, cleared]);
 }

@@ -257,13 +257,16 @@ describe('AutopilotPage', () => {
   it('stays on screen once the org it opened on is removed', () => {
     mockOrgState = {
       orgs: [
-        { id: 'org-1', alias: 'DevSandbox' },
-        { id: 'org-2', alias: 'QaSandbox' },
+        { id: 'org-1', alias: 'DevSandbox', tags: [] },
+        { id: 'org-2', alias: 'QaSandbox', tags: [] },
       ],
       selectedOrgId: 'org-1',
     };
     const { rerender } = render(<AutopilotPage />);
-    mockOrgState = { orgs: [{ id: 'org-2', alias: 'QaSandbox' }], selectedOrgId: null };
+    mockOrgState = {
+      orgs: [{ id: 'org-2', alias: 'QaSandbox', tags: [] }],
+      selectedOrgId: null,
+    };
     rerender(<AutopilotPage />);
     expect(screen.getByTestId('autopilot-page')).toBeDefined();
   });

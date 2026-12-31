@@ -8,7 +8,7 @@ import type {
   SeedTemplate,
   SeedObjectConfig,
 } from '@sandforge/shared';
-import { useNotificationStore } from '../../stores/useNotificationStore';
+import { noticeFailure } from '../../bridge/offerReconnect';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { actStarted } from '../../hooks/useOutcomeFocus';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
@@ -137,8 +137,6 @@ export function useSeedExecution(
   recordTypeChoices: Readonly<Record<string, readonly string[]>> = NO_CHOICES,
   locale = '',
 ): SeedExecutionState {
-  const addNotification = useNotificationStore((s) => s.addNotification);
-
   const [executionResult, setExecutionResult] = useState<SeedExecutionResult | undefined>();
   const [lastTemplate, setLastTemplate] = useState<SeedTemplate | null>(null);
   const [executionCompletedStep, setExecutionCompletedStep] = useState<number | null>(null);
@@ -175,13 +173,9 @@ export function useSeedExecution(
   useEffect(() => {
     const bridgeError = executeSeedMutation.error;
     if (bridgeError) {
-      addNotification({
-        level: 'error',
-        title: t('nav.seed'),
-        message: bridgeError,
-      });
+      noticeFailure(t('nav.seed'), bridgeError);
     }
-  }, [executeSeedMutation.error, addNotification, t]);
+  }, [executeSeedMutation.error, t]);
 
   const sent = useMemo(
     () =>

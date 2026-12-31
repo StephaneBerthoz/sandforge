@@ -5,8 +5,9 @@ import type { CompareResult, MetadataComponentType, EnrichedDiff } from '@sandfo
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import type { NavigationIntent } from '../../stores/useAppStore';
-import { useNotificationStore } from '../../stores/useNotificationStore';
+import { noticeFailure } from '../../bridge/offerReconnect';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { useClearsOnReconnect } from '../../hooks/useReconnectOffers';
 import { REQUEST_TIMED_OUT } from '../../hooks/useMessageResponse';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { PageTabs } from '../../components/ui/PageTabs';
@@ -70,7 +71,6 @@ export const ComparePage: React.FC = () => {
   ];
   const orgs = useOrgStore((s) => s.orgs);
   const navigate = useAppStore((s) => s.navigate);
-  const addNotification = useNotificationStore((s) => s.addNotification);
 
   // Where the navigation asked the page to open, read once: the two orgs and
   // a tab. The pickers opened empty whatever sent the user here.
@@ -126,13 +126,10 @@ export const ComparePage: React.FC = () => {
           ? t('compare.timedOut', { minutes: COMPARE_TIMEOUT_MS / 60_000 })
           : compareMutation.error;
       setError(message);
-      addNotification({
-        level: 'error',
-        title: t('compare.title'),
-        message,
-      });
+      noticeFailure(t('compare.title'), message);
     }
-  }, [compareMutation.error, compareMutation.errorCode, addNotification, t]);
+  }, [compareMutation.error, compareMutation.errorCode, t]);
+  useClearsOnReconnect(error, () => setError(null));
 
   /**
    * Two different orgs this machine holds: one disconnected while it was

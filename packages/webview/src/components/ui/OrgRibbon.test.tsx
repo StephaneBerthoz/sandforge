@@ -95,7 +95,7 @@ describe('OrgRibbon', () => {
 
   it('says a session that is no longer connected', () => {
     render(<OrgRibbon source={org({ status: 'expired' })} target={QA} />);
-    expect(screen.getByTestId('org-ribbon-source-status').textContent).toBe('Session Expired');
+    expect(screen.getByTestId('org-ribbon-source-status').textContent).toBe('Session expired');
     expect(screen.queryByTestId('org-ribbon-target-status')).toBeNull();
   });
 

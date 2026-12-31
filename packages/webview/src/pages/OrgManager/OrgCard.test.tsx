@@ -37,7 +37,7 @@ describe('OrgCard', () => {
   });
 
   it('says a scratch org past its date expired and is gone, and offers no reconnect', () => {
-    // It read "Session Expired" with Try Reconnect, whose import leaves such
+    // It read "Session expired" with Try Reconnect, whose import leaves such
     // an org out: nothing changed.
     const onReconnect = vi.fn();
     const expired: SalesforceOrg = {
@@ -55,7 +55,7 @@ describe('OrgCard', () => {
         'and no reconnect brings it back. Create a new one and import it, then disconnect this one.',
     );
     expect(screen.queryByTestId('org-reconnect-org-1')).toBeNull();
-    expect(screen.queryByText('Session Expired')).toBeNull();
+    expect(screen.queryByText('Session expired')).toBeNull();
   });
 
   it('still offers a reconnect for an expired session of any other org', () => {
@@ -114,7 +114,7 @@ describe('OrgCard', () => {
   });
 
   it('offers to bring a refreshed sandbox back into service, without selecting the card itself', () => {
-    // A refreshed sandbox read Session Expired and Try Reconnect, and nothing
+    // A refreshed sandbox read Session expired and Try Reconnect, and nothing
     // more, though SandForge had noticed the refresh.
     const onBringBack = vi.fn();
     const onSelect = vi.fn();

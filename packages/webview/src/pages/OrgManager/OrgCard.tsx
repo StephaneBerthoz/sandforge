@@ -172,7 +172,7 @@ export const OrgCard: React.FC<OrgCardProps> = ({
 
       {/* Row 4: Actions */}
       <div className="mt-2 flex flex-wrap gap-2 justify-end">
-        {/* A refreshed sandbox showed Session Expired and Try Reconnect, and
+        {/* A refreshed sandbox showed Session expired and Try Reconnect, and
             nothing of what follows a refresh. */}
         {onBringBack && (
           <button

@@ -199,7 +199,7 @@ describe('CheckpointPage', () => {
 
     const picker = screen.getByTestId('checkpoint-org');
     expect(picker.textContent).toContain(developerOrg().alias);
-    expect(picker.getAttribute('aria-label')).toContain('Session Expired');
+    expect(picker.getAttribute('aria-label')).toContain('Session expired');
   });
 
   it('deletes a checkpoint confirmed, lists the org again and keeps the keyboard in the list', async () => {

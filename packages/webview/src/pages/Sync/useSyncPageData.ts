@@ -38,7 +38,8 @@ import {
   SYNC_FILES_DEFAULT_RUN_MB,
   SYNC_FILES_MAX_RUN_MB,
 } from '@sandforge/shared';
-import { useNotificationStore } from '../../stores/useNotificationStore';
+import { noticeFailure } from '../../bridge/offerReconnect';
+import { useClearsOnReconnect } from '../../hooks/useReconnectOffers';
 import { useAppStore } from '../../stores/useAppStore';
 import { useLatestRef } from '../../hooks/useLatestRef';
 import { actStarted } from '../../hooks/useOutcomeFocus';
@@ -612,7 +613,6 @@ function transformRulesOf(
  */
 export function useSyncPageData(): SyncPageData {
   const { t } = useTranslation();
-  const addNotification = useNotificationStore((s) => s.addNotification);
 
   const defaultDraft: SyncDraftState = {
     currentStep: 0,
@@ -1086,11 +1086,7 @@ export function useSyncPageData(): SyncPageData {
       loadConfigMutation.error;
     if (bridgeError) {
       setError(bridgeError);
-      addNotification({
-        level: 'error',
-        title: t('nav.sync'),
-        message: bridgeError,
-      });
+      noticeFailure(t('nav.sync'), bridgeError);
     }
   }, [
     objectsQuery.error,
@@ -1099,9 +1095,12 @@ export function useSyncPageData(): SyncPageData {
     simulateMutation.error,
     saveConfigMutation.error,
     loadConfigMutation.error,
-    addNotification,
     t,
   ]);
+  useClearsOnReconnect(error, () => {
+    setError(null);
+    if (objectsQuery.error !== null) objectsQuery.refetch();
+  });
 
   // Navigate to the results step when a run or a simulation answers. The
   // answer is the trigger: a configuration changed and changed back finds its

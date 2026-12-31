@@ -47,13 +47,13 @@ describe('the maskings that stopped, on Home', () => {
     // Of every org, and counted in none: Home reads what this machine keeps.
     expect(asked).toHaveBeenCalledWith('dataops:maskings-waiting', {});
     expect(screen.getByTestId('home-waiting-run-1')).toHaveTextContent(
-      'Contact on dev1: 1,200 records keep their values',
+      'Contact on dev1: left 1,200 records unmasked',
     );
     expect(screen.getByTestId('home-waiting-run-2')).toHaveTextContent(
-      'Lead, Case on uat: records left with their values',
+      'Lead, Case on uat: left records unmasked',
     );
     expect(screen.getByTestId('home-waiting-run-3')).toHaveTextContent(
-      'Objects not kept on dev1: 1 record keeps its values',
+      'Objects not kept on dev1: left 1 record unmasked',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Open Masking on uat' }));

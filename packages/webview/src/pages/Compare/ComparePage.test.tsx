@@ -3,6 +3,9 @@ import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import '../../i18n';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
+import { useNotificationStore } from '../../stores/useNotificationStore';
+import { offerReconnect } from '../../bridge/offerReconnect';
+import { handlerErrorWords } from '../../hooks/useMessageResponse';
 import { OrgSafetyTier } from '@sandforge/shared';
 import type { SalesforceOrg } from '@sandforge/shared';
 import { ComparePage } from './ComparePage';
@@ -1039,5 +1042,34 @@ describe('ComparePage', () => {
 
     expect(screen.getByTestId('compare-error')).toBeDefined();
     expect(screen.getByText('Compare failed')).toBeDefined();
+  });
+
+  it('says a session ended in one notice, and no longer once the org is reconnected', () => {
+    const { orgs } = useOrgStore.getState();
+    const [{ id }] = orgs;
+    const status = (now: string) =>
+      act(() =>
+        useOrgStore.setState({
+          orgs: orgs.map((org) => (org.id === id ? { ...org, status: now } : org)) as never,
+        }),
+      );
+    const ended = { code: 'ORG_AUTH_EXPIRED', orgId: id, sessionEnded: true };
+    useNotificationStore.setState({ notifications: [] });
+    offerReconnect(ended);
+    status('expired');
+    mockCompareMutationState = {
+      ...mockCompareMutationState,
+      error: handlerErrorWords('compare:execute', 'compare:error', ended).words,
+    };
+    render(<ComparePage />);
+
+    expect(screen.getByTestId('compare-error')).toBeDefined();
+    expect(
+      useNotificationStore.getState().notifications.map(({ reconnectOrgId }) => reconnectOrgId),
+    ).toEqual([id]);
+
+    status('connected');
+
+    expect(screen.queryByTestId('compare-error')).toBeNull();
   });
 });

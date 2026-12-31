@@ -735,7 +735,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
       // Which sample of the whole org the run copied, as its results say it.
       ...(result?.sample ? [`- Sample of the whole org: ${sampleReportWords(result.sample)}`] : []),
       `- Objects skipped: ${String(skippedObjects)}`,
-      `- ID Remaps: ${String(idRemaps)}`,
+      `- Ids mapped: ${String(idRemaps)}`,
       `- Success Rate: ${String(successRate)}%`,
       // Next to the rate, as on the page: it counts the records read.
       ...(failedReads.length > 0

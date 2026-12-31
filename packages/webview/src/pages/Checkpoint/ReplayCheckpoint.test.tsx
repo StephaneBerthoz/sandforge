@@ -265,7 +265,7 @@ describe('ReplayCheckpoint', () => {
       act(() => useOrgStore.setState({ orgs }));
       const picker = screen.getByTestId('checkpoint-replay-target');
       expect(picker.textContent).toContain('DEV-SB');
-      expect(picker.getAttribute('aria-label')).toContain('Session Expired');
+      expect(picker.getAttribute('aria-label')).toContain('Session expired');
     }
   });
 

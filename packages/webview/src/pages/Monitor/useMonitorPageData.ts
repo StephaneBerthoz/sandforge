@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
-import { useNotificationStore } from '../../stores/useNotificationStore';
+import { noticeFailure } from '../../bridge/offerReconnect';
+import { useClearsOnReconnect } from '../../hooks/useReconnectOffers';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import type {
@@ -187,7 +188,6 @@ export interface MonitorPageData {
 export function useMonitorPageData(): MonitorPageData {
   const { t } = useTranslation();
   const selectedOrgId = useOrgStore((s) => s.selectedOrgId);
-  const addNotification = useNotificationStore((s) => s.addNotification);
 
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [, setAgeTick] = useState(0);
@@ -367,13 +367,10 @@ export function useMonitorPageData(): MonitorPageData {
   // Error notification effect
   useEffect(() => {
     if (monitorQuery.error) {
-      addNotification({
-        level: 'error',
-        title: t('monitor.errorTitle', 'Monitor Error'),
-        message: monitorQuery.error,
-      });
+      noticeFailure(t('monitor.errorTitle', 'Monitor Error'), monitorQuery.error);
     }
-  }, [monitorQuery.error, addNotification, t]);
+  }, [monitorQuery.error, t]);
+  useClearsOnReconnect(monitorQuery.error, monitorQuery.refetch);
 
   // The data's age, and whether it is stale, move on every 10 s.
   useEffect(() => {

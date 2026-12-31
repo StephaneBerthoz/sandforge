@@ -10,6 +10,8 @@ import type {
 } from '@sandforge/shared';
 import { SEED_MAX_RECORDS_PER_OBJECT, orgDisplayName } from '@sandforge/shared';
 import { useNotificationStore } from '../../stores/useNotificationStore';
+import { noticeFailure } from '../../bridge/offerReconnect';
+import { useClearsOnReconnect } from '../../hooks/useReconnectOffers';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useSeedWizardStore } from '../../stores/useSeedWizardStore';
 import { useLatestRef } from '../../hooks/useLatestRef';
@@ -287,13 +289,13 @@ export function useSeedWizardState(t: TFunction, start?: SeedWizardStart): SeedW
     const bridgeError = objectSelection.describeError ?? execution.executionError;
     if (bridgeError) {
       setError(bridgeError);
-      addNotification({
-        level: 'error',
-        title: t('nav.seed'),
-        message: bridgeError,
-      });
+      noticeFailure(t('nav.seed'), bridgeError);
     }
-  }, [objectSelection.describeError, execution.executionError, setError, addNotification, t]);
+  }, [objectSelection.describeError, execution.executionError, setError, t]);
+  useClearsOnReconnect(error, () => {
+    setError(null);
+    if (objectSelection.describeError !== undefined) objectSelection.describeAgain();
+  });
 
   /* Navigate to results step when execution completes */
   useEffect(() => {

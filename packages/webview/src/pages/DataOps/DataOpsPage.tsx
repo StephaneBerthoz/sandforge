@@ -23,6 +23,8 @@ import type {
 import { useOrgStore, selectSelectedOrg } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { useNotificationStore } from '../../stores/useNotificationStore';
+import { noticeFailure } from '../../bridge/offerReconnect';
+import { useClearsOnReconnect } from '../../hooks/useReconnectOffers';
 import { startInMode, useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
@@ -845,9 +847,10 @@ export const DataOpsPage: React.FC = () => {
     ],
     (failure) => {
       setError(failure);
-      addNotification({ level: 'error', title: t('dataops.title'), message: failure });
+      noticeFailure(t('dataops.title'), failure);
     },
   );
+  useClearsOnReconnect(error, () => setError(null));
 
   // A saved template is listed and picked, so Apply is one click away. The
   // list is asked for again rather than patched: the host is what lists it.

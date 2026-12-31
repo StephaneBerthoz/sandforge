@@ -568,7 +568,7 @@ describe('FrozenPage', () => {
       useFrozenStore.setState({ status: statusFixture() });
       render(<FrozenPage />);
 
-      expect(screen.getByTestId('frozen-source-org').textContent).toBe('UATSession Expired');
+      expect(screen.getByTestId('frozen-source-org').textContent).toBe('UATSession expired');
       expect(screen.getByTestId('frozen-extract-source').textContent).toBe('Source: UAT');
     });
 

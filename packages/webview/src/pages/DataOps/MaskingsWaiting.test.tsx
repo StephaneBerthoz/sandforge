@@ -139,16 +139,26 @@ describe('the maskings that stopped, on the Masking tab', () => {
     const contacts = within(screen.getByTestId('waiting-run-1'));
     expect(contacts.getByText('Contact')).toBeInTheDocument();
     expect(contacts.getByTestId('waiting-filter')).toHaveTextContent(`Filter: ${FILTER}`);
-    expect(contacts.getByTestId('waiting-left')).toHaveTextContent(
-      '5 records left with their values',
-    );
+    expect(contacts.getByTestId('waiting-left')).toHaveTextContent('5 records it did not mask');
     const leads = within(screen.getByTestId('waiting-run-2'));
     expect(leads.getByTestId('waiting-filter')).toHaveTextContent('Every record, no filter');
-    expect(leads.getByTestId('waiting-left')).toHaveTextContent('1 record left with its values');
+    expect(leads.getByTestId('waiting-left')).toHaveTextContent('1 record it did not mask');
     expect(
       screen.getByRole('button', { name: 'Resume the masking of Contact' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Abandon the masking of Lead' })).toBeInTheDocument();
+  });
+
+  it('says of what one left what stays true once another masking went over it', () => {
+    list = state({ maskings: [CONTACTS, { ...LEADS, goesOn: true, left: 8 }] });
+    render(panel());
+
+    const waiting = screen.getByTestId('maskings-waiting');
+    expect(waiting).toHaveTextContent('unless another masking has gone over them since');
+    expect(waiting).not.toHaveTextContent('with their values');
+    expect(
+      within(screen.getByTestId('waiting-run-2')).getByTestId('waiting-left'),
+    ).toHaveTextContent('8 records it has not masked yet');
   });
 
   it('says when each stopped, or the last time one killed is known to have run', () => {
@@ -182,7 +192,7 @@ describe('the maskings that stopped, on the Masking tab', () => {
       within(screen.getByTestId(`waiting-${id}`)).getByTestId('waiting-left');
     expect(asked).toHaveBeenCalledWith('dataops:maskings-waiting', { orgId: 'org-1', count: true });
     expect(left('run-1')).toHaveTextContent('Counting the records it left…');
-    expect(left('run-2')).toHaveTextContent('1 record left with its values');
+    expect(left('run-2')).toHaveTextContent('1 record it did not mask');
     for (const id of ['run-3', 'run-4', 'run-5']) {
       expect(left(id)).toHaveTextContent('The records it left are not counted');
     }
@@ -190,7 +200,7 @@ describe('the maskings that stopped, on the Masking tab', () => {
 
     counts = state({ maskings: [{ ...killed, left: 1200 }] });
     rerender(panel());
-    expect(left('run-1')).toHaveTextContent('1,200 records left with their values');
+    expect(left('run-1')).toHaveTextContent('1,200 records it did not mask');
 
     // The org did not count them in time: the list stands, and says no number.
     counts = state(null, { error: 'No answer in 120 s.' });
@@ -404,7 +414,7 @@ describe('the maskings that stopped, on the Masking tab', () => {
     expect(screen.getByTestId('waiting-unanswered')).toHaveTextContent(may);
 
     fireEvent.click(screen.getByTestId('waiting-abandon-run-1'));
-    const asked = screen.getByText(/The 5 records it left keep their values/);
+    const asked = screen.getByText(/The 5 records it did not mask stay as they are/);
     expect(asked).toHaveTextContent(may);
     expect(asked).toHaveTextContent(back);
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));
@@ -434,7 +444,7 @@ describe('the maskings that stopped, on the Masking tab', () => {
     fireEvent.click(screen.getByTestId('waiting-abandon-run-1'));
     expect(screen.getByText('Abandon the masking of Contact on dev1?')).toBeInTheDocument();
     expect(screen.getByTestId('waiting-abandon-filter')).toHaveTextContent(`Filter: ${FILTER}`);
-    expect(screen.getByText(/The 5 records it left keep their values/)).toBeInTheDocument();
+    expect(screen.getByText(/The 5 records it did not mask stay as they are/)).toBeInTheDocument();
     expect(onAbandon).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));
     expect(onAbandon).toHaveBeenCalledExactlyOnceWith('tpl-1', 'run-1');

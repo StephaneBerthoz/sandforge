@@ -407,7 +407,7 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
                               ? 'dataops.waiting.counting'
                               : 'dataops.waiting.leftUnknown',
                           )
-                        : t('dataops.waiting.left', {
+                        : t(one.goesOn ? 'dataops.waiting.notYet' : 'dataops.waiting.left', {
                             count: one.left,
                             formatted: formatNumber(one.left),
                           })}

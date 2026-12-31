@@ -568,7 +568,7 @@ describe('ForgeResults', () => {
   it('should display idRemaps from result.idRemapCount, not inserted', () => {
     render(<ForgeResults />);
     // idRemaps = result.idRemapCount = 42, NOT inserted count of 28
-    expect(within(kpiCard('ID Remaps')).getByTestId('kpi-value').textContent).toBe('42');
+    expect(within(kpiCard('Ids mapped')).getByTestId('kpi-value').textContent).toBe('42');
   });
 
   it('should display success rate in KPI', () => {
@@ -5117,7 +5117,7 @@ describe('ForgeResults', () => {
       for (const testId of ['forge-id-mapping', 'forge-results-toggle-logs']) {
         expect(detail.contains(screen.getByTestId(testId)), testId).toBe(true);
       }
-      for (const label of ['ID Remaps', 'Success Rate', 'Estimated API Calls']) {
+      for (const label of ['Ids mapped', 'Success Rate', 'Estimated API Calls']) {
         expect(detail.contains(kpiCard(label)), label).toBe(true);
       }
       expect(detail.contains(kpiCard('Inserted'))).toBe(false);

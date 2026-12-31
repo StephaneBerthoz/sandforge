@@ -10,7 +10,7 @@ import type { TFunction } from 'i18next';
 /**
  * The day a scratch org expired on, `YYYY-MM-DD`, when it is past it; undefined
  * for any other org. Salesforce deletes a scratch org when it expires: its card
- * read "Session Expired" and offered Try Reconnect, whose import leaves such an
+ * read "Session expired" and offered Try Reconnect, whose import leaves such an
  * org out, and nothing changed.
  */
 export function scratchExpiredOn(

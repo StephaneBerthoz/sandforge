@@ -103,7 +103,7 @@ describe('Step1_Connect', () => {
     expect(target.contains(screen.getByTestId('target-org-org-2'))).toBe(true);
     expect(screen.getByTestId('target-org-org-2').getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByTestId('target-org-org-2').textContent).toContain(
-      'Connection status: Session Expired',
+      'Connection status: Session expired',
     );
     expect(screen.getByTestId('source-org-org-1').textContent).toContain(
       'Connection status: Connected',

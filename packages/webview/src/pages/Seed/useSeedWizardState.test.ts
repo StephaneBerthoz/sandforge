@@ -84,7 +84,9 @@ function describeOf(objectApiName: string): Record<string, unknown> {
 }
 
 vi.mock('../../stores/useNotificationStore', () => ({
-  useNotificationStore: () => vi.fn(),
+  useNotificationStore: Object.assign(() => vi.fn(), {
+    getState: () => ({ notifications: [], addNotification: vi.fn() }),
+  }),
 }));
 
 const mockT: TFunction = ((key: string) => key) as unknown as TFunction;

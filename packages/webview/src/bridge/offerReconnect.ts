@@ -3,6 +3,32 @@ import { useAppStore } from '../stores/useAppStore';
 import { useNotificationStore } from '../stores/useNotificationStore';
 import { useOrgStore } from '../stores/useOrgStore';
 import { orgDisplayName, type SalesforceOrg } from '@sandforge/shared';
+import { panelRefusalWords } from '../utils/runCheckpoint';
+
+/**
+ * The org of each sentence a page says of an ended session and of nothing
+ * else, as the hook that sent the request words it.
+ */
+const endedSessions = new Map<string, string>();
+
+/** The org whose session ended, when a page's error says that and nothing else. */
+export function endedSessionOrg(message: string | null): string | undefined {
+  return message === null ? undefined : endedSessions.get(message);
+}
+
+/**
+ * Notify a page's failure, but for an ended session whose Reconnect is on the
+ * screen: the same fact stood in two notices, and the page's stayed once the
+ * org was reconnected.
+ */
+export function noticeFailure(title: string, message: string): void {
+  const { notifications, addNotification } = useNotificationStore.getState();
+  const org = endedSessionOrg(message);
+  if (org !== undefined && notifications.some(({ reconnectOrgId }) => reconnectOrgId === org)) {
+    return;
+  }
+  addNotification({ level: 'error', title, message });
+}
 
 /**
  * Offer Reconnect where a run met an expired session: a toast naming the org,
@@ -28,6 +54,10 @@ export function offerReconnect(payload: Record<string, unknown> | undefined): vo
   if (payload?.code !== 'ORG_AUTH_EXPIRED' && payload?.sessionEnded !== true) return;
   const { orgId } = payload;
   if (typeof orgId !== 'string' || orgId === '') return;
+  if (payload.code === 'ORG_AUTH_EXPIRED') {
+    const words = panelRefusalWords(payload.code, payload, (key, options) => i18n.t(key, options));
+    if (words !== undefined) endedSessions.set(words, orgId);
+  }
   const { notifications, addNotification } = useNotificationStore.getState();
   if (notifications.some((notification) => notification.reconnectOrgId === orgId)) return;
   const org = useOrgStore.getState().orgs.find((candidate) => candidate.id === orgId);

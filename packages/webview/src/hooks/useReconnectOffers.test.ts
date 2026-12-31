@@ -5,7 +5,9 @@ import type { SalesforceOrg } from '@sandforge/shared';
 import { sendBridgeMessage } from '../bridge/sendBridgeMessage';
 import { useNotificationStore } from '../stores/useNotificationStore';
 import { useOrgStore } from '../stores/useOrgStore';
-import { useReconnectOffers } from './useReconnectOffers';
+import { useClearsOnReconnect, useReconnectOffers } from './useReconnectOffers';
+import { offerReconnect } from '../bridge/offerReconnect';
+import { handlerErrorWords } from './useMessageResponse';
 
 vi.mock('./useVSCodeApi', () => {
   const api = { postMessage: vi.fn(), getState: () => undefined, setState: () => undefined };
@@ -98,5 +100,60 @@ describe('useReconnectOffers', () => {
     unmount();
     posted('compare:error', sendBridgeMessage('compare:run'), ended);
     expect(offered()).toEqual([]);
+  });
+});
+
+describe('useClearsOnReconnect', () => {
+  const said = handlerErrorWords('compare:execute', 'compare:error', ended).words;
+  const orgs = (uat: string) =>
+    act(() => useOrgStore.setState({ orgs: [org('uat', uat), org('dev', 'expired')] }));
+
+  /** A page whose banner says `error`, and what takes it down. */
+  function banner(error: string | null) {
+    const clear = vi.fn();
+    const page = renderHook(({ shown }) => useClearsOnReconnect(shown, clear), {
+      initialProps: { shown: error },
+    });
+    return { clear, page };
+  }
+
+  beforeEach(() => {
+    useNotificationStore.setState({ notifications: [] });
+    orgs('connected');
+    offerReconnect(ended);
+  });
+
+  it('takes the banner down once the org is connected again, and once', () => {
+    const { clear } = banner(said);
+    // Heard before the panel was told the org's new status: nothing came back yet.
+    expect(clear).not.toHaveBeenCalled();
+
+    orgs('expired');
+    expect(clear).not.toHaveBeenCalled();
+    orgs('connected');
+    orgs('connected');
+
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the org the banner was of when the session of another ends after it', () => {
+    const { clear } = banner(said);
+    orgs('expired');
+    offerReconnect({ ...ended, orgId: 'dev' });
+
+    orgs('connected');
+
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a banner that says anything else', () => {
+    const { clear, page } = banner('The comparison ran out of time.');
+    orgs('expired');
+    orgs('connected');
+    page.rerender({ shown: null });
+    orgs('expired');
+    orgs('connected');
+
+    expect(clear).not.toHaveBeenCalled();
   });
 });
