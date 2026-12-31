@@ -28,6 +28,7 @@ import type {
   ForgeStreamPage,
   ForgeWriteBoundary,
 } from './ForgeExecutor.js';
+import { memoryJournalKey } from './journalKey.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -1748,6 +1749,7 @@ describe('a run of whole tables read page by page', () => {
           },
           read: (offset: number, length: number) => disk.read(offset, length),
           close: () => {},
+          key: memoryJournalKey(),
         };
         const orgOptions: FakeOrgOptions = {
           onAnswer: (call) => {
@@ -1800,6 +1802,7 @@ describe('a run of whole tables read page by page', () => {
           },
           read: (offset: number, length: number) => disk.read(offset, length),
           close: () => {},
+          key: memoryJournalKey(),
         };
         const orgOptions: FakeOrgOptions = {
           onAnswer: (call) => {
@@ -2191,6 +2194,7 @@ describe('a run of whole tables read page by page', () => {
           },
           read: (offset: number, length: number) => disk.read(offset, length),
           close: () => {},
+          key: memoryJournalKey(),
         },
         disk,
         kill: () => {

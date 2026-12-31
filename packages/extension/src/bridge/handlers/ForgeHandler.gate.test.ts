@@ -36,6 +36,7 @@ import { tmpdir } from 'node:os';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { muteOrgOf } from '../../modules/forge/AutomationMuteLease.js';
 import { discoveryRequestSent } from '../../modules/forge/discoveryRequests.js';
+import { memoryJournalKey } from '../../modules/forge/journalKey.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import { windowJournalLocks, type WindowJournalLocks } from '../../test/windowJournalLocks.js';
 
@@ -1709,6 +1710,7 @@ describe('forge:execute, the gate before the first write', () => {
           read: (offset, length) =>
             Buffer.from(files.get(filePath) ?? '').subarray(offset, offset + length),
           close: () => {},
+          key: memoryJournalKey(),
         }),
       });
       return { journal, files };

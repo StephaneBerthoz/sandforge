@@ -9,6 +9,7 @@ import { OthersMeanwhile } from '../forge/changedMeanwhile.js';
 import { classFileOf } from './rewindDiff.js';
 import { bringingBack, givingBackAmong, signedByIt, TypedMeanwhile } from './rewindOthers.js';
 import { printOf } from './valuesAsRead.js';
+import { keyToPrintUnder } from '../forge/machinePrintKey.js';
 
 const ID = '001000000000001AAA';
 const DATED = '2026-10-05T10:00:00.000+0000';
@@ -43,7 +44,7 @@ describe('TypedMeanwhile', () => {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(
       file,
-      `${JSON.stringify({ Id: ID, fields: ['Name'], seen: [printOf('Renamed')] })}\n`,
+      `${JSON.stringify({ Id: ID, fields: ['Name'], prints: [printOf('Renamed', keyToPrintUnder() ?? '')] })}\n`,
     );
   });
   afterEach(() => {

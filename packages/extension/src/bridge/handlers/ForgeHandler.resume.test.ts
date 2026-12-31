@@ -35,6 +35,7 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { muteOrgOf } from '../../modules/forge/AutomationMuteLease.js';
+import { memoryJournalKey } from '../../modules/forge/journalKey.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { windowJournalLocks, type WindowJournalLocks } from '../../test/windowJournalLocks.js';
@@ -59,6 +60,8 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
  * refused when the org it wrote to or its setup is no longer what it was.
  */
 
+/** The key of the journals held in memory: what a run of this version prints its rows under. */
+const KEY = memoryJournalKey().read();
 const CONTACT = '003000000000001AAA';
 const NEW_CONTACT = '003000000000901AAA';
 const TARGET_ORG = '00D000000000001AAA';
@@ -201,6 +204,7 @@ function journalOnMemory(
       read: (offset, length) =>
         Buffer.from(files.get(filePath) ?? '').subarray(offset, offset + length),
       close: () => {},
+      key: memoryJournalKey(),
     }),
     ...over,
   });
@@ -1414,7 +1418,7 @@ describe('a run taken up where it stopped', () => {
         store?.orgClock(CLOCK);
         store?.beginPart(new Date());
         const fields = fingerprintFields([SENT]);
-        const row = { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields) };
+        const row = { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields, KEY) };
         store?.sent('Contact', fields, [row], went);
         return new Promise<ForgeExecutionResult>(() => {});
       });
@@ -1534,6 +1538,7 @@ describe('a run taken up where it stopped', () => {
           read: (offset, length) =>
             Buffer.from(files.get(filePath) ?? '').subarray(offset, offset + length),
           close: () => {},
+          key: memoryJournalKey(),
         }),
       });
       const { handler, execute } = windowRunning(async () => DONE, full);
@@ -1597,7 +1602,7 @@ describe('a run taken up where it stopped', () => {
         store?.beginPart(new Date());
         const fields = fingerprintFields([SENT]);
         store?.sent('Contact', fields, [
-          { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields) },
+          { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields, KEY) },
         ]);
         const error = new ForgeJournalRefusedError('ENOSPC: no space left on device, write');
         keepPartialSummary(error, stoppedSummary());
@@ -1751,7 +1756,7 @@ describe('a run taken up where it stopped', () => {
         store?.beginPart(new Date());
         const fields = fingerprintFields([SENT]);
         const callId = store?.sent('Contact', fields, [
-          { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields) },
+          { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields, KEY) },
         ]);
         store?.jobOpened(callId ?? '', JOB);
         return new Promise<ForgeExecutionResult>(() => {});
@@ -1852,7 +1857,7 @@ describe('a run taken up where it stopped', () => {
           store?.orgClock(CLOCK);
           store?.beginPart(new Date());
           const fields = fingerprintFields([SENT]);
-          const row = { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields) };
+          const row = { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields, KEY) };
           store?.sent('Contact', fields, [row], went);
           await store?.settleClock();
           return { ...PARTIAL };

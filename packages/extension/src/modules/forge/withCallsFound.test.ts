@@ -54,7 +54,15 @@ describe('withCallsFound', () => {
       { part: { n: 0, startedAt: at } },
       ['q', at, 0],
       ['c', ACCOUNT.source, ACCOUNT.target, 'Account'],
-      ['x', '0.1', 'Contact', at, fields, [[CONTACT.source, rowFingerprint(SENT, fields)]], []],
+      [
+        'x',
+        '0.1',
+        'Contact',
+        at,
+        fields,
+        [[CONTACT.source, rowFingerprint(SENT, fields, undefined)]],
+        [],
+      ],
       ...(answered ? [['a', '0.1']] : []),
     ];
     mkdirSync(dirname(path), { recursive: true });

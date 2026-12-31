@@ -912,7 +912,7 @@ describe('copyFiles', () => {
         'ContentVersion',
         expect.any(String),
         ['Checksum', 'ContentSize', 'Title'],
-        [[DOC_A, expect.stringMatching(/^[0-9a-z]{14}$/)]],
+        [[DOC_A, expect.stringMatching(/^k[\w-]{13}$/)]],
         [],
       ]);
       expect(disk.text()).not.toContain(CONTENT);

@@ -461,7 +461,7 @@ describe("ForgeExecutor, a parent copied from outside the graph, in the run's jo
       .filter((line) => line.startsWith('["x"'))
       .map((line) => JSON.parse(line) as unknown[]);
     expect(sent.map((line) => line[2])).toEqual(['Account', 'Asset']);
-    expect(sent[0]?.[5]).toEqual([[ACCOUNT, expect.stringMatching(/^[0-9a-z]{14}$/)]]);
+    expect(sent[0]?.[5]).toEqual([[ACCOUNT, expect.stringMatching(/^k[\w-]{13}$/)]]);
     // Its record before the line that closes its call.
     const created = lines.findIndex((line) => line.startsWith(`["c","${ACCOUNT}"`));
     const closed = lines.indexOf(JSON.stringify(['a', sent[0]?.[1]]));

@@ -22,7 +22,7 @@
 import { validateSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import type { RunWriterHost } from '../sync/runWriter.js';
 import {
-  sentValuesDigest,
+  holdsWhatWasSent,
   type MaskingCheckpointStore,
   type MaskingRunKept,
   type MaskingWritingMark,
@@ -48,11 +48,13 @@ export interface ReadBackCount {
  * @param read - The org's rows for a statement, every page of them.
  * @param objectApiName - The object of the rows.
  * @param rows - The rows of the call, as a checkpoint keeps them: no value, a digest.
+ * @param key - What the digests of a restore's note are made under.
  */
 export async function heldInOrg(
   read: (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>,
   objectApiName: string,
   rows: readonly UnconfirmedRow[],
+  key?: string,
 ): Promise<number | null> {
   if (rows.length === 0) return 0;
   const fields = [...new Set(rows.flatMap((row) => row.fields))];
@@ -72,7 +74,7 @@ export async function heldInOrg(
         const row = byId.get(sent.id);
         if (row === undefined) continue;
         // Sent no field, it was brought back from the recycle bin: there, it is held.
-        if (sent.fields.length === 0 || sentValuesDigest(row, sent.fields) === sent.digest) held++;
+        if (sent.fields.length === 0 || holdsWhatWasSent(row, sent, key)) held++;
       }
     }
   } catch {

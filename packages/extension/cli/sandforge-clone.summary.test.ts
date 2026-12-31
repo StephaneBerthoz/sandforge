@@ -1472,6 +1472,18 @@ describe('sandforge-clone --summary', () => {
         expect(uncertainRefusal(found, 'TGT')).not.toContain('Another run');
       });
 
+      it('names the file to put back when the key its rows are printed under is not beside the journal', () => {
+        const uncertain = [{ objectApiName: 'Contact', rows: 2 }];
+        const found = { calls: 1, found: [], notFound: [], uncertain, unread: [] };
+        const keyMissing = '/runs/forge-runs/run.key.json';
+
+        expect(uncertainRefusal({ ...found, keyMissing }, 'TGT')).toContain(
+          'Put /runs/forge-runs/run.key.json back where the run kept it, then resume it again. ' +
+            'Nothing was written.',
+        );
+        expect(uncertainRefusal(found, 'TGT')).not.toContain('key');
+      });
+
       it('says a job the org is still writing, and to take the run up once it has ended', () => {
         const said = uncertainRefusal(
           {

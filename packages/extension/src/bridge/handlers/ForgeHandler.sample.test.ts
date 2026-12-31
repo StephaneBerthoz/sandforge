@@ -35,6 +35,7 @@ import { cursorPages } from '../../modules/forge/queryAllPages.js';
 import { SamplePlan } from '../../modules/forge/sample/samplePlanStore.js';
 import { dryRunRootPlanPathOf, keepRootPlan } from '../../modules/forge/roots/rootPlanStore.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
+import { memoryJournalKey } from '../../modules/forge/journalKey.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import type { RunConfirmation, WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
@@ -235,6 +236,7 @@ function journalOnMemory(storagePath: string): ForgeRunJournal {
       read: (offset, length) =>
         Buffer.from(files.get(key(filePath)) ?? '').subarray(offset, offset + length),
       close: () => {},
+      key: memoryJournalKey(),
     }),
     rmDir: async (dirPath) => rmSync(dirPath, { recursive: true, force: true }),
   });

@@ -33,6 +33,7 @@ import { keepPartialSummary } from '../../modules/forge/interruptedRun.js';
 import { LostBulkJobs } from '../../modules/forge/lostBulkJobs.js';
 import { muteOrgOf } from '../../modules/forge/AutomationMuteLease.js';
 import { discoveryRequestSent } from '../../modules/forge/discoveryRequests.js';
+import { memoryJournalKey } from '../../modules/forge/journalKey.js';
 import type { BeforeRunCheckpoints } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import type { RunConfirmation, WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
@@ -265,6 +266,7 @@ function journalOnMemory() {
       read: (offset, length) =>
         Buffer.from(files.get(filePath) ?? '').subarray(offset, offset + length),
       close: () => {},
+      key: memoryJournalKey(),
     }),
   });
   return { journal, files };
@@ -780,6 +782,7 @@ describe('forge:execute of the whole org', () => {
           append: () => {},
           read: () => Buffer.alloc(0),
           close: () => {},
+          key: memoryJournalKey(),
         }),
       });
       use(orchestratorHanding(), { runJournal: full });

@@ -14,6 +14,8 @@ import {
   type ForgeRunJournalDeps,
   type ForgeRunResumeHead,
 } from './ForgeRunJournal.js';
+import { insertCallsIn } from './insertCallJournal.js';
+import { memoryJournalKey } from './journalKey.js';
 import { runPlanDirOf } from './sample/samplePlanStore.js';
 
 /** A disk in memory: each file's text, by its path. */
@@ -42,6 +44,7 @@ function memoryDisk(): { deps: ForgeRunJournalDeps; files: Map<string, string> }
       read: (offset, length) =>
         Buffer.from(files.get(filePath) ?? '').subarray(offset, offset + length),
       close: () => {},
+      key: memoryJournalKey(),
     }),
   };
   return { deps, files };
@@ -873,6 +876,62 @@ describe("a run's journal", () => {
       ]);
       await journal.end('on-disk');
       expect(await journal.leftOver()).toEqual([]);
+    } finally {
+      await rm(storage, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the key of a call it was stopped during beside the journal, leaves it to a preview, and takes it away with either', async () => {
+    const storage = await mkdtemp(path.join(os.tmpdir(), 'forge-journal-'));
+    const dir = path.join(storage, 'forge-runs');
+    const leads = [1, 2].map((n) => ({ LastName: 'Marked', Email: `m${n}@example.com.invalid` }));
+    /** What the call created, in one save. */
+    const CreatedDate = new Date().toISOString();
+    const org = {
+      userId: async () => '005000000000001AAA',
+      serverTime: async () => new Date().toISOString(),
+      queryPages: () =>
+        (async function* page() {
+          yield leads.map((lead, i) => ({ Id: `00Q00000000090${i}AAA`, CreatedDate, ...lead }));
+        })(),
+      fieldsOf: async () => [{ name: 'LastName', type: 'string' }],
+    };
+    try {
+      const journal = nodeRunJournal(storage);
+      for (const id of ['stopped', 'other']) {
+        await journal.begin(id, 'tgt-org', new Date());
+        const store = journal.open(id);
+        store.beginPart(new Date());
+        insertCallsIn(store).sending(
+          'Lead',
+          leads.map((payload, i) => ({ sourceId: `00Q00000000000${i}AAA`, payload })),
+        );
+        store.close();
+      }
+      expect((await readdir(dir)).sort()).toEqual([
+        'other.key.json',
+        'other.ndjson',
+        'stopped.key.json',
+        'stopped.ndjson',
+      ]);
+
+      // Looked for as a preview looks, which writes nothing: the row is found, the key there still.
+      const stopped = path.join(dir, 'stopped.ndjson');
+      const seen = await journal.addingInMemory(stopped).reconcileAt(stopped, org);
+      expect(seen.found).toEqual([{ objectApiName: 'Lead', rows: 2 }]);
+      expect(await readdir(dir)).toContain('stopped.key.json');
+
+      // Looked for as a resume looks: found, its call closed, the key of no use.
+      expect((await journal.reconcileAt(stopped, org)).found).toEqual(seen.found);
+      expect((await readdir(dir)).sort()).toEqual([
+        'other.key.json',
+        'other.ndjson',
+        'stopped.ndjson',
+      ]);
+
+      await journal.forgetFile('other.ndjson');
+      await journal.end('stopped');
+      expect(await readdir(dir)).toEqual([]);
     } finally {
       await rm(storage, { recursive: true, force: true });
     }

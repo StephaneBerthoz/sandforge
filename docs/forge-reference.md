@@ -524,7 +524,16 @@ source ids of its rows with a fingerprint of what each writes, an upsert's
 row with one of the external id value it matches on, a file's by its title, its
 size and its checksum, which holds none of it, and the lookups each row goes
 in without, and, before each update goes, the records it writes with a digest
-of what each is sent; never a value of a record — in the extension's own storage. A
+of what each is sent; never a value of a record — in the extension's own storage.
+Those fingerprints are made under a key drawn for the run and kept beside the
+journal, in `<journal>.key.json`, its owner's alone, from the first call to the
+answer of the last: with the journal alone, nobody finds what a row held by
+trying values. Copy or move the journal of a run stopped during a call with that
+file: without it, a resume or a removal takes no record of the target for one of
+the call's, and names the file to put back. A run begun by a version before 1.96.0 has fingerprints made without a
+key: whoever holds its journal and tries addresses can tell the one a row of a
+single field held, so delete it once you no longer need to resume that run or to
+delete what it created. A
 clone whose journal cannot be begun, its disk full or its folder closed to your
 user, does not start. One whose disk refuses a line part way stops before its
 next call: its result is partial, names what it wrote, and says why. Free some

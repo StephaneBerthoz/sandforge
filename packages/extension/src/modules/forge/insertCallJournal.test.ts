@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { externalIdKey, fingerprintFields, jobRowKeys, rowFingerprint } from './ForgeInFlight.js';
 import { insertCallsIn, unattributedCountOf, unattributedOf } from './insertCallJournal.js';
+import { memoryJournalKey } from './journalKey.js';
 
+/** The key of the journals held in memory: what a run of this version prints its rows under. */
+const KEY = memoryJournalKey().read();
 const SOURCE = '003000000000001AAA';
 const WRITTEN = '003000000000901AAA';
 const SENT = { LastName: 'Marked', Ext__c: 'EXT-1' };
@@ -41,11 +44,11 @@ describe('insertCallsIn', () => {
     calls.sending('Contact', [{ sourceId: SOURCE, payload: SENT }], undefined, true);
     calls.answered(insert ?? '');
 
-    const print = rowFingerprint(SENT, fields);
+    const print = rowFingerprint(SENT, fields, KEY);
     expect(lines('x').map((line) => line[5])).toEqual([
       [[SOURCE, print]],
-      [[SOURCE, print, externalIdKey(SENT, 'Ext__c')]],
-      [[SOURCE, print, '', jobRowKeys([SENT])[0]]],
+      [[SOURCE, print, externalIdKey(SENT, 'Ext__c', KEY)]],
+      [[SOURCE, print, '', jobRowKeys([SENT], KEY)[0]]],
     ]);
     expect(lines('a')).toEqual([['a', insert]]);
     expect(lines('f')).toEqual([]);

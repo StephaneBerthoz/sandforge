@@ -72,6 +72,7 @@ import { JOBS_SETTLED_FOLDER } from '../src/modules/sync/settledJobs.js';
 import { refusedSummary } from './runRefused.js';
 import { MuteRefusedError, muteForRun } from '../src/modules/forge/AutomationMuteLease.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
+import { keyPathOf, memoryJournalKey } from '../src/modules/forge/journalKey.js';
 import {
   writePathOrderDefects,
   type WritePathStep,
@@ -382,6 +383,17 @@ describe('sandforge-clone --remove', () => {
   function file(content: unknown, name = 'clone-summary.json'): string {
     const path = join(dir, name);
     writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content), 'utf8');
+    return path;
+  }
+
+  /** A journal written in memory, on the disk, with the key its calls are printed under beside it. */
+  function journalFile(text: string, name: string): string {
+    const path = file(text, name);
+    writeFileSync(
+      keyPathOf(path),
+      JSON.stringify({ version: 1, key: memoryJournalKey().read() }),
+      'utf8',
+    );
     return path;
   }
 
@@ -1098,7 +1110,7 @@ describe('sandforge-clone --remove', () => {
             'Contact',
             '2026-10-01T10:00:03.000Z',
             fields,
-            [[CONTACTS[0], rowFingerprint(sent, fields)]],
+            [[CONTACTS[0], rowFingerprint(sent, fields, undefined)]],
           ],
         ]
           .map((line) => JSON.stringify(line))
@@ -1118,6 +1130,32 @@ describe('sandforge-clone --remove', () => {
       ]);
     });
 
+    it('takes nothing for what the call wrote when its journal was moved without the key beside it, and says which file to put back', async () => {
+      const sent = { LastName: 'Key', AccountId: TGT('001', 1) };
+      const disk = memoryRunFile(
+        `${JSON.stringify({ run: { journalId: 'j', targetOrgId: TARGET_ORG, startedAt: '2026-10-01T10:00:00.000Z' } })}\n`,
+      );
+      const store = ForgeRunStore.open(disk);
+      store.beginPart(new Date('2026-10-01T10:00:00.000Z'));
+      store.setMapping('created', ACCOUNT, TGT('001', 1), 'Account');
+      insertCallsIn(store).sending('Contact', [{ sourceId: CONTACTS[0], payload: sent }]);
+      store.flush();
+      const journal = file(disk.text(), 'moved.ndjson');
+      const created = { Id: TGT('003', 1), CreatedDate: new Date().toISOString(), ...sent };
+      createdByTheUser = [created];
+
+      await run(['--remove', journal, '--target', 'TGT']);
+
+      expect(printed.join('\n')).toContain(
+        'The key those rows were printed under is not beside the journal, or does not read: ' +
+          `without it, no record is told for one of them. Put ${keyPathOf(journal)} back where ` +
+          'the run kept it, then remove it again.',
+      );
+      expect(vi.mocked(removeRunRecords).mock.calls[0][1]).toEqual([
+        { objectApiName: 'Account', ids: [TGT('001', 1)] },
+      ]);
+    });
+
     describe('of a run killed during a call that wrote nothing, the clone having gone again meanwhile', () => {
       const sent = { LastName: 'Key', AccountId: TGT('001', 1) };
       const fields = fingerprintFields([sent]);
@@ -1128,7 +1166,14 @@ describe('sandforge-clone --remove', () => {
           { part: { n: 0, startedAt: '2026-10-01T10:00:00.000Z' } },
           ['q', '2026-10-01T10:00:00.000Z', 0],
           ['c', ACCOUNT, TGT('001', journalId === 'j' ? 1 : 2), 'Account'],
-          ['x', '0.1', 'Contact', at, fields, [[CONTACTS[0], rowFingerprint(sent, fields)]]],
+          [
+            'x',
+            '0.1',
+            'Contact',
+            at,
+            fields,
+            [[CONTACTS[0], rowFingerprint(sent, fields, undefined)]],
+          ],
           ...(wrote
             ? [
                 ['c', CONTACTS[0], wrote, 'Contact'],
@@ -1242,7 +1287,7 @@ describe('sandforge-clone --remove', () => {
       );
       store.jobOpened(callId ?? '', JOB);
       store.flush();
-      const journal = file(disk.text(), 'killed-with-its-job.ndjson');
+      const journal = journalFile(disk.text(), 'killed-with-its-job.ndjson');
       const created: Record<string, string> = {
         [TGT('001', 1)]: '2026-11-13T16:05:40.000+0000',
         [TGT('500', 1)]: '2026-11-13T16:07:04.000+0000',
@@ -1323,7 +1368,7 @@ describe('sandforge-clone --remove', () => {
       );
       store.jobOpened(callId ?? '', JOB);
       store.flush();
-      const journal = file(disk.text(), 'killed-with-its-job.ndjson');
+      const journal = journalFile(disk.text(), 'killed-with-its-job.ndjson');
       let state = 'InProgress';
       const job = {
         check: vi.fn(async () => ({
@@ -1387,7 +1432,7 @@ describe('sandforge-clone --remove', () => {
       );
       store.jobOpened(callId ?? '', JOB);
       store.flush();
-      const journal = file(disk.text(), 'killed-as-its-job-opened.ndjson');
+      const journal = journalFile(disk.text(), 'killed-as-its-job-opened.ndjson');
       const job = {
         check: vi.fn(async () => ({
           state: 'Open',
@@ -1448,7 +1493,7 @@ describe('sandforge-clone --remove', () => {
         );
         store.jobOpened(callId ?? '', JOB);
         store.flush();
-        const journal = file(disk.text(), 'killed-in-its-job.ndjson');
+        const journal = journalFile(disk.text(), 'killed-in-its-job.ndjson');
         /** The job's state, and whether the org refused every row of it. */
         const org = { state: 'InProgress', refusedAll: false, unread: false };
         const job = {
@@ -1686,7 +1731,7 @@ describe('sandforge-clone --remove', () => {
         );
         store.jobOpened(callId ?? '', JOB);
         store.flush();
-        const journal = file(disk.text(), 'killed-as-its-job-opened.ndjson');
+        const journal = journalFile(disk.text(), 'killed-as-its-job-opened.ndjson');
         const job = {
           check: vi.fn(async () => check),
           getSuccessfulResults: vi.fn(async () => []),
@@ -1780,7 +1825,7 @@ describe('sandforge-clone --remove', () => {
               'Contact',
               '2026-10-01T10:00:03.000Z',
               fields,
-              [[CONTACTS[0], rowFingerprint(sent, fields)]],
+              [[CONTACTS[0], rowFingerprint(sent, fields, undefined)]],
             ],
           ]
             .map((line) => JSON.stringify(line))
@@ -2366,7 +2411,7 @@ describe('sandforge-clone --remove', () => {
       store.setMapping('created', ACCOUNT, TGT('001', 1), 'Account');
       store.filled(FILLED);
       store.flush();
-      const journal = file(disk.text(), 'run.ndjson');
+      const journal = journalFile(disk.text(), 'run.ndjson');
 
       expect(await run(['--remove', journal, '--target', 'TGT'])).toBeUndefined();
       expect(removalOptions().relationsFilled?.[0].relations).toEqual(FILLED);
@@ -2394,7 +2439,7 @@ describe('sandforge-clone --remove', () => {
       again.beginPart(new Date('2026-10-01T14:00:00.000Z'));
       again.filled([FILLED[1]], new Date('2026-10-01T14:03:00.000Z'));
       again.close();
-      const journal = file(disk.text(), 'run.ndjson');
+      const journal = journalFile(disk.text(), 'run.ndjson');
 
       expect(await run(['--remove', journal, '--target', 'TGT'])).toBeUndefined();
 
@@ -3186,7 +3231,7 @@ describe('sandforge-clone --remove', () => {
       const contact = { LastName: 'Key', AccountId: TGT('001', 1) };
       const fields = fingerprintFields([contact]);
       const startedAt = '2026-10-01T10:00:00.000Z';
-      const rows = [[CONTACTS[0], rowFingerprint(contact, fields)]];
+      const rows = [[CONTACTS[0], rowFingerprint(contact, fields, undefined)]];
       const lines = [
         { run: { journalId: 'j', targetOrgId: TARGET_ORG, startedAt } },
         { part: { n: 0, startedAt } },

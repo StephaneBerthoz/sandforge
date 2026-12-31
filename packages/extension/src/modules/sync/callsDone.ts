@@ -20,8 +20,9 @@
 
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { validateSoqlIdentifier } from '../../core/common/soqlValidator.js';
-import { sentValuesDigest, unconfirmedRowOf } from '../dataops/MaskingCheckpointStore.js';
+import { holdsWhatWasSent, restoredRowOf } from '../dataops/MaskingCheckpointStore.js';
 import { idLists, isRecordId, recordKeyOf } from '../dataops/RecordRemoval.js';
+import { keyPrintedUnder, keyToPrintUnder } from '../forge/machinePrintKey.js';
 import {
   callsLeftBy,
   namedRows,
@@ -41,6 +42,8 @@ export interface ReadsCallsRecords {
 /**
  * What a note says of the records a call is sent: their ids, or, of rows it
  * writes, their ids with the fields and a digest of the values, never a value.
+ * These are the ones people typed, given back: the digest is made under a key
+ * the note does not hold (`restoredRowOf`).
  * Nothing when one of them cannot be named, or when they are too many for a
  * note: such a call is waited for ten minutes, or asked of the org by its job.
  */
@@ -48,12 +51,13 @@ export function namesOf(
   records: ReadonlyArray<string | Readonly<Record<string, unknown>>>,
 ): Pick<CallGoing, 'sent'> {
   if (records.length > NAMED_AT_MOST) return {};
+  const key = records.some((record) => typeof record !== 'string') ? keyToPrintUnder() : undefined;
   const sent = records.flatMap((record): SentRow[] =>
     typeof record === 'string'
       ? isRecordId(record)
         ? namedRows([record])
         : []
-      : unconfirmedRowOf(record).map(({ id, fields, digest }) => ({ id, fields, digest })),
+      : restoredRowOf(record, key),
   );
   return sent.length === records.length ? { sent } : {};
 }
@@ -77,10 +81,11 @@ async function ranWhole(org: ReadsCallsRecords, call: CallLeftOut): Promise<bool
     );
     for (const row of read) found.set(recordKeyOf(String(row['Id'])), row);
   }
-  return sent.every(({ id, fields: written, digest }) => {
-    const row = found.get(recordKeyOf(id));
+  const key = doing === 'update' ? keyPrintedUnder() : undefined;
+  return sent.every((one) => {
+    const row = found.get(recordKeyOf(one.id));
     if (row === undefined) return false;
-    if (doing === 'update') return sentValuesDigest(row, written) === digest;
+    if (doing === 'update') return holdsWhatWasSent(row, one, key);
     return (row['IsDeleted'] === true) === (doing === 'delete');
   });
 }

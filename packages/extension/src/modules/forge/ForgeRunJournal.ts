@@ -79,6 +79,7 @@ import {
 import { runPlanDirOf } from './sample/samplePlanStore.js';
 import { relationWritesSum } from '../../core/common/directRelations.js';
 import { addedInMemory } from './addedInMemory.js';
+import { keyPathOf } from './journalKey.js';
 import { JournalUnwrittenError } from './forgeAborted.js';
 import { RunDraws } from './runMaskingKey.js';
 
@@ -722,6 +723,7 @@ export class ForgeRunJournal {
       },
       read: (offset, length) => file.read(offset, length),
       close: () => file.close(),
+      key: file.key,
     };
     try {
       return await reconcileInFlight(adding, target, undefined, heard);
@@ -1231,6 +1233,7 @@ export class ForgeRunJournal {
     await this.deps.rm(endPathOf(filePath));
     await this.deps.rm(checkpointPathOf(filePath));
     await this.dropDraws(filePath);
+    await this.deps.rm(keyPathOf(filePath));
     // What the removals of its parts left, and stamped, goes with it.
     const prefix = `${path.basename(filePath).replace(/\.ndjson$/, '')}.part`;
     for (const name of await this.deps.listFiles(this.dir)) {
@@ -1277,6 +1280,7 @@ export class ForgeRunJournal {
       await this.deps.rm(endPathOf(filePath));
       await this.deps.rm(checkpointPathOf(filePath));
       await this.dropDraws(filePath);
+      await this.deps.rm(keyPathOf(filePath));
     }
   }
 

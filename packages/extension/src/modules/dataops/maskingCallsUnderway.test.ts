@@ -14,9 +14,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
-import { MaskingCheckpointStore, unconfirmedRowOf } from './MaskingCheckpointStore.js';
+import {
+  MaskingCheckpointStore,
+  sentValuesDigest,
+  unconfirmedRowOf,
+  valueDigest,
+} from './MaskingCheckpointStore.js';
 import { askedOfMasking } from './maskingLine.js';
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
+import { MACHINE_KEY_FILE } from '../forge/machinePrintKey.js';
 import { settleUnreadJobs } from '../sync/settledJobs.js';
 import { CALLS_OUT_FOLDER, CallsOut, type CallerKind, type CallGoing } from '../sync/callsOut.js';
 import { MaskingJournals, type MaskingJournalsDeps } from './maskingWriteAhead.js';
@@ -411,6 +417,40 @@ describe('the calls of a masking', () => {
       await wordsOf(calls.waitBefore(ORG, orgOf(MASKED).conn, backupOf([1, 2, 3]))),
     ).toBeUndefined();
     expect(notes()).toHaveLength(1);
+  });
+
+  it('of a restore, which sends what people typed, hold nothing a value can be tried against without the key of the machine', async () => {
+    const restore = { orgId: ORG, runId: 'rb-1', objectApiName: 'Contact' };
+    const never = () => new Promise<never>(() => undefined);
+    void journalsOf().calls.through({ ...restore, rows: ORIGINAL, by: 'restore' }, never);
+
+    const file = path.join(NOTES, notes()[0]);
+    const held = readFileSync(file, 'utf8');
+    expect(held).toContain(contact(1));
+    for (const row of ORIGINAL) {
+      expect(held).not.toContain(sentValuesDigest(row, ['Email']));
+      expect(held).not.toContain(valueDigest(row.Email));
+    }
+    const key = path.join(process.env['SANDFORGE_JOURNAL_DIR'] ?? '', MACHINE_KEY_FILE);
+    const kept = readFileSync(key, 'utf8');
+    expect(held).not.toContain((JSON.parse(kept) as { key: string }).key);
+
+    // Its key gone, whether the org ran the call is not known: the restore waits for it.
+    const waits = () =>
+      wordsOf(journalsOf().calls.waitBefore(ORG, orgOf(ORIGINAL).conn, backupOf([1, 2])));
+    rmSync(key);
+    expect(await waits()).toContain('2 Contact record(s): their update got no answer: ');
+    writeFileSync(key, kept);
+    // The org holds what the call sent: it is over, and its note goes.
+    expect(await waits()).toBeUndefined();
+    expect(notes()).toEqual([]);
+
+    // A note of a version before 1.96.0, whose digests were made under none, reads as before.
+    const note = JSON.parse(held) as { sent: Array<{ digest: string }> };
+    note.sent.forEach((sent, i) => (sent.digest = sentValuesDigest(ORIGINAL[i], ['Email'])));
+    writeFileSync(file, JSON.stringify(note));
+    expect(notes()).toHaveLength(1);
+    expect(await waits()).toBeUndefined();
   });
 
   it('of a masking and of a restore are each said, when both may still run', async () => {

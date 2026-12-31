@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 
 import * as z from 'zod';
 import type {
@@ -514,6 +514,44 @@ export function sentValuesDigest(
   const values = [...fields].sort().map((field) => [field, comparable(row[field])]);
   return createHash('sha256').update(JSON.stringify(values)).digest('hex');
 }
+
+/** What a digest made under a key begins with: no hexadecimal digit. */
+const KEYED = 'k';
+
+/**
+ * A row a restore sends, as the note of its call keeps it: its id, the fields
+ * and a digest of their values. Those are the ones people typed, unlike a
+ * masking's: the digest is made under `key`, which the note does not hold, or
+ * left out without one. Trying addresses told whose a record is.
+ */
+export function restoredRowOf(
+  row: Readonly<Record<string, unknown>>,
+  key: string | undefined,
+): Array<Omit<UnconfirmedRow, 'each'>> {
+  return unconfirmedRowOf(row).map(({ id, fields, digest }) => ({
+    id,
+    fields,
+    digest: key === undefined ? '' : underKey(digest, key),
+  }));
+}
+
+/**
+ * Whether a row read back holds what a call sent: `sent` as a checkpoint
+ * keeps it, or as the note of a restore does, its digest under `key`. One
+ * whose key is gone is not known to.
+ */
+export function holdsWhatWasSent(
+  row: Readonly<Record<string, unknown>>,
+  sent: Pick<UnconfirmedRow, 'fields' | 'digest'>,
+  key?: string,
+): boolean {
+  const digest = sentValuesDigest(row, sent.fields);
+  if (!sent.digest.startsWith(KEYED)) return digest === sent.digest;
+  return key !== undefined && underKey(digest, key) === sent.digest;
+}
+
+const underKey = (digest: string, key: string): string =>
+  KEYED + createHmac('sha256', Buffer.from(key, 'base64url')).update(digest).digest('base64url');
 
 /** The first digits of a digest of one value, compared as {@link sentValuesDigest} compares it. */
 export function valueDigest(value: unknown): string {

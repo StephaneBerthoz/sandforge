@@ -16,6 +16,7 @@ import { ForgeRunStore, memoryRunFile, type RunFile } from './ForgeRunStore.js';
 import { callsInFlight } from './ForgeInFlight.js';
 import { partialSummaryOf } from './interruptedRun.js';
 import { finishedRunStatus } from './runResult.js';
+import { memoryJournalKey } from './journalKey.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 
 vi.mock('../../logger.js', () => ({
@@ -868,6 +869,7 @@ describe('ForgeExecutor, built on a run that did not copy every file', () => {
       },
       read: (offset, length) => disk.read(offset, length),
       close: () => {},
+      key: memoryJournalKey(),
     };
     const killedDeps: ForgeExecutorDeps = {
       ...orgs.deps,

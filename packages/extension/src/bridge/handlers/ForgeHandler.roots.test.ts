@@ -33,6 +33,7 @@ import {
   type ForgeRunLockHolder,
 } from '../../modules/forge/ForgeRunLock.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
+import { memoryJournalKey } from '../../modules/forge/journalKey.js';
 import { callsOutIn, type CallOut } from '../../modules/sync/callsOut.js';
 import { ProductionGuard, type RunConfirmation } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
@@ -120,6 +121,7 @@ function journalOnMemory(storagePath: string): ForgeRunJournal {
       read: (offset, length) =>
         Buffer.from(files.get(key(filePath)) ?? '').subarray(offset, offset + length),
       close: () => {},
+      key: memoryJournalKey(),
     }),
   });
 }

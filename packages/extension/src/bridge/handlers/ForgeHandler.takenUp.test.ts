@@ -16,6 +16,7 @@ import { ForgeRunJournal } from '../../modules/forge/ForgeRunJournal.js';
 import { GraphDiscoveryService } from '../../modules/forge/GraphDiscoveryService.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import { cursorPages } from '../../modules/forge/queryAllPages.js';
+import { memoryJournalKey } from '../../modules/forge/journalKey.js';
 import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
 import type { ObjectClassification } from '../../core/precheck/readOrgClassification.js';
@@ -132,6 +133,7 @@ function journalOn(files: Map<string, string>): ForgeRunJournal {
       read: (offset, length) =>
         Buffer.from(files.get(at(filePath)) ?? '').subarray(offset, offset + length),
       close: () => {},
+      key: memoryJournalKey(),
     }),
   });
 }

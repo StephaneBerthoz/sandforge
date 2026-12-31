@@ -26,6 +26,7 @@ import type { ExecutionSummary } from '../../modules/forge/ForgeExecutor.js';
 import { keepPartialSummary } from '../../modules/forge/interruptedRun.js';
 import { MAX_DISCOVERIES } from '../../modules/forge/ForgeStops.js';
 import { ForgeRunJournal } from '../../modules/forge/ForgeRunJournal.js';
+import { memoryJournalKey } from '../../modules/forge/journalKey.js';
 import { MessageBroker } from '../MessageBroker.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
@@ -848,6 +849,7 @@ describe('ForgeHandler stops and discoveries, with two panels', () => {
             append: (text) => void files.set(filePath, (files.get(filePath) ?? '') + text),
             read: (offset, length) =>
               Buffer.from(files.get(filePath) ?? '').subarray(offset, offset + length),
+            key: memoryJournalKey(),
             close: () => {
               if (!open) throw new Error('EBADF: bad file descriptor, close');
               open = false;

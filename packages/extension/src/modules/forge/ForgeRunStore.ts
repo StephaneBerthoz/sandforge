@@ -3,9 +3,9 @@ import { closeSync, fstatSync, openSync, readSync, writeSync } from 'node:fs';
 import type { ForgeRelationFilled, ForgeRelationWrites } from '@sandforge/shared';
 import type { CallNoted, CallsOut } from '../sync/callsOut.js';
 import type { ReadClock } from '../sync/clockReadings.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { tellingSendsAgain } from '../../core/engine/sameSentTwice.js';
 import type { AddressBook } from '../../core/common/contactPointLists.js';
-import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   addressesInMemory,
   keepAddresses,
@@ -16,6 +16,7 @@ import { ForgeJournalRefusedError } from './forgeAborted.js';
 import { HeldRunFile, bytesOf } from './heldRunFile.js';
 import { JournalClock } from './journalClock.js';
 import type { RunDraws } from './runMaskingKey.js';
+import { memoryJournalKey, nodeJournalKey, type JournalKey } from './journalKey.js';
 import { statusSentLine } from './statusSent.js';
 import { UpdatesKept, type UpdateKept } from './updatesSent.js';
 import type { PendingFkUpdate } from './stages/BatchWriter.js';
@@ -41,7 +42,8 @@ import type { PendingFkUpdate } from './stages/BatchWriter.js';
  *
  * Ids alone, never a value of a record — but for the status a draft is owed,
  * and, of each insert call before it goes, a fingerprint of what each of its
- * rows writes, which holds none of it (`sent`).
+ * rows writes, which holds none of it and is made under a key kept in a file
+ * of its own beside the journal (`sent`, `journalKey.ts`).
  */
 
 /** The journal file of a run, as its store writes and reads it. */
@@ -57,6 +59,8 @@ export interface RunFile {
   maskingKey?(): string | undefined;
   /** Where the addresses it gave are kept, beside that key: see `keptAddresses.ts`. */
   addresses?(): AddressesPlace | undefined;
+  /** The key the rows of its calls are printed under, kept beside it. */
+  readonly key: JournalKey;
 }
 
 /**
@@ -108,6 +112,7 @@ export function nodeRunFile(
           addresses: () => draws.addressesOf(filePath),
         }
       : {}),
+    key: nodeJournalKey(filePath, options),
   };
 }
 
@@ -133,6 +138,7 @@ export function memoryRunFile(initial = ''): RunFile & { text(): string } {
     close: () => {},
     maskingKey: () => (key ??= randomBytes(32).toString('hex')),
     addresses: () => addresses,
+    key: memoryJournalKey(),
     text: () => bytes.subarray(0, size).toString('utf8'),
   };
 }
@@ -1698,11 +1704,35 @@ export class ForgeRunStore {
 
   /* ---- the insert calls, sent and answered ---- */
 
+  /** The key the rows of the part's calls are printed under, once one was asked for. */
+  private printedUnder?: string;
+  /** Whether the part made it: no call of an earlier one was printed under it. */
+  private keyMade = false;
+
+  /**
+   * The key the rows of a call are printed under before it goes ({@link sent}):
+   * the one kept beside the journal by a part stopped during a call, or a new
+   * one. One the disk will not keep throws as a line it refuses does
+   * ({@link ForgeJournalRefusedError}): the call does not go, its rows would be
+   * recognized by no resume.
+   */
+  printKey(): string {
+    if (this.printedUnder !== undefined) return this.printedUnder;
+    try {
+      const kept = this.file.key.read();
+      this.keyMade = kept === undefined;
+      this.printedUnder = kept ?? this.file.key.make();
+      return this.printedUnder;
+    } catch (err: unknown) {
+      throw new ForgeJournalRefusedError(extractErrorMessage(err));
+    }
+  }
+
   /**
    * Keep, before an insert call goes, what it sends: its object, the rows'
    * source ids in the order sent, the fields whose values fingerprint them
-   * and each row's fingerprint (`ForgeInFlight.rowFingerprint`) — no value of
-   * a record — and the lookups each row goes in without, owed to the second
+   * and each row's fingerprint (`ForgeInFlight.rowFingerprint`), made under
+   * {@link printKey} — no value of a record — and the lookups each row goes in without, owed to the second
    * pass once it is in, as `[row, field, source id named, insert only]`.
    * Written at once, with what is held: a process killed while the call is
    * under way leaves the line, which a run taken up reads the call's rows back
@@ -1935,6 +1965,8 @@ export class ForgeRunStore {
     this.file.retry();
     this.unkeptAtEnd = this.unkept();
     this.file.close();
+    // Every call it printed answered, and said so on the disk: none is looked for by it.
+    if (this.keyMade && this.lineOf.size === 0 && !this.file.unwritten) this.file.key.forget();
   }
 
   /**

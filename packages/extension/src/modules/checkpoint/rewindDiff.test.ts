@@ -402,7 +402,7 @@ async function classesOf(folder: CheckpointFolder, objectApiName: string): Promi
     const got: ClassLine[] = [];
     // What its values were read as, sixteen bits each, is `valuesAsRead.test.ts`'s to say.
     for await (const row of spooledRows(file)) {
-      delete row.seen;
+      delete row.prints;
       got.push(row as ClassLine);
     }
     classes[cls] = got;

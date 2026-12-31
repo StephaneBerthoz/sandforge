@@ -292,6 +292,7 @@ import { ORG_ACCESS, type ActAccess } from './rewindAccess.js';
 import { relationSentFirst, type ContactGoing, type ContactRelation } from './rewindRelations.js';
 import { GoneForGood, NotInBin, SNAPSHOT_CHUNK_IDS, SnapshotIndex } from './snapshotIndex.js';
 import { printOf } from './valuesAsRead.js';
+import { keyToPrintUnder } from '../forge/machinePrintKey.js';
 
 /**
  * The classes a record is told into, each with its file in the preview's
@@ -1680,6 +1681,9 @@ async function diffObject(
     return held;
   };
   const countOf = (cls: RewindClass): number => spools.get(cls)?.count ?? 0;
+  // What the read finds is printed under a key the folder does not hold; with
+  // none to be kept, a line says nothing of it, as before any did.
+  const printedUnder = keyToPrintUnder();
   const people = new People(context.activeFrom);
   const pending: PendingUndo[] = [];
   const accounts = new Map<string, string>();
@@ -1917,7 +1921,9 @@ async function diffObject(
           await spool('giveBack').add({
             Id: candidate.id,
             fields: differ,
-            seen: differ.map((field) => printOf(current[field])),
+            ...(printedUnder === undefined
+              ? {}
+              : { prints: differ.map((field) => printOf(current[field], printedUnder)) }),
             ...(cleared.length > 0 ? { cleared } : {}),
           });
           people.add(current);

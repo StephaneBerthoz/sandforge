@@ -27,7 +27,8 @@ export function insertCallsIn(store: ForgeRunStore): InsertCallJournal {
     sending: (objectApiName, rows, upsertField, asJob) => {
       const payloads = rows.map(({ payload }) => payload);
       const fields = fingerprintFields(payloads);
-      const jobKeys = asJob === true && upsertField === undefined ? jobRowKeys(payloads) : [];
+      const key = store.printKey();
+      const jobKeys = asJob === true && upsertField === undefined ? jobRowKeys(payloads, key) : [];
       return store.sent(
         objectApiName,
         fields,
@@ -37,11 +38,11 @@ export function insertCallsIn(store: ForgeRunStore): InsertCallJournal {
             : [
                 {
                   sourceId,
-                  fingerprint: rowFingerprint(payload, fields),
+                  fingerprint: rowFingerprint(payload, fields, key),
                   owes,
                   // An upsert's row is told by the value it matches on.
                   ...(upsertField !== undefined
-                    ? { externalKey: externalIdKey(payload, upsertField) }
+                    ? { externalKey: externalIdKey(payload, upsertField, key) }
                     : {}),
                   ...(jobKeys[i] !== undefined ? { jobKey: jobKeys[i] } : {}),
                 },

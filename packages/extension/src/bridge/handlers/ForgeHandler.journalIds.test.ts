@@ -44,6 +44,7 @@ import type {
 import type { SweepInput } from '../../modules/forge/ForgeRunSweep.js';
 import type { RunToVerify } from '../../modules/forge/RunVerifier.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
+import { memoryJournalKey } from '../../modules/forge/journalKey.js';
 import type { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
@@ -152,6 +153,8 @@ vi.mock('../../modules/forge/ForgeRunSweep.js', async (importOriginal) => {
  * nothing that needs them.
  */
 
+/** The key of the journals held in memory: what a run of this version prints its rows under. */
+const KEY = memoryJournalKey().read();
 const TARGET_ORG = '00D000000000001AAA';
 /** Records mapped, one past the bound. */
 const PAST_THE_BOUND = HISTORY_IDS_BOUND + 1;
@@ -1213,7 +1216,7 @@ describe('a run whose ids are in its journal', () => {
         const store = (options as ExecuteOptions | undefined)?.stream?.store;
         writeTheRun(store, contacts);
         const fields = fingerprintFields([SENT]);
-        const row = { sourceId: IN_FLIGHT, fingerprint: rowFingerprint(SENT, fields) };
+        const row = { sourceId: IN_FLIGHT, fingerprint: rowFingerprint(SENT, fields, KEY) };
         sentAt = went;
         store?.sent('Contact', fields, [row], sentAt);
         return new Promise<ForgeExecutionResult>(() => {});
@@ -1279,13 +1282,13 @@ describe('a run whose ids are in its journal', () => {
           [
             {
               sourceId: IN_FLIGHT,
-              fingerprint: rowFingerprint(created, fields),
-              externalKey: externalIdKey(created, 'Ext__c'),
+              fingerprint: rowFingerprint(created, fields, KEY),
+              externalKey: externalIdKey(created, 'Ext__c', KEY),
             },
             {
               sourceId: OVER,
-              fingerprint: rowFingerprint(wroteOver, fields),
-              externalKey: externalIdKey(wroteOver, 'Ext__c'),
+              fingerprint: rowFingerprint(wroteOver, fields, KEY),
+              externalKey: externalIdKey(wroteOver, 'Ext__c', KEY),
             },
           ],
           longAgo(),
@@ -1444,7 +1447,7 @@ describe('a run whose ids are in its journal', () => {
           const fields = fingerprintFields([SENT]);
           for (const sourceId of [IN_FLIGHT, OTHER]) {
             store?.sent('Contact', fields, [
-              { sourceId, fingerprint: rowFingerprint(SENT, fields) },
+              { sourceId, fingerprint: rowFingerprint(SENT, fields, KEY) },
             ]);
           }
           // The answer of the first came as the disk was full, the other's never did.
@@ -1588,7 +1591,7 @@ describe('a run whose ids are in its journal', () => {
         writeTheRun(store, 3);
         if (!store) throw new Error('no store');
         const fields = fingerprintFields([SENT]);
-        const row = { sourceId: IN_FLIGHT, fingerprint: rowFingerprint(SENT, fields) };
+        const row = { sourceId: IN_FLIGHT, fingerprint: rowFingerprint(SENT, fields, KEY) };
         store.sent('Contact', fields, [row], longAgo());
         const error = new ForgeAbortedError('Forge execution was aborted by user request.');
         keepPartialSummary(error, {
@@ -1662,13 +1665,13 @@ describe('a run whose ids are in its journal', () => {
           const store = (options as ExecuteOptions | undefined)?.stream?.store;
           writeTheRun(store, contacts);
           const fields = fingerprintFields(rows);
-          const keys = jobRowKeys(rows);
+          const keys = jobRowKeys(rows, KEY);
           const callId = store?.sent(
             'Contact',
             fields,
             rows.map((row, i) => ({
               sourceId: sourceOf('003', 900_011 + i),
-              fingerprint: rowFingerprint(row, fields),
+              fingerprint: rowFingerprint(row, fields, KEY),
               jobKey: keys[i],
             })),
           );

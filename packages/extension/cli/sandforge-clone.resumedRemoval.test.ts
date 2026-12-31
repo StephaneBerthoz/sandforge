@@ -368,7 +368,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     const call = `${part}.${calls}`;
     const payloads = rows.map(([, values]) => values);
     const fields = fingerprintFields(payloads);
-    const jobKeys = asJob ? jobRowKeys(payloads) : [];
+    const jobKeys = asJob ? jobRowKeys(payloads, undefined) : [];
     lines.push([
       'x',
       call,
@@ -377,7 +377,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       fields,
       rows.map(([record, values], n) => [
         record.source,
-        rowFingerprint(values, fields),
+        rowFingerprint(values, fields, undefined),
         ...(asJob ? ['', jobKeys[n]] : []),
       ]),
       [],

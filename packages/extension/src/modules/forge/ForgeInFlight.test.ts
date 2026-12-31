@@ -28,6 +28,7 @@ import type { Connection } from 'jsforce';
 import { clockLine } from './journalClock.js';
 import { JournalPart } from './journalRecords.js';
 import type { OtherRun } from './runsBesideCalls.js';
+import { memoryJournalKey } from './journalKey.js';
 
 /** An id of `prefix`, the `n`-th, its checksum right. */
 function idOf(prefix: string, n: number): string {
@@ -37,6 +38,8 @@ function idOf(prefix: string, n: number): string {
 }
 const source = (n: number): string => idOf('003S', n);
 const target = (n: number): string => idOf('003T', n);
+/** The key of the journals held in memory: what a run of this version prints its rows under. */
+const KEY = memoryJournalKey().read();
 const USER = idOf('005U', 1);
 
 const SENT_AT = '2026-10-20T10:00:00.000Z';
@@ -63,7 +66,11 @@ function contact(n: number): Record<string, unknown> {
 function journalOf(
   written: number[],
   inFlight: number[],
-  { answered = false, head = HEAD }: { answered?: boolean; head?: string } = {},
+  {
+    answered = false,
+    head = HEAD,
+    key = KEY,
+  }: { answered?: boolean; head?: string; key?: string | 'none' } = {},
 ): string {
   const disk = memoryRunFile(head);
   const store = ForgeRunStore.open(disk);
@@ -76,7 +83,7 @@ function journalOf(
       fields,
       rows.map((n, i) => ({
         sourceId: source(n),
-        fingerprint: rowFingerprint(payloads[i], fields),
+        fingerprint: rowFingerprint(payloads[i], fields, key === 'none' ? undefined : key),
       })),
       new Date(SENT_AT),
     );
@@ -185,16 +192,16 @@ describe('the fingerprint of the rows of an insert call', () => {
       Amount: 12.5,
     };
 
-    expect(rowFingerprint(readBack, fields)).toBe(rowFingerprint(sent, fields));
-    expect(rowFingerprint({ ...readBack, LastName: 'Marked Two' }, fields)).not.toBe(
-      rowFingerprint(sent, fields),
+    expect(rowFingerprint(readBack, fields, KEY)).toBe(rowFingerprint(sent, fields, KEY));
+    expect(rowFingerprint({ ...readBack, LastName: 'Marked Two' }, fields, KEY)).not.toBe(
+      rowFingerprint(sent, fields, KEY),
     );
   });
 
   it('holds no value of the row it fingerprints', () => {
-    const fingerprint = rowFingerprint(contact(7), fingerprintFields([contact(7)]));
+    const fingerprint = rowFingerprint(contact(7), fingerprintFields([contact(7)]), KEY);
 
-    expect(fingerprint).toMatch(/^[0-9a-z]{14}$/);
+    expect(fingerprint).toMatch(/^k[\w-]{13}$/);
     expect(fingerprint).not.toMatch(/marked|example|invalid/i);
   });
 });
@@ -256,7 +263,10 @@ describe('the insert calls a journal names no answer of, looked for in the targe
     store.sent(
       'Contact',
       fields,
-      [1, 2].map((n) => ({ sourceId: source(n), fingerprint: rowFingerprint(twins(n), fields) })),
+      [1, 2].map((n) => ({
+        sourceId: source(n),
+        fingerprint: rowFingerprint(twins(n), fields, KEY),
+      })),
       new Date(SENT_AT),
     );
     store.flush();
@@ -305,7 +315,7 @@ describe('the insert calls a journal names no answer of, looked for in the targe
         fields,
         rows.map((n, i) => ({
           sourceId: source(n),
-          fingerprint: rowFingerprint(payloads[i], fields),
+          fingerprint: rowFingerprint(payloads[i], fields, KEY),
         })),
         new Date(SENT_AT),
       );
@@ -376,7 +386,7 @@ describe('the insert calls a journal names no answer of, looked for in the targe
       fields,
       [2, 3].map((n, i) => ({
         sourceId: source(n),
-        fingerprint: rowFingerprint(payloads[i], fields),
+        fingerprint: rowFingerprint(payloads[i], fields, KEY),
       })),
       new Date(SENT_AT),
     );
@@ -516,7 +526,7 @@ describe('the insert calls a journal names no answer of, looked for in the targe
       const sent = { Status: 'New', Origin: 'Phone' };
       const fields = fingerprintFields([sent, sent, sent]);
       const caseIds = [1, 2, 3].map((n) => idOf('500S', n));
-      const fingerprint = rowFingerprint(sent, fields);
+      const fingerprint = rowFingerprint(sent, fields, KEY);
       store.sent(
         'Case',
         fields,
@@ -842,10 +852,10 @@ describe('the insert calls a journal names no answer of, looked for in the targe
         'Contact',
         fields,
         [
-          { sourceId: source(3), fingerprint: rowFingerprint(payloads[0], fields), owes: [] },
+          { sourceId: source(3), fingerprint: rowFingerprint(payloads[0], fields, KEY), owes: [] },
           {
             sourceId: source(4),
-            fingerprint: rowFingerprint(payloads[1], fields),
+            fingerprint: rowFingerprint(payloads[1], fields, KEY),
             owes: [
               { field: 'ReportsToId', sourceRefId: REPORTS_TO },
               { field: 'MasterRecordId', sourceRefId: REPORTS_TO, insertOnly: true },
@@ -944,7 +954,7 @@ describe('the insert calls a journal names no answer of, looked for in the targe
       const text =
         HEAD +
         `${JSON.stringify({ part: { n: 0, startedAt: SENT_AT } })}\n` +
-        `${JSON.stringify(['x', '0.1', 'Contact', SENT_AT, fields, [[source(3), rowFingerprint(payloads[0], fields)]]])}\n`;
+        `${JSON.stringify(['x', '0.1', 'Contact', SENT_AT, fields, [[source(3), rowFingerprint(payloads[0], fields, KEY)]]])}\n`;
       const file = memoryRunFile(text);
 
       const outcome = await reconcileInFlight(file, targetHolding([held(3)]));
@@ -963,7 +973,7 @@ describe('the insert calls a journal names no answer of, looked for in the targe
     it('reads nothing of a sent line that says what its rows owe in a form it does not write', async () => {
       const payloads = [3].map(contact);
       const fields = fingerprintFields(payloads);
-      const sent = [source(3), rowFingerprint(payloads[0], fields)];
+      const sent = [source(3), rowFingerprint(payloads[0], fields, KEY)];
       const text =
         HEAD +
         `${JSON.stringify({ part: { n: 0, startedAt: SENT_AT } })}\n` +
@@ -1049,7 +1059,7 @@ describe('the calls a run heard the answer of and its journal could not take', (
     store.sent(
       'Contact',
       fields,
-      [{ sourceId: source(2), fingerprint: rowFingerprint(contact(2), fields), owes }],
+      [{ sourceId: source(2), fingerprint: rowFingerprint(contact(2), fields, KEY), owes }],
       new Date(SENT_AT),
     );
     store.flush();
@@ -1085,7 +1095,7 @@ describe('the upsert calls a journal names no answer of, looked for by their ext
     LastName: `Upserted ${n}`,
     Ext__c: `EXT-${n}`,
   });
-  const keyOf = (n: number): string | undefined => externalIdKey(upserted(n), 'Ext__c');
+  const keyOf = (n: number): string | undefined => externalIdKey(upserted(n), 'Ext__c', KEY);
 
   /** A journal whose run sent the rows `rows` in an upsert call it names no answer of. */
   function upsertJournal(rows: number[], key = keyOf): string {
@@ -1101,7 +1111,7 @@ describe('the upsert calls a journal names no answer of, looked for by their ext
         const externalKey = key(n);
         return {
           sourceId: source(n),
-          fingerprint: rowFingerprint(payloads[i], fields),
+          fingerprint: rowFingerprint(payloads[i], fields, KEY),
           ...(externalKey !== undefined ? { externalKey } : {}),
         };
       }),
@@ -1267,6 +1277,139 @@ describe('the upsert calls a journal names no answer of, looked for by their ext
   });
 });
 
+describe('the key a journal’s calls are printed under', () => {
+  /** `text` as the file of a run on disk: its key `key`, at a path of its own. */
+  function onDisk(text: string, key: string | undefined) {
+    let gone = false;
+    const file = Object.assign(memoryRunFile(text), {
+      key: {
+        path: '/runs/forge-runs/run.key.json',
+        read: () => (gone ? undefined : key),
+        make: () => {
+          throw new Error('no key is made to read a journal back');
+        },
+        forget: () => {
+          gone = true;
+        },
+      },
+    });
+    return { file, gone: () => gone };
+  }
+
+  it('still finds the rows of a journal begun by an earlier version, which had none', async () => {
+    const text = journalOf([1], [2, 3], { key: 'none' });
+    expect(text).toMatch(/"[01][0-9a-z]{13}"/);
+    const { file } = onDisk(text, undefined);
+
+    const outcome = await reconcileInFlight(file, targetHolding([held(1), held(2), held(3)]));
+
+    expect(outcome.found).toEqual([{ objectApiName: 'Contact', rows: 2 }]);
+    expect(outcome.keyMissing).toBeUndefined();
+    expect((await reconcileInFlight(file, targetHolding([]))).calls).toBe(0);
+  });
+
+  it('finds in one reading the rows of a part that had no key and of the one that went on with one', async () => {
+    const before = journalOf([], [1], { key: 'none' });
+    const store = memoryRunFile(before);
+    const next = ForgeRunStore.open(store);
+    next.beginPart(new Date(SENT_AT));
+    const fields = fingerprintFields([contact(2)]);
+    next.sent(
+      'Contact',
+      fields,
+      [{ sourceId: source(2), fingerprint: rowFingerprint(contact(2), fields, KEY) }],
+      new Date(SENT_AT),
+    );
+    next.flush();
+    const { file, gone } = onDisk(store.text(), KEY);
+
+    const outcome = await reconcileInFlight(file, targetHolding([held(1), held(2)]));
+
+    expect(outcome.found).toEqual([{ objectApiName: 'Contact', rows: 2 }]);
+    // Every call closed, nothing is looked for by the prints again.
+    expect(gone()).toBe(true);
+  });
+
+  it('writes no row again when it is gone and the org may hold them, and says which file to put back', async () => {
+    const text = journalOf([1], [2, 3]);
+    const { file } = onDisk(text, undefined);
+
+    const outcome = await reconcileInFlight(file, targetHolding([held(1), held(2), held(3)]));
+
+    expect(outcome.found).toEqual([]);
+    expect(outcome.notFound).toEqual([]);
+    expect(outcome.uncertain).toEqual([{ objectApiName: 'Contact', rows: 2 }]);
+    expect(outcome.keyMissing).toBe('/runs/forge-runs/run.key.json');
+    expect(file.text()).toBe(text);
+    expect(inFlightLines(outcome, 'uat').at(-1)).toBe(
+      '  The key those rows were printed under is not beside the journal, or does not read: ' +
+        'without it, no record is told for one of them. Put /runs/forge-runs/run.key.json back ' +
+        'where the run kept it, then resume it again.',
+    );
+    expect(inFlightLines(outcome, 'uat', 'removal').at(-1)).toContain('then remove it again.');
+
+    // Put back, it tells them.
+    const back = onDisk(file.text(), KEY);
+    const told = await reconcileInFlight(back.file, targetHolding([held(1), held(2), held(3)]));
+    expect(told.found).toEqual([{ objectApiName: 'Contact', rows: 2 }]);
+  });
+
+  it('leaves to the resume, its key gone, the rows of a call that wrote nothing', async () => {
+    const { file } = onDisk(journalOf([], [2, 3]), undefined);
+
+    const outcome = await reconcileInFlight(file, targetHolding([]));
+
+    expect(outcome.notFound).toEqual([{ objectApiName: 'Contact', rows: 2 }]);
+    expect(outcome.keyMissing).toBeUndefined();
+  });
+
+  it('writes no row of an upsert again when it is gone and the org may hold them', async () => {
+    const row = { LastName: 'Marked', Ext__c: 'EXT-1' };
+    const disk = memoryRunFile(HEAD);
+    const store = ForgeRunStore.open(disk);
+    store.beginPart(new Date(SENT_AT));
+    const fields = fingerprintFields([row]);
+    store.sent(
+      'Contact',
+      fields,
+      [
+        {
+          sourceId: source(1),
+          fingerprint: rowFingerprint(row, fields, KEY),
+          externalKey: externalIdKey(row, 'Ext__c', KEY),
+        },
+      ],
+      new Date(SENT_AT),
+      'Ext__c',
+    );
+    store.flush();
+    const records = [{ Id: target(1), ...row }];
+
+    const without = await reconcileInFlight(
+      onDisk(disk.text(), undefined).file,
+      targetHolding(records),
+    );
+    expect(without.uncertain).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+    expect(without.keyMissing).toBeDefined();
+    const withIt = await reconcileInFlight(onDisk(disk.text(), KEY).file, targetHolding(records));
+    expect(withIt.found).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+  });
+
+  it('is kept while a call is left open', async () => {
+    const { file, gone } = onDisk(journalOf([], [1, 2]), KEY);
+
+    // A record of the window no row explains: the row not found may be it.
+    const outcome = await reconcileInFlight(
+      file,
+      targetHolding([held(1), { ...held(2), LastName: 'Changed by a flow' }]),
+    );
+
+    expect(outcome.uncertain).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+    expect(outcome.keyMissing).toBeUndefined();
+    expect(gone()).toBe(false);
+  });
+});
+
 describe('when the rows of a journal were sent', () => {
   const time = (at: string): Date => new Date(`2026-10-16T${at}.000Z`);
   /** The seconds after ten each row was sent from and to, of the calls `write` keeps. */
@@ -1367,7 +1510,7 @@ describe('reconciling a call sent as a Bulk API job', () => {
       fields,
       rows.map((n, i) => ({
         sourceId: source(n),
-        fingerprint: rowFingerprint(payloads[i], fields),
+        fingerprint: rowFingerprint(payloads[i], fields, KEY),
       })),
       new Date(SENT_AT),
     );
@@ -1486,7 +1629,7 @@ describe('reconciling a call sent as a Bulk API job', () => {
       fields,
       [1, 2, 3, 4].map((n, i) => ({
         sourceId: source(n),
-        fingerprint: rowFingerprint(payloads[i], fields),
+        fingerprint: rowFingerprint(payloads[i], fields, KEY),
       })),
       new Date(SENT_AT),
     );
@@ -1537,7 +1680,7 @@ describe('reconciling a call sent as a Bulk API job', () => {
     store.sent(
       'Contact',
       fields,
-      [{ sourceId: source(1), fingerprint: rowFingerprint(payloads[0], fields) }],
+      [{ sourceId: source(1), fingerprint: rowFingerprint(payloads[0], fields, KEY) }],
       new Date(SENT_AT),
     );
     store.flush();
@@ -1949,7 +2092,7 @@ describe('what the platform writes with a record, beside a call under way', () =
         fields,
         rows.map(([sourceId, payload]) => ({
           sourceId,
-          fingerprint: rowFingerprint(payload, fields),
+          fingerprint: rowFingerprint(payload, fields, KEY),
         })),
         new Date(SENT_AT),
       );

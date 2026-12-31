@@ -331,7 +331,9 @@ What a restore does, in order:
   masking or a restore the `Id` of each record, the fields, a digest of the
   values sent; the same for an update of an emptying, a cleanup, an erasure, an
   undo or the deletion of what a run wrote, and the `Id`s alone for their
-  deletes and what they bring back; no value. The editor and the command line keep
+  deletes and what they bring back; no value. Where the values are ones people
+  typed, a restore's or an undo's, the digest is made under a key that file does
+  not hold ([where](../faq.md#what-does-sandforge-keep-on-my-machine)). The editor and the command line keep
   their notes in that one folder, so a restore asked of one waits for a masking
   killed in the other; what another machine sent is not known here. A Bulk API
   job is read by its `Id`: one the org says it does not hold is waited for only
@@ -971,7 +973,9 @@ mask:
 - **A run killed outright is resumed too.** A window that crashed, a
   command line killed: the run never ended, so it kept nothing as it ended. Before each write it sends, a
   run notes in a journal what that write sends -- each record's `Id`, the
-  fields, a digest of the masked values, no value -- and, as each answer
+  fields, a digest of the masked values, no value: trying values against it
+  tells what the masking wrote, which the org holds, never what it
+  replaced -- and, as each answer
   comes, where the object stands; before each page, the names it drew and
   the field history and the posts it has still to delete. The journal is a file only its
   owner reads, one per org, template, objects and filter, in `masking-journal/` beside the

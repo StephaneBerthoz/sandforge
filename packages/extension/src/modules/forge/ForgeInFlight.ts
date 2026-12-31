@@ -70,10 +70,12 @@
  * id and its fingerprints.
  */
 
+import { createHmac } from 'node:crypto';
 import type { ForgeExecutionResult, ForgeRunBeside, ForgeUndoResult } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { newPrintKey } from '../../core/common/rowPrints.js';
 import {
   CONTACT,
   isPersonAccountRow,
@@ -208,17 +210,43 @@ function canonical(value: unknown): string {
 }
 
 /**
- * The fingerprint of a row, or of a record read back, over `fields`: two
- * hashes of its values, fourteen characters, which tell two rows apart and
- * hold neither.
+ * The fingerprint of a row, or of a record read back, over `fields`: a hash of
+ * its values under the key of its journal, fourteen characters, which tells two
+ * rows apart and holds neither. Without a key, as journals kept them before
+ * 1.96.0: a hash anyone makes again from a value they try.
  */
-export function rowFingerprint(row: Record<string, unknown>, fields: readonly string[]): string {
-  return hashed(fields.map((field) => `${field}\u0001${canonical(row[field])}`).join('\u0002'));
+export function rowFingerprint(
+  row: Record<string, unknown>,
+  fields: readonly string[],
+  key: string | undefined,
+): string {
+  return hashed(
+    fields.map((field) => `${field}\u0001${canonical(row[field])}`).join('\u0002'),
+    key,
+  );
 }
 
-/** Two hashes of `text`, fourteen characters, which hold none of it. */
-function hashed(text: string): string {
-  return hashA(text).toString(36).padStart(7, '0') + hashB(text).toString(36).padStart(7, '0');
+/**
+ * What a hash made under a key begins with. One made without begins with a
+ * `0` or a `1`, 32 bits written in seven characters: a journal begun by an
+ * earlier version, and gone on with by this one, holds both.
+ */
+const KEYED = 'k';
+/** Characters of the hash itself kept after it, six bits each. */
+const KEYED_LENGTH = 13;
+
+/** A hash of `text` under `key`, fourteen characters; two of it alone without one. */
+function hashed(text: string, key: string | undefined): string {
+  if (key === undefined) {
+    return hashA(text).toString(36).padStart(7, '0') + hashB(text).toString(36).padStart(7, '0');
+  }
+  const made = createHmac('sha256', Buffer.from(key, 'base64url')).update(text);
+  return KEYED + made.digest('base64url').slice(0, KEYED_LENGTH);
+}
+
+/** Whether the rows of `call` were printed under a key: all of them were, or none. */
+function keyed(call: SentCall): boolean {
+  return call.rows.some(({ fingerprint }) => fingerprint.startsWith(KEYED));
 }
 
 /**
@@ -228,10 +256,13 @@ function hashed(text: string): string {
  * Rows the job would take for twins — kept out of it, and written by REST —
  * share theirs; any other two rows have their own.
  */
-export function jobRowKeys(payloads: readonly Record<string, unknown>[]): string[] {
+export function jobRowKeys(
+  payloads: readonly Record<string, unknown>[],
+  key: string | undefined,
+): string[] {
   const csv = buildBulkCsv('insert', payloads);
   return csv.rows.map((cells) =>
-    hashed(cellsKey(csv.columns.map((column, i) => [column, cells[i] ?? ''] as const))),
+    hashed(cellsKey(csv.columns.map((column, i) => [column, cells[i] ?? ''] as const)), key),
   );
 }
 
@@ -239,13 +270,13 @@ export function jobRowKeys(payloads: readonly Record<string, unknown>[]): string
 const RESULT_COLUMN = /^sf__/;
 
 /** The key of the row a result of a job echoes: see {@link jobRowKeys}. */
-function resultRowKey(result: Readonly<Record<string, unknown>>): string {
+function resultRowKey(result: Readonly<Record<string, unknown>>, key: string | undefined): string {
   const cells: Array<[string, string]> = [];
   for (const [field, value] of Object.entries(result)) {
     if (RESULT_COLUMN.test(field)) continue;
     cells.push([field, typeof value === 'string' ? value : value == null ? '' : String(value)]);
   }
-  return hashed(cellsKey(cells));
+  return hashed(cellsKey(cells), key);
 }
 
 /**
@@ -253,8 +284,12 @@ function resultRowKey(result: Readonly<Record<string, unknown>>): string {
  * as {@link rowFingerprint} takes it — the same for the row sent and for the
  * record read back, whichever case or spacing the target keeps the value in.
  */
-export function externalIdKey(row: Record<string, unknown>, field: string): string {
-  return rowFingerprint(row, [field]);
+export function externalIdKey(
+  row: Record<string, unknown>,
+  field: string,
+  key: string | undefined,
+): string {
+  return rowFingerprint(row, [field], key);
 }
 
 /** A row of a call the journal says was sent. */
@@ -717,6 +752,13 @@ export interface InFlightReconciliation {
    * known once looked for. None when no call was under way.
    */
   lookedFor?: ReadonlySet<string>;
+  /**
+   * Where the key the rows of those calls are printed under is kept, when it
+   * does not read there and some of their rows are uncertain: a journal copied
+   * or moved without it recognizes no record of theirs. Put back there, it
+   * tells them.
+   */
+  keyMissing?: string;
 }
 
 /** A reconciliation that found no call under way. */
@@ -744,7 +786,7 @@ interface Candidate {
   created: number;
   fingerprints: Map<string, string>;
   /** Per external id an upsert call of its object matches by, the fingerprint of its value. */
-  externalKeys: Map<string, string>;
+  externalKeys: Set<string>;
   /** Matched to a row. */
   taken: boolean;
 }
@@ -917,6 +959,8 @@ interface JobReconciled {
 /** A call sent as a job, read back by its job: see {@link reconcileByJob}. */
 interface JobCall {
   call: SentCall;
+  /** The key its rows are printed under; undefined for a journal kept before 1.96.0. */
+  key: string | undefined;
   /** Its rows not mapped yet. */
   rows: readonly SentRow[];
   /** The job, by the id the org gave it. */
@@ -1033,8 +1077,8 @@ function reconcileByJob(
   }
   const reconciled =
     call.upsertField === undefined && rows.every((row) => row.jobKey !== undefined)
-      ? byRowKeys(call, rows, read.results, named, unattributed, outcome)
-      : byFingerprints(call, rows, read.results, named, unattributed, outcome);
+      ? byRowKeys(call, rows, read.results, named, unattributed, outcome, job.key)
+      : byFingerprints(call, rows, read.results, named, unattributed, outcome, job.key);
   // What the job wrote, it wrote after the journal's last line: the part
   // that sent it ends no earlier than the job, as the org dated its end.
   const orgEnd = Date.parse(read.info.systemModstamp ?? '');
@@ -1062,6 +1106,7 @@ function byRowKeys(
   named: HashedKeys,
   unattributed: HashedKeys,
   outcome: InFlightReconciliation,
+  printedUnder: string | undefined,
 ): JobReconciled {
   const { objectApiName } = call;
   /** Per key, the records the job wrote under it that no line names yet. */
@@ -1070,7 +1115,7 @@ function byRowKeys(
   const wroteUnnamed = new Set<string>();
   for (const result of results.successfulResults ?? []) {
     const id = result['sf__Id'];
-    const key = resultRowKey(result);
+    const key = resultRowKey(result, printedUnder);
     if (typeof id !== 'string' || !RECORD_ID.test(id)) {
       wroteUnnamed.add(key);
       continue;
@@ -1086,7 +1131,7 @@ function byRowKeys(
     ...(results.failedResults ?? []),
     ...(Array.isArray(unprocessed) ? unprocessed : []),
   ]) {
-    notWritten.add(resultRowKey(result));
+    notWritten.add(resultRowKey(result, printedUnder));
   }
   const byKey = new Map<string, SentRow[]>();
   for (const row of rows) {
@@ -1186,6 +1231,7 @@ function byFingerprints(
   named: HashedKeys,
   unattributed: HashedKeys,
   outcome: InFlightReconciliation,
+  printedUnder: string | undefined,
 ): JobReconciled {
   const { objectApiName } = call;
   const upsertField = call.upsertField;
@@ -1202,8 +1248,8 @@ function byFingerprints(
     }
     const fingerprint =
       upsertField !== undefined
-        ? externalIdKey(result, upsertField)
-        : rowFingerprint(result, call.fields);
+        ? externalIdKey(result, upsertField, printedUnder)
+        : rowFingerprint(result, call.fields, printedUnder);
     held.set(fingerprint, [...(held.get(fingerprint) ?? []), id]);
   }
   const byKey = new Map<string, SentRow[]>();
@@ -1486,7 +1532,10 @@ export async function reconcileInFlight(
       if (Number.isFinite(at)) last = Math.max(last, at);
     }
   }
-  if (open.size === 0) return outcome;
+  if (open.size === 0) {
+    file.key.forget();
+    return outcome;
+  }
   const unanswered: SentCall[] = [];
   for (const { offset, length } of open.values()) {
     const call = sentCallOf(file.read(offset, length).toString('utf8'));
@@ -1534,6 +1583,13 @@ export async function reconcileInFlight(
     : unanswered;
   outcome.calls = calls.length;
 
+  // The key their rows are printed under. Lost, the prints are of nothing one
+  // can make again: made under another, none is any row's, and what the org
+  // holds of them is said uncertain.
+  const kept = keyKept(file);
+  const underKey = kept ?? newPrintKey();
+  const keyOf = (call: SentCall): string | undefined => (keyed(call) ? underKey : undefined);
+
   // This machine's clock against the org's: a call's records are dated by the
   // org. As the run kept the two (`journalClock`), or, for one that kept no
   // reading, as they stand now — which says too whether the org may still be
@@ -1577,6 +1633,7 @@ export async function reconcileInFlight(
           read: await readJob(jobId),
           ahead: ahead(call.at),
           endKept: ended.has(call.callId),
+          key: keyOf(call),
         },
         named,
         unattributed,
@@ -1640,12 +1697,18 @@ export async function reconcileInFlight(
       }
       return true;
     };
-    const fieldSets = new Map<string, string[]>();
-    for (const call of ofObject) fieldSets.set(call.fields.join(','), call.fields);
-    /** The external ids the upsert calls of the object match by. */
-    const upsertFields = [
-      ...new Set(ofObject.flatMap((call) => (call.upsertField ? [call.upsertField] : []))),
-    ];
+    /** What the rows of `call` are printed over, and under a key or not. */
+    const setOf = (call: SentCall): string =>
+      `${keyed(call) ? KEYED : ''} ${call.fields.join(',')}`;
+    const fieldSets = new Map<string, { fields: string[]; key: string | undefined }>();
+    for (const call of ofObject) {
+      fieldSets.set(setOf(call), { fields: call.fields, key: keyOf(call) });
+    }
+    /** The external ids the upsert calls of the object match by, and the keys each is printed under. */
+    const upsertCalls = ofObject.flatMap((call) =>
+      call.upsertField ? [{ field: call.upsertField, key: keyOf(call) }] : [],
+    );
+    const upsertFields = [...new Set(upsertCalls.map(({ field }) => field))];
     const fields = [
       ...new Set([...ofObject.flatMap((call) => call.fields), ...upsertFields]),
     ].sort();
@@ -1683,9 +1746,13 @@ export async function reconcileInFlight(
             if (named.has(id.slice(0, 15))) continue;
             if (aside?.is(record)) continue;
             const fingerprints = new Map<string, string>();
-            for (const [key, set] of fieldSets) fingerprints.set(key, rowFingerprint(record, set));
-            const externalKeys = new Map<string, string>();
-            for (const field of upsertFields) externalKeys.set(field, externalIdKey(record, field));
+            for (const [set, { fields, key }] of fieldSets) {
+              fingerprints.set(set, rowFingerprint(record, fields, key));
+            }
+            const externalKeys = new Set<string>();
+            for (const { field, key } of upsertCalls) {
+              externalKeys.add(`${field} ${externalIdKey(record, field, key)}`);
+            }
             const created = Date.parse(String(record[dated]));
             records.push({ id, created, fingerprints, externalKeys, taken: false });
           }
@@ -1776,10 +1843,16 @@ export async function reconcileInFlight(
       if (field === undefined) continue;
       const held = new Map<string, Candidate[]>();
       for (const candidate of candidates) {
-        const key = candidate.externalKeys.get(field);
-        if (candidate.taken || key === undefined) continue;
-        held.set(key, [...(held.get(key) ?? []), candidate]);
+        if (candidate.taken) continue;
+        for (const each of candidate.externalKeys) {
+          if (!each.startsWith(`${field} `)) continue;
+          const key = each.slice(field.length + 1);
+          held.set(key, [...(held.get(key) ?? []), candidate]);
+        }
       }
+      /** Whether a record of the window may be one of the rows, which no print tells: their key is lost. */
+      const untold =
+        kept === undefined && keyed(call) && candidates.some((candidate) => !candidate.taken);
       const byKey = new Map<string, SentRow[]>();
       for (const row of rows) {
         const key = row.externalKey ?? '';
@@ -1797,7 +1870,7 @@ export async function reconcileInFlight(
           continue;
         }
         if (holding.length === 1) matched.push({ row: same[0], candidate: holding[0] });
-        else if (mayStillRun(call)) {
+        else if (mayStillRun(call) || untold) {
           tally(outcome.uncertain, objectApiName);
           doubtful.add(call.callId);
         } else tally(outcome.notFound, objectApiName);
@@ -1814,7 +1887,7 @@ export async function reconcileInFlight(
     const unmatched: SentCall[] = [];
     for (const { call, rows } of rowsLeft) {
       if (call.upsertField !== undefined) continue;
-      const key = call.fields.join(',');
+      const key = setOf(call);
       const byFingerprint = new Map<string, SentRow[]>();
       for (const row of rows) {
         const same = byFingerprint.get(row.fingerprint) ?? [];
@@ -1866,8 +1939,23 @@ export async function reconcileInFlight(
     }
   }
   if (running.size > 0) outcome.callsUnderway = [...running.values()];
+  if (kept === undefined && outcome.uncertain.length > 0 && calls.some(keyed)) {
+    outcome.keyMissing = file.key.path;
+  }
   if (lines.length > 0) file.append(`${cutPartWay(file) ? '\n' : ''}${lines.join('\n')}\n`);
+  // Every call closed, nothing is looked for by its rows' prints again.
+  const closed = lines.filter((line) => answeredCallOf(line) !== undefined).length;
+  if (closed === open.size) file.key.forget();
   return outcome;
+}
+
+/** The key kept beside the journal `file`, or undefined for one that is not there, or cannot be read. */
+function keyKept(file: RunFile): string | undefined {
+  try {
+    return file.key.read();
+  } catch {
+    return undefined;
+  }
 }
 
 /** The runs of this machine that wrote in the time of `calls`, which a target told of none has none of. */
@@ -2031,7 +2119,29 @@ export function inFlightLines(
   for (const { objectApiName, reason } of reconciled.unread) {
     lines.push(`  ${objectApiName} could not be read in ${org}: ${reason}`);
   }
+  if (reconciled.keyMissing !== undefined) {
+    lines.push(`  ${keyMissingWords(reconciled.keyMissing, before)}`);
+  }
   return lines;
+}
+
+/**
+ * What is said of a journal whose key is not beside it, `path` where it was
+ * kept: none of the records its calls wrote is recognized, and what tells them
+ * is that file put back.
+ */
+export function keyMissingWords(
+  path: string,
+  before: 'resume' | 'removal' | 'preview' = 'resume',
+): string {
+  const again = { resume: 'resume it', removal: 'remove it', preview: 'preview its removal' }[
+    before
+  ];
+  return (
+    'The key those rows were printed under is not beside the journal, or does not read: ' +
+    `without it, no record is told for one of them. Put ${path} back where the run kept it, ` +
+    `then ${again} again.`
+  );
 }
 
 /**

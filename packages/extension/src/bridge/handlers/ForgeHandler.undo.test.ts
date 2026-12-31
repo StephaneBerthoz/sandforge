@@ -24,6 +24,7 @@ import { ForgeRemovalPlanStore } from '../../modules/forge/ForgeRemovalPlanStore
 import { ForgeRunJournal } from '../../modules/forge/ForgeRunJournal.js';
 import type { ForgeOrchestrator } from '../../modules/forge/ForgeOrchestrator.js';
 import { keepPartialSummary } from '../../modules/forge/interruptedRun.js';
+import { memoryJournalKey } from '../../modules/forge/journalKey.js';
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
@@ -1953,6 +1954,7 @@ describe('forge:undo', () => {
             read: (offset, length) =>
               Buffer.from(files.get(filePath) ?? '').subarray(offset, offset + length),
             close: () => {},
+            key: memoryJournalKey(),
           }),
         });
         handler.setForgeOrchestrator(

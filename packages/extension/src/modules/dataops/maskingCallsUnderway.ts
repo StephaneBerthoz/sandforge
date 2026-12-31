@@ -17,13 +17,16 @@
  * ended, never when it is killed. So each call is noted while it is out in the
  * folder the editor and the command lines share (`CallsOut`): a masking killed
  * in one is waited for by a restore asked of the other. A note holds Ids, field
- * names and digests: no value read from the org or sent to it.
+ * names and digests: no value read from the org or sent to it, and, of a
+ * restore, which sends the values people typed, digests made under a key the
+ * note does not hold (`restoredRowOf`).
  */
 
 import type { Connection } from 'jsforce';
 
 import type { PagedReads } from '../../core/common/soqlQueryHelper.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
+import { keyPrintedUnder, keyToPrintUnder } from '../forge/machinePrintKey.js';
 import { idKey } from '../forge/sample/sampleRank.js';
 import {
   callerWords,
@@ -43,6 +46,7 @@ import {
 } from '../sync/unansweredCalls.js';
 import { rowsById } from './archivedActivities.js';
 import {
+  restoredRowOf,
   unconfirmedRowOf,
   type MaskingCheckpoint,
   type MaskingCheckpointStore,
@@ -144,7 +148,10 @@ export class MaskingCalls {
     { orgId, runId, objectApiName, rows, by }: MaskingCall,
     send: () => Promise<Answer>,
   ): Promise<Answer> {
-    const sent = rows.flatMap(unconfirmedRowOf);
+    const key = by === 'restore' ? keyToPrintUnder() : undefined;
+    const sent = rows.flatMap((row) =>
+      by === 'restore' ? restoredRowOf(row, key) : unconfirmedRowOf(row),
+    );
     return this.callsOf(orgId, runId, by).through(
       { doing: 'update', objectApiName, rows: rows.length, sent },
       send,
@@ -238,7 +245,8 @@ export class MaskingCalls {
       }
       if (held === 0) continue;
       const read = (soql: string) => rowsById(conn, objectApiName, soql);
-      if ((await heldInOrg(read, objectApiName, rows)) === rows.length) {
+      const key = keyPrintedUnder();
+      if ((await heldInOrg(read, objectApiName, rows, key)) === rows.length) {
         done.push(rowsOf.get(call) as CallLeft);
         continue;
       }

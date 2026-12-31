@@ -1,9 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { sentValuesDigest } from '../dataops/MaskingCheckpointStore.js';
+import { MACHINE_KEY_FILE } from '../forge/machinePrintKey.js';
 import { forgetCallsDone, namesOf } from './callsDone.js';
 import { CallsOut, callsOutIn, type CallGoing, type CallerKind } from './callsOut.js';
 
@@ -80,6 +82,22 @@ describe('a call an earlier run left without an answer', () => {
     expect(org.query.mock.calls[0]?.[0]).toContain('SELECT Id, IsDeleted, Name, Status FROM');
   });
 
+  it('is kept while the key its values were printed under is not there to tell', async () => {
+    const sent = IDS.map((Id, at) => ({ Id, Email: `person${at}@example.com` }));
+    left({ doing: 'update', ...namesOf(sent) });
+    const key = join(process.env['SANDFORGE_JOURNAL_DIR'] ?? '', MACHINE_KEY_FILE);
+    const kept = readFileSync(key, 'utf8');
+    try {
+      rmSync(key);
+      await forgetCallsDone(orgOf(sent), run, { dir });
+      expect(still()).toBe(1);
+    } finally {
+      writeFileSync(key, kept, { mode: 0o600 });
+    }
+    await forgetCallsDone(orgOf(sent), run, { dir });
+    expect(still()).toBe(0);
+  });
+
   it('is forgotten once each record it was to bring back is back', async () => {
     left({ doing: 'undelete' });
     await forgetCallsDone(orgOf(inBin), run, { dir });
@@ -122,6 +140,8 @@ describe('the records a call is noted with', () => {
     const { sent = [] } = namesOf([{ Id: IDS[0], Name: 'Quorvath' }]);
     expect(sent).toEqual([{ id: IDS[0], fields: ['Name'], digest: expect.any(String) }]);
     expect(JSON.stringify(sent)).not.toContain('Quorvath');
+    // Nor what trying names one by one would tell it by: people typed it.
+    expect(sent[0]?.digest).not.toBe(sentValuesDigest({ Name: 'Quorvath' }, ['Name']));
   });
 
   it('are none when one of them has no id a note takes, or they are more than it holds', () => {

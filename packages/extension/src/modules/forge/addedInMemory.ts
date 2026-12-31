@@ -12,6 +12,7 @@
 import { resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { linesOfText } from '../../core/common/fileLines.js';
+import { onlyRead } from '../../core/common/printKeyFile.js';
 import { memoryRunFile, type RunFile } from './ForgeRunStore.js';
 
 /** Bytes of a file read at a time. */
@@ -37,6 +38,8 @@ function followedBy(file: RunFile, added: RunFile): RunFile {
       return fromFile === 0 ? after : Buffer.concat([file.read(offset, fromFile), after]);
     },
     close: () => file.close(),
+    // Read for the calls the file names; the file is left as it is, and its key too.
+    key: onlyRead(file.key),
   };
 }
 

@@ -487,6 +487,7 @@ import {
   callsBesideOf,
   inFlightLines,
   keptOutWords,
+  keyMissingWords,
   uncertainRows,
   type InFlightReconciliation,
 } from '../src/modules/forge/ForgeInFlight.js';
@@ -1158,6 +1159,7 @@ export function uncertainRefusal(reconciled: InFlightReconciliation, target: str
         'from them, or could not read.',
     );
   }
+  if (reconciled.keyMissing) said.push(keyMissingWords(reconciled.keyMissing));
   for (const { objectApiName, count, runs } of callsBesideOf(reconciled).callsBeside ?? []) {
     said.push(
       `Another run of this machine may have written ${count} ${objectApiName} record(s) of the ` +

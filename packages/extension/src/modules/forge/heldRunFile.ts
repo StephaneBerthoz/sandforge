@@ -45,6 +45,10 @@ export class HeldRunFile implements RunFile {
     return this.file.size() + this.held.length;
   }
 
+  get key(): RunFile['key'] {
+    return this.file.key;
+  }
+
   append(added: string | Buffer): void {
     if (this.why !== undefined) {
       this.held = Buffer.concat([this.held, bytesOf(added)]);
