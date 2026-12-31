@@ -272,8 +272,10 @@ export function gateStopSentence(
       clause:
         `${stop.roots?.ordered === true ? '' : 'ORDER BY CreatedDate DESC, Id DESC '}` +
         `LIMIT ${String(stop.roots?.cap ?? FORGE_ROOTS_DEFAULT)}`,
-      // Of one refused for its storage, how many of those records fit.
+      // Of one refused for its storage, how many of those records fit, and
+      // that number as a LIMIT the query is given, never grouped.
       fits: formatNumber(stop.roots?.fits ?? 0),
+      fitsAsLimit: String(stop.roots?.fits ?? 0),
     },
   );
   // What the gate took off what the target says, said after a refusal for

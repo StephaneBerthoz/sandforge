@@ -559,6 +559,33 @@ describe('ForgeRunGateNotice', () => {
       expect(one).not.toContain('records per object');
     });
 
+    it('groups the records that fit as the language does, and never the LIMIT the query is given', async () => {
+      // "Give the query LIMIT 1,200", and LIMIT 1 200 in French: no SOQL.
+      act(() =>
+        useForgeRunGateStore.getState().setStop({
+          code: 'STORAGE_EXCEEDED',
+          storage: { estimateMB: 9.5, remainingMB: 4 },
+          roots: { objectApiName: 'Account', fits: 1_200 },
+        }),
+      );
+      const { unmount } = render(<ForgeRunGateNotice />);
+      const said = screen.getByTestId('forge-run-gate-reason').textContent ?? '';
+      expect(said).toContain('About 1,200 of the Account records its query chooses fit');
+      expect(said).toContain('give the query LIMIT 1200, after ORDER BY CreatedDate DESC, Id DESC');
+      unmount();
+
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await act(() => i18n.changeLanguage('fr'));
+      try {
+        render(<ForgeRunGateNotice />);
+        const reason = screen.getByTestId('forge-run-gate-reason').textContent ?? '';
+        expect(reason).toContain('Environ 1\u202f200 des enregistrements Account');
+        expect(reason).toContain('donnez à la requête LIMIT 1200, après ORDER BY');
+      } finally {
+        await act(() => i18n.changeLanguage('en'));
+      }
+    });
+
     it('opens the setting that takes more records, up to the most of all, and offers none past it', () => {
       opened.length = 0;
       act(() =>
