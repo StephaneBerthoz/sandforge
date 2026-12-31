@@ -6,5 +6,6 @@
     "types": ["node"]
   },
   "include": ["src/**/*"],
-  "exclude": ["src/**/*.test.ts", "src/test/smoke/**"]
+  // What ships: the tests, and what they alone load, are of tsconfig.test.json.
+  "exclude": ["src/**/*.test.ts", "src/test/**"]
 }

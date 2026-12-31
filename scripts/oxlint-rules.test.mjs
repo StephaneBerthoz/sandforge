@@ -63,6 +63,7 @@ const VSCODE_VAR = "export const colour = 'var(--vscode-foreground)';\n";
 const PLANTED = {
   'packages/extension/src/probe.ts': [FLOATING, ['typescript(no-floating-promises)']],
   'packages/extension/src/probe.test.ts': [FLOATING, ['typescript(no-floating-promises)']],
+  'packages/extension/src/test/double.ts': [FLOATING, ['typescript(no-floating-promises)']],
   'packages/extension/src/test/smoke/probe.ts': [FLOATING, ['typescript(no-floating-promises)']],
   'packages/extension/cli/probe.ts': [FLOATING, ['typescript(no-floating-promises)']],
   'packages/extension/cli/probe.test.ts': [FLOATING, ['typescript(no-floating-promises)']],
