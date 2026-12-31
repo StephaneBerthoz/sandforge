@@ -150,6 +150,7 @@ import {
 } from './removal/runSubject.js';
 // Read by Seed's removal and verification too, from here.
 export { removalsPathOf, runUserOfRunFile } from './removal/runSubject.js';
+export { parseRemoveArgs } from './syncRemoveArgs.js';
 import { backupsOfRun } from './removal/backupsOfRun.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import type { InsertFn, OperationOutcome, UpdateOptions } from '../src/modules/sync/DataSync.js';
@@ -207,20 +208,17 @@ import {
   maskingsAheadOfRemoval,
   type RemovalToCome,
 } from '../src/modules/sync/removalMaskingsAhead.js';
-import { MASKING_STORE, maskingStoreArgsOf, maskingHelp, MaskingStores } from './maskingStores.js';
+import { maskingHelp, MaskingStores } from './maskingStores.js';
 import { maskingsSaid } from '../src/modules/dataops/maskingsTold.js';
 import { jobsJson } from './jobLines.js';
 import { acceptedJobsIn, readJobs, withSettledJobs } from './unreadJobs.js';
 import {
-  ACCEPT_FLAGS,
   ACCEPT_UNREAD_CALL_HELP,
   acceptCalls,
-  acceptedArgsOf,
   refuseUnnamed,
   settlesAtAWordAlone,
   wordAloneEnd,
 } from './unreadCalls.js';
-import type { AcceptedArgs } from './unreadCalls.js';
 import {
   callAfterSweep,
   runWrites,
@@ -251,7 +249,8 @@ import {
   typeTarget,
   type TypedTarget,
 } from './targetKind.js';
-import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
+import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
+import { parseRemoveArgs } from './syncRemoveArgs.js';
 import { lineRunMode } from './anonymizationSetting.js';
 import { CHANGED_RULE_HELP, changedRuleLines } from './removal/keptWords.js';
 import {
@@ -447,13 +446,11 @@ import {
 import { removalStepsWithSweep, removalStepsWrites, type MutedAutomation } from '@sandforge/shared';
 import { SyncRunFailure, SyncRunRefused } from '../src/modules/sync/SyncRunFailure.js';
 import {
-  SWEEP_CLASS_FLAGS,
   automationHeldLines,
   commandSweepTies,
   journalDirOf,
   otherRunsOf,
   recordTypeGivenLines,
-  sweepClassArgsOf,
   sweepClassOptions,
   sweepLines,
   sweepListingLines,
@@ -463,7 +460,6 @@ import {
   sweepUnsaid,
   syncRunSpanOf,
   targetAutomationReader,
-  type SweepClassArgs,
 } from './sandforge-clone.js';
 import {
   CHECKPOINT_FIRST_FLAGS,
@@ -1073,7 +1069,7 @@ const SAID_APART: ReadonlySet<string> = new Set([
   EMAILS_NOT_ACCEPTED,
 ]);
 
-/** What the line of a run reads; a removal's reads its own (`REMOVE_FLAGS`). */
+/** What the line of a run reads; a removal's reads its own (`syncRemoveArgs.ts`). */
 const RUN_FLAGS: CommandFlags = {
   switches: [
     '--dry-run',
@@ -3746,142 +3742,6 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
 }
 
 // ─── --remove ────────────────────────────────────────────────────────────────
-
-/** What `--remove` was given; `--sweep-late` and `--sweep-untied` among it, with `--sweep`. */
-export interface RemoveArgs extends SweepClassArgs, AcceptedArgs {
-  /**
-   * The summary a run printed with `--json`, saved to a file; or the run's
-   * file, or its id, which the command keeps in its directory.
-   */
-  summaryPath: string;
-  /** sf CLI alias of the org the run wrote to. */
-  target: string;
-  /** Remove also the records changed since the run. */
-  includeChanged: boolean;
-  /** Remove although the target runs automation as the removal writes, or could not say what. */
-  acceptAutomation: boolean;
-  /** Mute the target's automation for the removal, through its own bypass (`--mute-automation`). */
-  muteAutomation: boolean;
-  /** Print the removal as JSON on stdout, every other line on stderr. */
-  json: boolean;
-  /** The store of the saved configuration the run was of, which the removal tells. */
-  store?: string;
-  /** The other folders the maskings left stopped are looked for in. */
-  maskingStores?: string[];
-  /** Sweep first what the target's automation created during the run. */
-  sweep: boolean;
-  /** List what a sweep would delete, and delete nothing. */
-  sweepList: boolean;
-  /** Remove the rest when the user may not delete some of the run's objects; else stop. */
-  leaveUndeletable: boolean;
-  /** Say what the removal would do, and do nothing. Absent unless given. */
-  preview?: true;
-}
-
-/** The flags a removal reads. */
-const REMOVE_FLAGS: ReadonlySet<string> = new Set([
-  '--remove',
-  '--target',
-  '--preview',
-  '--include-changed',
-  '--accept-automation',
-  '--mute-automation',
-  '--store',
-  MASKING_STORE,
-  '--sweep',
-  '--sweep-list',
-  ...SWEEP_CLASS_FLAGS,
-  '--leave-undeletable',
-  ...ACCEPT_FLAGS,
-  ACCEPT_STAGING,
-  '--json',
-]);
-const REMOVE_VALUE_FLAGS = new Set([
-  ...['--remove', '--target', '--store', MASKING_STORE],
-  ...ACCEPT_FLAGS,
-]);
-
-/** Read the command line of a removal, or explain why it cannot be read. */
-export function parseRemoveArgs(argv: string[]): RemoveArgs {
-  const args = argv.slice(2);
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (REMOVE_VALUE_FLAGS.has(arg)) {
-      i++;
-      continue;
-    }
-    if (arg === '--dry-run') {
-      // A removal that ignored it would give back and delete for real.
-      process.stderr.write(
-        '--remove does not take --dry-run: a removal that did not read it would write for ' +
-          'real. --preview says what the removal would do, and writes nothing. Run with --help.\n',
-      );
-      process.exit(2);
-    }
-    if (!REMOVE_FLAGS.has(arg)) {
-      process.stderr.write(
-        `--remove takes --target, --preview, --include-changed, --accept-automation, ` +
-          `--mute-automation, --store, ${MASKING_STORE}, --sweep, --sweep-late, --sweep-untied, --sweep-list, ` +
-          `--leave-undeletable, ${ACCEPT_STAGING}, ` +
-          `${ACCEPT_FLAGS.join(', ')} and --json, not "${arg}". Run with --help.\n`,
-      );
-      process.exit(2);
-    }
-  }
-  const get = (flag: string): string | undefined => {
-    const at = args.indexOf(flag);
-    return at >= 0 && at + 1 < args.length ? args[at + 1] : undefined;
-  };
-  refuseTwoValues(args, REMOVE_VALUE_FLAGS);
-  const summaryPath = get('--remove');
-  const target = get('--target');
-  const store = get('--store');
-  if (args.includes('--store') && (!store || REMOVE_FLAGS.has(store))) {
-    process.stderr.write('--store wants the directory the configuration of the run is kept in.\n');
-    process.exit(2);
-  }
-  if (!summaryPath || !target || REMOVE_FLAGS.has(summaryPath) || REMOVE_FLAGS.has(target)) {
-    process.stderr.write(
-      '--remove takes the file a run printed its --json summary to, or the run file it named ' +
-        'as it began, or its run id, and --target the org the run wrote to. Run with --help.\n',
-    );
-    process.exit(2);
-  }
-  if (args.includes('--sweep') && args.includes('--sweep-list')) {
-    process.stderr.write(
-      '--sweep deletes and --sweep-list only lists: give one of them. Run with --help.\n',
-    );
-    process.exit(2);
-  }
-  if (args.includes('--preview') && args.includes('--sweep-list')) {
-    process.stderr.write(
-      '--preview writes nothing, and --sweep-list lists what a sweep would delete: give ' +
-        '--preview without it, or with --sweep. Run with --help.\n',
-    );
-    process.exit(2);
-  }
-  const classes = sweepClassArgsOf(args);
-  if ('refusal' in classes) {
-    process.stderr.write(`${classes.refusal} Run with --help.\n`);
-    process.exit(2);
-  }
-  return {
-    summaryPath,
-    target,
-    ...(args.includes('--preview') ? { preview: true as const } : {}),
-    includeChanged: args.includes('--include-changed'),
-    acceptAutomation: args.includes('--accept-automation'),
-    muteAutomation: args.includes('--mute-automation'),
-    json: args.includes('--json'),
-    ...(store !== undefined ? { store } : {}),
-    ...maskingStoreArgsOf(args),
-    sweep: args.includes('--sweep'),
-    sweepList: args.includes('--sweep-list'),
-    ...classes,
-    leaveUndeletable: args.includes('--leave-undeletable'),
-    ...acceptedArgsOf(args),
-  };
-}
 
 /** A Salesforce id, as every id a summary names is: they end up in deletes. */
 const ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
