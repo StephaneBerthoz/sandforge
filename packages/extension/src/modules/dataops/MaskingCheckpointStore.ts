@@ -550,7 +550,8 @@ export function holdsWhatWasSent(
   return key !== undefined && underKey(digest, key) === sent.digest;
 }
 
-const underKey = (digest: string, key: string): string =>
+/** `digest`, of values, made under `key`: nobody tries a value against it without that key. */
+export const underKey = (digest: string, key: string): string =>
   KEYED + createHmac('sha256', Buffer.from(key, 'base64url')).update(digest).digest('base64url');
 
 /** The first digits of a digest of one value, compared as {@link sentValuesDigest} compares it. */

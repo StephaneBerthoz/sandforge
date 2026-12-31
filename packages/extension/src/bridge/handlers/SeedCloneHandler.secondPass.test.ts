@@ -1593,7 +1593,7 @@ describe('SeedCloneHandler — the second pass', () => {
           sent: [
             {
               fields: ['Key_Contact__c'],
-              records: [[inTarget(ACME), expect.stringMatching(/^[0-9a-f]{16}$/)]],
+              records: [[inTarget(ACME), expect.stringMatching(/^k[\w-]{43}$/)]],
             },
           ],
         },

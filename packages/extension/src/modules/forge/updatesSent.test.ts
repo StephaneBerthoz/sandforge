@@ -1,10 +1,21 @@
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { ForgeUpdateSent } from '@sandforge/shared';
 
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import { ForgeRunStore, journalLines, memoryRunFile } from './ForgeRunStore.js';
 import { laterPartOf, machineSpanOf, runPartsSaid } from './runParts.js';
-import { UpdatesKept, UpdatesSentRead, updatesKeptIn, updatesLanded } from './updatesSent.js';
+import {
+  landedAsSent,
+  updateRowsOf,
+  UpdatesKept,
+  UpdatesSentRead,
+  updatesKeptIn,
+  updatesLanded,
+} from './updatesSent.js';
 
 const id = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
 const key = (n: number): string => id(n).slice(0, 15);
@@ -136,6 +147,80 @@ describe('the updates a run keeps in its journal while they are out', () => {
 
     expect(read().unanswered).toEqual({});
     expect(new UpdatesSentRead().take('["c","a","b","Contact"]')).toBe(false);
+  });
+});
+
+describe('the digest of what an update sends', () => {
+  const relation = '07k000000000001AAA';
+  const TYPED = { Id: relation, Roles: 'Treasurer', IsActive: true };
+  /** Which of the records of `rows` hold what they were sent, read back as `held`. */
+  const heldOf = async (
+    rows: ReturnType<typeof updateRowsOf>,
+    held: Record<string, unknown>,
+  ): Promise<string[]> => {
+    const read = { LastModifiedDate: '2026-10-13T10:00:08.000Z', LastModifiedById: USER, ...held };
+    const org = { query: async () => ({ totalSize: 1, records: [read] }) };
+    const window = { from: 0, until: Date.parse('2026-10-13T11:00:00.000Z') };
+    const asked = { objectApiName: 'AccountContactRelation', rows };
+    return [...(await landedAsSent(org, asked, USER, window)).keys()];
+  };
+  /** Runs `act` on a machine that has made no key yet. */
+  async function onAnotherMachine<T>(act: () => Promise<T>): Promise<T> {
+    const home = mkdtempSync(join(tmpdir(), 'updates-sent-'));
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(home, 'journals'));
+    try {
+      return await act();
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+
+  it('is made under the key of the machine for a value someone typed, and tells the record that holds it', async () => {
+    const rows = updateRowsOf([TYPED]);
+    const tried = (value: string): string =>
+      createHash('sha256')
+        .update(
+          JSON.stringify([
+            ['IsActive', 'true'],
+            ['Roles', value],
+          ]),
+        )
+        .digest('hex');
+
+    const [, digest] = rows[0]?.records[0] ?? ['', ''];
+    // Tried without the key, the right value gives another digest.
+    expect(digest.slice(0, 16)).not.toBe(tried('Treasurer').slice(0, 16));
+    expect(digest).toMatch(/^k/);
+    expect(await heldOf(rows, TYPED)).toEqual([relation.slice(0, 15)]);
+    expect(await heldOf(rows, { ...TYPED, Roles: 'Secretary' })).toEqual([]);
+  });
+
+  it('tells no record on a machine that does not hold that key: what it was sent stays as changed since', async () => {
+    const rows = updateRowsOf([TYPED]);
+
+    expect(await onAnotherMachine(() => heldOf(rows, TYPED))).toEqual([]);
+  });
+
+  it('is told on any machine for ids, flags and a status, which nobody typed', async () => {
+    const link = { Id: id(1), ReportsToId: id(3), IsActive: false, OwnerId: null };
+    const rows = updateRowsOf([link]);
+
+    expect(rows[0]?.records[0]?.[1]).toMatch(/^[0-9a-f]{16}$/);
+    expect(await onAnotherMachine(() => heldOf(rows, link))).toEqual([key(1)]);
+    // Fifteen letters are a word as well as an id.
+    expect(updateRowsOf([{ Id: id(1), Name: 'Antidisestablis' }])[0]?.records[0]?.[1]).toMatch(
+      /^k/,
+    );
+  });
+
+  it('is kept for no record sent a typed value where the disk keeps no key', () => {
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(process.execPath, 'journals'));
+    try {
+      expect(updateRowsOf([TYPED])).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

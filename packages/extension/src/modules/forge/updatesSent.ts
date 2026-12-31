@@ -11,7 +11,11 @@
  *
  * So each update is kept in the journal right before it goes: the records it
  * writes, the fields it fills and a digest of the values it sends, never the
- * values. Its answer closes it. Of a call no answer closed, the removal takes a
+ * values. That of a value someone typed, a field of a relation between a
+ * contact and an account, is made under this machine's key, which the journal
+ * does not hold: trying values against the digest gives none back. That of an
+ * id, a flag or a status needs none, and is recognized on another machine too.
+ * Its answer closes it. Of a call no answer closed, the removal takes a
  * record for the run's own when the org says the same: the run's user was the
  * last to modify it, while the org could still run the call, and it holds what
  * the call sent. One given another value since, by whoever, or changed by
@@ -34,12 +38,14 @@
 import type { ForgeStatusSent, ForgeUpdateSent, ForgeWrittenBetween } from '@sandforge/shared';
 import * as z from 'zod';
 
+import { isValidSalesforceId18 } from '../../core/common/salesforceId.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { tellingSendsAgain } from '../../core/engine/sameSentTwice.js';
-import { sentValuesDigest } from '../dataops/MaskingCheckpointStore.js';
+import { holdsWhatWasSent, sentValuesDigest, underKey } from '../dataops/MaskingCheckpointStore.js';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
 import { readUnansweredCalls, type RunningCallsOrg } from '../sync/unansweredCalls.js';
 import type { BulkWriteRecordsOptions, UpdateResult } from './ForgeExecutor.js';
+import { keyPrintedUnder, keyToPrintUnder } from './machinePrintKey.js';
 import { SAME_SAVE_MS } from './sweepTies.js';
 
 /** The tag of the lines of an update. A word: every letter is the tag of another line. A version that does not know it skips the line. */
@@ -105,11 +111,44 @@ type Row = Readonly<Record<string, unknown>>;
 
 const keyOf = (id: string): string => id.slice(0, 15);
 
-const digestOf = (row: Row, fields: readonly string[]): string =>
-  sentValuesDigest(row, fields).slice(0, DIGEST_KEPT);
-
 /** The one field of an update that gives a status back: `statusSent` tells what it left. */
 const STATUS_ALONE = 'Status';
+
+/** Whether what `row` holds of `fields` is ids, flags, a status or nothing: no value to find out by trying some. */
+const holdsNoTypedValue = (row: Row, fields: readonly string[]): boolean =>
+  fields.every((field) => {
+    const held = row[field];
+    return (
+      field === STATUS_ALONE ||
+      held === null ||
+      held === undefined ||
+      typeof held === 'boolean' ||
+      (typeof held === 'string' && isValidSalesforceId18(held))
+    );
+  });
+
+/** What tells what `row` was sent, under `key` where it takes one; nothing without that key. */
+function digestOf(
+  row: Row,
+  fields: readonly string[],
+  key: () => string | undefined,
+): string | undefined {
+  const digest = sentValuesDigest(row, fields);
+  if (holdsNoTypedValue(row, fields)) return digest.slice(0, DIGEST_KEPT);
+  const under = key();
+  return under === undefined ? undefined : underKey(digest, under);
+}
+
+/** Whether `row`, read back, holds what `digest` was made of; not known of one whose key is not here. */
+const holdsTheSent = (
+  row: Row,
+  fields: readonly string[],
+  digest: string,
+  key: string | undefined,
+): boolean =>
+  digest.length === DIGEST_KEPT
+    ? sentValuesDigest(row, fields).slice(0, DIGEST_KEPT) === digest
+    : holdsWhatWasSent(row, { fields: [...fields], digest }, key);
 
 const givesItsStatusBack = (row: Row): boolean =>
   Object.keys(row).every((field) => field === 'Id' || field === STATUS_ALONE);
@@ -127,15 +166,19 @@ function statusesOf(objectApiName: string, records: readonly Row[], at: string):
 /** What an update sends its records, those that fill the same fields together. */
 export function updateRowsOf(records: readonly Row[]): ForgeUpdateSent['rows'] {
   const byFields = new Map<string, ForgeUpdateSent['rows'][number]>();
+  let made: string | undefined;
+  const key = (): string | undefined => (made ??= keyToPrintUnder());
   for (const row of records) {
     const { Id: id } = row;
     const fields = Object.keys(row)
       .filter((field) => field !== 'Id' && nameSchema.safeParse(field).success)
       .sort();
     if (!idSchema.safeParse(id).success || fields.length === 0) continue;
+    const digest = digestOf(row, fields, key);
+    if (digest === undefined) continue;
     const same = byFields.get(fields.join()) ?? { fields, records: [] };
     byFields.set(fields.join(), same);
-    same.records.push([String(id), digestOf(row, fields)]);
+    same.records.push([String(id), digest]);
   }
   return [...byFields.values()];
 }
@@ -528,6 +571,7 @@ async function heldAsSent(
 ): Promise<Map<string, number>> {
   const held = new Map<string, number>();
   const sent = new Map(records.map(([id, digest]) => [keyOf(id), digest]));
+  const key = keyPrintedUnder();
   try {
     const rows = await readRecordsById(
       org,
@@ -539,7 +583,9 @@ async function heldAsSent(
       if (typeof row.Id !== 'string' || typeof row.LastModifiedById !== 'string') continue;
       const date = Date.parse(String(row.LastModifiedDate));
       if (keyOf(row.LastModifiedById) !== keyOf(user) || !Number.isFinite(date)) continue;
-      if (sent.get(keyOf(row.Id)) === digestOf(row, fields)) held.set(keyOf(row.Id), date);
+      const digest = sent.get(keyOf(row.Id));
+      if (digest !== undefined && holdsTheSent(row, fields, digest, key))
+        held.set(keyOf(row.Id), date);
     }
   } catch {
     // Unread, a record is kept as changed since the run.

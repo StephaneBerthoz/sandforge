@@ -664,7 +664,10 @@ notes the status before it asks for it, and the record goes, with what it uses,
 when it holds that status and the run's own user gave it in the save that dated
 the record last. So is a record whose lookups the killed run was filling in,
 such as the contact another reports to: the run notes a digest of what it sends
-each record, never the value, and the record goes when it holds that, the run's
+each record, never the value -- of a value someone typed, a field of the relation
+between a contact and an account, under the key kept in
+`~/.sandforge/value-prints.key.json`, so that a removal made on another machine
+keeps that record as changed since --, and the record goes when it holds that, the run's
 own user was the last to change it, and the org dates it as that call went: the
 first record of a call within twenty seconds of when it went, or went again, the
 others within ten seconds of that one, or, for a Bulk API job, any of them until

@@ -23,8 +23,11 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const FOLDERS = ['packages/extension/src', 'packages/extension/cli', 'packages/shared/src'];
 
-/** A hash under no key: Node's, the one of the shared package, and the two of an id. */
-const UNKEYED = /\b(?:createHash|sha256Hex|hashA)\(/;
+/**
+ * A hash under no key: Node's, the one of the shared package, the two of an
+ * id, and what a row or a value was sent as, whose caller makes the key.
+ */
+const UNKEYED = /\b(?:createHash|sha256Hex|hashA|sentValuesDigest|valueDigest|unconfirmedRowOf)\(/;
 
 /** What each file hashes under no key. */
 const HASHES = {
@@ -49,6 +52,7 @@ const HASHES = {
   'packages/extension/src/modules/dataops/maskingLine.ts': 'an org, a template and a filter',
   'packages/extension/src/modules/dataops/maskingWriteAhead.ts': 'an org and a template',
   'packages/extension/src/modules/dataops/slices/runKeyStore.ts': 'a key drawn at random',
+  'packages/extension/src/modules/forge/runMaskingKey.ts': 'the path of a journal',
   'packages/extension/src/modules/forge/runFingerprint.ts': 'the setup of a clone',
   'packages/extension/src/modules/frozendataset/otherSasLoads.ts': 'the path of a folder',
   'packages/extension/src/modules/seed/scenario/scenarioRunSidecar.ts': 'a pack of scenarios',
@@ -80,6 +84,21 @@ const HASHES = {
   'packages/extension/src/modules/dataops/MaskingCheckpointStore.ts':
     'what a masking wrote, which the org holds in place of what it replaced; what a restore ' +
     'sends goes under a key (`restoredRowOf`)',
+  'packages/extension/src/bridge/handlers/DataOpsHandler.ts':
+    'a row read back, against what the masking says it wrote',
+  'packages/extension/src/modules/dataops/changedSinceSnapshot.ts':
+    'what a masking wrote, and what it read in memory',
+  'packages/extension/src/modules/dataops/copiesReadAgain.ts': 'a copy the masking redacted',
+  'packages/extension/src/modules/dataops/keptValues.ts': 'what a masking wrote',
+  'packages/extension/src/modules/dataops/maskedTexts.ts':
+    'two readings of one text, compared in memory and kept nowhere',
+  'packages/extension/src/modules/dataops/maskingCallsUnderway.ts':
+    'what a masking sends; what a restore sends goes under a key',
+  'packages/extension/src/modules/dataops/personMaskedTwice.ts':
+    'what a masking left on a contact, beside the backup that holds its values whole',
+  'packages/extension/src/modules/dataops/valuesSent.ts': 'what a masking sent, in memory',
+  'packages/extension/src/modules/forge/updatesSent.ts':
+    'the ids, flags and statuses an update fills in; any other value goes under a key',
   'packages/extension/src/modules/audit/auditTrail.ts':
     'the name of the user a run wrote as, for whoever knows it to tell the entry',
   'packages/extension/src/modules/forge/ForgeInFlight.ts':

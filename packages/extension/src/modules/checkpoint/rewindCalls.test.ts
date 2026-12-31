@@ -235,7 +235,8 @@ describe('naming the calls', () => {
 
     await names.over(org()).update('Account', records);
 
-    const digest = expect.stringMatching(/^[0-9a-f]{16}$/) as string;
+    // Made under the key of the machine, which the line does not hold: people typed these values.
+    const digest = expect.stringMatching(/^k[\w-]{43}$/) as string;
     expect(lines).toEqual([
       {
         call: { doing: 'update', objectApiName: 'Account', rows: 2 },
