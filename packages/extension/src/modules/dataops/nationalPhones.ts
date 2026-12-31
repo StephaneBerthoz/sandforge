@@ -212,7 +212,7 @@ const RUN_ON = String.raw`\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Hang}ー`;
 /** A word that says phone and what stands between it and its number: signs, quotation marks and the marks of a page among them. */
 const PHONE_WORD = new RegExp(
   String.raw`(?<![\p{L}\p{N}_](?![${RUN_ON}]))(?:${PHONE_WORDS}|${SOLD_WORDS})(?!(?![${RUN_ON}])[\p{L}_])${BETWEEN}{0,2}` +
-    String.raw`(?:は|[\s|.:\uff1a=#*>"'\u2013-])*`,
+    String.raw`(?:は|[\s|.:\uff1a=#*>"'[\u2013-])*`,
   'giu',
 );
 
@@ -233,7 +233,7 @@ const MOBILE_WITHOUT_ZERO = /^(?:[2-9]\d{2}[2-9]\d{6}|[6-9]\d{8,9}|[1-9]\d9\d{8}
 
 /** A number just after such a word: its digits in a row, or in groups split by a sign or two. */
 const RUN_TOGETHER = new RegExp(
-  String.raw`\d{8,15}(?=${GLUED_EXTENSION}|(?!(?![${RUN_ON}])[\p{L}\p{N}_]|[.,-]\d))`,
+  String.raw`\d{8,15}(?=${GLUED_EXTENSION}|(?!(?![${RUN_ON}])[\p{L}\p{N}_]|[.-]\d|,\d(?!\d{7})))`,
   'iuy',
 );
 const IN_GROUPS = new RegExp(

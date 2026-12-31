@@ -70,6 +70,7 @@ import { encodedRead, inALink } from './encodedText.js';
 import { namesThemAgain } from './firstNameAgain.js';
 import { folded, namesThemAlone } from './firstNameAlone.js';
 import { isFirstNameField, isLastNameField, isMiddleNameField } from './firstNameFields.js';
+import { asBareNumbers } from './dataInText.js';
 import { disguisedAddressesIn } from './disguisedAddresses.js';
 import { emailsIn } from './emailsInText.js';
 import { namedNumbersIn } from './namedNumbers.js';
@@ -642,7 +643,7 @@ export function redactShortText(text: string, options: ShortTextOptions): string
     // a card or an IBAN pasted with no-break spaces stayed in clear.
     const plain = asLookedUp(said);
     const lines = withLineEnds(plain);
-    return provenSpans(
+    const changes = provenSpans(
       lines,
       known,
       beside,
@@ -664,6 +665,7 @@ export function redactShortText(text: string, options: ShortTextOptions): string
       const replacement = token ?? redactText(read, { known: values, digest, addressOf });
       return { start, end, replacement };
     });
+    return asBareNumbers(lines, changes);
   };
   const changesOf = (said: string): readonly Change[] => {
     const changes = changesIn(said);

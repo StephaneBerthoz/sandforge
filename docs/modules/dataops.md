@@ -1423,6 +1423,17 @@ mask:
     `Invoice 2026-000123`, `SAP-4500-123456`, but for one in the groups of a
     phone of a country, `Order 212-555-0123`; and a company's number after its
     word, `SIREN 732 829 320`, `TVA BE 0412.345.678`
+  - what a machine writes: a value of a JSON body with no quotes,
+    `{"id":7004512345}`, and one whose key or element names a code,
+    `"orderId":"7004512345"`, `<OrderId>`; a time counted since 1970,
+    `1767225600`, `1767225600000`, but where a word before it says someone is
+    called; the code of an error, `HRESULT: -2147024891`, `Error code
+    2147942405`; and the figures of a drawing, `viewBox="0 0 1200 1200"`, the
+    `d` of a path. A JSON value that is someone's, by its key, by the digits of a
+    card or as the record's own phone, becomes a number too, and the body
+    still parses: `{"ssn":0}`, `{"phone":33639981234}`. A time in
+    milliseconds that nothing names is taken for a French social security
+    number where its digits have a month at the place of one's, one in eight
 
   A Redact rule of a template you write reads none of these forms, but for a
   plain address in a link: mask the texts that hold them by the automatic

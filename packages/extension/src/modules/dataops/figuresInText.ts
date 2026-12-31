@@ -14,6 +14,7 @@
 
 import { amountAt, fractionsIn } from './amountsInText.js';
 import { NUMBER_IN_TEXT } from './cardNumbersInText.js';
+import { bareNumbersIn, machineNumberAt, provesItself } from './dataInText.js';
 import { dateAt, endOfFirst } from './datesInText.js';
 
 /** Where a figure starts and ends in the text. */
@@ -55,7 +56,8 @@ function figuresOfARun(
     const last =
       day ??
       (isFirst ? endOfFirst([REFERENCE], text, at) : undefined) ??
-      amountAt(text, at, before(at), { isInAPhone: ofAPhone > 0, previous });
+      amountAt(text, at, before(at), { isInAPhone: ofAPhone > 0, previous }) ??
+      (isFirst ? machineNumberAt(text, at, before(at)) : undefined);
     if (last !== undefined) {
       figures.push([at, last]);
       at = SIGN.test(text.charAt(last)) ? last + 1 : last;
@@ -95,11 +97,26 @@ export function figuresIn(text: string, before: () => string = () => ''): Figure
     at >= BEFORE_REACH
       ? text.slice(at - BEFORE_REACH, at)
       : ((ahead ??= before()) + text.slice(0, at)).slice(-BEFORE_REACH);
-  const figures: Figure[] = [...fractionsIn(text)];
+  const bare = bareNumbersIn(text).filter(
+    ([start, end]) => !provesItself(text.slice(start, end).replace(/\D/g, '')),
+  );
+  const figures: Figure[] = [...fractionsIn(text), ...bare];
   for (const { 0: number, index } of text.matchAll(NUMBER_IN_TEXT)) {
     // A number after its country code is a phone.
     if (number.startsWith('+') || !HOLDS_AS_MANY.test(number)) continue;
     figures.push(...figuresOfARun(text, index, index + number.length, beforeIt));
   }
-  return figures.sort((a, b) => a[0] - b[0]);
+  return noneOverAnother(figures);
+}
+
+/** Those that start first and are the longest, in order, none over another. */
+function noneOverAnother(figures: Figure[]): Figure[] {
+  let at = 0;
+  return figures
+    .sort((a, b) => a[0] - b[0] || b[1] - a[1])
+    .filter(([start, end]) => {
+      if (start < at) return false;
+      at = end;
+      return true;
+    });
 }

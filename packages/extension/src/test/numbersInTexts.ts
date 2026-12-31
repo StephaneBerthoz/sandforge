@@ -6,7 +6,7 @@
  * Lives under `src/test/`: a helper, not a suite.
  */
 
-/** What a text becomes, a phone and an address made up written `{phone}` and `{email}`. */
+/** What a text becomes: a phone made up is written `{phone}`, or `{digits}` without its `+`, and an address `{email}`. */
 export interface TextThatGoes {
   says: string;
   /** What it becomes in a field of one line, and in a long text. */
@@ -114,6 +114,17 @@ export const TEXTS_THAT_GO: Readonly<Record<string, readonly TextThatGoes[]>> = 
     goes('Rappel 14:30 06 12 34 56 78', 'Rappel 14:30 {phone}'),
     // Pairs that could be a day and an hour, after no word that says a day.
     goes('06 12 24 14 30', '{phone}'),
+  ],
+  'a number of someone in the body of a call, which still parses': [
+    goes('{"ssn":219456789,"qty":3}', '{"ssn":0,"qty":3}'),
+    goes('{"ref":4111111111111111}', '{"ref":0}'),
+    goes('{"phone":612345678,"id":1}', '{"phone":{digits},"id":1}'),
+    goes('{"phones":[2125550123,2125550124]}', '{"phones":[{digits},{digits}]}'),
+    goes(
+      '<title>Jane</title><text title="06 12 34 56 78">',
+      '<title>Jane</title><text title="{phone}">',
+    ),
+    goes('NIR of Jane 1850578006084', 'NIR of Jane 1850578006084', 'NIR of Jane [SSN]'),
   ],
   // The groups of a phone in no layout the short texts read stay there.
   'a phone in the groups of an amount, or beside one': [
@@ -242,6 +253,22 @@ export const TEXTS_LEFT: Readonly<Record<string, readonly string[]>> = {
     'EIN 12-3456789',
     '<td>Order</td><td>4500-123456</td>',
   ],
+  'that a machine writes': [
+    '{"id":7004512345,"qty":3}',
+    '{"amount":250000.00,"created":1767225600000,"exp":1767225600,"lat":48.85661400}',
+    '{"ids":[7004512345,7004512346],"rows":{"from":[1767225600000]}}',
+    '{"orderId":"7004512345","createdAt":"1760123456789"}',
+    '{&quot;id&quot;:7004512345}',
+    '<ts>1767139200000</ts>',
+    '<OrderId>7004512345</OrderId>, <order id="7004512345">',
+    'created=1767225600000&id=7004512345',
+    'HRESULT: -2147024891',
+    'Error code 2147942405, error -2147217900',
+    'memory 1073741824 bytes',
+    'Token issued at 1767225600, timestamp 1760123456789',
+    '<svg viewBox="0 0 1200 1200"><path d="M10 10 L1200.5 1200.5 C 1 2 3 4 5 6 7 8"/></svg>',
+    '<polygon points="100 200 300 400 500 600"/>',
+  ],
   'beside the number of an identity card or a passport': [
     // Those of a company.
     'NIF B12345678, NIPC 501234567',
@@ -284,5 +311,6 @@ export const TEXTS_LEFT: Readonly<Record<string, readonly string[]>> = {
 /** A made-up phone and a made-up address of any engine, each as the table writes it. */
 export const asTheTableWrites = (text: string): string =>
   text
-    .replace(/\+?(?:33|0)?63998\d{4}/g, '{phone}')
+    .replace(/\+3363998\d{4}/g, '{phone}')
+    .replace(/(?:33|0)?63998\d{4}/g, '{digits}')
     .replace(/[\w.-]+@example\.invalid/g, '{email}');

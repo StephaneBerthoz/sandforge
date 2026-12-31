@@ -72,6 +72,7 @@ import {
 import { mayBeACivility } from './civilities.js';
 import { CODE_REACH, namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
+import { asBareNumbers, isOfADrawing } from './dataInText.js';
 import { disguisedAddressesIn, mayHoldADisguised } from './disguisedAddresses.js';
 import { addressCutAtTheEnd, emailsIn } from './emailsInText.js';
 import { encodedRead, inALink, SPACE_IN_A_LINK } from './encodedText.js';
@@ -1096,7 +1097,8 @@ function numberReplacement(
   if (!written && digits.length < 10) return undefined;
   // "Commande 7004512345": a code's, but for the ten or eleven digits after
   // one zero that a phone is dialled by at home, "pour toute commande 0612345678".
-  if (!written && namesACode(before) && !/^0[1-9]\d{8,9}$/.test(digits)) return undefined;
+  const code = known.encoded ? ahead : () => before;
+  if (!written && namesACode(code()) && !/^0[1-9]\d{8,9}$/.test(digits)) return undefined;
   if (known.encoded && written && isSaidNoPhone(number, ahead())) return undefined;
   return madeUpPhone(digits, digest);
 }
@@ -1324,6 +1326,12 @@ function overlappedBy<T>(
   let past = first;
   while (past < stretches.length && of(stretches[past])[0] < end) past++;
   return [first, past];
+}
+
+/** Whether a place stands in one of some stretches in order, apart from each other. */
+function isInOneOf(stretches: ReadonlyArray<readonly [number, number]>, at: number): boolean {
+  const [first, past] = overlappedBy(stretches, [at, at + 1], (stretch) => stretch);
+  return first < past;
 }
 
 /** The US social security numbers among a number's digits, and what stands before and after each: one after a country code is a phone's. */
@@ -1776,12 +1784,6 @@ function changesIn(
       : ibansOf(text).map(([start, end]) => ({ start, end, kind: 'iban' as const }))
   ).filter(({ start }) => !inLink(start));
   for (const { start, end, kind } of named) add(start, end - start, 2, REDACTION_TOKENS[kind]);
-  for (const { index, found: nir } of matchesOf(NIR_IN_TEXT, text)) {
-    // Fifteen digits after "IMEI" are a device's, though they have the shape.
-    const before = text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index);
-    if (inLink(index) || isNamedNoCard(before, nir.replace(/\s/g, ''))) continue;
-    add(index, nir.length, 3, REDACTION_TOKENS.ssn);
-  }
   const held = heldPhonesIn(
     text,
     new Map([...known.phones].map(([key, { prefix }]) => [key, prefix])),
@@ -1813,6 +1815,13 @@ function changesIn(
         (each) => each.start < end && each.end > start,
       ),
   );
+  for (const { index, found: nir } of matchesOf(NIR_IN_TEXT, text)) {
+    // Fifteen digits after "IMEI" are a device's, though they have the shape.
+    const before = text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index);
+    if (inLink(index) || isNamedNoCard(before, nir.replace(/\s/g, ''))) continue;
+    if (isInOneOf(figures, index)) continue;
+    add(index, nir.length, 3, REDACTION_TOKENS.ssn);
+  }
   /** What no number is read in: a bank account, a number named, a machine's address, a version, a figure. */
   const apart = [
     ...[...named, ...machines].map(({ start, end }): [number, number] => [start, end]),
@@ -1865,10 +1874,11 @@ function changesIn(
   }
   // The first to start wins, the longest of those, then the surest kind: an
   // address holds a name, a number in an IBAN is the IBAN's.
-  found.sort((a, b) => a.start - b.start || b.end - a.end || a.rank - b.rank);
+  const all = known.encoded ? asBareNumbers(text, found) : found;
+  all.sort((a, b) => a.start - b.start || b.end - a.end || a.rank - b.rank);
   const changes: Change[] = [];
   let at = 0;
-  for (const each of found) {
+  for (const each of all) {
     const start = startPast(each, at);
     if (start === undefined) continue;
     changes.push({ start, end: each.end, replacement: each.replacement });
@@ -2077,7 +2087,11 @@ function changesInTag(
   return [...tag.matchAll(values)].flatMap(
     ({ 1: equals, 2: doubleQuoted, 3: singleQuoted, 4: bare, index }) => {
       const start = index + equals.length;
-      known.before = () => labelOf(/[\w:.-]*\s*$/.exec(tag.slice(0, index))![0]);
+      const [attribute] = /[\w:.-]*\s*$/.exec(tag.slice(0, index))!;
+      const isDrawn =
+        known.encoded && isOfADrawing(attribute.trim(), doubleQuoted ?? singleQuoted ?? bare ?? '');
+      if (isDrawn) return [];
+      known.before = () => labelOf(attribute);
       if (bare === undefined) {
         return shifted(
           changesInPlain(doubleQuoted ?? singleQuoted ?? '', known, digest),

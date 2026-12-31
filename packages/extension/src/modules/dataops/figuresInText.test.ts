@@ -19,8 +19,15 @@ describe('figuresIn', () => {
     expect(read('06 12 34.56 250000.00')).toEqual(['250000.00']);
     expect(read('0612345678 48.85 2.35')).toEqual(['48.85', '2.35']);
     expect(read('2026-000123-01 0612345678')).toEqual(['2026-000123-01']);
-    expect(figuresIn('1234567890')).toEqual([]);
-    expect(figuresIn('1234567890', () => 'EUR ')).toEqual([[0, 10]]);
+    expect(figuresIn('2234567890')).toEqual([]);
+    expect(figuresIn('2234567890', () => 'EUR ')).toEqual([[0, 10]]);
+  });
+
+  it('tells the numbers of a machine', () => {
+    expect(read('{"id":7004512345,"at":1767225600000}')).toEqual(['7004512345', '1767225600000']);
+    expect(read('1767225600 1767225700')).toEqual(['1767225600', '1767225700']);
+    expect(read('49 1512345678')).toEqual([]);
+    expect(read('{"ref":4111111111111111}')).toEqual([]);
   });
 
   it('finds none in a phone, nor after a country code', () => {
