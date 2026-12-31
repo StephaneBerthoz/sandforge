@@ -104,6 +104,8 @@ export function withComeBack<T extends { message: string; retryAt?: unknown }>(
     said === undefined || (held !== undefined && Date.parse(held) >= Date.parse(said))
       ? held
       : said;
-  const { retryAt: _, ...rest } = refusal;
-  return { ...rest, ...(last !== undefined ? { retryAt: last } : {}) } as T & { retryAt?: string };
+  const dated: Record<string, unknown> = { ...refusal };
+  if (last !== undefined) dated.retryAt = last;
+  else delete dated.retryAt;
+  return dated as T & { retryAt?: string };
 }

@@ -107,7 +107,7 @@ describe('docs/modules/migration.md', () => {
     const PAGE = source('packages/webview/src/pages/Migration/MigrationPage.tsx');
     const CONTACT_POINTS = source('packages/extension/src/modules/sync/syncContactPoints.ts');
     expect(CONTACT_POINTS).toContain(
-      'return config.keepContactPoints === true ? undefined : new ContactPointNeutralizer();',
+      'return config.keepContactPoints === true ? undefined : new ContactPointNeutralizer(salt);',
     );
     expect(PAGE).toContain('...(keepContactPoints ? { keepContactPoints: true } : {}),');
 

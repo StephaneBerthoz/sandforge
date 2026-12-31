@@ -696,7 +696,7 @@ state: none on this machine
            erp.integration@acme.com.uat: frozen
            Salesforce sends 2 emails to people: the confirmation of each address asked back (jane.qa@acme.com.uat, paul.qa@acme.com.uat), system emails, which leave under System email only too
 totals: 1 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 45, 14000 left
+API requests: about 49, 14000 left
 data storage: about 0 MB, 5 MB left
 emails to people: 2, which the line accepts with --accept-user-emails
 warning: uat: listed by its My Domain
@@ -722,7 +722,7 @@ state: none on this machine
            erp.integration@acme.com.uat: frozen
            Salesforce sends 2 emails to people: the confirmation of each address asked back (jane.qa@acme.com.uat, paul.qa@acme.com.uat), system emails, which leave under System email only too
 totals: 1 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 45, 14000 left
+API requests: about 49, 14000 left
 data storage: about 0 MB, 5 MB left
 emails to people: 2, which the line accepts with --accept-user-emails
 warning: this machine keeps no state of uat-testers on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
@@ -751,7 +751,7 @@ state: none on this machine
            erp.integration@acme.com.uat: frozen
            Salesforce sends 2 emails to people: the confirmation of each address asked back (jane.qa@acme.com.uat, paul.qa@acme.com.uat), system emails, which leave under System email only too
 totals: 1 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 45, 14000 left
+API requests: about 49, 14000 left
 data storage: about 0 MB, 5 MB left
 emails to people: 2, accepted by the line (--accept-user-emails)
 warning: this machine keeps no state of uat-testers on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
@@ -1246,9 +1246,9 @@ state: none on this machine
   create   contacts  Contact at most 6 to write
            not applied to this org yet; its dry run read the org before accounts writes: what it draws from those records is counted at most as the file gives it
 totals: 2 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 96, 14000 left; not counted: what contacts draws from the records accounts writes first
+API requests: about 97, 14000 left; not counted: what contacts draws from the records accounts writes first
 data storage: about 0.02 MB, 5 MB left
-checkpoint once applied: 'baseline', about 9 records, 17 API requests, 5 s, 0.01 MB on this machine
+checkpoint once applied: 'baseline', about 9 records, 18 API requests, 5 s, 0.01 MB on this machine
 warning: this machine keeps no state of case-flow on pool-1: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
 accounts: run 1 (create)
 accounts: verifying run 1
@@ -1385,9 +1385,9 @@ state: none on this machine
   create   contacts  Contact at most 6 to write
            not applied to this org yet; its dry run read the org before accounts writes: what it draws from those records is counted at most as the file gives it
 totals: 2 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 96, 14000 left; not counted: what contacts draws from the records accounts writes first
+API requests: about 97, 14000 left; not counted: what contacts draws from the records accounts writes first
 data storage: about 0.02 MB, 5 MB left
-checkpoint before the first write: 'case-flow before', about 0 records, 17 API requests, 5 s, 0.01 MB on this machine
+checkpoint before the first write: 'case-flow before', about 0 records, 18 API requests, 5 s, 0.01 MB on this machine
 warning: this machine keeps no state of case-flow on pool-1: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
 checkpoint before the first write: taking 'case-flow before'
 accounts: run 1 (create)
@@ -1643,10 +1643,10 @@ state: none for this Organization Id; uat was refreshed since the last apply, wh
   create   test-data  Account 2 to write; Contact 2 to write
            not applied to this org yet
 totals: 3 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 87, 14000 left
+API requests: about 92, 14000 left
 data storage: about 0.01 MB, 5 MB left
 emails to people: 2, which the line accepts with --accept-user-emails
-checkpoint once applied: 'uat-baseline', about 11 records, 19 API requests, 6 s, 0.01 MB on this machine
+checkpoint once applied: 'uat-baseline', about 11 records, 20 API requests, 6 s, 0.01 MB on this machine
 audits after the apply: deliverability, scheduled jobs, endpoints, about 9 to 28 API requests; then the handoff note
 warning: uat: listed by its My Domain; its Organization Id changed since the last apply
 an apply now would be refused (USERS_EMAILS_NOT_ACCEPTED): testers has Salesforce email 2 people (the confirmation of 2 addresses asked back), which only the line accepts: --accept-user-emails. Nothing was written.
@@ -1680,10 +1680,10 @@ state: none for this Organization Id; uat was refreshed since the last apply, wh
   create   test-data  Account 2 to write; Contact 2 to write
            not applied to this org yet
 totals: 3 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 87, 14000 left
+API requests: about 92, 14000 left
 data storage: about 0.01 MB, 5 MB left
 emails to people: 2, accepted by the line (--accept-user-emails)
-checkpoint once applied: 'uat-baseline', about 11 records, 19 API requests, 6 s, 0.01 MB on this machine
+checkpoint once applied: 'uat-baseline', about 11 records, 20 API requests, 6 s, 0.01 MB on this machine
 audits after the apply: deliverability, scheduled jobs, endpoints, about 9 to 28 API requests; then the handoff note
 warning: uat: listed by its My Domain; its Organization Id changed since the last apply
 testers: run 1 (create)
@@ -1864,9 +1864,9 @@ state: kept on this machine, serial 7
            not applied to this org yet
            it runs after the replay test-data: what it writes is added to the records the replay puts back from the checkpoint, never in their place; leave it out of the file if the checkpoint already holds the data it would seed
 totals: 1 to create, 0 to replace, 0 to delete, 3 kept, 0 drifted, 0 blocked
-API requests: about 67, 14000 left
+API requests: about 68, 14000 left
 data storage: about 0.01 MB, 5 MB left
-checkpoint once applied: 'uat-baseline', about 10 records, 20 API requests, 7 s, 0.01 MB on this machine
+checkpoint once applied: 'uat-baseline', about 10 records, 21 API requests, 7 s, 0.01 MB on this machine
 the whole org against the checkpoint after the last apply (ck-20261026-210530-a1b2): nothing differs among the objects and fields it compares
 audits after the apply: deliverability, scheduled jobs, endpoints, about 9 to 28 API requests; then the handoff note
 warning: uat: listed by its My Domain

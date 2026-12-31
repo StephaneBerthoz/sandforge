@@ -48,6 +48,7 @@ const BULK_WRITER = source('packages/extension/src/modules/sync/BulkDataWriter.t
 const VALIDATE_PAYLOAD = source('packages/extension/src/bridge/validatePayload.ts');
 const SYNC_PAGE_DATA = source('packages/webview/src/pages/Sync/useSyncPageData.ts');
 const GUARDED_OPERATION = source('packages/extension/src/modules/sync/guardedOperation.ts');
+const PIPELINE_ACTS = source('packages/shared/src/utils/pipeline-acts.ts');
 const SYNC_DELTA = source('packages/extension/src/modules/sync/SyncDelta.ts');
 const SYNC_FILES = source('packages/extension/src/modules/sync/SyncFiles.ts');
 const SYNC_CONFIG_STORE = source('packages/extension/src/modules/sync/SyncConfigStore.ts');
@@ -208,8 +209,9 @@ describe('docs/modules/sync.md', () => {
     expect(SYNC_DELTA).toContain('ORDER BY SystemModstamp DESC LIMIT 1');
     expect(SYNC_ORCHESTRATOR).toContain('if (plan && mark !== null && clean) {');
     expect(VALIDATE_PAYLOAD).toContain("if (config.mode !== 'full' && config.mode !== 'delta') {");
-    expect(GUARDED_OPERATION).toContain(
-      "if (config.mode === 'delta' && config.propagateDeletes === true) return 'delete';",
+    expect(GUARDED_OPERATION).toContain("if (syncDeletesInTarget(config)) return 'delete';");
+    expect(PIPELINE_ACTS).toContain(
+      "return config?.mode === 'delta' && config.propagateDeletes === true;",
     );
 
     expect(DOC).toContain(

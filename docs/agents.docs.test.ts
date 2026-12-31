@@ -220,7 +220,9 @@ describe('the guide for an AI agent', () => {
       readFileSync(resolve(REPO_ROOT, 'packages', 'extension', 'cli', file), 'utf8');
     expect(source('runRefused.ts')).toContain('wouldBeRefused: refusals.map(');
     expect(source('runRefused.ts')).toContain('wouldBeRefusedCodes: refusals.map(');
-    expect(source('jsonFailure.ts')).toContain('refused: { code: string; message: string };');
+    expect(source('jsonFailure.ts')).toContain(
+      'refused: { code: string; message: string; retryAt?: string };',
+    );
     for (const key of [
       'wouldBeRefused',
       'wouldBeRefusedCodes',

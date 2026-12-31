@@ -309,7 +309,8 @@ describe('MaskedTexts', () => {
       const { org, texts, row, call, textsAlone } = masking();
       await texts.send([row()], textsAlone);
 
-      const { SuppliedPhone: _out, ...without } = row();
+      const without: Record<string, unknown> = { ...row() };
+      delete without.SuppliedPhone;
       const answers = await texts.send([without], call);
 
       expect(answers).toMatchObject([{ success: true }]);

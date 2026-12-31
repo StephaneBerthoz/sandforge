@@ -12,8 +12,9 @@
  *
  * As such a process exits, with a code other than 0 and nothing written on
  * stdout, it writes there `{ tool, exitCode, refused: { code, message } }`,
- * once: `refused`, as a run its gate refused says it (`runRefused.ts`). A
- * script that answered its own JSON is never given a second one.
+ * once: `refused`, as a run its gate refused says it (`runRefused.ts`), with
+ * `retryAt` when its message says when to come back. A script that answered
+ * its own JSON is never given a second one.
  *
  * Its code, from the most precise to the least:
  * - the one of a `refused (CODE): message` line the script ended on, its own,

@@ -25,6 +25,7 @@ const joined = (text: string): string => text.replace(/\s+/g, ' ');
 
 const DOC = source('docs/mcp.md');
 const SERVER = source('packages/extension/cli/sandforge-mcp.ts');
+const PIPELINE_PLAN = source('packages/extension/cli/mcpPipelinePlan.ts');
 /** What a plan and an apply of an environment accept: each flag, and the parameter it stands for. */
 const ENV_ACCEPTED = source('packages/extension/cli/mcpEnvAccepts.ts');
 /** What the clone tools accept: each flag, and the parameter it stands for. */
@@ -466,8 +467,12 @@ describe('docs/mcp.md', () => {
     ]);
     // The one line of the pipeline script the server runs: its plan.
     expect([...SERVER.matchAll(/script: 'sandforge-pipeline'/g)]).toHaveLength(1);
-    expect(SERVER).toContain("    'plan',\n    '--file',\n    args.file,");
-    expect(SERVER).not.toMatch(/'sandforge-pipeline'[^\n]*'run'/);
+    expect(SERVER).toContain("script: 'sandforge-pipeline', args: pipelinePlanLine(args)");
+    expect(PIPELINE_PLAN).toContain("    'plan',\n    '--file',\n    args.file,");
+    for (const text of [SERVER, PIPELINE_PLAN]) {
+      expect(text).not.toMatch(/'sandforge-pipeline'[^\n]*'run'/);
+    }
+    expect(PIPELINE_PLAN).not.toContain("'run'");
   });
 
   it('says the key of a checkpoint file reaches the server by the name of a variable, never in an argument', () => {

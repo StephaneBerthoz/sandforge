@@ -383,6 +383,7 @@ describe('the pipelines a Salesforce project copies', () => {
         orgs: [{ key: 'org-dev', alias: 'DEV', label: 'DEV' }],
         variables: [],
         approvals: [],
+        maskings: [],
         rewinds: [],
         copiedAsHeld: [],
       }).text,
