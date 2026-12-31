@@ -10,7 +10,12 @@
  *   `First_Name__c`, a column, an element or an attribute of an XML. One that
  *   says something else as well, "First", "Nom", needs a sign after it. Both
  *   labels stand in the text, a few lines from each other at most, in either
- *   order.
+ *   order. "Name" is one of a whole name as often, and the first one of
+ *   someone where another label says their last one: `{"name", "surname"}`.
+ * - Between a label and its sign stands whose name it is, "Prénom du client :",
+ *   or how a form asks for it, "Last Name (required):".
+ * - Under any other two, "Client: Robert\nOwner: Kesselring", a language whose
+ *   labels are not known among them, the two are for someone to read again.
  * - Two cells side by side are someone's where their last name is no word of
  *   a sentence nor a first name as well, "Paul;Martin", or where the text says
  *   above that these are first and last names, "prenom,nom". Two that tags
@@ -33,21 +38,28 @@ const setOf = (words: string): readonly string[] => words.trim().split(/\s+/);
 const FIRST = setOf(`
   firstname fname givenname givennames forename forenames prenom prenoms vorname vornamen rufname
   voornaam voornamen fornavn fornamn etunimi imie jmeno nombredepila primernombre primeironome
+  prenume
 `);
 const LAST = setOf(`
   lastname lname surname surnames familyname nachname nachnamen familienname zuname apellido
   apellidos primerapellido cognome sobrenome apelido ultimonome achternaam efternavn etternavn
-  efternamn sukunimi nazwisko prijmeni nomdefamille \u0444\u0430\u043c\u0438\u043b\u0438\u044f
+  efternamn sukunimi nazwisko prijmeni nomdefamille soyad soyadi soyisim \u0444\u0430\u043c\u0438\u043b\u0438\u044f
   \u03b5\u03c0\u03c9\u03bd\u03c5\u03bc\u03bf \u03b5\u03c0\u03b9\u03b8\u03b5\u03c4\u03bf
   \u82d7\u5b57 \u59d3\u6c0f
 `);
 
 /** Those that say something else as often, or a whole name: a sign goes after them. */
 const FIRST_OR_ELSE = setOf(`
-  first given nombre nombres nome \u0438\u043c\u044f \u03bf\u03bd\u03bf\u03bc\u03b1 \u540d
+  first given nombre nombres nome ad adi isim \u0438\u043c\u044f \u03bf\u03bd\u03bf\u03bc\u03b1 \u540d
   \u540d\u524d \uc774\ub984
 `);
-const LAST_OR_ELSE = setOf('last family nom name \u59d3 \uc131');
+const LAST_OR_ELSE = setOf('last family nom name naam navn namn nume \u59d3 \uc131');
+
+/** Of these, the ones of any name of someone: which of the two, the label of the other says. */
+const OF_ANY_NAME = new Set(setOf('name nom nombre nombres nome naam navn namn nume ad adi isim'));
+
+/** And those that say the rank of anything, "the last step of the plan: May", unless a name comes after them. */
+const OF_A_RANK = new Set(setOf('first given last family'));
 
 /** What a label says, and whether it wants its sign. */
 interface Label {
@@ -55,6 +67,8 @@ interface Label {
   wantsASign: boolean;
   /** The words it is one with alone: "nom de famille", "ultimo nome". */
   rest?: readonly string[];
+  /** Whether it is one of any name, "name", "nom", which may be the other of the two. */
+  isAnyName?: true;
 }
 
 const labelsOf = (words: readonly string[], says: Says, wantsASign: boolean) =>
@@ -86,6 +100,18 @@ const TAG = '\ue000';
 /** What parts a label from its value: no letter, few signs; a tag counts for one, and so do its spaces. */
 const FEW_SIGNS = 8;
 const A_SIGN = /[:=>|;\t\n\ue000\uff1a\uff1d]|,$/;
+
+/** The most words that say whose name it is, or how it is asked: "of the applicant", "du client (obligatoire)". */
+const WORDS_OF_A_COMPLEMENT = 6;
+
+/** What joins two of them, what opens a bracket among them, and the sign after them. */
+const JOINS = /^(?:[^\S\r\n]{1,2}|['\u2019/-])$/;
+const OPENS_A_BRACKET = /^[^\S\r\n]*[([][^\p{L}\r\n]*$/u;
+const ENDS_A_LABEL = /^[^\S\r\n]*\*?[^\S\r\n]*[:=|;\t\r\n\ue000\uff1a\uff1d]/;
+
+/** The sign of any label, before what it says. */
+const AFTER_ANY_LABEL =
+  /[:=\uff1a\uff1d]["'\s\u2018\u201c\u00ab*_~\u0060[({\\\ue000]{0,80}(?=\p{L})/gu;
 
 /** How far one of the two may be from the other, in characters. */
 const REACH = 400;
@@ -139,6 +165,12 @@ interface LabelThere extends Label {
   value: number;
 }
 
+/** One of its words, and what stands between it and the value it says. */
+interface ValueThere {
+  value: number;
+  gap: string;
+}
+
 const gapAfter = ({ plain, starts, ends }: WordsRead, at: number): string =>
   plain.slice(ends[at], starts[at + 1]);
 
@@ -165,11 +197,47 @@ function labelAt(words: readonly string[], at: number): (Label & { end: number }
   }
   // "Last name", and never "Name name".
   const isWhole = wantsASign && word !== 'name' && NAME.test(words[at + 1] ?? '');
-  return isWhole ? { says, wantsASign: false, end: at + 1 } : { says, wantsASign, end: at };
+  if (isWhole) return { says, wantsASign: false, end: at + 1 };
+  return { says, wantsASign, end: at, ...(OF_ANY_NAME.has(word) ? { isAnyName: true } : {}) };
 }
 
+/**
+ * The value of a label past what it says besides, "Prénom du client : Marie",
+ * "Last Name (required): Dupont"; undefined where no sign comes on its line.
+ *
+ * @param end - Its last word.
+ */
+function pastItsComplement(
+  read: WordsRead,
+  end: number,
+  { wantsASign }: Label,
+): ValueThere | undefined {
+  const { words } = read;
+  // "The last step of the plan: May" is no label, and "Last (required): Dupont" is one.
+  const isARank = OF_A_RANK.has(words[end]!);
+  let isInBrackets = false;
+  for (let at = end; at < end + WORDS_OF_A_COMPLEMENT && at + 1 < words.length; at++) {
+    let gap = gapAfter(read, at);
+    if (isInBrackets) {
+      const closes = gap.search(/[)\]]/);
+      if (closes === -1 && /[\r\n]/.test(gap)) return undefined;
+      if (closes === -1) continue;
+      isInBrackets = false;
+      gap = gap.slice(closes + 1);
+      if (!wantsASign && gap.length <= FEW_SIGNS) return { value: at + 1, gap };
+    }
+    if (at > end && ENDS_A_LABEL.test(gap)) return { value: at + 1, gap };
+    if (OPENS_A_BRACKET.test(gap)) isInBrackets = true;
+    else if ((isARank && at === end) || !JOINS.test(gap)) return undefined;
+  }
+  return undefined;
+}
+
+/** Which of the two names an answer says, and whether it may be the other: "name" beside "surname". */
+export type SaysOneOfTheTwo = Pick<Label, 'says' | 'isAnyName'>;
+
 /** Which of the two names an answer of a link's question is, by what it is named: "contact[firstName]", "last_name". */
-export function saysOneOfTheTwo(answer: string): 'first' | 'last' | undefined {
+export function saysOneOfTheTwo(answer: string): SaysOneOfTheTwo | undefined {
   const words = answer
     .toLowerCase()
     .split(/[^a-z]+/)
@@ -177,10 +245,13 @@ export function saysOneOfTheTwo(answer: string): 'first' | 'last' | undefined {
   while (words.length > 1 && AFTER_A_LABEL.test(words.at(-1)!)) words.pop();
   for (let at = 0; at < words.length; at++) {
     const label = labelAt(words, at);
-    if (label?.end === words.length - 1) return label.says;
+    if (label?.end === words.length - 1) return label;
   }
   return undefined;
 }
+
+/** What stands between two words, a sign for each run of tags and of spaces. */
+const withFewSigns = (gap: string): string => gap.replace(/\ue000+|\s+/g, ' ');
 
 /** The labels of a text with the value of each, first to last. */
 function labelsIn(read: WordsRead): LabelThere[] {
@@ -196,11 +267,16 @@ function labelsIn(read: WordsRead): LabelThere[] {
     if (end + 1 >= words.length) break;
     gap += gapAfter(read, end);
     at = end;
-    if (label.wantsASign && !A_SIGN.test(gap)) continue;
-    if (gap.length > FEW_SIGNS && gap.replace(/\ue000+|\s+/g, ' ').length > FEW_SIGNS) continue;
-    found.push({ says: label.says, wantsASign: label.wantsASign, value: end + 1 });
+    const { says, wantsASign, isAnyName } = label;
+    const add = (value: number): void => {
+      found.push({ says, wantsASign, value, ...(isAnyName ? { isAnyName } : {}) });
+    };
+    const isFew = gap.length <= FEW_SIGNS || withFewSigns(gap).length <= FEW_SIGNS;
+    if (isFew && (!wantsASign || A_SIGN.test(gap))) add(end + 1);
+    const past = pastItsComplement(read, end, label);
+    if (past && withFewSigns(past.gap).length <= FEW_SIGNS) add(past.value);
   }
-  return found;
+  return found.sort((one, other) => one.value - other.value);
 }
 
 /** What closes a value and what opens one: quotes, brackets, the marks of a message. */
@@ -251,6 +327,42 @@ function isALastName(name: string): boolean {
 const haveCapitals = ({ plain, starts }: WordsRead, one: number, other: number): boolean =>
   [one, other].every((at) => /\p{Lu}/u.test(plain.charAt(starts[at]!)));
 
+/** Whether some labels say each of the two names, one of any name being the one no other says. */
+function sayBoth(labels: readonly LabelThere[]): boolean {
+  const isAlone = labels.every(({ says }) => says === labels[0]?.says);
+  if (!isAlone) return true;
+  return labels.some(({ isAnyName }) => isAnyName) && !labels.every(({ isAnyName }) => isAnyName);
+}
+
+/**
+ * The two names of someone after the signs of two labels that say neither,
+ * their last name being no word nor a first name as well.
+ */
+function underAnyLabels<P>(read: WordsRead, names: NamesLookedFor<P>): NamedApart<P>[] {
+  const { plain, starts } = read;
+  const firsts: NameApart[] = [];
+  const lasts: NameApart[] = [];
+  let at = 0;
+  for (const { 0: sign, index } of plain.matchAll(AFTER_ANY_LABEL)) {
+    while (at < starts.length && starts[at]! < index + sign.length) at++;
+    if (starts[at] !== index + sign.length) continue;
+    firsts.push(...names.firstsAt(at).map((name) => ({ ...name, at })));
+    const own = names.lastsAt(at).filter(({ name }) => isALastName(name));
+    lasts.push(...own.map((name) => ({ ...name, at })));
+  }
+  const found: NamedApart<P>[] = [];
+  let next = 0;
+  for (const first of firsts) {
+    while (next < lasts.length && lasts[next]!.at < first.at) next++;
+    for (const last of lasts.slice(Math.max(0, next - NEAREST), next + NEAREST)) {
+      if (Math.abs(starts[last.at]! - starts[first.at]!) > REACH || last.at === first.at) continue;
+      const who = names.whose(first.name, last.name);
+      if (who !== undefined) found.push({ who, first, last, isSure: false });
+    }
+  }
+  return found;
+}
+
 /** The two of the labels found, and whom they say. */
 function underLabels<P>(
   labels: readonly LabelThere[],
@@ -282,26 +394,40 @@ function underLabels<P>(
     }
     return undefined;
   };
-  const lasts = labels.filter(({ says }) => says === 'last');
-  let next = 0;
-  for (const label of labels) {
-    if (label.says !== 'first') continue;
-    while (next < lasts.length && lasts[next]!.value < label.value) next++;
-    const near = [
-      ...lasts.slice(next, next + NEAREST),
-      ...lasts.slice(Math.max(0, next - NEAREST), next).reverse(),
-    ].filter(
-      (other) =>
-        !taken.has(other) && Math.abs(starts[other.value]! - starts[label.value]!) <= REACH,
-    );
-    for (const other of near) {
-      // Typed in the other's place as well: "First: Kesselring, Last: Robert".
-      const pair = pairOf(label, other) ?? pairOf(other, label);
-      if (!pair) continue;
-      taken.add(other);
-      found.push(pair);
-      break;
+  /** The first of each pair by the nearest of the others that says the rest of their name. */
+  const pairUp = (ones: readonly LabelThere[], others: readonly LabelThere[]): void => {
+    let next = 0;
+    for (const label of ones) {
+      if (taken.has(label)) continue;
+      while (next < others.length && others[next]!.value < label.value) next++;
+      const near = [
+        ...others.slice(next, next + NEAREST),
+        ...others.slice(Math.max(0, next - NEAREST), next).reverse(),
+      ].filter(
+        (other) =>
+          !taken.has(other) && Math.abs(starts[other.value]! - starts[label.value]!) <= REACH,
+      );
+      for (const other of near) {
+        // Typed in the other's place as well: "First: Kesselring, Last: Robert".
+        const pair = pairOf(label, other) ?? pairOf(other, label);
+        if (!pair) continue;
+        taken.add(label).add(other);
+        found.push(pair);
+        break;
+      }
     }
+  };
+  const saying = (kind: Says): LabelThere[] => labels.filter(({ says }) => says === kind);
+  pairUp(saying('first'), saying('last'));
+  // "Name: Robert, Surname: Kesselring": of any name, it is the one the other label does not say.
+  for (const kind of ['last', 'first'] as const) {
+    const alike = saying(kind);
+    const ofAny = alike.filter(({ isAnyName }) => isAnyName);
+    if (ofAny.length === 0 || ofAny.length === alike.length) continue;
+    pairUp(
+      ofAny,
+      alike.filter(({ isAnyName }) => !isAnyName),
+    );
   }
   return found;
 }
@@ -309,13 +435,18 @@ function underLabels<P>(
 /**
  * Those whose two names a text writes apart, by the words of each: see the
  * module's comment.
+ *
+ * @param doubtful - Whether those under labels that say neither name are asked too, none of them sure.
  */
-export function namedApartIn<P>(read: WordsRead, names: NamesLookedFor<P>): NamedApart<P>[] {
+export function namedApartIn<P>(
+  read: WordsRead,
+  names: NamesLookedFor<P>,
+  doubtful = false,
+): NamedApart<P>[] {
   const labels = labelsIn(read);
-  const saysBoth = (['first', 'last'] as const).every((kind) =>
-    labels.some(({ says }) => says === kind),
-  );
+  const saysBoth = sayBoth(labels);
   const found = saysBoth ? underLabels(labels, read, names) : [];
+  if (doubtful) found.push(...underAnyLabels(read, names));
   const { words } = read;
   for (let at = 0; at + 1 < words.length; at++) {
     if (!isACellAfter(read, at)) continue;
@@ -366,13 +497,16 @@ function besideACell<P>(
 
 /** What each kind of label holds, however a page writes it: "pr&eacute;nom", `First_Name__c`. */
 const HOLDS_FIRST =
-  /first|fname|given|forename|pr(?:e|\u00e9|e\u0301|&#?\w+;)nom|vorname|rufname|nombre|nome|voorna|forna|etunimi|imi(?:e|\u0119|&)|jm(?:e|\u00e9|&#?\w+;)no|\u0438\u043c\u044f|\u03cc?\u03bd\u03bf\u03bc\u03b1|\u540d|\uc774\ub984/i;
+  /first|fname|given|forename|pr(?:e|\u00e9|e\u0301|&#?\w+;)nom|vorname|rufname|nombre|nome|prenume|adi\b|ad\u0131|voorna|forna|etunimi|imi(?:e|\u0119|&)|jm(?:e|\u00e9|&#?\w+;)no|\u0438\u043c\u044f|\u03cc?\u03bd\u03bf\u03bc\u03b1|\u540d|\uc774\ub984/i;
 const HOLDS_LAST =
   /last|lname|family|surn|nom|name|apelli|apelido|achterna|efter|nazwisko|p(?:r|\u0159)[i\u00ed]jmen|sukunimi|\u0444\u0430\u043c\u0438\u043b|\u03b5\u03c0|\u59d3|\u82d7|\uc131/i;
 
-/** Whether a page may write someone's two names apart: it holds a label of each kind. */
+const HOLDS_NOTHING_ELSE =
+  /(?:last|family|sur).?name|lname|nom de famille|apelli|apelido|cognom|sobrenom|nachnam|achterna|efter|etter|nazwisko|p(?:r|\u0159)[i\u00ed]jmen|sukunimi|soyad|soyis|\u0444\u0430\u043c\u0438\u043b/i;
+
+/** Whether a page may write someone's two names apart: it holds a label of each kind, "name" being one where another says the last name. */
 export const mayNameApart = (page: string): boolean =>
-  HOLDS_FIRST.test(page) && HOLDS_LAST.test(page);
+  HOLDS_LAST.test(page) && (HOLDS_FIRST.test(page) || HOLDS_NOTHING_ELSE.test(page));
 
 /** The words by which a tag may say a label, "FirstName", `data-last`, `name="prenom"`. */
 const SAYS_A_LABEL =

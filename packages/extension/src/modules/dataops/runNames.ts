@@ -1945,19 +1945,23 @@ export class RunNames {
     doubtful = false,
   ): Array<{ first: NamedInText; last: LastName; found: NameFound[]; isLabelled?: true }> {
     const looked = this.lookedForIn(around);
-    const pairs = namedApartIn(read, {
-      firstsAt: (at) => looked.flatMap(({ begins }) => namesAt(begins, read, at, 'first')),
-      lastsAt: (at) => looked.flatMap(({ begins }) => namesAt(begins, read, at, 'last')),
-      whose: (first, last) => {
-        for (const each of looked) {
-          const key = `${first}|${last}`;
-          const kept = person(each, key, around.about) ?? personInUse(each, key, around.about);
-          if (kept) return kept;
-        }
-        return undefined;
+    const pairs = namedApartIn(
+      read,
+      {
+        firstsAt: (at) => looked.flatMap(({ begins }) => namesAt(begins, read, at, 'first')),
+        lastsAt: (at) => looked.flatMap(({ begins }) => namesAt(begins, read, at, 'last')),
+        whose: (first, last) => {
+          for (const each of looked) {
+            const key = `${first}|${last}`;
+            const kept = person(each, key, around.about) ?? personInUse(each, key, around.about);
+            if (kept) return kept;
+          }
+          return undefined;
+        },
+        isAbout: ({ id }) => id === '' || around.about.has(idKey(id)),
       },
-      isAbout: ({ id }) => id === '' || around.about.has(idKey(id)),
-    });
+      doubtful,
+    );
     return pairs.flatMap(({ who, first, last, isSure, isLabelled }) => {
       const { whole, says } = who;
       // "Purchase;Order" are two columns, whoever is typed for it.

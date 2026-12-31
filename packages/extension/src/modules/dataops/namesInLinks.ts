@@ -16,7 +16,7 @@
  * Pure: a link as its text reads it (`encodedText.ts`), what it says out.
  */
 
-import { saysOneOfTheTwo } from './labelledNames.js';
+import { saysOneOfTheTwo, type SaysOneOfTheTwo } from './labelledNames.js';
 import { apartFrom } from './textReading.js';
 import type { NameFound } from './textRedaction.js';
 import { linksOf } from './webAddresses.js';
@@ -88,7 +88,7 @@ interface Part {
 interface Answer {
   from: number;
   to: number;
-  says?: 'first' | 'last' | undefined;
+  says?: SaysOneOfTheTwo | undefined;
 }
 
 /** The most people one link names so, each under the names of its answers. */
@@ -100,8 +100,15 @@ const MOST_PEOPLE = 8;
  * says who it is as "first=Astrid&last=Lindqvist" does.
  */
 function withNamesTogether(answers: readonly Answer[]): readonly Answer[] {
+  const each = answers.filter(({ says }) => says !== undefined);
+  const isOneKind = each.every(({ says }) => says?.says === each[0]?.says?.says);
+  const ofAny = isOneKind ? each.filter(({ says }) => says?.isAnyName) : [];
+  // "name=Astrid&surname=Lindqvist": of any name, it is the one no other answer says.
+  const isTheOther = ofAny.length < each.length;
   const those = (kind: 'first' | 'last') =>
-    answers.filter(({ says }) => says === kind).slice(0, MOST_PEOPLE);
+    each
+      .filter((one) => (one.says?.says === kind) !== (isTheOther && ofAny.includes(one)))
+      .slice(0, MOST_PEOPLE);
   const lasts = those('last');
   const apart = those('first').flatMap((first, nth) => {
     const last = lasts[nth];

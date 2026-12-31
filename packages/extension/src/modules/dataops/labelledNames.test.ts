@@ -116,6 +116,97 @@ describe('the first and the last name of someone each under its label', () => {
     expect(found(expected)).toEqual([]);
   });
 
+  // "Name" alone is someone's first one where another label says the last one.
+  it.each([
+    ['{"name":"Robert","surname":"Kesselring"}', '{"name":"Alex","surname":"Ashbury"}'],
+    ['{"name":"Robert","lastName":"Kesselring"}', '{"name":"Alex","lastName":"Ashbury"}'],
+    ['name=Robert&surname=Kesselring', 'name=Alex&surname=Ashbury'],
+    ['Name: Robert\nSurname: Kesselring', 'Name: Alex\nSurname: Ashbury'],
+    [
+      'Name: Robert\nLast name: Kesselring\nPhone: none',
+      'Name: Alex\nLast name: Ashbury\nPhone: none',
+    ],
+    ['Surname: Kesselring\nName: Robert', 'Surname: Ashbury\nName: Alex'],
+    ['Nom : Robert\nNom de famille : Kesselring', 'Nom : Alex\nNom de famille : Ashbury'],
+    ['Nome: Kesselring\nPrimeiro nome: Robert', 'Nome: Ashbury\nPrimeiro nome: Alex'],
+    ['Naam: Robert\nAchternaam: Kesselring', 'Naam: Alex\nAchternaam: Ashbury'],
+    ['Navn: Robert\nEfternavn: Kesselring', 'Navn: Alex\nEfternavn: Ashbury'],
+    ['Adı: Robert\nSoyadı: Kesselring', 'Adı: Alex\nSoyadı: Ashbury'],
+    ['Prenume: Robert\nNume: Kesselring', 'Prenume: Alex\nNume: Ashbury'],
+    ['Name: Rose\nSurname: Garden', 'Name: Blair\nSurname: Birchwood'],
+    [
+      '<table><tr><th>Name</th><th>Surname</th></tr><tr><td>Robert</td><td>Kesselring</td></tr></table>',
+      '<table><tr><th>Name</th><th>Surname</th></tr><tr><td>Alex</td><td>Ashbury</td></tr></table>',
+    ],
+    [
+      '<tr><td>Name</td><td>Robert</td></tr><tr><td>Surname</td><td>Kesselring</td></tr>',
+      '<tr><td>Name</td><td>Alex</td></tr><tr><td>Surname</td><td>Ashbury</td></tr>',
+    ],
+  ])('is read under a name and a last name: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  // What the form wants, or whose name it is, stands between a label and its sign.
+  it.each([
+    [
+      'First Name (required): Robert\nLast Name (required): Kesselring',
+      'First Name (required): Alex\nLast Name (required): Ashbury',
+    ],
+    [
+      'First Name [text]: Robert\nLast Name [text]: Kesselring',
+      'First Name [text]: Alex\nLast Name [text]: Ashbury',
+    ],
+    [
+      'First Name (as on the passport) Robert\nLast Name (as on the passport) Kesselring',
+      'First Name (as on the passport) Alex\nLast Name (as on the passport) Ashbury',
+    ],
+    [
+      'First (required): Robert\nLast (required): Kesselring',
+      'First (required): Alex\nLast (required): Ashbury',
+    ],
+    [
+      'Prénom du client : Robert\nNom du client : Kesselring',
+      'Prénom du client : Alex\nNom du client : Ashbury',
+    ],
+    [
+      "Prénom de l'enfant : Robert\nNom de l'enfant : Kesselring",
+      "Prénom de l'enfant : Alex\nNom de l'enfant : Ashbury",
+    ],
+    [
+      'Prénom de l’enfant\nRobert\nNom de l’enfant\nKesselring',
+      'Prénom de l’enfant\nAlex\nNom de l’enfant\nAshbury',
+    ],
+    ["Nom d'usage : Kesselring\nPrénoms : Robert", "Nom d'usage : Ashbury\nPrénoms : Alex"],
+    ['Nome próprio: Robert\nApelido: Kesselring', 'Nome próprio: Alex\nApelido: Ashbury'],
+    [
+      'First name of the applicant: Robert\nLast name of the applicant: Kesselring',
+      'First name of the applicant: Alex\nLast name of the applicant: Ashbury',
+    ],
+    [
+      'Name des Kunden: Kesselring\nVorname des Kunden: Robert',
+      'Name des Kunden: Ashbury\nVorname des Kunden: Alex',
+    ],
+    [
+      'Imię klienta: Robert\nNazwisko klienta: Kesselring',
+      'Imię klienta: Alex\nNazwisko klienta: Ashbury',
+    ],
+    [
+      'Prénom du client (obligatoire) : Robert\nNom du client (obligatoire) : Kesselring',
+      'Prénom du client (obligatoire) : Alex\nNom du client (obligatoire) : Ashbury',
+    ],
+    ['Last name de la Tour\nFirst name Élodie', 'Last name Dunmere\nFirst name Drew'],
+    [
+      '<p>First name (required): <b>Robert</b><br>Last name (required): <b>Kesselring</b></p>',
+      '<p>First name (required): <b>Alex</b><br>Last name (required): <b>Ashbury</b></p>',
+    ],
+  ])('is read past what a label says besides: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
   it('names them again in the rest of the text', () => {
     expect(
       read('First name: Robert\nLast name: Kesselring\n\nRobert wants a refund, says Kesselring.'),
@@ -126,6 +217,11 @@ describe('the first and the last name of someone each under its label', () => {
     'Product: Rose; Category: Garden',
     'First name: Robert\nTopic: Kesselring',
     'First Robert came, then the last Kesselring van',
+    'First step of the plan: Rose\nLast step of the plan: Garden',
+    'Name: Paul\nName: Martin',
+    'Name of the product: Rose\nCategory: Garden',
+    'Name: Robert\nSurname: Martin',
+    'First name of all those who were at the meeting that day: Robert\nLast name of all those who were there with them: Kesselring',
     'Robert called. Name: Kesselring. First time.',
     'First: Robert\nLast: Martin',
     `First name: Robert\n${'A line of the request.\n'.repeat(30)}Last name: Kesselring`,
@@ -140,6 +236,27 @@ describe('the first and the last name of someone each under its label', () => {
     expect(found(text)).toEqual([]);
     expect(doubts(text)).not.toEqual([]);
     expect(read(text, { ContactId: PEOPLE[1][0] })).toBe('First: Blair\nLast: Birchwood');
+  });
+
+  it.each([
+    'Client: Robert\nOwner: Kesselring',
+    'Keresztnév: Robert\nVezetéknév: Kesselring',
+    '{"a":"Robert","b":12,"c":"Kesselring"}',
+    'First name: Robert\nTopic: Kesselring',
+    '<p>Client: <b>Robert</b><br>Owner: <b>Kesselring</b></p>',
+  ])('is left to be read again under any two labels: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(found(text)).toEqual([]);
+    expect(doubts(text)).not.toEqual([]);
+  });
+
+  it.each([
+    'Client: Paul\nCity: Martin',
+    'Colour: Rose\nPlace: Garden',
+    'Client: Robert\nOwner: Martin',
+    'Robert said: the Kesselring van',
+  ])('but where the two say something else as often: %s', (text) => {
+    expect(doubts(text)).toEqual([]);
   });
 
   it('is read as it always was by the rules someone wrote', () => {

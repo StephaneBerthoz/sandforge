@@ -80,6 +80,14 @@ describe('the names the links of a text hold', () => {
       'https://people.example/?first=Nora&city=Malmo&last=Keller',
     ],
     [
+      'https://people.example/?name=Astrid&city=Malmo&surname=Lindqvist',
+      'https://people.example/?name=Nora&city=Malmo&surname=Keller',
+    ],
+    [
+      'https://people.example/?nome=Lindqvist&city=Malmo&primeiro_nome=Astrid',
+      'https://people.example/?nome=Keller&city=Malmo&primeiro_nome=Nora',
+    ],
+    [
       'https://people.example/p?contact[lastName]=lindqvist&id=42&contact[firstName]=astrid#top',
       'https://people.example/p?contact[lastName]=Keller&id=42&contact[firstName]=Nora#top',
     ],
@@ -146,6 +154,7 @@ describe('the names the links of a text hold', () => {
       'https://shop.example/?color=mark&kind=stone',
       'https://people.example/?city=Astrid&country=Malmo&last=Lindqvist',
       'https://people.example/?first=Astrid&city=Malmo&last=Berg',
+      'https://people.example/?name=Astrid&city=Malmo&name=Lindqvist',
       'https://shop.example/?first=mark&city=malmo&last=stone',
       'https://people.example/astrid/lindqvistsson/',
       'https://people.example/%E9%zz-100%',
