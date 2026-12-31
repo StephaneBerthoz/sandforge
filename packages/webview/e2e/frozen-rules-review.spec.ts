@@ -198,7 +198,7 @@ test.describe('the Frozen rules drafted from the org, reviewed field by field', 
 
     // One left unticked, the other approved.
     await opportunity.getByTestId('frozen-rule-approve-Opportunity.CloseDate').uncheck();
-    await expect(page.getByTestId('frozen-rules-approve')).toHaveText('Approve the 1 ticked field');
+    await expect(page.getByTestId('frozen-rules-approve')).toHaveText('Approve the ticked field');
     await page.getByTestId('frozen-rules-approve').click();
     const approve = await bridge.waitForMessage('frozen:rules:approve', { timeout: 10_000 });
     expect(approve.payload).toEqual({

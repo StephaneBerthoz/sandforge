@@ -392,6 +392,12 @@ describe('InThisOrg', () => {
             ],
             unread: [
               { store: 'users', folder: '/home/someone/.sandforge/users', reason: 'EACCES' },
+              {
+                store: 'env',
+                folder: '/home/someone/.sandforge/env',
+                reason: 'does not parse',
+              },
+              { store: 'copies', folder: '/home/someone/.sandforge/checkpoints', reason: 'EIO' },
             ],
           }),
         })}
@@ -401,8 +407,58 @@ describe('InThisOrg', () => {
     expect(screen.getByTestId('in-this-org-not-tracked').textContent).toContain(
       'npx sandforge cleanup --target TGT --since 2026-12-03 --dry-run',
     );
-    expect(screen.getByTestId('in-this-org-unread').textContent).toContain(
-      'users: EACCES. What it holds is not listed.',
+    const unread = screen.getByTestId('in-this-org-unread').textContent;
+    for (const said of [
+      '/home/someone/.sandforge/users could not be read: you do not have the right to read it (EACCES). What it holds is not listed.',
+      '/home/someone/.sandforge/env could not be read: a file in it does not parse. What it holds is not listed.',
+      '/home/someone/.sandforge/checkpoints could not be read: EIO. What it holds is not listed.',
+    ]) {
+      expect(unread).toContain(said);
+    }
+  });
+
+  it('says in words where a resource stands and how the last removal of a run of users ended', () => {
+    const resource = (
+      name: string,
+      status: string,
+    ): { name: string; kind: string; status: string } => ({
+      name,
+      kind: 'seed',
+      status,
+    });
+    render(
+      <InThisOrg
+        {...props({
+          inventory: inventory({
+            rows: [
+              {
+                ...panelSeed,
+                kind: 'environment',
+                module: 'env',
+                resources: [
+                  resource('cases', 'applied'),
+                  resource('orders', 'partial'),
+                  resource('assets', 'destroying'),
+                ],
+              },
+              {
+                ...panelSeed,
+                kind: 'users',
+                module: 'users',
+                runId: '4',
+                lastRemoval: { status: 'partial', kept: 2 },
+              },
+            ],
+          }),
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('in-this-org-row-environment').textContent).toContain(
+      'Resources not destroyed: cases (seed, applied), orders (seed, applied in part), assets (seed, deletion begun)',
+    );
+    expect(screen.getByTestId('in-this-org-row-users').textContent).toContain(
+      'How its last removal ended: Partial; changes kept: 2',
     );
   });
 

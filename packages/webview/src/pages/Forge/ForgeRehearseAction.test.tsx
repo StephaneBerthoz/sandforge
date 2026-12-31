@@ -119,7 +119,7 @@ describe('ForgeRehearseAction', () => {
     );
     fromExtension('forge:rehearse:progress', { phase: 'confirming', calls: 1 });
     expect(status?.textContent).toContain(
-      'Rehearsal: confirm in VS Code the 1 composite call it costs.',
+      'Rehearsal: confirm in VS Code the composite call it costs.',
     );
     fromExtension('forge:rehearse:progress', { phase: 'rehearsing', call: 1, calls: 2 });
     expect(status?.textContent).toContain('Rehearsal: call 1 of 2, rolled back as it ends…');

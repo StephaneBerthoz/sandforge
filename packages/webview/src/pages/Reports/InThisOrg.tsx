@@ -66,6 +66,35 @@ function objectWords(t: TFunction, object: InventoryObject): string {
   })}`;
 }
 
+/** Where a resource of an environment stands, by the state its file keeps of it. */
+const RESOURCE_STATE_KEYS: Readonly<Record<string, string>> = {
+  applied: 'reports.inThisOrg.resourceState.applied',
+  partial: 'reports.inThisOrg.resourceState.partial',
+  failed: 'reports.inThisOrg.resourceState.failed',
+  applying: 'reports.inThisOrg.resourceState.applying',
+  destroying: 'reports.inThisOrg.resourceState.destroying',
+};
+
+/** How a removal ended, by the status its file keeps of it. */
+const REMOVAL_STATUS_KEYS: Readonly<Record<string, string>> = {
+  success: 'reports.outcome.success',
+  partial: 'reports.outcome.partial',
+  failure: 'reports.outcome.failure',
+  cancelled: 'reports.outcome.cancelled',
+};
+
+/** A state a file keeps in a word of its own, in the reader's; one no word is given for as it is. */
+function stateWords(t: TFunction, keys: Readonly<Record<string, string>>, state: string): string {
+  return keys[state] ? t(keys[state]) : state;
+}
+
+/** Why a folder could not be read: the right to, or a file of it, said; anything else as it came. */
+function unreadWords(t: TFunction, reason: string): string {
+  if (reason === 'EACCES' || reason === 'EPERM')
+    return t('reports.inThisOrg.unreadWhy.denied', { reason });
+  return reason === 'does not parse' ? t('reports.inThisOrg.unreadWhy.notParsed') : reason;
+}
+
 /** A date to the minute, or nothing. */
 function minute(at: string | undefined): string {
   return at !== undefined ? localInstant(at) : '';
@@ -139,7 +168,10 @@ const RunRow: React.FC<{
         <p className="text-text-secondary">
           {t('reports.inThisOrg.resources', {
             list: row.resources
-              .map((resource) => `${resource.name} (${resource.kind}, ${resource.status})`)
+              .map(
+                ({ name, kind, status }) =>
+                  `${name} (${kind}, ${stateWords(t, RESOURCE_STATE_KEYS, status)})`,
+              )
               .join(', '),
           })}
         </p>
@@ -147,7 +179,7 @@ const RunRow: React.FC<{
       {row.lastRemoval && (
         <p className="text-text-secondary">
           {t('reports.inThisOrg.lastRemoval', {
-            status: row.lastRemoval.status,
+            status: stateWords(t, REMOVAL_STATUS_KEYS, row.lastRemoval.status),
             kept: row.lastRemoval.kept,
           })}
         </p>
@@ -548,7 +580,10 @@ export const InThisOrg: React.FC<InThisOrgProps> = ({
                     </code>
                   </>
                 ) : (
-                  t('reports.inThisOrg.unread', { store: store.store, reason: store.reason })
+                  t('reports.inThisOrg.unread', {
+                    folder: store.folder,
+                    why: unreadWords(t, store.reason),
+                  })
                 )}
               </li>
             ))}

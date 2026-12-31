@@ -150,7 +150,7 @@ describe('FrozenRulesReview', () => {
     const approve = screen.getByTestId('frozen-rules-approve');
     expect(approve.textContent).toContain('Approve the 2 ticked fields');
     fireEvent.click(screen.getByTestId('frozen-rule-approve-Opportunity.CloseDate'));
-    expect(approve.textContent).toContain('Approve the 1 ticked field');
+    expect(approve.textContent).toContain('Approve the ticked field');
     fireEvent.click(approve);
 
     expect(mutations.mutate).toHaveBeenCalledWith('frozen:rules:approve', {

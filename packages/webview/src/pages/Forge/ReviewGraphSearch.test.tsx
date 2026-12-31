@@ -129,7 +129,7 @@ describe('ReviewGraphSearch', () => {
     const match = screen.getByTestId('review-graph-match-Opportunity');
     const leaveOut = within(match).getByTestId('review-graph-leave-out-branch');
     expect(leaveOut.getAttribute('aria-label')).toBe(
-      'Leave out Opportunity and the 1 object only it reaches',
+      'Leave out Opportunity and the object only it reaches',
     );
 
     fireEvent.click(leaveOut);

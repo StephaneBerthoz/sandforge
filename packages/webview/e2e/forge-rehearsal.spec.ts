@@ -199,7 +199,7 @@ for (const theme of THEMES) {
         payload: { phase: 'confirming', calls: 1 },
       });
       await expect(page.getByTestId('forge-rehearse-status')).toHaveText(
-        'Rehearsal: confirm in VS Code the 1 composite call it costs.',
+        'Rehearsal: confirm in VS Code the composite call it costs.',
       );
 
       await sendExtensionMessage(page, {

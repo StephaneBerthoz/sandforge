@@ -5937,7 +5937,14 @@
       "undeleteLeft": "削除され、ごみ箱から戻されていない: {{left}}",
       "relationsLeft": "この実行が作成していない取引先責任者のリレーションで、入力した値が残っているもの: {{left}}",
       "resources": "破棄されていないリソース: {{list}}",
-      "lastRemoval": "最後の取り消しは {{status}} で終了、保持された変更: {{kept}}",
+      "resourceState": {
+        "applied": "適用済み",
+        "partial": "一部のみ適用",
+        "failed": "失敗",
+        "applying": "適用を開始",
+        "destroying": "削除を開始"
+      },
+      "lastRemoval": "最後の削除の結果: {{status}}、保持された変更: {{kept}}",
       "inFlightCall": "{{object}} の呼び出し中に停止しました — 行: {{rows}}、送信 {{at}}。組織が受け付けた分はどのファイルにもありません。",
       "inFlightCallLine": "削除コマンドの --sweep-list は、実行ユーザーがその間に作成したものを表示し、--sweep は実行に結び付くものを削除します。呼び出しの時間枠に何も残っていなければ、呼び出しは確定し、以後は表示されません。",
       "inFlightCallPage": "このページの取り消しで「先に一掃する」をオンにすると、一掃で呼び出しの時間枠に何も残っていないことが確認された時点で、呼び出しは確定します。それまではここに表示され続けます。",
@@ -5974,7 +5981,11 @@
       "notTracked": "{{module}} ({{surface}})、{{at}}、作成: {{objects}}。その ID はこのマシンに保持されていません。",
       "notTrackedHint": "cleanup のドライランは、その日以降に作成されたものを示します:",
       "unreadTitle": "読み取れなかったストア",
-      "unread": "{{store}}: {{reason}}。その内容は一覧にありません。",
+      "unread": "{{folder}} を読み取れませんでした: {{why}}。その内容は一覧にありません。",
+      "unreadWhy": {
+        "denied": "読み取る権限がありません ({{reason}})",
+        "notParsed": "中のファイルを解釈できません"
+      },
       "loadsElsewhere_other": "この組織への Frozen のロード (最後は {{at}}) が、ほかの {{count}} 個の sas フォルダーに記録されています。それらが作成したレコードは一覧にありません。次のコマンドに、ロード時に指定したフォルダーを渡すと読み取れます：",
       "recount_other": "組織で再集計 (約 {{count}} 件の要求)",
       "recountNote": "ここに一覧されたレコードを ID で読み取ります。新しい実行から順に、要求は最大 {{max}} 件です。何も書き込みません。",
