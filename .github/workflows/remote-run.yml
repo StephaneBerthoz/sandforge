@@ -1,0 +1,37 @@
+name: Remote run
+on:
+  push:
+    branches: ['lab/**']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:shared
+      - name: Chromium
+        if: hashFiles('.remote-e2e') != ''
+        run: npx playwright install --with-deps chromium
+        working-directory: packages/webview
+      - name: command
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          echo "=====REMOTE BEGIN====="
+          set +e
+          unset GITHUB_ACTIONS
+          bash .remote-run.sh 2>&1
+          code=$?
+          echo "=====REMOTE END $code====="
+          exit $code
