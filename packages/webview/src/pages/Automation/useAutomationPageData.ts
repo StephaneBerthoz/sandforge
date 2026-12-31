@@ -1136,8 +1136,9 @@ export function useAutomationPageData(): AutomationPageData {
             ? t('automation.runConfirm.changed')
             : executeMutation.error;
 
-  // Refused for a step the question did not name: what the Sync steps run was
-  // changed since the page read it, and is read again for the next question.
+  // Refused for a step the question did not name, or for a run started before
+  // the page knew it had one to ask: what the Sync steps run was changed since
+  // the page read it, or not read yet, and is read again for the next question.
   const syncConfigsChanged = executeMutation.errorCode === 'RUN_NOT_CONFIRMED';
   const refetchSyncConfigs = useLatestRef(syncConfigsQuery.refetch);
   useEffect(() => {

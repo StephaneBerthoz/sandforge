@@ -5997,7 +5997,7 @@
       "syncById": "Führt „{{name}}“ nach {{org}} aus und löscht dort die Datensätze von {{objects}}, die die in der Quelle gelesenen IDs tragen.",
       "syncAlsoById": "Löscht dort auch die Datensätze von {{objects}}, die die in der Quelle gelesenen IDs tragen.",
       "rewind": "Setzt {{org}} auf den Prüfpunkt zurück und macht jede seither von irgendjemandem vorgenommene Änderung rückgängig oder löscht sie.",
-      "changed": "Nichts wurde ausgeführt: Ein Schritt, der überschreibt oder löscht, kam seit Ihrer Bestätigung hinzu oder wurde geändert. Führen Sie die Pipeline erneut aus und lesen Sie, was jeder Schritt tun wird."
+      "changed": "Nichts wurde ausgeführt: Ein Schritt überschreibt oder löscht Datensätze, ohne dass Sie danach gefragt wurden. Führen Sie die Pipeline erneut aus und lesen Sie, was jeder Schritt tun wird."
     },
     "dryRun": {
       "button": "Simulieren",

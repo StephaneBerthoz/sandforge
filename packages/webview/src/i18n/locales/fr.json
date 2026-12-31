@@ -5997,7 +5997,7 @@
       "syncById": "Exécute « {{name}} » vers {{org}} et y supprime les enregistrements de {{objects}} qui portent les ids lus dans sa source.",
       "syncAlsoById": "Y supprime aussi les enregistrements de {{objects}} qui portent les ids lus dans sa source.",
       "rewind": "Fait revenir {{org}} à son point de contrôle, en annulant ou supprimant toute modification faite depuis, par qui que ce soit.",
-      "changed": "Rien n'a été exécuté : une étape qui remplace ou supprime a été ajoutée ou modifiée depuis votre confirmation. Relancez le pipeline et lisez ce que fera chaque étape."
+      "changed": "Rien n'a été exécuté : une étape remplace ou supprime des enregistrements sans que la question vous ait été posée. Relancez le pipeline et lisez ce que fera chaque étape."
     },
     "dryRun": {
       "button": "Simuler",

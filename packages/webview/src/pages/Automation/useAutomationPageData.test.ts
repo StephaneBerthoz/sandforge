@@ -564,21 +564,26 @@ describe('useAutomationPageData — a Sync step', () => {
 });
 
 describe('useAutomationPageData — a run that writes over or deletes', () => {
-  /** A pipeline that runs a Sync which deletes in its target, and no question to the guard. */
-  function deleting() {
-    queryData.set('pipeline:sync-configs', {
-      configs: [
-        {
-          id: 'cfg-1',
-          name: 'Accounts',
-          valid: true,
-          sourceOrgId: 'org-a',
-          targetOrgId: 'org-b',
-          guard: 'allowed',
-          deletes: { carried: true },
-        },
-      ],
-    });
+  /**
+   * A pipeline that runs a Sync which deletes in its target, and no question to
+   * the guard; with `read` false, on a page the Sync configurations have not
+   * come to yet.
+   */
+  function deleting(read = true) {
+    if (read)
+      queryData.set('pipeline:sync-configs', {
+        configs: [
+          {
+            id: 'cfg-1',
+            name: 'Accounts',
+            valid: true,
+            sourceOrgId: 'org-a',
+            targetOrgId: 'org-b',
+            guard: 'allowed',
+            deletes: { carried: true },
+          },
+        ],
+      });
     useOrgStore.setState({
       orgs: [
         { id: 'org-a', alias: 'uat', username: 'u1', orgType: 'Sandbox' },
@@ -641,6 +646,23 @@ describe('useAutomationPageData — a run that writes over or deletes', () => {
 
     expect(result.current.error).toBe(i18n.t('automation.runConfirm.changed'));
     expect(refetchFor('pipeline:sync-configs')).toHaveBeenCalledTimes(1);
+  });
+
+  it('speaks of no confirmation to someone who pressed Run before the Sync configurations were read, and was asked nothing', () => {
+    const { result, rerender } = deleting(false);
+    act(() => result.current.handleRunPipeline());
+    expect(result.current.runQuestion.open).toBe(false);
+    expect(mutationFor('pipeline:execute').mutate).toHaveBeenCalledTimes(1);
+    Object.assign(mutationFor('pipeline:execute'), {
+      error: 'The pipeline "Nightly" was not run: its step "Copy" writes over records.',
+      errorCode: 'RUN_NOT_CONFIRMED',
+    });
+    rerender();
+
+    expect(result.current.error).toBe(
+      'Nothing ran: a step writes over records or deletes some, which you were not asked about. ' +
+        'Run it again and read what each step will do.',
+    );
   });
 });
 

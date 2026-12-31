@@ -5997,7 +5997,7 @@
       "syncById": "Ejecuta «{{name}}» hacia {{org}} y elimina allí los registros de {{objects}} que tienen los ids leídos en su origen.",
       "syncAlsoById": "También elimina allí los registros de {{objects}} que tienen los ids leídos en su origen.",
       "rewind": "Hace retroceder {{org}} a su punto de control, revirtiendo o eliminando todo cambio que cualquiera haya hecho desde entonces.",
-      "changed": "No se ejecutó nada: desde su confirmación se añadió o cambió un paso que sobrescribe o elimina. Vuelva a ejecutar el pipeline y lea lo que hará cada paso."
+      "changed": "No se ejecutó nada: un paso sobrescribe o elimina registros y no se le ha preguntado por ello. Vuelva a ejecutar el pipeline y lea lo que hará cada paso."
     },
     "dryRun": {
       "button": "Simular",
