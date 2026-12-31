@@ -1522,7 +1522,7 @@ describe('sandforge-seed --remove', () => {
       });
     });
 
-    it('ends 3 while the run keeps a call no sweep settled, its listing and its preview keeping their codes, and 0 once the call is settled', async () => {
+    it('ends 3 while the run keeps a call no sweep settled, and 0 once its listing settled the call', async () => {
       // Ended 0, a removal that could not say nothing was left of the run
       // read to a script as one that took it back.
       stubExit();
@@ -1542,7 +1542,6 @@ describe('sandforge-seed --remove', () => {
       expect(org.deletes).toEqual([{ objectApiName: 'Account', ids: [A1] }]);
       // Nothing of the file left, the call alone keeps it at 3.
       await expect(main(argv('--remove', runFile, '--target', 'TGT'))).rejects.toThrow('exit 3');
-      // A preview and a listing read, and keep their codes.
       stdout = '';
       await main(argv('--remove', runFile, '--target', 'TGT', '--preview', '--json'));
       expect(JSON.parse(stdout).inFlightCall).toMatchObject({ objectApiName: 'Contact' });
@@ -1626,7 +1625,9 @@ describe('sandforge-seed --remove', () => {
       const exit = stubExit();
       const before = readFileSync(runFile, 'utf8');
 
-      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+      await expect(
+        main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json')),
+      ).rejects.toThrow('exit 3');
 
       expect(exit.stderr()).toContain(
         "  the call of 3 Contact row(s) the run stopped during stays named: the sweep's window " +
@@ -1723,7 +1724,9 @@ describe('sandforge-seed --remove', () => {
       const exit = stubExit();
       const before = readFileSync(runFile, 'utf8');
 
-      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+      await expect(
+        main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json')),
+      ).rejects.toThrow('exit 3');
 
       expect(exit.stderr()).toContain(
         '  the call of 150 Account row(s) the run stopped during stays named: 150 Account record(s) the ' +
@@ -1756,7 +1759,9 @@ describe('sandforge-seed --remove', () => {
       const exit = stubExit();
       const before = readFileSync(runFile, 'utf8');
 
-      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+      await expect(
+        main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json')),
+      ).rejects.toThrow('exit 3');
 
       expect(exit.stderr()).toContain(
         "  the call of 3 Contact row(s) the run stopped during stays named: the org's clock stands ",
@@ -2059,10 +2064,12 @@ describe('sandforge-seed --remove', () => {
         },
       ]);
       expect(abort).not.toHaveBeenCalled();
-      // Its listing names it too, and keeps its code.
+      // Its listing names it too, and ends as its sweep would.
       vi.mocked(listSweep).mockResolvedValue(listingOf(opened.getTime() - 5_000, Date.now()));
       stdout = '';
-      await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+      await expect(
+        main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json')),
+      ).rejects.toThrow('exit 3');
       expect(JSON.parse(stdout)).toMatchObject({
         action: 'sweep-list',
         jobsUnanswered: [{ job: JOB, objectApiName: 'Task', state: 'open', openUntil: until }],
@@ -2145,7 +2152,9 @@ describe('sandforge-seed --remove', () => {
         }));
         const before = readFileSync(runFile, 'utf8');
 
-        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+        await expect(
+          main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json')),
+        ).rejects.toThrow('exit 3');
         expect(exit.stderr()).toContain(unreadLine());
         expect(JSON.parse(stdout).jobsUnanswered).toMatchObject([{ job: JOB, state: 'unread' }]);
         // The ids to give --accept-unread-job, under the key every removal names them by.

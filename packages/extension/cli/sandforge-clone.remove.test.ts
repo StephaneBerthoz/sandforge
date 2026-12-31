@@ -1496,6 +1496,21 @@ describe('sandforge-clone --remove', () => {
         expect(printed.join('\n')).not.toContain('created no record');
       });
 
+      it('ends the list of its sweep as the sweep would: 3 while the job may still write, and 0 once it has ended', async () => {
+        const { journal, org } = killedInItsJob(true);
+        vi.mocked(listSweep).mockResolvedValue({ looked: [], found: [], unread: [], handWork: [] });
+        const list = ['--remove', journal, '--target', 'TGT', '--sweep-list'];
+
+        expect(await run(list)).toBe(3);
+        expect(printed.at(-1)).toBe(
+          'a sweep asked so would end partial, exit 3: the org may still write for the run',
+        );
+
+        org.state = 'JobComplete';
+        expect(await run(list)).toBeUndefined();
+        expect(removeRunRecords).not.toHaveBeenCalled();
+      });
+
       it('names the job and its rows under --json, and takes them, played again once the job has ended', async () => {
         const { journal, org } = killedInItsJob();
 

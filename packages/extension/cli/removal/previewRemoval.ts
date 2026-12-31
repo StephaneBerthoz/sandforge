@@ -393,10 +393,10 @@ export interface PreviewCommand {
 }
 
 /** The calls of the run the org may still be running, that a preview counts records of. */
-type CallsLeft = Pick<RunCallsNow<unknown>, 'deleting' | 'overwriting'>;
+export type CallsLeft = Pick<RunCallsNow<unknown>, 'deleting' | 'overwriting'>;
 
 /** Of the calls the org may still be running, those over a record a removal still has to take care of. */
-function callsLeft(run: SyncRunKept, { deleting, overwriting }: CallsLeft): CallsLeft {
+export function callsLeft(run: SyncRunKept, { deleting, overwriting }: CallsLeft): CallsLeft {
   const over = (
     calls: CallsLeft['deleting'],
     plan: ReadonlyArray<{ readonly ids: readonly string[] }>,

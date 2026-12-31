@@ -289,7 +289,7 @@ describe('sandforge-frozen remove --sweep, of a load killed during a call', () =
       last: '2026-10-01T10:00:02.000Z',
     });
 
-    expect(await remove('--sweep-list')).toBe(0);
+    expect(await remove('--sweep-list')).toBe(3);
     expect(stdout).not.toContain('did not date');
     expect(await remove('--sweep', '--yes')).toBe(3);
 
@@ -321,7 +321,7 @@ describe('sandforge-frozen remove --sweep, of a load killed during a call', () =
       `--include-changed if it keeps records changed since —, then ${removal} ` +
       `--accept-unread-call Contact@${CALL_AT} settles it at your word, deleting nothing\n`;
 
-    expect(await remove('--sweep-list')).toBe(0);
+    expect(await remove('--sweep-list')).toBe(3);
 
     expect(stdout).toContain(
       "  this listing looked at Contact up to 2026-10-01T10:01:02Z (the org's clock), a minute " +

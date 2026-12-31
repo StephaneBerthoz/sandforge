@@ -1991,10 +1991,16 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       console.log(`\ndone in ${elapsedSince(t0)}ms`);
     }
     // A list a sweep would be refused for, or would leave some of, ends as
-    // that sweep does: ending 0, it read as a list of what would go.
-    const stays = sweepListStaysLine(listing);
+    // that sweep does: ending 0, it read as a list of what would go. So does
+    // one of a run the org may still write for, or that another part holds.
+    const others = otherPartsLeftOf(inParts, summary.journal) ?? otherPartsUnread;
+    const also = [
+      ...(whileItWrites('success') === 'success' ? [] : ['the org may still write for the run']),
+      ...(others ? ['another part of the run holds records, or may'] : []),
+    ];
+    const stays = sweepListStaysLine(listing, also);
     if (stays) say(stays);
-    if (sweepListLeaves(listing)) process.exit(RECORDS_LEFT_EXIT);
+    if (sweepListLeaves(listing, also)) process.exit(RECORDS_LEFT_EXIT);
     return;
   }
   const runUserId = summary.result.runUserId;

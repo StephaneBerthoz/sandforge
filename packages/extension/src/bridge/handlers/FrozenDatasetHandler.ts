@@ -175,6 +175,7 @@ import {
   listedLoad,
   openCallsOfLoad,
   loadRemovalStatus,
+  loadCallsAhead,
   removalCallsAhead,
   removalCallsOf,
 } from '../../modules/frozendataset/loadCallSettle.js';
@@ -7328,7 +7329,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       // What the removal's sweep takes for each other load it sweeps with
       // this one, listed as that load's own (`loadsSweptWith`).
       const alongside = loadsSweptWith(recorded, load);
-      const [own, ...otherLoads] = await new TimeoutManager(SWEEP_LIST_TIMEOUT_MS).withTimeout(
+      const { own, ...beside } = await new TimeoutManager(SWEEP_LIST_TIMEOUT_MS).withTimeout(
         'frozen:remove:sweep',
         async () => {
           const conn = await getJsforceConnection(
@@ -7343,13 +7344,32 @@ export class FrozenDatasetHandler implements DomainHandler {
           );
           const loads = [load, ...alongside];
           const { take } = parsed;
-          return this.listedOf(org, loads, store, sasMark, undefined, take);
+          const asked: SweepParts[] = [];
+          const [own, ...others] = await this.listedOf(org, loads, store, sasMark, undefined, {
+            take,
+            told: (parts) => void asked.push(parts),
+          });
+          // The load's own sweep, the first asked, settles its calls or leaves them named.
+          const left = asked[0]
+            ? await loadCallsAhead({
+                store,
+                load,
+                removal: removalOrg(conn, 'frozen:remove:sweep'),
+                parts: asked[0],
+                bulkThreshold: robustnessConfigOf(this.deps).bulk.threshold,
+              })
+            : undefined;
+          return {
+            own,
+            ...(others.length > 0 ? { otherLoads: others } : {}),
+            ...(left ? { leavesCallOpen: true as const } : {}),
+          };
         },
       );
       this.deps.broker.postToWebview(
         buildResponse(this.deps, msg, 'frozen:remove:sweep:response', {
           ...own,
-          ...(otherLoads.length > 0 ? { otherLoads } : {}),
+          ...beside,
         }),
       );
     } catch (err: unknown) {
@@ -7477,7 +7497,8 @@ export class FrozenDatasetHandler implements DomainHandler {
     store: SasReferenceIdMappingStore,
     sasMark: string | undefined,
     leaves?: SweepInput['leaves'],
-    take?: SweepTake,
+    /** What they would be asked to take, and who is told how each would go. */
+    asked: { take?: SweepTake; told?: (parts: SweepParts) => void } = {},
   ): Promise<FrozenReloadSweepListing[]> {
     const sweptWith = new Set(loads.map((load) => load.endedAt));
     const sweeps: Array<{ input: SweepInput } & Pick<RecordedLoad, 'removalSpans'>> = [];
@@ -7485,7 +7506,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       const input = await this.sweepInputOfLoad(org, load, undefined, store, sweptWith, sasMark);
       sweeps.push({ input: { ...input, leaves }, removalSpans: load.removalSpans });
     }
-    const listings = await listSweeps(org, sweeps, take);
+    const listings = await listSweeps(org, sweeps, asked.take, asked.told);
     const { threshold } = robustnessConfigOf(this.deps).bulk;
     return loads.map((load, at) => listedLoad(load, listings[at], threshold));
   }

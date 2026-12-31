@@ -1084,8 +1084,10 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     setClock(time);
     stdout = [];
     stderr = [];
-    expect(await run(['--remove', file, '--target', 'TGT', '--sweep-list', '--json'])).toBe(
-      undefined,
+    // The run's other part holds records, or may: a sweep of this one ends partial.
+    expect(await run(['--remove', file, '--target', 'TGT', '--sweep-list', '--json'])).toBe(3);
+    expect(stderr.at(-1)).toContain(
+      'a sweep asked so would end partial, exit 3: another part of the run holds records, or may',
     );
     const answer = JSON.parse(stdout.join('')) as {
       listing: {

@@ -559,7 +559,7 @@ ${checkpointFirstHelp({
   --sweep-list           with remove: list what --sweep would delete, per object
                          with a few names and how many it ties to the load, and
                          for each other load it sweeps with it, and delete nothing;
-                         exit 3 when it says a sweep is refused, as --sweep would.
+                         exit 3, as --sweep would, when refused or leaving any.
                          It, or --sweep, settles the call a load was killed during
                          once it looked through the call's window on its object
                          and nothing of it is left there: no step names it again,
@@ -4981,8 +4981,8 @@ export async function runFrozen(
           // A list a sweep would be refused for, or would leave some of, ends as
           // that sweep does, as the clone's: ending 0, it read as a list of what
           // would go.
-          readEnd = frozenSweepListEnd(posted);
           await sayLoadCalls(records.loadedAt, listedSweeps(posted)[0]);
+          readEnd = frozenSweepListEnd(posted, { of: words.run, running: callRunning });
           break;
         }
         for (const line of removalPlanLines(records, args.target ?? '', words)) log(line);

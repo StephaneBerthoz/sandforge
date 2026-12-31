@@ -302,7 +302,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, late]);
     expect(await remove('--sweep', '--yes')).toBe(3);
 
-    expect(await remove('--sweep-list')).toBe(0);
+    expect(await remove('--sweep-list')).toBe(3);
 
     expect(stdout).toContain(
       `  the call went after this listing's window ended (${WINDOW_TO}, the org's clock): ` +
@@ -709,12 +709,12 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       expect(stderr).not.toContain('stopped during a call');
     });
 
-    it('leaves the call named when the listing was read as a user without View All Data, exit 0 as before', async () => {
+    it('leaves the call named when the listing was read as a user without View All Data, as its sweep would', async () => {
       killedJournal(dir, QUICK_LINES);
       withoutTheCallsContacts();
       org.session.viewAllData = false;
 
-      expect(await remove('--sweep-list', '--json')).toBe(0);
+      expect(await remove('--sweep-list', '--json')).toBe(3);
 
       expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('settled');
       expect(stderr).toContain(
@@ -794,7 +794,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       expect(await remove('--sweep', '--yes')).toBe(3);
       expect(stdout).toContain("stays named: the org's clock stands ");
 
-      expect(await remove('--sweep-list', '--json')).toBe(0);
+      expect(await remove('--sweep-list', '--json')).toBe(3);
 
       const removal = `${commandOf('frozen')} remove --config ${typedWord(configPath)} --target TGT`;
       expect(stderr).toContain(
@@ -1474,8 +1474,13 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       );
 
       // The line it names goes through, and leaves the first load where it is.
-      expect(await remove('--loaded-at', CALL_AT, '--sweep-list')).toBe(0);
+      expect(await remove('--loaded-at', CALL_AT, '--sweep-list')).toBe(3);
       expect(stdout).toContain('Contact');
+      // As the sweep of the same line ends, below.
+      expect(stdout.trim().split('\n').at(-1)).toBe(
+        'a sweep asked so would end partial, exit 3: a call of the load no answer came for would ' +
+          'stay named',
+      );
       const before = org.deletes.length;
       // Its account gone, nothing ties the call's contacts to it: they stay, named.
       expect(await remove('--loaded-at', CALL_AT, '--sweep', '--yes')).toBe(3);

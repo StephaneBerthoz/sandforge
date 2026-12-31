@@ -719,7 +719,15 @@ export interface FrozenRemoveAutomationResponse extends BaseMessage {
 export interface FrozenRemoveSweepResponse extends BaseMessage {
   type: 'frozen:remove:sweep:response';
   payload:
-    | (FrozenReloadSweepListing & { otherLoads?: FrozenReloadSweepListing[] })
+    | (FrozenReloadSweepListing & {
+        otherLoads?: FrozenReloadSweepListing[];
+        /**
+         * Asked with what the sweep would be asked to take (`take`): set when
+         * the load's own sweep would leave a call of the load no answer came
+         * for named, for the list to end as that sweep would.
+         */
+        leavesCallOpen?: true;
+      })
     | {
         loadedAt: string;
         reload: true;

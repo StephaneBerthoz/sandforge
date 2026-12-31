@@ -98,12 +98,34 @@ export function frozenPreviewEnd(
   };
 }
 
-/** How `remove --sweep-list` ends: as the sweeps it lists would. Exported so it can be tested. */
-export function frozenSweepListEnd(posted: readonly Posted[]): PreviewEnd {
-  const leaves = listedSweeps(posted).filter(sweepListLeaves);
-  const line = leaves.map(sweepListStaysLine).find((said) => said !== undefined);
+/**
+ * How `remove --sweep-list` ends: as the sweeps it lists would, a call of the
+ * load no answer came for that its own would leave named counted with what
+ * they would keep. Ended on 0 for such a call, the sweep of the same line
+ * ended on 3. Exported so it can be tested.
+ *
+ * @param of - What wrote the records: a load, a replay.
+ * @param running - Whether the org may still be running a call of one of the loads into the target.
+ */
+export function frozenSweepListEnd(
+  posted: readonly Posted[],
+  { of, running = false }: { of: string; running?: boolean },
+): PreviewEnd {
+  const listings = listedSweeps(posted);
+  const leaves = lastOf(posted, 'frozen:remove:sweep:response')?.leavesCallOpen === true;
+  const call = leaves
+    ? [`a call of the ${of} no answer came for would stay named`]
+    : running
+      ? [`the org may still be running a call of a ${of} into the target`]
+      : [];
+  // The load's own sweep is the first of them, and the calls are the load's.
+  const line = listings
+    .map((listing, at) => sweepListStaysLine(listing, at === 0 ? call : []))
+    .find((said) => said !== undefined);
   return {
-    exit: leaves.length > 0 ? PARTIAL_EXIT : DONE_EXIT,
+    exit: listings.some((listing, at) => sweepListLeaves(listing, at === 0 ? call : []))
+      ? PARTIAL_EXIT
+      : DONE_EXIT,
     ...(line !== undefined ? { line } : {}),
   };
 }

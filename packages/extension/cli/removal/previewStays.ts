@@ -158,24 +158,45 @@ export function previewStaysLine(
 export const previewEndHeldBack: RelayLine = (line) =>
   line.trimStart().startsWith(WOULD_END) ? undefined : line;
 
-/** Whether a sweep asked as its list was would leave some of what it is asked to take, or be refused. */
-export function sweepListLeaves(listing: ForgeSweepListing | undefined): boolean {
+/**
+ * Whether a sweep asked as its list was would leave some of what it is asked to take, or be refused.
+ *
+ * @param also - What else would keep it from ending a success, in the command's words: a call it
+ *   would leave named, a part of the run it does not take.
+ */
+export function sweepListLeaves(
+  listing: ForgeSweepListing | undefined,
+  also: readonly string[] = [],
+): boolean {
   if (!listing) return false;
   return (
+    also.length > 0 ||
     listing.refusal !== undefined ||
     (listing.wouldEnd !== undefined && listing.wouldEnd.status !== 'success')
   );
 }
 
-/** What a sweep's list ends on when the sweep would leave something; nothing when it would not. */
-export function sweepListStaysLine(listing: ForgeSweepListing | undefined): string | undefined {
+/**
+ * What a sweep's list ends on when the sweep would leave something; nothing when it would not.
+ *
+ * @param also - As {@link sweepListLeaves} takes it.
+ * @param noDelete - Set where the org takes no delete, its sweep refused: the line speaks of the
+ *   list alone.
+ */
+export function sweepListStaysLine(
+  listing: ForgeSweepListing | undefined,
+  also: readonly string[] = [],
+  noDelete = false,
+): string | undefined {
   // Refused, its last line said so, with why.
-  if (!listing?.wouldEnd || listing.refusal !== undefined || !sweepListLeaves(listing)) {
+  if (!listing || listing.refusal !== undefined || !sweepListLeaves(listing, also)) {
     return undefined;
   }
   const { wouldEnd } = listing;
+  const status = wouldEnd && wouldEnd.status !== 'success' ? wouldEnd.status : 'partial';
   return (
-    `a sweep asked so would end ${endWords(wouldEnd.status)}: ` +
-    sweepClauses(wouldEnd, 'it').join('; ')
+    (noDelete ? 'no command deletes there, and this list ends ' : 'a sweep asked so would end ') +
+    `${endWords(status)}: ` +
+    [...sweepClauses(wouldEnd, 'it'), ...also].join('; ')
   );
 }

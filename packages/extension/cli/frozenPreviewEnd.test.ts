@@ -129,13 +129,31 @@ describe('frozenSweepListEnd', () => {
       wouldEnd: { status: 'partial', kept: [{ objectApiName: 'Task', keptChanged: 1 }] },
     };
 
-    expect(frozenSweepListEnd([listed(LISTING)])).toEqual({ exit: 0 });
-    expect(frozenSweepListEnd([listed({ ...LISTING, refusal: 'No window.' })])).toEqual({
+    expect(frozenSweepListEnd([listed(LISTING)], LOAD)).toEqual({ exit: 0 });
+    expect(frozenSweepListEnd([listed({ ...LISTING, refusal: 'No window.' })], LOAD)).toEqual({
       exit: 3,
     });
-    expect(frozenSweepListEnd([listed(LISTING, keeps)])).toEqual({
+    expect(frozenSweepListEnd([listed(LISTING, keeps)], LOAD)).toEqual({
       exit: 3,
       line: expect.stringContaining('1 record(s) it finds would stay (Task: 1 kept'),
+    });
+  });
+
+  it('ends 3 for a call of the load its own sweep would leave named, and says so', () => {
+    const answer = listed(LISTING);
+    const leaves = { ...answer, payload: { ...answer.payload, leavesCallOpen: true } };
+
+    expect(frozenSweepListEnd([leaves], { of: 'replay' })).toEqual({
+      exit: 3,
+      line:
+        'a sweep asked so would end partial, exit 3: a call of the replay no answer came for ' +
+        'would stay named',
+    });
+    expect(frozenSweepListEnd([answer], { of: 'load', running: true })).toEqual({
+      exit: 3,
+      line:
+        'a sweep asked so would end partial, exit 3: the org may still be running a call of a ' +
+        'load into the target',
     });
   });
 });

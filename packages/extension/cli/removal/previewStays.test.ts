@@ -165,4 +165,23 @@ describe('sweepListLeaves', () => {
     expect(sweepListLeaves(refused)).toBe(true);
     expect(sweepListStaysLine({ ...refused, wouldEnd: { status: 'refused' } })).toBeUndefined();
   });
+
+  it('is true of one that would leave a call named with every record gone, said last', () => {
+    const goes: ForgeSweepListing = { ...LISTING, wouldEnd: { status: 'success' } };
+    const call = ['a call of the run no answer came for would stay named'];
+
+    expect(sweepListLeaves(goes, call)).toBe(true);
+    expect(sweepListStaysLine(goes, call)).toBe(
+      'a sweep asked so would end partial, exit 3: a call of the run no answer came for would ' +
+        'stay named',
+    );
+    expect(
+      sweepListStaysLine({ ...goes, wouldEnd: { status: 'partial', notRead: ['Note'] } }, call),
+    ).toContain('run the same command again once the org answers; a call of the run no answer');
+    // Where no sweep may run, the line promises none.
+    expect(sweepListStaysLine(goes, call, true)).toBe(
+      'no command deletes there, and this list ends partial, exit 3: a call of the run no answer ' +
+        'came for would stay named',
+    );
+  });
 });

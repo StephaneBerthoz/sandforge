@@ -248,7 +248,7 @@ describe('a Sync run of the page into a production org, its window closed during
     // the call was named no more, and the org wrote its contacts after.
     describeContact();
     minutesAfter(3);
-    expect(await cardCommand()).toBe(0);
+    expect(await cardCommand()).toBe(3);
     const { inFlightCall } = JSON.parse(stdout);
     expect(inFlightCall).toEqual({
       objectApiName: 'Contact',
@@ -269,7 +269,7 @@ describe('a Sync run of the page into a production org, its window closed during
     const wrote = new Date(Date.parse(at) + 9 * 60_000).toISOString();
     org.add('Contact', { Id: fakeId('003', 1), CreatedById: MEMORY_ORG_USER }, wrote);
     minutesAfter(11);
-    expect(await cardCommand()).toBe(0);
+    expect(await cardCommand()).toBe(3);
     expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('settled');
     expect(stderr).toContain(
       "1 Contact record(s) the run's user created in its window are still in the org",
@@ -305,7 +305,7 @@ describe('a Sync run of the page into a production org, its window closed during
     describeContact();
 
     minutesAfter(11);
-    expect(await cardCommand()).toBe(0);
+    expect(await cardCommand()).toBe(3);
     expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('settled');
     expect(stderr).toContain(
       "2 Contact record(s) the run's user created in its window are still in the org",

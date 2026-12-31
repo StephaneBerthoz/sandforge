@@ -138,7 +138,7 @@ import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 import { bringBackCounts, bringBackLines } from './removal/bringBackLines.js';
 import { otherOrgRefusal } from './removal/otherOrgWords.js';
 import { previewRemoval } from './removal/previewRemoval.js';
-import { sweepListLeaves, sweepListStaysLine } from './removal/previewStays.js';
+import { sweepListEnd } from './removal/sweepListEnd.js';
 import { removalStoppedLine } from './removal/removalStopped.js';
 import { earlierRunsBeside, notToldApartLines, writtenAgainLines } from './removal/runsBeside.js';
 import {
@@ -172,7 +172,12 @@ import {
   setsRefusedLines,
   statusWithSetsTaken,
 } from '../src/modules/seed/seedRunSweep.js';
-import { listSweep, sweepParts, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
+import {
+  listSweep,
+  sweepParts,
+  type SweepInput,
+  type SweepParts,
+} from '../src/modules/forge/ForgeRunSweep.js';
 import { withSweepFinds } from '../src/bridge/handlers/removalSweep.js';
 import { clockOf, keepOrgClock } from '../src/modules/sync/clockReadings.js';
 import { keepRunUser } from '../src/modules/sync/runUser.js';
@@ -823,8 +828,8 @@ ${maskingHelp('the removal')}  --sweep                before the run's records, 
                          people fill by hand (hand work, likely)
   --sweep-list           list what --sweep would delete, per object with a few
                          names and how many it ties to the run, and delete
-                         nothing, the run's records included; exit 3, as a
-                         refused --sweep, when it says the sweep is refused.
+                         nothing, the run's records included; exit 3, as that
+                         sweep would, when it is refused or leaves any.
                          It, or --sweep, settles a call the run stopped during
                          once nothing of it is left, never within ten minutes
                          of the call, which the org may still be running
@@ -4222,6 +4227,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const dates = datesIn(org.id, run.runId);
   const sweepInput = (signal?: AbortSignal) =>
     syncRemovalSweepInput(conn, args.target, org.id, run, subject, clock, signal);
+  /** The sweep listed: how it would leave the calls of the run. */
+  let listedParts: SweepParts | undefined;
   /** What a sweep would delete, read; nothing is deleted, the run's own records included. */
   const listed = async () => ({
     clock,
@@ -4230,6 +4237,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       await sweepInput(),
       earlier?.removalSpans ?? [],
       { includeChanged: args.includeChanged, ...sweepClassOptions(args) },
+      (parts) => void (listedParts = parts),
     ),
   });
   let createdLeft: boolean | undefined;
@@ -4264,16 +4272,19 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     // Read before a sweep, with what --sweep-late and --sweep-untied would
     // take: on stderr with --json, stdout carrying the listing alone.
     for (const line of sweepListingLines(listing, args.target, args, true)) say(line);
-    call = await callAfterSweep({
+    const end = await sweepListEnd({
       store: subject.runs ?? subject.callStore,
       run,
       call,
       listing,
+      parts: listedParts,
       clock,
-      by: 'sweep-list',
+      jobs: subject.runs ? (run.jobs ?? []).length : 0,
+      org: removalOrg(conn, 'sandforge sync --sweep-list'),
       noDelete: production !== undefined,
       say,
     });
+    ({ call } = end);
     if (args.json) {
       process.stdout.write(
         `${JSON.stringify(
@@ -4298,9 +4309,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     // A list a sweep would be refused for, or would leave some of, ends as
     // that sweep does, as the clone's: ending 0, it read as a list of what
     // would go.
-    const stays = sweepListStaysLine(listing);
-    if (stays) say(stays);
-    if (sweepListLeaves(listing)) process.exit(RECORDS_LEFT_EXIT);
+    if (end.line !== undefined) say(end.line);
+    if (end.leaves) process.exit(RECORDS_LEFT_EXIT);
     return;
   }
 

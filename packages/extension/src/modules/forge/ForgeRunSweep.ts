@@ -2342,14 +2342,16 @@ function byRemoval(row: SweepRow, removalSpans: readonly ForgeRemovalSpan[]): bo
  *
  * @param removalSpans - When the earlier removals of the run ran, and as
  *   whom: what they changed is no change since the run.
+ * @param told - As {@link listSweeps} takes it.
  */
 export async function listSweep(
   org: SweepOrg,
   input: SweepInput,
   removalSpans: readonly ForgeRemovalSpan[] = [],
   take?: SweepTake,
+  told?: (parts: SweepParts) => void,
 ): Promise<ForgeSweepListing> {
-  const [listing] = await listSweeps(org, [{ input, removalSpans }], take);
+  const [listing] = await listSweeps(org, [{ input, removalSpans }], take, told);
   return listing;
 }
 
@@ -2363,11 +2365,14 @@ export type SweepTake = Partial<Pick<SweepOptions, 'includeChanged' | 'sweepLate
  * @param take - What the sweeps would be asked to take, for each listing to
  *   say how its own would end (`ForgeSweepListing.wouldEnd`): what hangs from
  *   the records it takes is read too, as the sweep reads it before it deletes.
+ * @param told - Given each sweep so asked, once it has read, in their order:
+ *   what tells how it would leave a call of the run no answer came for.
  */
 export async function listSweeps(
   org: SweepOrg,
   sweeps: ReadonlyArray<{ input: SweepInput; removalSpans?: readonly ForgeRemovalSpan[] }>,
   take?: SweepTake,
+  told?: (parts: SweepParts) => void,
 ): Promise<ForgeSweepListing[]> {
   const among = new SweepsInOneGo();
   if (take) {
@@ -2379,6 +2384,7 @@ export async function listSweeps(
       await parts.ask();
       const listing = listedAsAsked(parts);
       if (!listing) throw new Error('The sweep was stopped before it had read what it would take.');
+      told?.(parts);
       listings.push(listing);
     }
     return listings;

@@ -30,6 +30,7 @@ import { callLeftMs, endsAt, mayStillRunWords } from '../../core/common/callStil
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { UnansweredRows } from '../forge/handWorkOfCalls.js';
 import type { SweepInput, SweepParts } from '../forge/ForgeRunSweep.js';
+import { takenByRemoval } from '../forge/previewedRemoval.js';
 import { removalStatusWithSweep } from '../forge/removalOutcome.js';
 import { createdRead } from '../seed/seedRunSweep.js';
 import {
@@ -527,6 +528,23 @@ export async function removalCallsAhead(
     sweep: parts?.foreseen(runGoes),
     foreseen: true,
   });
+}
+
+/**
+ * The first call of the load the sweep of its list would leave named, the
+ * load's records gone with it: what the list ends partial for, as that sweep
+ * does. Read off what the sweep would do, nothing settled; undefined when it
+ * would leave none, and nothing is read of a load that keeps no call.
+ *
+ * @param parts - The sweep the list was read by.
+ */
+export async function loadCallsAhead(
+  input: Omit<Parameters<typeof removalCallsAhead>[0], 'runGoes' | 'parts'> & {
+    parts: Pick<SweepParts, 'listing' | 'foreseen'>;
+  },
+): Promise<RemovalCalls['left']> {
+  const runGoes = takenByRemoval(loadCreatedRecords(input.load), {});
+  return (await removalCallsAhead({ ...input, runGoes })).left;
 }
 
 /**

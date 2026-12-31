@@ -8,6 +8,7 @@ import {
   jobReadBackWords,
   listedLoad,
   openCallsOfLoad,
+  loadCallsAhead,
   removalCallsAhead,
   removalCallsOf,
   settleLoadCall,
@@ -546,6 +547,40 @@ describe('the call of a load, as the panel names it', () => {
       const { calls, foreseen } = ahead({ runGoes });
       await calls;
       expect(foreseen).toHaveBeenCalledWith(runGoes);
+    });
+  });
+
+  describe('of the list of its sweep', () => {
+    const listed = async (over: { listing?: ForgeSweepListing; sweep?: ForgeSweepResult } = {}) => {
+      const store = { settleCall: vi.fn(async () => true) };
+      const foreseen = vi.fn((_goes: (key: string) => boolean) => over.sweep ?? SWEPT);
+      const left = await loadCallsAhead({
+        store,
+        load,
+        removal: orgOf(),
+        parts: { listing: over.listing ?? COVERING, foreseen },
+      });
+      expect(store.settleCall).not.toHaveBeenCalled();
+      return { left, foreseen };
+    };
+
+    it('leaves none its sweep would settle, the load’s records gone with it', async () => {
+      const { left, foreseen } = await listed();
+
+      expect(left).toBeUndefined();
+      expect(foreseen.mock.calls[0][0](ACCOUNT.slice(0, 15))).toBe(true);
+      expect(foreseen.mock.calls[0][0]('001zzzzzzzzzzzz')).toBe(false);
+    });
+
+    it('names the one that sweep would leave: what it finds of its object stays, or it is refused', async () => {
+      const handWork = [{ objectApiName: 'Contact', count: 2 }];
+
+      await expect(listed({ sweep: { ...SWEPT, handWork } })).resolves.toMatchObject({
+        left: { ...CALL },
+      });
+      await expect(
+        listed({ listing: { ...COVERING, refusal: 'No window.' } }),
+      ).resolves.toMatchObject({ left: { ...CALL } });
     });
   });
 });

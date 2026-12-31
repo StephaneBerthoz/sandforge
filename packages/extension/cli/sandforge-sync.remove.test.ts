@@ -2149,7 +2149,9 @@ describe('sandforge-sync --remove', () => {
         const exit = stubExit();
         const before = readFileSync(runFile, 'utf8');
 
-        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+        await expect(
+          main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json')),
+        ).rejects.toThrow('exit 3');
 
         expect(exit.stderr()).toContain(
           '  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact ' +
@@ -2324,7 +2326,9 @@ describe('sandforge-sync --remove', () => {
         }
         const exit = stubExit();
 
-        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+        await expect(
+          main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json')),
+        ).rejects.toThrow('exit 3');
 
         const { listing } = JSON.parse(stdout) as { listing: ForgeSweepListing };
         expect(listing.found).toEqual([]);
@@ -2387,7 +2391,7 @@ describe('sandforge-sync --remove', () => {
       expect(JSON.parse(stdout).result).toMatchObject({ status: 'partial', planned: 0 });
       stdout = '';
 
-      // A listing reads, and keeps its own exit codes.
+      // The listing settles it: nothing stays named, and it ends 0.
       vi.mocked(process.exit).mockClear();
       vi.mocked(listSweep).mockResolvedValueOnce(
         listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000),

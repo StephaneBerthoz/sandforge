@@ -1225,8 +1225,8 @@ ${REMOVAL_STAGING_HELP}  --accept-not-visible   settle as gone, at your word, th
                          refused when none is left or several users made them
   --sweep-list           list what --sweep would delete, per object with a few
                          names and how many it ties to the run, and delete
-                         nothing, the run's records included; exit 3, as a
-                         refused --sweep, when it says the sweep is refused
+                         nothing, the run's records included; exit 3, as that
+                         sweep would, when it is refused or leaves any
                          What a sweep leaves, and why: what another user
                          created, a colleague's or an integration's; what is
                          tied to nothing, unless --sweep-untied; what came

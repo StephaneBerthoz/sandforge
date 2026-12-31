@@ -12,6 +12,7 @@ import {
   listSweeps,
   sweepAuditDetails,
   sweepParts,
+  type SweepParts,
   SweepsInOneGo,
   type SweepInput,
   type SweepOptions,
@@ -250,6 +251,24 @@ describe('the sweeps made in one go, each of its own run', () => {
       ]),
     );
     expect(org.deletes).toEqual([]);
+  });
+
+  it('hands each sweep so asked over once it has read, in their order, and none of a list asked nothing', async () => {
+    const org = withTheSecond();
+    const told: SweepParts[] = [];
+    const sweeps = [{ input: second() }, { input: first() }];
+
+    const listings = await listSweeps(sweepOrg(org), sweeps, {}, (parts) => void told.push(parts));
+
+    expect(told.map(({ listing }) => listing?.window)).toEqual(
+      listings.map(({ window }) => window),
+    );
+    // What each would do, told with the run's records gone, and nothing done.
+    expect(told[1].foreseen(() => true)).toMatchObject({ status: 'success' });
+    expect(org.deletes).toEqual([]);
+
+    await listSweeps(sweepOrg(org), sweeps, undefined, (parts) => void told.push(parts));
+    expect(told).toHaveLength(2);
   });
 
   it('still says left what none of them takes', async () => {
