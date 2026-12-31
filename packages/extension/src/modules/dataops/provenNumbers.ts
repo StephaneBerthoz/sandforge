@@ -2,7 +2,7 @@
  * The numbers of a text that prove whose they are: a bank account whose check
  * digits hold or that its word names (`bankAccounts.ts`), a card number that passes Luhn and is written as one, a French social
  * security number whose key holds or in its own groups, a US one, one the word
- * before it names (`namedNumbers.ts`), a phone after its country code or in the
+ * before it names, of an identity card or a passport too (`namedNumbers.ts`), a phone after its country code or in the
  * groups a country dials it by.
  *
  * What a tag cuts is read by them, "carte <b>4111</b> 1111 1111 1111": read by
@@ -22,7 +22,7 @@ import { withPlainSeparators } from './textRedaction.js';
 export interface ProvenNumber {
   start: number;
   end: number;
-  kind: 'iban' | 'account' | 'card' | 'ssn' | 'phone';
+  kind: 'iban' | 'account' | 'card' | 'ssn' | 'identity' | 'phone';
 }
 
 /**

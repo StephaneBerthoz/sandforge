@@ -73,4 +73,42 @@ describe('labelledIn', () => {
     ).toEqual([['customer ssn: ', '219456789"}']]);
     expect([...labelledIn('ssn: 219456789, a=1')]).toEqual([]);
   });
+
+  it('finds the number of an identity card, a passport or a tax register after its word', () => {
+    for (const [text, number] of [
+      ['DNI 12345678Z', '12345678Z'],
+      ['Passport No: 12AB34567, issued 2020', '12AB34567'],
+      ['Passport AB 123456 for', 'AB 123456'],
+      ["Driver's license D123-4567-8901", 'D123-4567-8901'],
+      ['"passportNumber":"12AB34567"', '12AB34567'],
+      ['\u65c5\u5238\u756a\u53f7\u306fTK1234567\u3067\u3059', 'TK1234567'],
+      ['RSSMRA85M01H501Z', 'RSSMRA85M01H501Z'],
+    ]) {
+      expect(read(text), text).toEqual([`identity ${number}`]);
+    }
+  });
+
+  it('takes no day, no year and no company for one', () => {
+    for (const text of [
+      'Passport 20271231',
+      'Passport 31122027',
+      'Passport 2027',
+      'Passport AB12',
+      'Passport 12345678901234567',
+      'NIF B12345678',
+      'NIF 501234567',
+      'RUT 76.123.456-7',
+      'test run 12.345.678-9',
+    ]) {
+      expect(read(text), text).toEqual([]);
+    }
+  });
+
+  it('takes a time in proportion to the text', () => {
+    for (const text of ['SSN ', 'passport 1', 'passport a-', '1', '219456789 ', 'abc', 'dni:']) {
+      const start = performance.now();
+      namedNumbersIn(`${text.repeat(131_072 / text.length)}12345`);
+      expect(performance.now() - start, text).toBeLessThan(2_000);
+    }
+  });
 });

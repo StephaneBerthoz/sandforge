@@ -110,6 +110,7 @@ const NUMBER_LEFT: Readonly<Record<ReturnType<typeof provenNumbersLeftIn>[number
   account: 'a bank account number',
   card: 'a card number',
   ssn: 'a social security number',
+  identity: 'an identity number',
   phone: 'a phone number',
 };
 

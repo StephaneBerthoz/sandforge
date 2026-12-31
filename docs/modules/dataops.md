@@ -1374,6 +1374,20 @@ mask:
     `NISS 85.07.30-033.28`, `NINO: QQ123456C`, `SIN 046 454 286`,
     `マイナンバー：1234 5678 9012`. One between long dashes,
     `219–45–6789`, needs no word
+  - the number of an identity card, a passport, a residence permit, a driving
+    licence or a tax register becomes `[ID NUMBER]`: `DNI 12345678Z`,
+    `NIF 12345678-Z`, `NIE`, `CURP`, `RFC`, `RUT`, `CUIL`, `CPF`, `RG`,
+    `codice fiscale`, `BSN`, `PESEL`, `CPR`, `Personnummer`, `Fødselsnummer`,
+    `Hetu`, `PPS`, `NHS number`, `Aadhaar`, `PAN`, `TFN`, `Steuer-ID`,
+    `Steuernummer`, `Numéro fiscal`, `주민등록번호`, `身份证`,
+    `Personalausweis L01X00T47`, `carte d'identité`, `carta d'identità`,
+    `cédula`, `identity card`, `titre de séjour`, `在留カード`,
+    `Passport No: 12AB34567`, `passeport`, `pasaporte`, `Reisepass`,
+    `passaporte`, `パスポート番号`, `permis de conduire`, `Führerschein`,
+    `運転免許証`. Italy's tax code and Mexico's CURP need no word. A company's
+    stays, `NIF B12345678`, and so does a year or a day after the word,
+    `Passport 2027`. The number of any other country's
+    document, or one that no such word names, is not read: `ref 12AB34567`
   - a bank account becomes `[IBAN]` or `[ACCOUNT NUMBER]`, whole: an IBAN in
     lower case, with dashes or dots, in any groups or run into its word,
     `iban fr1420041010050500013m02606`, `IBAN: FR14-2004-1010-0505-0001-3M02-606`,

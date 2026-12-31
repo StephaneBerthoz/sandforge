@@ -140,7 +140,7 @@ const FICTION_PHONE_PREFIX = '+3363998';
 const FICTION_PHONE_DIGITS = '63998';
 
 /** A kind of what redact replaces in a text. */
-export type RedactedKind = 'email' | 'phone' | 'iban' | 'card' | 'ssn' | 'account';
+export type RedactedKind = 'email' | 'phone' | 'iban' | 'card' | 'ssn' | 'account' | 'identity';
 
 /**
  * The kind each content pattern of the detector stands for, by its label: a
@@ -161,6 +161,7 @@ export const REDACTION_TOKENS = {
   card: '[CARD NUMBER]',
   ssn: '[SSN]',
   account: '[ACCOUNT NUMBER]',
+  identity: '[ID NUMBER]',
 } as const;
 
 /** What a value of the record becomes where the run empties the field it came from. */

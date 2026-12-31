@@ -49,6 +49,42 @@ export const TEXTS_THAT_GO: Readonly<Record<string, readonly TextThatGoes[]>> = 
       '\u30de\u30a4\u30ca\u30f3\u30d0\u30fc\uff1a[SSN]',
     ),
   ],
+  'a number that says who someone is, after its word': [
+    ...(
+      [
+        ['DNI ', '12345678Z'],
+        ['DNI: ', '12.345.678-Z'],
+        ['NIF ', '12345678-Z'],
+        ['NIE ', 'X1234567L'],
+        ['CURP ', 'QUVZ850501MDFRLL09'],
+        ['RUT ', '12.345.678-5'],
+        ['CUIL ', '20-12345678-9'],
+        ['CPF ', '123.456.789-09'],
+        ['codice fiscale ', 'RSSMRA85M01H501Z'],
+        ['BSN ', '111444777'],
+        ['PESEL ', '85050112345'],
+        ['Personnummer ', '850501-1234'],
+        ['NHS number ', '943 476 5919'],
+        ['Aadhaar ', '1234 5678 9012'],
+        ['Steuer-ID ', '12 345 678 901'],
+        ['Num\u00e9ro fiscal : ', '30 23 217 600 053'],
+        ['Personalausweis ', 'L01X00T47'],
+        ["Carte d'identit\u00e9 n\u00b0 ", '880692310285'],
+        ['Passport No: ', '12AB34567'],
+        ['Passport ', 'AB 123456'],
+        ['passeport ', '12AB34567'],
+        ['Pasaporte: ', 'AAA123456'],
+        ['Reisepass ', 'C01X00T47'],
+        ['Passaporto ', 'YA1234567'],
+        ['\u30d1\u30b9\u30dd\u30fc\u30c8\u756a\u53f7\uff1a', 'TK1234567'],
+        ['passport_number=', '12AB34567'],
+        ['Permis de conduire ', '123456789012'],
+        ["Driver's license: ", 'D123-4567-8901'],
+      ] as const
+    ).map(([word, number]) => goes(`${word}${number}, he says`, `${word}[ID NUMBER], he says`)),
+    // Written as no other number is: no word need say it.
+    goes('Il cliente RSSMRA85M01H501Z chiama', 'Il cliente [ID NUMBER] chiama'),
+  ],
   'a bank account however it is typed': [
     goes('RIB : 20041 01005 0500013M026 06', 'RIB : [ACCOUNT NUMBER]'),
     goes('RIB : 20041010050500013M02606', 'RIB : [ACCOUNT NUMBER]'),
@@ -98,6 +134,15 @@ export const TEXTS_LEFT: Readonly<Record<string, readonly string[]>> = {
     'Envase sin 123456789 unidades',
     'National insurance certificate, page 12',
     'Part 756-1234, NIR of 12.5 %',
+  ],
+  'beside the number of an identity card or a passport': [
+    // Those of a company.
+    'NIF B12345678, NIPC 501234567',
+    'Passport 2027, passport of 3 people, 12 passports',
+    'Passport expires 20271231, permis de conduire 2026-12-31',
+    'Test run 12345678 of the pan ABCDE1234F',
+    'ID card printer 1234567, passport scanner SN12345678',
+    'Serial X1234567L, part RSSMRA85M01',
   ],
   'beside a bank account': [
     'Part GC5060KW2B77810X4, serial FR14-2004-1010',
