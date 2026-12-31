@@ -61,6 +61,9 @@ export type SoqlQuery = (soql: string) => Promise<ReadonlyArray<Record<string, u
 /** The join Salesforce creates for a contact inserted with an account. */
 export const ACCOUNT_CONTACT_RELATION = 'AccountContactRelation';
 
+/** A post of a feed, which the platform writes some of itself: see `FeedPostsOfTheRun`. */
+export const FEED_ITEM = 'FeedItem';
+
 /** An email, which the platform gives a task of its own as it takes it. */
 export const EMAIL_MESSAGE = 'EmailMessage';
 
@@ -97,11 +100,30 @@ export const NATURAL_KEYS: Readonly<Record<string, readonly string[]>> = {
  * added under its cases since.
  */
 export const RECORD_CREATED_POST = {
-  objectApiName: 'FeedItem',
+  objectApiName: FEED_ITEM,
   field: 'Type',
   value: 'CreateRecordEvent',
   parent: 'ParentId',
 } as const;
+
+/**
+ * The other posts the platform adds to the feed of a record by itself, by
+ * their type: those of an email, a comment, an activity or an article put
+ * under it, one each, and the lookup that names the record. Read after a clone
+ * of cases, one `EmailMessageEvent` an email; the others as Salesforce
+ * documents them, a run looking each up before it takes one for written.
+ */
+export const POSTED_UNDER: Readonly<
+  Record<string, ReadonlyArray<{ objectApiName: string; parent: string }>>
+> = {
+  EmailMessageEvent: [{ objectApiName: EMAIL_MESSAGE, parent: 'ParentId' }],
+  CaseCommentPost: [{ objectApiName: 'CaseComment', parent: 'ParentId' }],
+  ActivityEvent: [
+    { objectApiName: TASK, parent: 'WhatId' },
+    { objectApiName: EVENT, parent: 'WhatId' },
+  ],
+  AttachArticleEvent: [{ objectApiName: 'CaseArticle', parent: 'CaseId' }],
+};
 
 /**
  * Rows of an object the platform writes itself: those whose field holds a
@@ -826,6 +848,10 @@ export function lookupsThePlatformFills(
  * Written before, the run's tasks were deleted, or stood beside those;
  * written after, they are linked to them (`emailTasks.ts`).
  *
+ * And the feed after the emails, the comments and the activities: Salesforce
+ * posts each to it as it takes it ({@link POSTED_UNDER}), and the post read is
+ * linked to that one (`FeedPostsOfTheRun`), which is there only then.
+ *
  * @param objects - The objects the run writes; an edge joins two of them only.
  */
 export function emailWriteEdges(objects: ReadonlySet<string>): ForgeGraphEdge[] {
@@ -836,6 +862,9 @@ export function emailWriteEdges(objects: ReadonlySet<string>): ForgeGraphEdge[] 
     [CONTACT, EMAIL_RELATION],
     [LEAD, EMAIL_RELATION],
     [EMAIL_RELATION, TASK],
+    ...Object.values(POSTED_UNDER).flatMap((causes) =>
+      causes.map(({ objectApiName }) => [objectApiName, FEED_ITEM]),
+    ),
   ].flatMap(([first, then]) =>
     objects.has(first) && objects.has(then)
       ? [
@@ -1192,7 +1221,8 @@ export function isOpportunityTeamObject(objectApiName: string): boolean {
  * line of each object says it: an email's task and its relations, a person
  * account's contact, a contact's direct relation, the relation of a task's or
  * an event's who, the owner's member and split of an opportunity, the role of
- * the contact an opportunity goes in with.
+ * the contact an opportunity goes in with, the post of a record created or of
+ * an email under it.
  */
 export function writtenWithWords(objectApiName: string): string {
   if (objectApiName === 'Task' || objectApiName === EMAIL_RELATION) return 'their email';
@@ -1200,6 +1230,7 @@ export function writtenWithWords(objectApiName: string): string {
   if (objectApiName === ACCOUNT_CONTACT_RELATION) return 'their contact';
   if (objectApiName === TASK_RELATION) return 'their task';
   if (objectApiName === EVENT_RELATION) return 'their event';
+  if (objectApiName === FEED_ITEM) return 'the record or the email they tell of';
   if (objectApiName === OPPORTUNITY_CONTACT_ROLE) return 'their opportunity, for its contact';
   return 'their opportunity, for its owner';
 }

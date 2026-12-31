@@ -19,4 +19,16 @@ describe('moveText', () => {
     expect(text).toContain('the platform writes the tasks of an email itself');
     expect(text).not.toContain('ActivityId');
   });
+
+  it('says that a feed waits for what the platform posts to it', () => {
+    const text = moveText(i18n.t, {
+      objectApiName: 'FeedItem',
+      after: 'EmailMessage',
+      field: 'ParentId',
+      why: 'feedPosts',
+    });
+    expect(text).toMatch(/^Written after EmailMessage/);
+    expect(text).toContain('the platform posts');
+    expect(text).not.toContain('ParentId');
+  });
 });

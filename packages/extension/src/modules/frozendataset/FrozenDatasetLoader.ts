@@ -128,6 +128,7 @@ import {
   CONTACT_FIELD,
   DELETED_PAST_DRAFT,
   EMAIL_MESSAGE,
+  FEED_ITEM,
   NATURAL_KEYS,
   OPPORTUNITY_CONTACT_ROLE,
   PERSON_CONTACT_FIELD,
@@ -229,6 +230,7 @@ import {
   linkEmailTasksOfTheLoad,
   withoutTheTaskOfTheTied,
 } from './loadEmailTasks.js';
+import { linkFeedPostsOfTheLoad } from './loadFeedPosts.js';
 import { cancelledBeforeItNamed, mayHaveBeenWrittenPart } from './loadWrote.js';
 import { leftOfTheLoad, whatTheLoadLeft } from './stoppedLoad.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
@@ -3318,6 +3320,15 @@ export class FrozenDatasetLoader {
           leftToThePlatform,
         );
         if (objectApiName === EMAIL_RELATION) await tiedLate.about(rows, mapping, reused);
+      }
+      if (objectApiName === FEED_ITEM) {
+        flagsNotKept = await linkFeedPostsOfTheLoad({
+          posts: aligned,
+          mapping,
+          reused,
+          withTheirRecord,
+          query: (soql) => this.deps.orgAccess.query(orgId, soql),
+        });
       }
       if (objectApiName === OPPORTUNITY_CONTACT_ROLE) {
         flagsNotKept = await this.matchContactRolesWrittenWithOpportunities(options, {

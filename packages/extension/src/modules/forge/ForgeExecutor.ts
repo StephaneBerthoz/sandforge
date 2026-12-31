@@ -6200,6 +6200,7 @@ export class ForgeExecutor {
     };
     state.notWritten.brought.readById = state.askedForRowsThatNeedThem;
     state.batchWriter.directRelations.goOnFrom(options?.retried);
+    state.batchWriter.goOnFrom(config.writtenBefore);
     state.emailTasks.goOnFrom({
       store,
       retried: options?.retried,
@@ -19997,6 +19998,7 @@ export class ForgeExecutor {
         fields: targetFields ?? [],
       };
       state.privateContacts.note(node, cleanedRecords, recordsToInsert, simulation ?? undefined);
+      if (simulation) state.batchWriter.simulated(node.objectApiName, recordsToInsert);
       state.simulatedPrices.note(node, cleanedRecords, recordsToInsert, simulation);
 
       // A quote line the platform copied from one of the run's products, under

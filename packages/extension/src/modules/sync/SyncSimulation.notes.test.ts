@@ -53,6 +53,7 @@ import {
   sentAgainWithoutLookups,
 } from './SyncOrchestrator.js';
 import { emailRelationNotes } from './syncEmailRelations.js';
+import { linkFeedPosts } from './syncFeedPosts.js';
 import { tasksLinkedNote } from './syncEmailTasks.js';
 import { emailsTiedLateNote } from './syncLateTies.js';
 import { linesPricedApart } from './syncLineCurrencies.js';
@@ -913,6 +914,37 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       { key: 'syncNotes.emailRelationsLinked', params: { count: 1 } },
       { key: 'syncNotes.emailRelationsLinked', params: { count: 3 } },
       { key: 'syncNotes.emailRelationsUnread', params: { why: 'QUERY_TIMEOUT: too slow' } },
+    ]);
+  });
+
+  it('knows the posts of a feed linked to those the platform wrote, those it may, and those not looked up', async () => {
+    const [post, there] = [fakeId('0D5', 1), fakeId('0D5', 901)];
+    const [record, copy] = [fakeId('500', 1), fakeId('500', 901)];
+    const row = { Id: post, Type: 'CreateRecordEvent', ParentId: record };
+    const saidOf = async (
+      over: Partial<Parameters<typeof linkFeedPosts>[0]>,
+    ): Promise<string[]> => {
+      const links = new SyncRunLinks();
+      links.noteWritten(record, copy);
+      const { said } = await linkFeedPosts({
+        config: { operation: 'insert' },
+        prepared: { records: [row], sourceIds: [post], sources: [row], unsettled: [] },
+        links,
+        ...over,
+      });
+      return emailRelationNotes(said);
+    };
+
+    expect(
+      wordsOf(
+        ...(await saidOf({ query: async () => [{ ...row, Id: there, ParentId: copy }] })),
+        ...(await saidOf({ simulated: true })),
+        ...(await saidOf({ query: () => Promise.reject(new Error('QUERY_TIMEOUT: too slow')) })),
+      ),
+    ).toEqual([
+      { key: 'syncNotes.feedPostsLinked', params: { count: 1 } },
+      { key: 'syncNotes.feedPostsMaybe', params: { count: 1 } },
+      { key: 'syncNotes.feedPostsUnread', params: { count: 1, why: 'QUERY_TIMEOUT: too slow' } },
     ]);
   });
 

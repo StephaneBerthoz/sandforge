@@ -69,6 +69,17 @@ export interface LinkedWithoutField {
 }
 
 /**
+ * The entries of a feed that Salesforce may have written itself in the target —
+ * the post of a record created, that of an email — sent as read, as the target
+ * did not say which it holds.
+ */
+export interface FeedPostsNotLookedUp {
+  records: number;
+  /** Why it did not say, in its words. */
+  why: string;
+}
+
+/**
  * Result for a single cloned object, including counts and ID mappings.
  */
 export interface CloneObjectResult {
@@ -90,10 +101,16 @@ export interface CloneObjectResult {
    * Of `linkedCount`, the contact roles linked to the one the platform wrote
    * itself as it took an opportunity the clone created, for the contact the
    * opportunity went in with, and given the source's fields; the contacts
-   * linked to the one it wrote with their person account; or the tasks linked
-   * to the one it wrote with their email. Absent when there were none.
+   * linked to the one it wrote with their person account; the tasks linked
+   * to the one it wrote with their email; or the posts of a feed linked to the
+   * one it added for a record created or an email. Absent when there were none.
    */
   writtenByThePlatform?: number;
+  /**
+   * The posts of a feed sent as read, the ones the platform added not having
+   * been looked up: an entry may stand there twice. Absent otherwise.
+   */
+  postsNotLookedUp?: FeedPostsNotLookedUp;
   /**
    * Of those contact roles, the ones the target refused the source's fields
    * of, linked all the same and left as the platform wrote them, and its

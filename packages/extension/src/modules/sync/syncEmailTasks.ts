@@ -629,7 +629,11 @@ export function emailTasksCheckLines(
 
 /** Why a run writes an object after another, as the command says it. */
 export function movedWhy({ field, why }: Pick<SyncWriteOrderMove, 'field' | 'why'>): string {
-  return why === 'emailTasks'
-    ? 'the platform writes the tasks of an email itself, and the run links to them'
-    : `its ${field} names one`;
+  if (why === 'emailTasks') {
+    return 'the platform writes the tasks of an email itself, and the run links to them';
+  }
+  if (why === 'feedPosts') {
+    return 'the platform posts each to the feed itself, and the run links to those posts';
+  }
+  return `its ${field} names one`;
 }

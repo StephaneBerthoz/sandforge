@@ -19,6 +19,7 @@ import type {
   ApiName,
   AutopilotPlanScope,
   AutopilotStopLeftover,
+  FeedPostsNotLookedUp,
   ForgeContactPointsReport,
   ForgeLookupsOwed,
   ForgeFieldsAnonymized,
@@ -138,6 +139,7 @@ import {
   ACTIVITY_OF_RELATION,
   CONTACT,
   EMAIL_MESSAGE,
+  FEED_ITEM,
   FLAGS_THE_PLATFORM_LEAVES,
   CONTACT_FIELD,
   PERSON_CONTACT_FIELD,
@@ -161,6 +163,7 @@ import {
   type SoqlQuery,
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
+import { FeedPostsOfTheRun } from '../../core/common/feedPostsOfTheRun.js';
 import { isHeldByAKey, recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
 import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
 import {
@@ -471,6 +474,13 @@ export interface ObjectOutcome {
    * itself with the email, or as it ties it to its contacts. Absent when none.
    */
   withTheirEmail?: number;
+  /**
+   * Of the posts of a feed linked, those the platform adds itself for a record
+   * created and for an email. Absent when none.
+   */
+  withWhatTheyTellOf?: number;
+  /** The posts sent as read, the platform's not having been looked up. Absent when none. */
+  postsNotLookedUp?: FeedPostsNotLookedUp;
   /**
    * The records the run created without a record type into a target whose
    * object has one besides Master — on Master in the source, or with a field
@@ -1451,6 +1461,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private personContactsLinked = 0;
   /** The tasks of the run's emails linked to the ones the platform wrote. */
   private tasksOfEmailsLinked = 0;
+  /** The posts the platform adds to the feed itself as the run writes. */
+  private readonly feedPosts = new FeedPostsOfTheRun();
+  /** The posts of the feed linked to those. */
+  private postsLinked = 0;
   /**
    * The records the run created without a record type, by object of the
    * target with a type besides Master: what each object's outcome says of
@@ -2238,6 +2252,12 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
             : {}),
           ...(objectApiName === TASK && this.tasksOfEmailsLinked > 0
             ? { withTheirEmail: this.tasksOfEmailsLinked }
+            : {}),
+          ...(objectApiName === FEED_ITEM && this.postsLinked > 0
+            ? { withWhatTheyTellOf: this.postsLinked }
+            : {}),
+          ...(objectApiName === FEED_ITEM && this.feedPosts.notLookedUp
+            ? { postsNotLookedUp: this.feedPosts.notLookedUp }
             : {}),
           ...(objResult.cutSinceFit > 0 ? { cutSinceFit: objResult.cutSinceFit } : {}),
           ...(objResult.threw !== undefined ? { threw: objResult.threw } : {}),
@@ -3526,6 +3546,18 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       state.linked += linked.size;
       payload = payload.filter((record) => !linked.has(String(record['Id'])));
     }
+    // So is the post it added to a feed as it took a record of the run or an
+    // email: see `FeedPostsOfTheRun`.
+    if (objectApiName === FEED_ITEM && queryTarget) {
+      const held = await this.feedPosts.held(queryTarget, objectApiName, payload);
+      for (const [index, id] of held) {
+        const sourceId = payload[index]['Id'];
+        if (typeof sourceId === 'string') mappings.push([sourceId, id]);
+      }
+      state.linked += held.size;
+      this.postsLinked += held.size;
+      payload = payload.filter((_, index) => !held.has(index));
+    }
     if (payload.length === 0) {
       this.register(objectApiName, mappings);
       return;
@@ -3577,6 +3609,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           writable: writable ?? undefined,
         });
         if (objectApiName === CONTACT && outcome.id) this.contactsCreated.add(outcome.id);
+        if (outcome.id) this.feedPosts.wrote(objectApiName, outcome.id);
         const withoutWhy = givenRule ? withoutType.get(record) : undefined;
         if (givenRule && withoutWhy) {
           this.countCreatedWithoutRecordType(objectApiName, givenRule, withoutWhy, outcome.id);

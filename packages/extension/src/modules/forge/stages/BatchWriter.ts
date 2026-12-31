@@ -104,7 +104,9 @@ import { sentAgainByItsSender } from '../../../core/engine/sameSentTwice.js';
 import {
   ACCOUNT_CONTACT_RELATION,
   ACTIVITY_OF_RELATION,
+  FEED_ITEM,
   FLAGS_THE_PLATFORM_LEAVES,
+  RECORD_CREATED_POST,
   TASK,
   existingActivityRelations,
   existingSellingModelOptions,
@@ -113,6 +115,7 @@ import {
   type FlagsNotKept,
   type LeftToThePlatform,
 } from '../../../core/common/platformRecords.js';
+import { FeedPostsOfTheRun } from '../../../core/common/feedPostsOfTheRun.js';
 import { asThePlatformLeft } from '../../../core/common/fillWhereLeft.js';
 import { HeldThen } from '../../../core/common/heldThen.js';
 import type { OwnRecords } from '../../../core/common/ownRecords.js';
@@ -1387,9 +1390,29 @@ export class BatchWriter {
   /** What gives the tasks Salesforce wrote with the run's emails their fields: see `EmailTasks`. */
   readonly taskUpdates: RelationUpdates;
 
+  /** The posts of the feed the run links to those Salesforce wrote: see `heldBeforeInsert`. */
+  private feedPosts: FeedPostsOfTheRun | undefined;
+
+  /** What the run this one retries wrote, each source id with its record in the target. */
+  private wroteBefore: Iterable<readonly [string, string]> = [];
+
+  /** Go on from what the run this one retries wrote: a feed sent now tells of its emails too. */
+  goOnFrom(writtenBefore: Iterable<readonly [string, string]>): void {
+    this.wroteBefore = writtenBefore;
+  }
+
   /** What an object's line says of what the run sent again and of the relations it linked. */
   note(objectApiName: string): string {
-    return this.lockedSends.note(objectApiName) + this.directRelations.note(objectApiName);
+    return (
+      this.lockedSends.note(objectApiName) +
+      this.directRelations.note(objectApiName) +
+      (this.feedPosts?.note(objectApiName) ?? '')
+    );
+  }
+
+  /** Count, of the rows a simulation would send, those a run may find the platform has written. */
+  simulated(objectApiName: string, records: readonly Record<string, unknown>[]): void {
+    (this.feedPosts ??= new FeedPostsOfTheRun()).simulated(objectApiName, records);
   }
 
   /** The same, for the run's summary. */
@@ -1459,8 +1482,11 @@ export class BatchWriter {
     // wrote for a task's or an event's who as it took the activity, and a
     // selling model option of a product the target already held.
     const { held: direct, untied } = await this.heldBeforeInsert(node.objectApiName, input);
-    /** A task's or an event's relation: the lookup that names its activity. */
-    const activityOf = ACTIVITY_OF_RELATION[node.objectApiName];
+    /** A task's or an event's relation: the lookup that names its activity. A post: that at its record. */
+    const activityOf =
+      node.objectApiName === FEED_ITEM
+        ? RECORD_CREATED_POST.parent
+        : ACTIVITY_OF_RELATION[node.objectApiName];
     for (const [index, id] of direct) {
       const source = input.cleanedRecords[index]?.source;
       const oldId = source?.['Id'];
@@ -3649,7 +3675,8 @@ export class BatchWriter {
    * The records the target already holds for these payloads, found before
    * the insert, by the index of the payload that describes each: the direct
    * relations the platform created for the contacts this run inserted, the
-   * relations it wrote for the tasks and the events this run inserted, and
+   * relations it wrote for the tasks and the events this run inserted, the
+   * posts it added to the feed with this run's records and emails, and
    * the selling model options of products the target already held — and the
    * relations of emails it could not take (`untied`).
    */
@@ -3689,6 +3716,15 @@ export class BatchWriter {
     }
     if (objectApiName === SELLING_MODEL_OPTION_OBJECT) {
       return { held: await existingSellingModelOptions(target, records), untied };
+    }
+    if (objectApiName === FEED_ITEM) {
+      if (!this.feedPosts) {
+        const before = new Set(Array.from(this.wroteBefore, ([, id]) => id.slice(0, 15)));
+        this.feedPosts = new FeedPostsOfTheRun(
+          (id) => before.has(id.slice(0, 15)) || remapper.createdTarget(id),
+        );
+      }
+      return { held: await this.feedPosts.held(target, objectApiName, records), untied };
     }
     return { held: new Map(), untied };
   }

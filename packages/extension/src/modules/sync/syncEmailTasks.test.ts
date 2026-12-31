@@ -367,5 +367,8 @@ describe('what the gate counts of the tasks of emails', () => {
     expect(movedWhy({ field: 'ActivityId', why: 'emailTasks' })).toContain(
       'the platform writes the tasks of an email itself',
     );
+    expect(movedWhy({ field: 'ParentId', why: 'feedPosts' })).toBe(
+      'the platform posts each to the feed itself, and the run links to those posts',
+    );
   });
 });

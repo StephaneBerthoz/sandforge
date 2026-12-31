@@ -1979,7 +1979,10 @@ describe('RunVerifier — emails of a case, whose tasks and posts the platform w
       run,
       verifier: new RunVerifier({
         source: readBackOrg({ tables: rows('s', () => 0), lookups: LOOKUPS }),
-        target: readBackOrg({ tables: target, lookups: LOOKUPS }),
+        target: {
+          ...readBackOrg({ tables: target, lookups: LOOKUPS }),
+          describeGlobal: async () => ({ sobjects: [{ name: 'FeedItem', keyPrefix: '0D5' }] }),
+        },
       }),
     };
   }
@@ -2039,6 +2042,65 @@ describe('RunVerifier — emails of a case, whose tasks and posts the platform w
       moreInTheWindowByType: { EmailMessageEvent: 1, CallLogPost: 1 },
     });
     expect(verification.verdict).toBe('partial');
+  });
+
+  describe('of a run that links the source’s posts to those the platform wrote', () => {
+    /** The clone, its source's posts linked, beside the one it sent or with none sent. */
+    function linked(
+      sent: boolean,
+      change?: (target: Record<string, Array<Record<string, unknown>>>) => void,
+    ) {
+      const posts = [0, 1, 2].map((n) => ({ s: sid('0D5', 10 + n), t: tid('0D5', 10 + n) }));
+      const { run, verifier } = clone(change);
+      return {
+        verifier,
+        run: {
+          ...run,
+          records: run.records.filter(({ objectApiName }) => sent || objectApiName !== 'FeedItem'),
+          remapTable: {
+            ...run.remapTable,
+            ...Object.fromEntries(posts.map(({ s, t }) => [s, t])),
+          },
+          withTheirRecord: posts.map(({ s }) => s),
+        },
+      };
+    }
+    const postOf = (Type: string, n: number) => ({
+      Id: tid('0D5', 20 + n),
+      ParentId: CASE.t,
+      Type,
+      ...stamps(),
+    });
+
+    it('counts each once, and still says what a person posted', async () => {
+      const { verifier, run } = linked(true);
+      const verification = await verifier.verify(run, NO_WAIT);
+      expect(objectOf(verification, 'FeedItem')).toMatchObject({ present: 1, withTheirRecord: 3 });
+      expect(verification.verdict).toBe('verified');
+
+      // Counted once as linked and once as posted, the creation of the case hid it.
+      const beside = linked(true, (target) => target['FeedItem'].push(postOf('CallLogPost', 0)));
+      const more = await beside.verifier.verify(beside.run, NO_WAIT);
+      expect(objectOf(more, 'FeedItem')).toMatchObject({
+        withTheirRecord: 3,
+        moreInTheWindow: 1,
+        moreInTheWindowByType: { CallLogPost: 1 },
+      });
+    });
+
+    it('is verified when it sent none, with the creation the platform posted of another of its records', async () => {
+      const { verifier, run } = linked(false, (target) => {
+        target['FeedItem'] = target['FeedItem'].filter(({ Id }) => Id !== SOURCE_POST.t);
+        target['FeedItem'].push(postOf('CreateRecordEvent', 0));
+      });
+
+      const verification = await verifier.verify(run, NO_WAIT);
+
+      const feed = objectOf(verification, 'FeedItem');
+      expect(feed).toMatchObject({ expected: 0, withTheirRecord: 4 });
+      expect(feed.moreInTheWindow).toBeUndefined();
+      expect(verification.verdict).toBe('verified');
+    });
   });
 });
 

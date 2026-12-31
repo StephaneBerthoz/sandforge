@@ -335,6 +335,18 @@ describe('emailWriteEdges', () => {
     ]);
   });
 
+  it('writes the feed after what Salesforce posts to it by itself', () => {
+    const edges = emailWriteEdges(
+      new Set(['FeedItem', 'EmailMessage', 'Task', 'Event', 'CaseComment', 'CaseArticle', 'Case']),
+    );
+
+    expect(
+      edges.flatMap(({ sourceObject, targetObject }) =>
+        targetObject === 'FeedItem' ? [sourceObject] : [],
+      ),
+    ).toEqual(['EmailMessage', 'CaseComment', 'Task', 'Event', 'CaseArticle']);
+  });
+
   it('orders nothing in a run that does not write both', () => {
     expect(emailWriteEdges(new Set(['EmailMessage', 'Account']))).toEqual([]);
     expect(emailWriteEdges(new Set(['Task', 'Account']))).toEqual([]);
@@ -2291,6 +2303,7 @@ describe('the contact role the platform writes with an opportunity', () => {
   it('is said written by the platform with its opportunity, for its contact', () => {
     expect(writtenWithWords('OpportunityContactRole')).toBe('their opportunity, for its contact');
     expect(writtenWithWords('OpportunityTeamMember')).toBe('their opportunity, for its owner');
+    expect(writtenWithWords('FeedItem')).toBe('the record or the email they tell of');
   });
 
   it("says a task's or an event's relation written by the platform with its activity, not with an opportunity", () => {

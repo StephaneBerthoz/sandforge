@@ -569,6 +569,31 @@ describe('CloneResultsPanel', () => {
     );
   });
 
+  it('says the posts of a feed the platform wrote, and those sent without a look at its own', () => {
+    const feed = (over: Partial<CloneExecutionResult['objectResults'][number]>) => ({
+      ...mockSuccessResult,
+      objectResults: [
+        { ...mockSuccessResult.objectResults[0], objectApiName: 'FeedItem', ...over },
+      ],
+    });
+    const { rerender } = render(
+      <CloneResultsPanel
+        result={feed({ linkedCount: 4, writtenByThePlatform: 4 })}
+        onDone={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('clone-object-written-by-the-platform').textContent).toBe(
+      'Written by the platform with the record or the email they tell of: 4',
+    );
+    expect(screen.queryByTestId('clone-object-posts-unread')).toBeNull();
+
+    const postsNotLookedUp = { records: 2, why: 'QUERY_TIMEOUT: too slow' };
+    rerender(<CloneResultsPanel result={feed({ postsNotLookedUp })} onDone={vi.fn()} />);
+    const text = screen.getByTestId('clone-object-posts-unread').textContent;
+    expect(text).toMatch(/^2 /);
+    expect(text).toContain('QUERY_TIMEOUT: too slow');
+  });
+
   it('shows no linked count for a clone the target held nothing of', () => {
     render(<CloneResultsPanel result={mockSuccessResult} onDone={vi.fn()} />);
 

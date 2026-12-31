@@ -229,8 +229,20 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
               ? t('seed.clone.results.writtenWithTheirPersonAccount')
               : objResult.objectApiName === 'Task'
                 ? t('seed.clone.results.writtenWithTheirEmail')
-                : t('seed.clone.results.writtenByThePlatform')}
+                : objResult.objectApiName === 'FeedItem'
+                  ? t('seed.clone.results.postsWithWhatTheyTellOf')
+                  : t('seed.clone.results.writtenByThePlatform')}
             : {objResult.writtenByThePlatform}
+          </span>
+        )}
+        {objResult.postsNotLookedUp && (
+          <span className="text-xs text-status-warning" data-testid="clone-object-posts-unread">
+            {t('seed.clone.results.postsNotLookedUp', {
+              count: objResult.postsNotLookedUp.records,
+            })}{' '}
+            <span className="font-mono wrap-break-word">
+              {noteText(objResult.postsNotLookedUp.why)}
+            </span>
           </span>
         )}
         {objResult.rolesRefused && (

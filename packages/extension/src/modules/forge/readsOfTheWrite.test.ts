@@ -177,6 +177,14 @@ describe('what a clone reads of its target as it writes', () => {
     expect(await readsOf([task, rows('EmailMessage', 1, email)])).toBe(2 + 5);
   });
 
+  it('looks for the posts of its feed the platform wrote, and counts whom they are of', async () => {
+    const posts = (type: string) => rows('FeedItem', 1, { Type: type, ParentId: '500A' });
+    expect(await readsOf([posts('TextPost')])).toBe(1);
+    expect(await readsOf([posts('CreateRecordEvent')])).toBe(1 + 1);
+    expect(await readsOf([posts('EmailMessageEvent')])).toBe(1 + 2);
+    expect(await readsOf([posts('ActivityEvent')])).toBe(1 + 3);
+  });
+
   it('counts whom the relations of its emails name beside its rows, by object, and what the target holds of the emails', async () => {
     const [copied, outside] = ['003000000000001AAA', '003000000000002AAA'];
     const relations = (...named: string[]): AtTheGate => ({

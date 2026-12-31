@@ -662,6 +662,36 @@ describe('sandforge-autopilot — the run summary', () => {
     ]);
   });
 
+  it('prints the posts of a feed left to the platform, and those sent without a look at its own', () => {
+    const lines = outcomeLines({
+      totalSuccess: 0,
+      totalFailure: 0,
+      totalSkipped: 0,
+      elapsedMs: 1,
+      completedObjects: ['FeedItem'],
+      failedObjects: [],
+      skippedObjects: [],
+      objectOutcomes: {
+        FeedItem: {
+          written: 3,
+          linked: 4,
+          failed: 0,
+          refusals: [],
+          withWhatTheyTellOf: 4,
+          postsNotLookedUp: { records: 2, why: 'QUERY_TIMEOUT: too slow' },
+        },
+      },
+    });
+
+    expect(lines).toEqual([
+      `  ${'FeedItem'.padEnd(28)} written 3  linked 4  refused 0`,
+      '      4 post(s) of a feed left to the platform, which wrote each with the record or the ' +
+        'email it tells of: linked to it, not sent',
+      '      the posts Salesforce wrote in the target for the records created and the emails were ' +
+        'not looked up, so 2 went as read and may stand beside them: QUERY_TIMEOUT: too slow',
+    ]);
+  });
+
   it('prints a node that died before writing with the error it died with', () => {
     const lines = outcomeLines({
       totalSuccess: 0,

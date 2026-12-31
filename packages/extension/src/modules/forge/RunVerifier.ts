@@ -72,6 +72,7 @@ import {
   createdInTheWindow,
   createdInTheWindowSoql,
   recordKey,
+  type OrgWindow,
 } from './platformCompanions.js';
 import { ownValueReplaced } from './stages/mappedNames.js';
 import { OPPORTUNITY_OBJECT, SYNCED_QUOTE_FIELD } from './stages/SyncedQuoteLines.js';
@@ -345,6 +346,16 @@ function linkKey(objectApiName: string, recordId: string, field: string): string
 /** One lookup of one object, on every record of it. */
 function fieldKey(objectApiName: string, field: string): string {
   return `${objectApiName}.${field}`;
+}
+
+/** What tells the posts of a record's creation among those of a feed; nothing for another object. */
+function postOfACreation(objectApiName: string): typeof RECORD_CREATED_POST | undefined {
+  return objectApiName === RECORD_CREATED_POST.objectApiName ? RECORD_CREATED_POST : undefined;
+}
+
+/** One post more of `type`. */
+function countType(byType: Map<string, number>, type: unknown): void {
+  byType.set(String(type), (byType.get(String(type)) ?? 0) + 1);
 }
 
 /** One reading of one object. Compared whole across readings. */
@@ -1099,6 +1110,8 @@ export class RunVerifier {
    * counted: the window is counted against the run's records alone. Not
    * answered, why (`createdUnread`): what more was created is not known then.
    *
+   * @param postsByType - Given, of the posts of a feed, how many that window
+   *   holds of each type.
    * @returns How many are there, and how many of them the window counted
    *   holds, a record that says neither who created it nor when among them.
    */
@@ -1107,6 +1120,7 @@ export class RunVerifier {
     explaining: Explaining,
     prefix: string | undefined = object.ids[0]?.slice(0, 3),
     user?: string,
+    postsByType?: Map<string, number>,
   ): Promise<
     Pick<ObjectReading, 'withTheirRecord' | 'withTheirRecordInTheWindow' | 'createdUnread'>
   > {
@@ -1119,7 +1133,8 @@ export class RunVerifier {
     if (ids.length === 0) return none;
     const { counted } = explaining;
     let createdUnread: string | undefined;
-    for (const columns of [[CREATED_BY, CREATED_DATE], []]) {
+    const posted = postsByType && postOfACreation(object.objectApiName);
+    for (const columns of [[CREATED_BY, CREATED_DATE, ...(posted ? [posted.field] : [])], []]) {
       try {
         const rows = await readRecordsById(
           byIdReadsOf(this.deps.target, object.objectApiName),
@@ -1134,12 +1149,13 @@ export class RunVerifier {
           }),
         );
         if (user === undefined || !counted) return { withTheirRecord: there.size };
-        return {
-          withTheirRecord: there.size,
-          withTheirRecordInTheWindow: [...there.values()].filter(
-            (row) => createdInTheWindow(row, user, counted) !== false,
-          ).length,
-        };
+        const within = [...there.values()].filter(
+          (row) => createdInTheWindow(row, user, counted) !== false,
+        );
+        if (posted && columns.length > 0) {
+          for (const row of within) countType(postsByType, row[posted.field]);
+        }
+        return { withTheirRecord: there.size, withTheirRecordInTheWindow: within.length };
       } catch (err: unknown) {
         // Without their dates, then none.
         if (mayPassByTheNextRun(err)) createdUnread = extractErrorMessage(err);
@@ -1192,6 +1208,7 @@ export class RunVerifier {
     explaining: Explaining,
     user?: string,
   ): Promise<ObjectReading> {
+    const posts = new Map<string, number>();
     const reading: ObjectReading = {
       objectApiName: object.objectApiName,
       expected: 0,
@@ -1207,6 +1224,7 @@ export class RunVerifier {
         explaining,
         object.prefix,
         user,
+        posts,
       )),
     };
     if (user !== undefined && explaining.counted) {
@@ -1218,10 +1236,33 @@ export class RunVerifier {
       );
       if (counted !== undefined) {
         reading.createdInTheWindow = counted;
-        await this.explainMore(run, reading, explaining, user);
+        const ownPosts = await this.creationsPosted(reading, user, explaining.counted, posts);
+        await this.explainMore(run, reading, explaining, user, ownPosts);
       }
     }
     return reading;
+  }
+
+  /**
+   * Of a feed, the creations the platform posted in the window past those the
+   * run wrote or links to (`own`, by type), added to the reading: written with
+   * its records, as the user created them.
+   *
+   * @returns `own`; nothing for an object that is no feed.
+   */
+  private async creationsPosted(
+    reading: ObjectReading,
+    user: string,
+    window: OrgWindow,
+    own: ReadonlyMap<string, number>,
+  ): Promise<ReadonlyMap<string, number> | undefined> {
+    const posted = postOfACreation(reading.objectApiName);
+    if (!posted) return undefined;
+    const { objectApiName } = reading;
+    const posts = await this.countInTheWindow(objectApiName, user, window, reading, posted);
+    const ownPosts = own.get(posted.value) ?? 0;
+    if (posts !== undefined && posts > ownPosts) reading.postedWithTheirRecord = posts - ownPosts;
+    return own;
   }
 
   /**
@@ -1295,7 +1336,8 @@ export class RunVerifier {
     let error: string | undefined;
     // A record's creation the platform posts is told by its type among the
     // run's own records too: one the run copied is the run's.
-    const posted = name === RECORD_CREATED_POST.objectApiName ? RECORD_CREATED_POST : undefined;
+    const posted = postOfACreation(name);
+    const byType = new Map<string, number>();
     for (const candidate of DATE_COLUMNS) {
       try {
         const names = [
@@ -1336,7 +1378,10 @@ export class RunVerifier {
       }
     }
     reading.present = read.size + archived;
-    Object.assign(reading, await this.withTheirRecordThere(object, explaining, undefined, user));
+    Object.assign(
+      reading,
+      await this.withTheirRecordThere(object, explaining, undefined, user, byType),
+    );
     if (user !== undefined && explaining.counted) {
       const window = explaining.counted;
       const counted = await this.countInTheWindow(name, user, window, reading);
@@ -1349,24 +1394,14 @@ export class RunVerifier {
         // posted, and the other 75 read as written past the run. A record
         // whose row says neither is taken to be in it, as before.
         let own = archived;
-        const byType = new Map<string, number>();
         for (const row of read.values()) {
           if (createdInTheWindow(row, user, window) === false) continue;
           own++;
-          if (!posted) continue;
-          const type = String(row[posted.field]);
-          byType.set(type, (byType.get(type) ?? 0) + 1);
+          if (posted) countType(byType, row[posted.field]);
         }
         reading.ofTheRunInTheWindow = own;
-        // What the platform posted of the records created in the window, the
-        // run's among them: written with its record, as the user created it.
-        if (posted) {
-          const posts = await this.countInTheWindow(name, user, window, reading, posted);
-          const ownPosts = byType.get(posted.value) ?? 0;
-          if (posts !== undefined && posts > ownPosts)
-            reading.postedWithTheirRecord = posts - ownPosts;
-        }
-        await this.explainMore(run, reading, explaining, user, posted ? byType : undefined);
+        const ownPosts = await this.creationsPosted(reading, user, window, byType);
+        await this.explainMore(run, reading, explaining, user, ownPosts);
       }
     }
 

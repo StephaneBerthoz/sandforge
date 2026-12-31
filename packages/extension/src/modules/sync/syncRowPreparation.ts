@@ -281,6 +281,16 @@ export class SyncRunLinks {
   noteWritten(sourceId: string, targetId: string): void {
     this.written.set(idKey(sourceId), targetId);
     this.refused.delete(idKey(sourceId));
+    this.copies?.add(idKey(targetId));
+  }
+
+  /** The records of the target {@link isACopy} knows; none before it is first asked. */
+  private copies: Set<string> | undefined;
+
+  /** Whether a record of the target is one this run, or an earlier one of its configuration, wrote or linked. */
+  isACopy(targetId: string): boolean {
+    this.copies ??= new Set([...this.earlier.values(), ...this.written.values()].map(idKey));
+    return this.copies.has(idKey(targetId));
   }
 
   /** A source record of `objectApiName` the run set out to create and did not. */

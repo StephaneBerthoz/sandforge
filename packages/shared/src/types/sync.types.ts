@@ -1869,9 +1869,11 @@ export interface SyncWriteOrderMove {
   /**
    * `emailTasks`: moved for the tasks of the run's emails, which the platform
    * writes itself as it ties an email to its contacts, and not for a lookup of
-   * its own; `field` is then the email's at its task. Absent otherwise.
+   * its own; `field` is then the email's at its task. `feedPosts`: the posts of
+   * a feed, moved after what the platform posts there itself, an email or a
+   * comment; `field` is then the post's at its record. Absent otherwise.
    */
-  why?: 'emailTasks';
+  why?: 'emailTasks' | 'feedPosts';
 }
 
 /**

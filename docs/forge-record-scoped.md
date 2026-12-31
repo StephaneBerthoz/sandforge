@@ -1214,6 +1214,37 @@ A file attached to the task Salesforce deleted stays with it in the recycle
 bin. Deleting what a Sync created brings that task back, and deletes the one
 that stood in its place.
 
+### The posts of a feed
+
+Where an org follows its cases, Salesforce posts to the feed of each by itself:
+its creation (`CreateRecordEvent`) as it takes the case, and one post for each
+email (`EmailMessageEvent`) as it takes the email. It documents the same for a
+comment (`CaseCommentPost`), a task or an event (`ActivityEvent`) and an
+article attached (`AttachArticleEvent`). A copy that sent the source's posts
+beside those held each entry twice, once with the source's date and once at
+the hour of the run.
+
+So whatever copies `FeedItem` — a clone, Autopilot, a Sync, Seed's copy from
+another org, the load of a frozen dataset — writes the feed after those
+records, looks up the posts Salesforce wrote under the same records, and links
+each post of the source to one of them, one for one. It does not send it, and
+the comments people left on it hang from there. Any other post is sent, and so
+is a creation someone wrote words in.
+
+- They are counted as linked and as written by the platform with the record or
+  the email they tell of, not as records the run created. A removal deletes
+  them with that record.
+- They keep the date of the run: Salesforce wrote them then, and no update
+  changes it.
+- An org that follows its cases in no feed posts nothing. There the source's
+  posts are sent, as before.
+- Where the target will not say which posts it holds, the source's are sent as
+  read, and the run says how many may stand beside Salesforce's, and why.
+- A dry run or a simulation writes nothing, so nothing is posted: it counts
+  them as to be written, and says up to how many of them a run links instead.
+- Where the source does not hold a post Salesforce writes for a record of the
+  run, the target has that one more. Nothing keeps Salesforce from writing it.
+
 ## Events, the users they invite, and series
 
 Salesforce keeps an event in the calendar of its owner, and a copy of it in the

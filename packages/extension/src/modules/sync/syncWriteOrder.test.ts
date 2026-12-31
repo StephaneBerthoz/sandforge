@@ -232,6 +232,39 @@ describe('orderSyncObjects, in a target with person accounts', () => {
       expect(order.objects).toEqual(['Task', 'EmailMessage']);
     });
 
+    it('writes a feed after the emails and the activities the platform posts to it', () => {
+      const lookups = new Map([
+        ...LOOKUPS,
+        ['FeedItem', [lookup('ParentId', 'Case', 'Contact')]],
+        ['FeedComment', [lookup('FeedItemId', 'FeedItem')]],
+      ]);
+      const { order } = orderSyncObjects(
+        ['FeedComment', 'FeedItem', 'EmailMessage', 'Case', 'Task'].map((name, at) =>
+          object(name, at),
+        ),
+        lookups,
+      );
+
+      expect(order.objects).toEqual(['Case', 'EmailMessage', 'Task', 'FeedItem', 'FeedComment']);
+      expect(order.cycles).toEqual([]);
+      expect(order.moved).toContainEqual({
+        objectApiName: 'FeedItem',
+        after: 'Task',
+        field: 'ParentId',
+        why: 'feedPosts',
+      });
+    });
+
+    it('leaves a feed where it is listed when nothing the platform posts to it is created', () => {
+      const { order } = orderSyncObjects(
+        [object('FeedItem', 0), object('EmailMessage', 1, { operation: 'update' })],
+        new Map([['FeedItem', [lookup('ParentId', 'Case')]]]),
+      );
+
+      expect(order.objects).toEqual(['FeedItem', 'EmailMessage']);
+      expect(order.moved).toEqual([]);
+    });
+
     it('leaves to the cycle a task another of their lookups writes before its email', () => {
       const lookups = new Map([
         ...LOOKUPS,

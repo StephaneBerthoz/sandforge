@@ -90,6 +90,23 @@ const PARTS: readonly Wording[] = [
         record,
     ),
   ),
+  // The posts of a feed: linked to their own, sent or not in a simulation, or sent unasked.
+  wording(
+    'monitor.liveOps.part.withWhatTheyTellOf',
+    '{{number}} [written|would be written|more would be written] by the platform with the ' +
+      'record or the email they tell of',
+  ),
+  wording(
+    'monitor.liveOps.part.feedPostsMaybe',
+    'up to {{number}} of them written by the platform with the record or the email they tell ' +
+      'of, where the target follows it: a run links each to the one it finds there and does not ' +
+      'send it',
+  ),
+  wording(
+    'monitor.liveOps.part.feedPostsUnread',
+    'the posts Salesforce wrote in the target for the records created and the emails were not ' +
+      'looked up, so {{number}} went as read and may stand beside them: {{why}}',
+  ),
   wording(
     'monitor.liveOps.part.outsideTheSample',
     '{{number}} of them outside the sample, with an account the run wrote',

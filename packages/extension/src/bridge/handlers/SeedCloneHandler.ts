@@ -140,6 +140,7 @@ import {
 } from '../../core/common/emailRelations.js';
 import { EMAIL_TASK_FIELD, isTiedTo, relationsOfEmails } from '../../core/common/emailTasks.js';
 import { EmailTaskLinks, type EmailTasksLinked } from '../../core/common/emailTaskLinks.js';
+import { FeedPostsOfTheRun } from '../../core/common/feedPostsOfTheRun.js';
 import {
   ACTIVITY_OF_RELATION,
   ACCOUNT,
@@ -147,6 +148,7 @@ import {
   CONTACT,
   CONTACT_FIELD,
   EMAIL_MESSAGE,
+  FEED_ITEM,
   OPPORTUNITY_CONTACT_ROLE,
   RowsLeftToThePlatform,
   TASK,
@@ -1900,6 +1902,8 @@ export class SeedCloneHandler implements DomainHandler {
       let cancelled = false;
       /** The clone's emails and their tasks, which the platform writes itself: see `emailTaskLinks.ts`. */
       const emailTasks = new EmailTaskLinks();
+      /** The posts of the feed the platform adds itself as the clone writes: see `FeedPostsOfTheRun`. */
+      const feedPosts = new FeedPostsOfTheRun();
       /** Whether the clone ties its emails to the people their relations name. */
       const tiesEmails = objectSet.has(EMAIL_RELATION);
       /** The accounts read from the source, by their id there; undefined until they are. */
@@ -2199,6 +2203,7 @@ export class SeedCloneHandler implements DomainHandler {
               }
             }
             if (outcome.id) {
+              feedPosts.wrote(objectResult.objectApiName, outcome.id);
               owe(objectResult.objectApiName, outcome.id, sourceId, owed[i] ?? []);
             }
           } else if (outcome.existingId) {
@@ -2354,12 +2359,7 @@ export class SeedCloneHandler implements DomainHandler {
         for (const index of settled.untied.keys()) {
           withoutAddress.add(String(sourceRecords[index]?.['Id']));
         }
-        const linked = new Map<string, string>();
-        for (const [index, id] of settled.held) {
-          const sourceId = sourceRecords[index]?.['Id'];
-          if (typeof sourceId === 'string') linked.set(sourceId, id);
-        }
-        return linked;
+        return bySourceId(settled.held, sourceRecords);
       };
 
       /**
@@ -2854,12 +2854,17 @@ export class SeedCloneHandler implements DomainHandler {
                 ? personContacts.linked
                 : objectApiName === PRICEBOOK_OBJECT
                   ? await prices.standardBookAmong(sourceRecords)
-                  : await relationsTheTargetHolds(
-                      objectApiName,
-                      sourceRecords,
-                      writeRecords,
-                      withoutAddress,
-                    );
+                  : objectApiName === FEED_ITEM
+                    ? bySourceId(
+                        await feedPosts.held(readTarget, objectApiName, writeRecords),
+                        sourceRecords,
+                      )
+                    : await relationsTheTargetHolds(
+                        objectApiName,
+                        sourceRecords,
+                        writeRecords,
+                        withoutAddress,
+                      );
         // Not among those the platform writes: it writes none of these.
         if (withoutAddress.size > 0) {
           const sent = sourceRecords.map((record) => !withoutAddress.has(String(record['Id'])));
@@ -3007,10 +3012,14 @@ export class SeedCloneHandler implements DomainHandler {
           insertedCount: 0,
           failedCount: 0,
           linkedCount: linked.size,
-          ...([OPPORTUNITY_CONTACT_ROLE, CONTACT, TASK].includes(objectApiName) && linked.size > 0
+          ...([OPPORTUNITY_CONTACT_ROLE, CONTACT, TASK, FEED_ITEM].includes(objectApiName) &&
+          linked.size > 0
             ? { writtenByThePlatform: linked.size }
             : {}),
           ...(rolesRefused ? { rolesRefused } : {}),
+          ...(objectApiName === FEED_ITEM && feedPosts.notLookedUp
+            ? { postsNotLookedUp: feedPosts.notLookedUp }
+            : {}),
           ...(linkedWithout.length > 0 ? { linkedWithout } : {}),
           ...(relationsSaid ? { directRelations: relationsSaid } : {}),
           ...(leftOut > 0 ? { leftToThePlatform: leftOut } : {}),
@@ -3347,6 +3356,19 @@ function cloneEmailsRefusal(figures: SeedEmailRefusalFigures, also?: string): st
     'Past what is left, a flow that sends in the save refuses its record ' +
     "(CANNOT_EXECUTE_FLOW_TRIGGER), and the org's own emails stop for the rest of the day. " +
     `To clone them, ${ways.join('; or ')}. ${also ? `${also} ` : ''}Nothing was written.`
+  );
+}
+
+/** The records of the target found for rows, by the index of each, by the id each row was read under. */
+function bySourceId(
+  held: ReadonlyMap<number, string>,
+  sourceRecords: readonly Record<string, unknown>[],
+): Map<string, string> {
+  return new Map(
+    [...held].flatMap(([index, id]): Array<[string, string]> => {
+      const sourceId = sourceRecords[index]?.['Id'];
+      return typeof sourceId === 'string' ? [[sourceId, id]] : [];
+    }),
   );
 }
 

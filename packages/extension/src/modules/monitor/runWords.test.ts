@@ -926,6 +926,7 @@ const LINES = [...RUNS, ...STEPS];
 const CLONE = `${FORGE}/ForgeExecutor.ts`;
 const PLATFORM = 'core/common/platformRecords.ts';
 const PLATFORM_NOTES = `${STAGES}/platformNotes.ts`;
+const FEED_POSTS = 'core/common/feedPostsOfTheRun.ts';
 const LOCKS = `${STAGES}/lockedSends.ts`;
 const REFUSERS = `${STAGES}/BatchWriter.ts`;
 const UNIQUES = `${FORGE}/uniquePersonalFields.ts`;
@@ -1185,6 +1186,30 @@ const PARTS: readonly Said[] = [
     written(`2 written by the platform with ${record}`),
     ['succeeded', key, 'failed'],
   ]),
+  // The entries of a feed: linked to their own, told by a simulation, and sent unasked.
+  [
+    PLATFORM,
+    "return 'the record or the email they tell of'",
+    'Completed FeedItem: 4 succeeded, 2 written by the platform with the record or the email ' +
+      'they tell of, 0 failed',
+    ['succeeded', 'withWhatTheyTellOf', 'failed'],
+  ],
+  [
+    FEED_POSTS,
+    'the one it finds there and does not send it',
+    'Simulated FeedItem: 5 would be inserted, 0 failed, up to 3 of them written by the platform ' +
+      'with the record or the email they tell of, where the target follows it: a run links each ' +
+      'to the one it finds there and does not send it',
+    ['toInsert', 'failed', 'feedPostsMaybe'],
+  ],
+  [
+    FEED_POSTS,
+    '`looked up, so ${records} went as read and may stand beside them: ${why}`',
+    'Completed FeedItem: 4 succeeded, 0 failed, the posts Salesforce wrote in the target for the ' +
+      'records created and the emails were not looked up, so 4 went as read and may stand ' +
+      'beside them: INVALID_TYPE: no FeedItem, here',
+    ['succeeded', 'failed', 'feedPostsUnread'],
+  ],
   [
     PLATFORM_NOTES,
     'of them outside the sample, with an account the run wrote',

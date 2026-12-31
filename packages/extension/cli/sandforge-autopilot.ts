@@ -168,6 +168,7 @@ import {
 import { describedLookups, type DescribedLookup } from '../src/core/metadata/describedLookups.js';
 import { FORGE_QUERY_MAX_RECORDS, queryAllPages } from '../src/modules/forge/queryAllPages.js';
 import { leftToThePlatformNote, linkedWithoutNote } from '../src/core/common/platformRecords.js';
+import { feedPostsUnreadWords } from '../src/core/common/feedPostsOfTheRun.js';
 import { directRelationsLines } from '../src/core/common/directRelations.js';
 import { fieldsLeftOutNote } from '../src/core/common/refusedFields.js';
 import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
@@ -2745,6 +2746,17 @@ export function outcomeLines(
         `      ${outcome.withTheirEmail} task(s) of emails left to the platform, which wrote each ` +
           "with its email: linked to it, and given the source's fields",
       );
+    }
+    // Nor the posts it adds to a feed for a record created and for an email.
+    if (outcome.withWhatTheyTellOf !== undefined && outcome.withWhatTheyTellOf > 0) {
+      lines.push(
+        `      ${outcome.withWhatTheyTellOf} post(s) of a feed left to the platform, which wrote ` +
+          'each with the record or the email it tells of: linked to it, not sent',
+      );
+    }
+    if (outcome.postsNotLookedUp !== undefined) {
+      const { records, why } = outcome.postsNotLookedUp;
+      lines.push(`      ${feedPostsUnreadWords(records, why)}`);
     }
     // Nor the relations the platform makes of contacts with their accounts:
     // linked to, and given what they lacked.

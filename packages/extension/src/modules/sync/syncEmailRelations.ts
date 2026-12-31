@@ -47,6 +47,9 @@ export interface EmailRelationsSaid {
   unread?: string;
 }
 
+/** The same of the rows of an object that says it in its own words: the posts of a feed. */
+export type LinkedSaid = EmailRelationsSaid | { linked: number; notes: string[] };
+
 /** Whether the write of `config` creates relations of emails. */
 export function writesEmailRelations(
   config: Pick<SyncObjectConfig, 'objectApiName' | 'operation'>,
@@ -163,9 +166,10 @@ export async function tieEmailRelations<P extends PreparedRows>(input: {
   };
 }
 
-/** What a run or a simulation says of {@link EmailRelationsSaid}. */
-export function emailRelationNotes(said: EmailRelationsSaid | undefined): string[] {
+/** What a run or a simulation says of {@link LinkedSaid}. */
+export function emailRelationNotes(said: LinkedSaid | undefined): string[] {
   if (!said) return [];
+  if ('notes' in said) return said.notes;
   const { linked, unread } = said;
   return [
     ...(linked > 0
@@ -183,10 +187,10 @@ export function emailRelationNotes(said: EmailRelationsSaid | undefined): string
   ];
 }
 
-/** An object's result, with the relations the target ties already counted as skipped, and said. */
+/** An object's result, with the relations the target ties already, or its posts, counted as skipped, and said. */
 export function withEmailRelations(
   result: SyncObjectResult,
-  said: EmailRelationsSaid | undefined,
+  said: LinkedSaid | undefined,
 ): SyncObjectResult {
   if (!said) return result;
   return {

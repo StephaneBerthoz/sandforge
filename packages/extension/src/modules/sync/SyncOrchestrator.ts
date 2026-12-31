@@ -186,7 +186,9 @@ import {
   tieEmailRelations,
   withEmailRelations,
   writesEmailRelations,
+  type LinkedSaid,
 } from './syncEmailRelations.js';
+import { linkFeedPosts, writesFeedPosts } from './syncFeedPosts.js';
 import { SyncEmailTasks, tasksLinkedNote, tasksThePlatformMayWrite } from './syncEmailTasks.js';
 import {
   SyncLateTies,
@@ -7522,7 +7524,9 @@ export class SyncOrchestrator {
 
   /**
    * The relations of emails a write sends, tied to records the target holds:
-   * see `tieEmailRelations`. The rows of another object are left as they are.
+   * see `tieEmailRelations`. The posts of a feed the platform wrote itself,
+   * linked to its own: see `linkFeedPosts`. The rows of another object are
+   * left as they are.
    */
   private async emailRelationsTied(
     { mode }: Pick<SyncConfig, 'mode'>,
@@ -7530,8 +7534,18 @@ export class SyncOrchestrator {
     prepared: PreparedObject,
     run: RunContext,
     leftOut: RowsLeftToThePlatform,
-  ): ReturnType<typeof tieEmailRelations<PreparedObject>> {
+  ): Promise<{ prepared: PreparedObject; linked: Map<string, string>; said?: LinkedSaid }> {
     const { describeTargetFields, queryTargetRows: query } = this.deps;
+    if (writesFeedPosts(config)) {
+      return linkFeedPosts({
+        config,
+        prepared,
+        links: run.links,
+        // A simulation keeps the emails it would send.
+        simulated: run.emailsAsSent !== undefined,
+        ...(query ? { query } : {}),
+      });
+    }
     const target =
       writesEmailRelations(config) && prepared.records.length > 0
         ? await describeTargetFields?.(config.objectApiName).catch(() => undefined)

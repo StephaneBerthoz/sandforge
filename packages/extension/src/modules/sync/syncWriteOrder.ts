@@ -24,6 +24,8 @@
  * Emails go before their tasks, though an email names one: Salesforce writes
  * the task of an email itself, and writes it again as a relation ties the
  * email to a contact, deleting the one the email named (`tasksAfterTheirEmails`).
+ * And a feed goes after what the platform posts to it by itself
+ * (`feedAfterWhatItTellsOf`).
  */
 
 import type { SyncObjectConfig, SyncWriteOrder, SyncWriteOrderMove } from '@sandforge/shared';
@@ -31,7 +33,10 @@ import {
   ACCOUNT,
   CONTACT,
   EMAIL_MESSAGE,
+  FEED_ITEM,
   PERSON_CONTACT_FIELD,
+  POSTED_UNDER,
+  RECORD_CREATED_POST,
   TASK,
 } from '../../core/common/platformRecords.js';
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
@@ -85,7 +90,7 @@ interface Edge {
   parent: string;
   child: string;
   field: string;
-  /** Set for the tasks of emails, not by a lookup of the child. */
+  /** Set for the tasks of emails and the posts of a feed, not by a lookup of the child. */
   why?: SyncWriteOrderMove['why'];
 }
 
@@ -102,15 +107,8 @@ function tasksAfterTheirEmails(edges: readonly Edge[], creates: readonly string[
   const [emails, relations, tasks] = [EMAIL_MESSAGE, EMAIL_RELATION, TASK].map(named);
   if (emails === undefined || tasks === undefined) return [...edges];
   const kept = edges.filter(({ parent, child }) => parent !== tasks || child !== emails);
-  const under = (name: string): Set<string> => {
-    const reached = new Set([name]);
-    for (const at of reached) {
-      for (const { parent, child } of kept) if (parent === at) reached.add(child);
-    }
-    return reached;
-  };
   // Tied together by another of their lookups, they are left to the cycle.
-  const underTasks = under(tasks);
+  const underTasks = under(kept, tasks);
   if (underTasks.has(emails) || (relations !== undefined && underTasks.has(relations))) {
     return [...edges];
   }
@@ -120,9 +118,41 @@ function tasksAfterTheirEmails(edges: readonly Edge[], creates: readonly string[
   };
   add(emails, tasks);
   if (relations !== undefined) add(relations, tasks);
-  const underEmails = under(emails);
+  const underEmails = under(kept, emails);
   for (const { parent, child } of [...kept]) {
     if ((child === tasks || child === relations) && !underEmails.has(parent)) add(parent, emails);
+  }
+  return kept;
+}
+
+/** The objects under `name` by these edges, itself among them. */
+function under(edges: readonly Edge[], name: string): Set<string> {
+  const reached = new Set([name]);
+  for (const at of reached) {
+    for (const { parent, child } of edges) if (parent === at) reached.add(child);
+  }
+  return reached;
+}
+
+/**
+ * The edges of a run that creates posts of a feed: after the emails, the
+ * comments and the activities it creates, which the platform posts there
+ * itself, for the run to link the posts it reads to those
+ * (`feedPostsOfTheRun.ts`).
+ */
+function feedAfterWhatItTellsOf(edges: readonly Edge[], creates: readonly string[]): Edge[] {
+  const named = (object: string): string | undefined =>
+    creates.find((name) => name.toLowerCase() === object.toLowerCase());
+  const feed = named(FEED_ITEM);
+  const kept = [...edges];
+  if (feed === undefined) return kept;
+  const above = under(edges, feed);
+  for (const { objectApiName } of Object.values(POSTED_UNDER).flat()) {
+    const parent = named(objectApiName);
+    // Under the feed by another of its lookups, it is left to the cycle.
+    if (parent === undefined || above.has(parent)) continue;
+    if (kept.some((edge) => edge.parent === parent && edge.child === feed)) continue;
+    kept.push({ parent, child: feed, field: RECORD_CREATED_POST.parent, why: 'feedPosts' });
   }
   return kept;
 }
@@ -190,12 +220,10 @@ export function orderSyncObjects(
   if (account && contact && !seen.has(`${account}>${contact}`)) {
     asRead.push({ parent: account, child: contact, field: PERSON_CONTACT_FIELD });
   }
-  const edges = tasksAfterTheirEmails(
-    asRead,
-    listed
-      .filter(({ operation }) => operation === 'insert' || operation === 'upsert')
-      .map(({ objectApiName }) => objectApiName),
-  );
+  const creates = listed
+    .filter(({ operation }) => operation === 'insert' || operation === 'upsert')
+    .map(({ objectApiName }) => objectApiName);
+  const edges = feedAfterWhatItTellsOf(tasksAfterTheirEmails(asRead, creates), creates);
 
   const groups = stronglyConnected(
     listed.map((o) => o.objectApiName),

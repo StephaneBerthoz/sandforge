@@ -404,6 +404,22 @@ const SENTENCES: readonly Wording[] = [
       'and the target may refuse one of an address its email does not hold: {{why}}',
   ),
   wording(
+    'syncNotes.feedPostsLinked',
+    '{{count}} post[|s] of a feed written by the platform with the record or the email they ' +
+      'tell of: linked to its own and not sent',
+  ),
+  wording(
+    'syncNotes.feedPostsMaybe',
+    'Up to {{count}} post[|s] of a feed the platform may write with the record or the email ' +
+      'they tell of, where the target follows it: the run then links each to its own and does ' +
+      'not send it',
+  ),
+  wording(
+    'syncNotes.feedPostsUnread',
+    'The posts Salesforce wrote in the target for the records created and the emails were not ' +
+      'looked up, so {{count}} went as read and may stand beside them: {{why}}',
+  ),
+  wording(
     'syncNotes.emailRelationsNoMatch',
     '{{count}} email relation[|s] tied to nobody: no match was found in the target for the ' +
       "contact, lead or user named, and the platform writes [it|them], from the email's addresses",

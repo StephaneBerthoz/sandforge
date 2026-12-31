@@ -15,6 +15,7 @@ import {
   ACTIVITY_OF_RELATION,
   CONTACT,
   EMAIL_MESSAGE,
+  FEED_ITEM,
   OPPORTUNITY_CONTACT_ROLE,
   OPPORTUNITY_SPLIT,
   OPPORTUNITY_TEAM_MEMBER,
@@ -27,6 +28,7 @@ import {
   emailRelationReads,
   readsOfRelations,
 } from '../../core/common/emailRelations.js';
+import { feedPostReads } from '../../core/common/feedPostsOfTheRun.js';
 import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
 import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { RecordTypeMapping } from '../sync/RecordTypeMapper.js';
@@ -184,6 +186,8 @@ function platformReadsOf(
   }
   if (objectApiName === EMAIL_MESSAGE) return emailTaskRequestsOf(objects);
   if (objectApiName === EMAIL_RELATION) return emailRelationReadsOf(object, objects, config);
+  // Counted, a feed is taken for one of emails: their posts, then the emails.
+  if (objectApiName === FEED_ITEM) return counted ? 2 * listsOf(written) : feedPostReads(rows);
   // Which statuses of the target are drafts.
   if (STATUS_LIFECYCLES[objectApiName] !== undefined) return written > 0 ? 1 : 0;
   const byThePlatform = leftOut?.byThePlatform ?? 0;
