@@ -12,6 +12,7 @@ import { TransformPipeline } from './TransformPipeline.js';
 import { ConflictResolver } from './ConflictResolver.js';
 import { targetRefusalMessage, targetWriteFieldsOf } from './targetWriteFields.js';
 import type { SyncAnonymizationDeps } from './syncAnonymization.js';
+import { simulationKey } from './SyncSimulation.js';
 import { CLASSIFICATION_UNREAD } from '../../core/precheck/unreadClassification.js';
 import { DeterministicPseudonymizer } from '../frozendataset/DeterministicPseudonymizer.js';
 import { fingerprintOf } from '../frozendataset/FrozenSalt.js';
@@ -122,7 +123,11 @@ function deps(anonymization?: SyncAnonymizationDeps, target: Array<Record<string
     transformPipeline: new TransformPipeline(),
     querySource: vi.fn(async () => READ()),
     queryTarget: vi.fn(async () => target.map((record) => ({ ...record }))),
-    findInTarget: vi.fn(async () => new Map([['C-1', 1]])),
+    // The target holds the contact: each key asked for, under the one the answer is read by.
+    findInTarget: vi.fn<NonNullable<SyncOrchestratorDeps['findInTarget']>>(
+      async (_org, _object, _field, keys) =>
+        new Map(keys.map((key) => [simulationKey(key) ?? '', 1])),
+    ),
     describeTargetFields: vi.fn(async () => CONTACT),
     ...(anonymization ? { anonymization } : {}),
   };
@@ -451,13 +456,18 @@ describe('SyncOrchestrator, anonymizing the personal data it writes', () => {
       await run([{ sourceField: 'Spain', targetField: 'Home_Country__c', type: 'constant' }]),
     ).toBe('Spain');
 
-    // The value an earlier run gave the target's copy is no conflict of a later one.
+    // The value an earlier run gave the target's copy is no conflict of a later
+    // one; another someone chose there is.
     const { orchestrator, written } = over();
     await orchestrator.execute(config());
-    const later = await over(written[0]).orchestrator.simulate(
-      config({ direction: 'bidirectional', conflictStrategy: 'target_wins' }),
-    );
-    expect(later.objects[0].conflicts).toBe(0);
+    const later = async (held: Record<string, unknown>) =>
+      (
+        await over([{ ...written[0][0], ...held }]).orchestrator.simulate(
+          config({ direction: 'bidirectional', conflictStrategy: 'target_wins' }),
+        )
+      ).objects[0];
+    expect(await later({})).toMatchObject({ update: 1, insert: 0, conflicts: 0 });
+    expect(await later({ Home_Country__c: 'Spain' })).toMatchObject({ update: 1, conflicts: 1 });
   });
 
   it('finds no conflict in a bidirectional run whose target holds the pseudonyms of an earlier run', async () => {
