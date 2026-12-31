@@ -16,7 +16,7 @@
 
 import { asATextNames } from './companyShortNames.js';
 import { folded } from './firstNameAlone.js';
-import { doesSomething } from './lastNameAlone.js';
+import { doesSomething, mayDoSomething } from './lastNameAlone.js';
 import type { KnownValue } from './textRedaction.js';
 import { isAfterAnArticle, saysItself, saysMoney } from './wordItself.js';
 
@@ -46,7 +46,8 @@ export function saysACompanysWord(text: string, start: number, end: number): boo
   if (doesSomething(after)) return false;
   const words = (text.slice(start, end).match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).map(folded);
   const word = words.join(' ');
-  if (saysItself({ text, start, end, word, isACompany: true }) === 'word') return true;
+  const mayAct = mayDoSomething(after);
+  if (saysItself({ text, start, end, word, mayAct, isACompany: true }) === 'word') return true;
   const isAThing = isAfterAnArticle(before);
   if (isAThing && OF_A_THING.test(after)) return true;
   return saysMoney(word) && (isAThing || ARTICLE.test(before)) && SAID_OF_AN_AMOUNT.test(after);

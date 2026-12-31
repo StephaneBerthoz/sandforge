@@ -1077,6 +1077,7 @@ describe('a name that is a word as well, in the texts about whoever has it', () 
     ['Marcus', 'Price'],
     ['Lucía', 'Blanco'],
     ['Heike', 'Freitag'],
+    ['Odile', 'Page'],
   ]);
   /** What the texts of a record that holds a first and a last name become. */
   const itsOwn = (nth: number, first: string, last: string) => {
@@ -1101,6 +1102,7 @@ describe('a name that is a word as well, in the texts about whoever has it', () 
     itsOwn(4, 'Marcus', 'Price'),
     itsOwn(5, 'Lucía', 'Blanco'),
     itsOwn(6, 'Heike', 'Freitag'),
+    itsOwn(7, 'Odile', 'Page'),
   ];
 
   it.each([
@@ -1132,12 +1134,32 @@ describe('a name that is a word as well, in the texts about whoever has it', () 
     [0, 'Black and White print'],
     [4, 'our Price is too high'],
     [5, 'papel Blanco'],
+    // As someone writes down a call: a name, then what they said.
+    [0, 'White: yes'],
+    [0, 'White : oui, il confirme'],
+    [0, 'White: no, she refuses'],
+    [4, 'Price: yes, he agrees'],
+    [0, 'Status: White refused'],
   ] as const)('stays where it reads as the word, listed to read again (%i): %s', (nth, text) => {
     expect(run.read(text, nth)).toBe(text);
     expect(OWN[nth]!(text)).toBe(text);
     expect(run.found(text, nth)).toEqual([]);
     expect(run.doubts(text, nth)).toHaveLength(1);
   });
+
+  it.each([
+    [2, 'Case has been ill', 'Cranmore has been ill'],
+    [2, 'Case no longer answers', 'Cranmore no longer answers'],
+    [7, 'Page is down with flu', 'Holloway is down with flu'],
+    [7, 'Page does not answer', 'Holloway does not answer'],
+  ] as const)(
+    'stays on a case where it starts a sentence of either, listed to read again, and goes from their own record (%i): %s',
+    (nth, text, expected) => {
+      expect(run.read(text, nth)).toBe(text);
+      expect(run.doubts(text, nth)).toHaveLength(1);
+      expect(OWN[nth]!(text)).toBe(expected);
+    },
+  );
 
   it.each([
     [0, 'Regards,\nWhite', 'Regards,\nAshbury'],
@@ -1154,6 +1176,9 @@ describe('a name that is a word as well, in the texts about whoever has it', () 
     [3, 'Dear You, thank You', 'Dear Dunmere, thank You'],
     [4, 'ask Price about it', 'ask Eastlake about it'],
     [5, 'Llamar a Blanco mañana', 'Llamar a Fairburn mañana'],
+    [0, 'Status: White called', 'Status: Ashbury called'],
+    [2, 'please phone Case', 'please phone Cranmore'],
+    [7, 'call back Page', 'call back Holloway'],
     [6, 'Freitag hat angerufen', 'Garrick hat angerufen'],
     [6, 'Herr Freitag kommt am Freitag', 'Herr Garrick kommt am Freitag'],
   ] as const)('goes where it stands as the name (%i): %s', (nth, text, expected) => {

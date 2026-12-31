@@ -2215,6 +2215,7 @@ someone's name, and that nothing proves is.
 | someone else's, two words that may be someone, for a contact named Green Field  | `Green Field`                   |
 | someone else's, a title that is a word before a name that is one, for Ana Price | `General Price`                 |
 | Ana White's own, the word where it may be the name                              | `a White shirt`                 |
+| Ana White's own, the word before an answer, as a call is written down           | `White: no, she refuses`        |
 | Nancy's own, a town                                                             | `Livraison à Nancy`             |
 | Marie Dupont's own, a last name alone in a link, or spelled a letter at a time  | `D U P O N T`                   |
 

@@ -129,7 +129,12 @@ const DONE_TO_A_THING =
 
 /** Whether someone does something right after their name: "called", "a rappelé"; and not what is done to a thing as often, "Price confirmed". */
 export function doesSomething(after: string): boolean {
-  return (isSomeoneAfter(after) || DOES.test(after)) && !DONE_TO_A_THING.test(after);
+  return mayDoSomething(after) && !DONE_TO_A_THING.test(after);
+}
+
+/** The same, what is done to a thing as often among it: "White refused". */
+export function mayDoSomething(after: string): boolean {
+  return isSomeoneAfter(after) || DOES.test(after);
 }
 
 /** A number right after a word, or right before it: "Page 3", "Case #0012", "May 5", "75008 Paris". */
@@ -348,8 +353,10 @@ export function saysInTheirText(there: LastNameThere): SaysThere {
 /** What a last name of one word says of the word it also is. */
 function itselfThere({ text, start, end, words, isOwned }: LastNameThere): SaysItself {
   if (words.length > 1 || isOwned) return undefined;
-  const acts = doesSomething(text.slice(end, end + BESIDE_REACH));
-  return saysItself({ text, start, end, word: words[0], acts });
+  const after = text.slice(end, end + BESIDE_REACH);
+  const mayAct = mayDoSomething(after);
+  const acts = mayAct && doesSomething(after);
+  return saysItself({ text, start, end, word: words[0], acts, mayAct });
 }
 
 /**

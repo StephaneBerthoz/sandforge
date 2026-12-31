@@ -4,11 +4,11 @@ import { folded } from './firstNameAlone.js';
 import { saysItself, type SaysItself } from './wordItself.js';
 
 /** What the word between the signs says of itself: "Colour: ‹White›". */
-function said(marked: string, acts = false): SaysItself {
+function said(marked: string, acts = false, mayAct = acts): SaysItself {
   const start = marked.indexOf('‹');
   const end = marked.indexOf('›') - 1;
   const text = marked.replace(/[‹›]/g, '');
-  return saysItself({ text, start, end, word: folded(text.slice(start, end)), acts });
+  return saysItself({ text, start, end, word: folded(text.slice(start, end)), acts, mayAct });
 }
 
 describe('saysItself', () => {
@@ -23,7 +23,9 @@ describe('saysItself', () => {
     '‹Price› | 45 EUR',
     '‹Total› 12 500 EUR',
     '‹Price›: 45',
-    '‹Green›: yes',
+    '‹White›: true',
+    '{"‹White›": null}',
+    'Colour: ‹White› cotton',
     // A date.
     'Sent: ‹Monday›, May 4, 2026 9:00 AM',
     'Gesendet: ‹Freitag›, 4. Mai 2026 09:00',
@@ -55,6 +57,11 @@ describe('saysItself', () => {
     '‹Case› Number',
     'Support ‹Case› 0012',
     'Landing ‹Page›',
+    '‹Page› not found',
+    '‹Page› does not load',
+    '‹Case› no. 4417',
+    'Unpaid ‹Bill›',
+    '‹Bill› to: Acme',
   ])('reads the word itself: %s', (marked) => expect(said(marked)).toBe('word'));
 
   it.each([
@@ -67,6 +74,17 @@ describe('saysItself', () => {
     'the ‹White› one',
     '‹Long› call yesterday',
     '‹Short› notice',
+    // An answer after a name, as a call is written down.
+    '‹White›: yes',
+    '‹White› : oui, il confirme',
+    '‹White›: no, she refuses',
+    '‹Price›: yes, he agrees',
+    // What is said of someone as well.
+    'Status: ‹White› is ill',
+    'Status: ‹White› to call back',
+    '‹Page› views the invoice',
+    '‹Price› books a room',
+    'as per ‹Price›',
   ])('reads the word, and maybe someone all the same: %s', (marked) =>
     expect(said(marked)).toBe('either'),
   );
@@ -91,6 +109,20 @@ describe('saysItself', () => {
     'meeting at ‹Box›',
     '@‹White› please call',
     'Dupont/‹Case›',
+    // Said of someone as often as of the thing.
+    '‹Case› has been ill',
+    '‹Case› is open to a refund',
+    '‹Case› no longer answers',
+    '‹Case› created a ticket',
+    '‹Page› is down with flu',
+    '‹Page› not available',
+    '‹Page› does not answer',
+    '‹Bill› to call back',
+    'offer ‹Price› a refund',
+    'call back ‹Page›',
+    'help ‹Page› with the order',
+    'please phone ‹Case›',
+    'pay ‹Bill› back',
   ])('tells nothing where the word may be the name: %s', (marked) =>
     expect(said(marked)).toBeUndefined(),
   );
@@ -99,7 +131,14 @@ describe('saysItself', () => {
     expect(said('new ‹Case› called', true)).toBeUndefined();
     expect(said('‹Next› called', true)).toBeUndefined();
     expect(said('if ‹You› wrote', true)).toBe('word');
-    expect(said('Object: ‹Case›', true)).toBe('word');
+  });
+
+  it('reads whoever does something after a label, and who may, as no label tells', () => {
+    expect(said('Status: ‹White› called', true)).toBeUndefined();
+    expect(said('Object: ‹Case› called', true)).toBeUndefined();
+    // "White refused", a sentence of someone or a thing that was.
+    expect(said('Status: ‹White› refused', false, true)).toBe('either');
+    expect(said('Status: ‹White›')).toBe('word');
   });
 
   it('costs a text of a line and one of any length the same', () => {

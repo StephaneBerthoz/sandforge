@@ -115,7 +115,10 @@ const BARE_NUMBER_AFTER = new RegExp(
   'iu',
 );
 const VALUE_AFTER =
-  /^["'*]{0,2}[^\S\r\n]*[:=][^\S\r\n]*["'*]{0,2}(?:[-+]?\d|(?:yes|no|true|false|null|oui|non|n\/a|ja|nein|s[íi]|n[ãa]o)(?![\p{L}\p{N}]))/iu;
+  /^["'*]{0,2}[^\S\r\n]*[:=][^\S\r\n]*["'*]{0,2}(?:[-+]?\d|(?:true|false|null|n\/a)(?![\p{L}\p{N}]))/iu;
+/** An answer after a colon: the value of a thing, or what someone said, "White: no, she refuses". */
+const ANSWER_AFTER =
+  /^["'*]{0,2}[^\S\r\n]*[:=][^\S\r\n]*["'*\u201c\u00ab]{0,2}[^\S\r\n]*(?:yes|no|oui|non|ja|nein|s[íi]|n[ãa]o)(?![\p{L}\p{N}])/iu;
 
 /** A phone right after it: whose it is, no value of the word. */
 const PHONE_AFTER = /^[^\S\r\n]*[:,(|-]?[^\S\r\n]*(?:\+[^\S\r\n]?\d|0\d(?:[ .()/-]{0,2}\d){7})/u;
@@ -136,25 +139,20 @@ const OF_AN_OBJECT = before(
 
 /* ---------------------------------------------------------------- phrases */
 
-/** What stands before a word and after it in the phrases any text writes of the thing: "List Price", "Price List". */
+/**
+ * What stands before a word and after it in the phrases any text writes of the
+ * thing: "List Price", "Price List". One that is said of someone as often is
+ * none of them, "phone Case", "Page is down", "Next headquarters".
+ */
 interface Phrases {
   before?: RegExp;
   after?: RegExp;
-  /** What stands so beside whoever is called by it as often: "Next headquarters", "order for Free". */
-  maybeBefore?: RegExp;
-  maybeAfter?: RegExp;
   /** Whether someone may be meant all the same, "Long call yesterday". */
   isUnsure?: true;
 }
 
 /** The same, each as the words it is made of. */
-interface PhrasesSaid {
-  before?: string;
-  after?: string;
-  maybeBefore?: string;
-  maybeAfter?: string;
-  isUnsure?: true;
-}
+type PhrasesSaid = { [side in 'before' | 'after']?: string } & Pick<Phrases, 'isUnsure'>;
 
 /** Of a list of words, those another one, "Total"'s and "Price"'s, is said with. */
 const phrases = (words: Readonly<Record<string, PhrasesSaid>>): ReadonlyMap<string, Phrases> =>
@@ -163,8 +161,6 @@ const phrases = (words: Readonly<Record<string, PhrasesSaid>>): ReadonlyMap<stri
       const read: Phrases = {
         ...(said.before === undefined ? {} : { before: before(said.before) }),
         ...(said.after === undefined ? {} : { after: after(said.after) }),
-        ...(said.maybeBefore === undefined ? {} : { maybeBefore: before(said.maybeBefore) }),
-        ...(said.maybeAfter === undefined ? {} : { maybeAfter: after(said.maybeAfter) }),
         ...(said.isUnsure ? { isUnsure: true } : {}),
       };
       return names.split(' ').map((name) => [name, read] as const);
@@ -180,7 +176,7 @@ const PHRASES = phrases({
   price: {
     before:
       'list|unit|total|net|gross|best|sales?|selling|purchase|market|full|base|fixed|high(?:est)?|low(?:est|er)?|retail|special|final|' +
-      'average|cost|target|offer|catalogu?e?|standard|public|new|old|current|regular|reduced|half|good|great|fair|right|per|same|share|stock',
+      'average|cost|target|catalogu?e?|standard|public|new|old|current|regular|reduced|half|good|great|fair|right|same|share|stock',
     after:
       'list|lists|book|books|range|increase|decrease|reduction|quote|quotation|tag|match|point|per|incl\\S*|excl\\S*|drop|change|cut|cap|includes|' +
       'on\\s+request|request|enquiry|inquiry|review|update',
@@ -202,37 +198,33 @@ const PHRASES = phrases({
       'appointments?|deliver(?:y|ies)|shipments?|payments?|instal?ments?|releases?|versions?|phases?|stages?|milestones?|reviews?|tasks?|topics?|' +
       `(?:${MONTHS_AND_DAYS})|to\\s+(?:the|an?|my|our|your|his|her|their|it|them|nothing)|of\\s+kin|in\\s+(?:line|the\\s+(?:queue|list|series))|` +
       'on\\s+(?:the|our|my|your)\\s+(?:list|agenda)',
-    maybeAfter: `${ANY_THING}|to|of|in|on`,
   },
   free: {
     before: 'feel|toll|duty|tax|cost|sugar|gluten|hands|risk|rent|trouble|completely|\\d+',
-    maybeBefore: 'lead|error|ad|for|is|are|was|be|get|set|when|if|buy',
     after:
       'shipping|deliver(?:y|ies)|trials?|texts?|gifts?|samples?|entry|returns?|wi-?fi|access|space|quotes?|until|of\\s+(?:charge|cost|any|all)',
-    maybeAfter: `${ANY_THING}|call|of|from|on|when|if|as`,
   },
   box: {
     before:
       'p\\.?\\s?o\\.?|post\\s+office|postal|black|white|drop|dialog(?:ue)?|tool|sand|letter|set[- ]?top|cardboard|gift|juke|' +
       'empty|full|parcel|shipping|bo[îi]te',
-    maybeBefore: 'mail|check|text|search|phone|delivery',
     after: 'numbers?|(?:no|nr)\\.?\\s*\\d+|size|contents?|of|#?\\d+',
-    maybeAfter: 'office|set',
   },
   page: {
     before:
-      'home|front|landing|first|last|next|previous|web|login|error|main|back|cover|title|product|full|record|detail|single|status|help',
+      'home|front|landing|first|last|next|previous|web|login|error|main|cover|title|product|full|detail|single|status',
     after:
-      'not|up|down|load|loads|loading|views?|layouts?|numbers?|title|header|footer|break|size|speed|count|of|#?\\d+|is\\s+(?:blank|down|slow)|does\\s+not',
+      'loads?|loading|views?|layouts?|numbers?|title|header|footer|break|size|speed|count|#?\\d+|not\\s+found|is\\s+blank|' +
+      'does\\s+not\\s+(?:load|open|display|exist|render|work)',
   },
   case: {
     before:
-      'support|open|new|test|use|business|edge|worst|best|base|upper|lower|special|just|close|closed|escalated|parent|child|related|' +
-      'phone|legal|court|urgent|existing|service|original|previous|second|same|merge|reopen|escalate|linked|in',
+      'support|open|new|test|use|business|edge|worst|best|base|upper|lower|special|close|closed|escalated|parent|child|related|' +
+      'legal|court|urgent|existing|service|original|previous|second|same|merge|reopen|escalate|linked',
     after:
-      'study|studies|numbers?|no|nr|owner|status|id|ids|origin|reason|subject|types?|records?|management|manager|feed|comments?|queue|priority|' +
-      'sensitive|escalation|created|closure|history|teams?|details?|description|object|layout|page|handling|resolution|assignment|of|#?\\d+|' +
-      'is\\s+(?:closed|open|resolved|pending)|has\\s+been',
+      'study|studies|numbers?|n°|(?:no|nr)\\.?\\s*#?\\d+|owner|status|id|ids|origin|reason|subject|types?|records?|management|manager|feed|comments?|queue|' +
+      'priority|sensitive|escalation|closure|history|details?|description|object|layout|page|handling|resolution|assignment|#?\\d+|' +
+      'is\\s+(?:closed|resolved)',
   },
   you: {
     before:
@@ -259,10 +251,9 @@ const PHRASES = phrases({
       'flow|payments?|back|on|desk|register|only|price|advance|refund|account|balance|drawer|in|out|value|deposit|collection|discount|sales?',
   },
   bill: {
-    before:
-      'electricity|phone|water|gas|energy|utility|final|last|next|pay|monthly|hospital|medical|unpaid|first|new',
+    before: 'electricity|water|gas|energy|utility|final|monthly|hospital|medical|unpaid',
     after:
-      'to|payments?|amounts?|dates?|numbers?|totals?|cycles?|due|of\\s+(?:lading|materials|exchange)|paid|run|run\\s+date|\\d+',
+      'to(?=[^\\S\\r\\n]*:)|payments?|amounts?|dates?|numbers?|totals?|cycles?|due|of\\s+(?:lading|materials|exchange)|run\\s+date|\\d+',
   },
   day: {
     isUnsure: true,
@@ -379,6 +370,14 @@ const PHRASES = phrases({
   },
 });
 
+/** A word of these phrases that someone does to a thing: "Price books a room", "Page views the invoice". */
+const DOES_TO_A_THING =
+  /^[^\S\r\n]+(?:books?|lists?|views?|loads?|sets?|calls?|reviews?|updates?|requests?|quotes?|visits?|returns?|changes?|cuts?|drops?|matche?s?|samples?|texts?|created|paid|invoiced|billed)[^\S\r\n]+(?:the|an?|our|his|her|their|my|your|this|that|it|us|me|them|him|back|again)(?![\p{L}\p{M}])/iu;
+
+/** What a sentence says of someone after a label, "Status: White is ill", where a colour or a kind says nothing. */
+const SAID_AFTER_A_LABEL =
+  /^[^\S\r\n]+(?:is|was|has|had|will|would|can|cannot|may|must|should|does|did|to|wants?|est|[ée]tait|a|avait|va|veut|doit|peut|ist|war|hat|hatte|wird|will|soll|es|era|est[áa]|ha|tiene|quiere|[ée]|foi|tem|quer|[èe]|vuole)(?![\p{L}\p{M}])/iu;
+
 /* ---------------------------------------------------------------- colours */
 
 const COLOUR =
@@ -432,6 +431,8 @@ export interface WordThere {
   word: string;
   /** Whether someone does something right after it: "Next called". */
   acts?: boolean;
+  /** Whether what follows is done by someone or to a thing: "White refused". */
+  mayAct?: boolean;
   /** Whether it is what a company is called by, which has sites, amounts and people of its own: "Shell: 45 sites". */
   isACompany?: boolean;
 }
@@ -458,7 +459,8 @@ function isInCode(text: string, start: number, near: string, next: string): bool
  * What a word that is a name as well says of itself where it stands: see the
  * module's comment.
  */
-export function saysItself({ text, start, end, word, acts, isACompany }: WordThere): SaysItself {
+export function saysItself(there: WordThere): SaysItself {
+  const { text, start, end, word, acts, mayAct, isACompany } = there;
   const near = text.slice(Math.max(0, start - REACH), start);
   const next = text.slice(end, end + REACH);
   const valued = isACompany && !isSaidWithANumber(word) ? 'either' : 'word';
@@ -468,7 +470,12 @@ export function saysItself({ text, start, end, word, acts, isACompany }: WordThe
   const isOfADocument = DOCUMENT_BEFORE.test(near) && BARE_NUMBER_AFTER.test(next);
   if (OF_MONEY.has(word) && !isOfADocument && AMOUNT_BESIDE.test(next)) return 'word';
   if (VALUE_AFTER.test(next)) return valued;
-  if (LABEL_OF_A_THING.test(near)) return 'word';
+  if (ANSWER_AFTER.test(next)) return 'either';
+  if (LABEL_OF_A_THING.test(near)) {
+    // "Status: White called": who did it, whatever the label.
+    if (acts) return undefined;
+    return mayAct || SAID_AFTER_A_LABEL.test(next) ? 'either' : 'word';
+  }
   if (isInCode(text, start, near, next)) return 'word';
   if (isOfTheCalendar(word) && (DATE_AFTER.test(next) || DATE_BEFORE.test(near))) return 'word';
   const said = PHRASES.get(word);
@@ -477,9 +484,8 @@ export function saysItself({ text, start, end, word, acts, isACompany }: WordThe
     // "the new Total contract" is theirs.
     const isBefore = said.before?.test(near) && !THEIR_THING.test(next) && !THEIR_PEOPLE.test(next);
     if ((!isOfADocument && said.after?.test(next)) || isBefore) {
-      return said.isUnsure ? 'either' : 'word';
+      return said.isUnsure || DOES_TO_A_THING.test(next) ? 'either' : 'word';
     }
-    if (said.maybeAfter?.test(next) || said.maybeBefore?.test(near)) return 'either';
   }
   if (A_COLOUR.test(word)) {
     if (COLOUR_AFTER.test(next) || COLOUR_BEFORE.test(near)) return 'either';
