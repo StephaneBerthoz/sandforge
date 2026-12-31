@@ -185,7 +185,14 @@ const DEFAULT_TOKEN_BUDGET = 200_000;
 
 export interface OrchestratorFactories {
   seedOrchestrator: (deps: SeedOrchestratorDependencies) => SeedOrchestrator;
-  syncOrchestrator: (deps: SyncOrchestratorDeps) => SyncOrchestrator;
+  /**
+   * A run's or a simulation's: one built without what the record types of the
+   * target take would name, or write, the first value of a field's list where
+   * the other has the first the record's type takes.
+   */
+  syncOrchestrator: (
+    deps: SyncOrchestratorDeps & Required<Pick<SyncOrchestratorDeps, 'refusalReads'>>,
+  ) => SyncOrchestrator;
   compareOrchestrator: (deps: CompareDependencies) => CompareOrchestrator;
   /** Always null: DataOps has no single orchestrator to build. */
   dataopsOrchestrator: null;

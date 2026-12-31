@@ -105,18 +105,57 @@ const CONTACT_FIELDS = [
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
+/** The countries the contacts live in, and which of them the target's record type takes. */
+interface Countries {
+  read: string;
+  listed: readonly string[];
+  taken: readonly string[];
+}
+
+/** What a target of such countries says of them: a list it requires, and what its type takes of it. */
+const countriesOf = ({ listed, taken }: Countries) => ({
+  field: {
+    name: 'Home_Country__c',
+    type: 'picklist',
+    createable: true,
+    updateable: true,
+    nillable: false,
+    restrictedPicklist: true,
+    picklistValues: listed.map((value) => ({ value, active: true })),
+  },
+  recordTypeInfos: [
+    { recordTypeId: '012000000000000AAA', name: 'Master', available: true, master: true },
+  ],
+  taken: {
+    picklistFieldValues: {
+      Home_Country__c: {
+        defaultValue: null,
+        controllerValues: {},
+        values: taken.map((value) => ({ value, label: value, validFor: [] })),
+      },
+    },
+  },
+});
+
 /**
  * A source of three contacts and a target that creates each record it is
  * sent: what it was sent, and every call either org answered, in order.
  */
-function mockOrgs() {
+function mockOrgs(countries?: Countries) {
   const asked: string[] = [];
   const rows = Array.from({ length: 3 }, (_, n) => ({
     attributes: { type: 'Contact' },
     Id: fakeId('003', n + 1),
     LastName: `Doe ${n}`,
     Email: `doe${n}@acme.com`,
+    ...(countries ? { Home_Country__c: countries.read } : {}),
   }));
+  const said = countries && countriesOf(countries);
+  const contact = {
+    name: 'Contact',
+    fields: said ? [...CONTACT_FIELDS, said.field] : CONTACT_FIELDS,
+    ...(said ? { recordTypeInfos: said.recordTypeInfos } : {}),
+  };
   const sent: Array<Record<string, unknown>> = [];
   const create = vi.fn(async (batch: Array<Record<string, unknown>>) => {
     asked.push(`create ${JSON.stringify(batch)}`);
@@ -146,16 +185,18 @@ function mockOrgs() {
         },
         describe: vi.fn(async (name: string) => {
           asked.push(`${orgId} describe ${name}`);
-          return { name, fields: name === 'Contact' ? CONTACT_FIELDS : [] };
+          return name === 'Contact' ? contact : { name, fields: [] };
         }),
         sobject: vi.fn(() => ({ create, upsert: vi.fn(), update: vi.fn(), destroy: vi.fn() })),
         request: vi.fn(
           answeringDeliverability('withheld', async (...call: unknown[]) => {
             asked.push(`${orgId} request ${JSON.stringify(call)}`);
+            if (said && String(call[0]).includes('/picklist-values/')) return said.taken;
             return orgId === 'tgt-org' ? { DataStorageMB: { Max: 500, Remaining: 400 } } : {};
           }).request,
         ),
         limitInfo: undefined,
+        ...(countries ? { version: '66.0' } : {}),
       }) as never,
   );
   return { sent, asked };
@@ -280,6 +321,32 @@ describe('a Sync run in the mode the editor’s setting says', () => {
     });
     expect(simulating.sent).toEqual([]);
     expect(simulated.anonymization).toMatchObject({ fields: { Contact: ['Email', 'LastName'] } });
+  });
+
+  describe('of a picklist the target requires, whose record type does not take the first value of it', () => {
+    const listed = ['Italy', 'Spain', 'France'];
+    const taken = ['Spain', 'France'];
+
+    it('puts the first value that type takes where it empties the one read, as its simulation counts it written', async () => {
+      const secrets = new Map([[FROZEN_SALT_SECRET_KEY, SALT]]);
+      const { handler } = wire('everything', secrets);
+      const { sent } = mockOrgs({ read: 'France', listed, taken });
+
+      const simulated = await handler.simulateForPipeline(config());
+      await handler.executeScheduled(config(), 'schedule');
+
+      expect(simulated.objects[0]).toMatchObject({ insert: 3, refused: 0 });
+      expect(sent.map((row) => row.Home_Country__c)).toEqual(['Spain', 'Spain', 'Spain']);
+    });
+
+    it('names in its simulation the value its write puts in place of one the list does not hold', async () => {
+      const { handler } = wire('standard');
+      mockOrgs({ read: 'Atlantis', listed, taken });
+
+      const { objects } = await handler.simulateForPipeline(config());
+
+      expect(objects[0].notes?.join('\n')).toContain('the run writes "Spain" there');
+    });
   });
 
   it('copies as read a schedule’s run in the mode standard', async () => {

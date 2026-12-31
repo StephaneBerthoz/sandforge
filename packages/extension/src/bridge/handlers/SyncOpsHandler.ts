@@ -3141,6 +3141,7 @@ export class SyncOpsHandler implements DomainHandler {
         // run created without one, once its writes are through, as the
         // command line reads them.
         queryTargetRows: targetRows,
+        refusalReads: refusalReadsOf(targetConn),
         // What the run gives its records once they are in, held to what they hold right before it.
         targetClock: clockOf(targetConn),
         runningUser: async () => (await targetConn.identity()).user_id,
