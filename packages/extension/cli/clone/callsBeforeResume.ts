@@ -126,7 +126,7 @@ export function resumeHeld(
     return { code, message, ...(retryAt !== undefined ? { retryAt } : {}) };
   }
   const { until } = lastToEnd(calls);
-  const words = waitForCallsWords(calls, asked.target, 'Run the same --resume again');
+  const words = waitForCallsWords(reconciled, asked.target, 'Run the same --resume again');
   if (!untold) {
     return {
       code,

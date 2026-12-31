@@ -80,9 +80,9 @@ describe('what is said of them', () => {
       until: '2026-01-05T14:11:00.000Z',
     };
 
-    expect(
-      waitForCallsWords([call(10, 420_000), later], 'DEV', 'Run the same --resume again'),
-    ).toBe(
+    const callsUnderway = [call(10, 420_000), later];
+
+    expect(waitForCallsWords({ callsUnderway }, 'DEV', 'Run the same --resume again')).toBe(
       '10 Contact row(s) went in a call sent at 2026-01-05T14:00:00.000Z, which DEV may still be ' +
         'running; 4 Case row(s) went in a call sent at 2026-01-05T14:01:00.000Z, which DEV may ' +
         'still be running: the run stopped before the answer, and DEV shows none of these rows ' +
@@ -90,6 +90,26 @@ describe('what is said of them', () => {
         '--resume again from 2026-01-05T14:11:00.000Z, in about 8 minute(s): what DEV took of ' +
         'them is known then.',
     );
+  });
+
+  it('names the record the org holds with the values of a row, and does not say that it shows none', () => {
+    const alike = [
+      { objectApiName: 'Contact', ids: ['003000000000007AAA'] },
+      // Of a call that is over: said with the rows no wait settles.
+      { objectApiName: 'Case', ids: ['500000000000001AAA'] },
+    ];
+    const said = (rows: number) =>
+      waitForCallsWords({ callsUnderway: [call(rows, 420_000)], alike }, 'DEV', 'Retry the run');
+
+    expect(said(1)).toBe(
+      '1 Contact row(s) went in a call sent at 2026-01-05T14:00:00.000Z, which DEV may still be ' +
+        'running: the run stopped before the answer, and DEV holds record(s) of the same values, ' +
+        'which nothing says the call wrote: 1 Contact (003000000000007AAA). Written again now, ' +
+        'they could be there twice. Nothing was written. Retry the run from ' +
+        '2026-01-05T14:10:00.000Z, in about 7 minute(s): what DEV took of them is known then, ' +
+        'but for the record(s) named: look at them there meanwhile.',
+    );
+    expect(said(3)).toContain('(003000000000007AAA); it shows none of the other rows yet.');
   });
 
   it('says of a removal what takes what they write, one line per object', () => {

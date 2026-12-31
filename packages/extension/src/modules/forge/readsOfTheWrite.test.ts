@@ -80,9 +80,9 @@ function readsOf(
 }
 
 describe('what a clone reads of its target as it writes', () => {
-  it('reads the dates of its records back, 200 at a time, and the clock twice', async () => {
+  it('reads the dates of its records back, 200 at a time, and the clock as it ends', async () => {
     expect(await readsOf([rows('Account', 200), rows('Contact', 201)])).toBe(1 + 2);
-    expect(await readsOf([rows('Account', 1)], { asked: { clock: true } })).toBe(1 + 2);
+    expect(await readsOf([rows('Account', 1)], { asked: { clock: true } })).toBe(1 + 1);
     // A price it may read besides goes in with them.
     expect(await readsOf([{ ...rows('PricebookEntry', 200), mayAdd: 1 }])).toBe(2);
   });

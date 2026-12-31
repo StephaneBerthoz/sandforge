@@ -99,8 +99,8 @@ export interface AskedBeside {
 /** Beside its insert, the first parent copied of an object: its describe, its dates and its record type's picklists. */
 const READS_OF_A_PARENTS_OBJECT = 3;
 
-/** The clock is read as the run first writes and as it ends. */
-export const CLOCK_READS = 2;
+/** The clock is read once more as the run ends: as it began, before its gate, it was read first. */
+export const CLOCK_READS = 1;
 
 /**
  * Per object the platform writes records of by itself, the reads that find

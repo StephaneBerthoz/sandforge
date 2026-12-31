@@ -7,6 +7,7 @@ import type { AuditAction, AuditOutcome, ForgeSweepResult } from '@sandforge/sha
 
 import { removalOrg } from '../../modules/forge/ForgeRunRemoval.js';
 import {
+  noteRunsAs,
   noteStorageBegun,
   noteStorageSaid,
   noteStorageWritten,
@@ -625,6 +626,35 @@ describe('the runs of this machine on an org', () => {
     expect(auditedRunsOf(loads, LOADS_OF_A_SAS)).toEqual([]);
   });
 
+  it('names what a run that ended well says it wrote to, and nothing of one that did not, or that names none', () => {
+    const entry = (outcome: AuditOutcome, ...names: string[]) => ({
+      action: 'checkpoint_rewind' as const,
+      outcome,
+      timestamp: new Date(during).toISOString(),
+      details: {},
+      objects: names.map((objectApiName) => ({
+        objectApiName,
+        created: 1,
+        updated: 0,
+        deleted: 0,
+        failed: 0,
+      })),
+    });
+
+    const runs = auditedRunsOf([
+      entry('success', 'EmailMessage', 'Task'),
+      entry('partial', 'Case'),
+      entry('success'),
+    ]);
+
+    expect(runs.map((run) => run.objects)).toEqual([
+      ['EmailMessage', 'Task'],
+      undefined,
+      undefined,
+    ]);
+    expect(otherRunsInSweep(WRITTEN, runs)[0]).toMatchObject({ objects: ['EmailMessage', 'Task'] });
+  });
+
   it('counts a Frozen load that began in reach of the sweep, however long after it ended', () => {
     const ended = Date.parse(LAST_WRITE) + 40 * 60_000;
     const load = (began: number) =>
@@ -668,6 +698,32 @@ describe('the runs of this machine on an org', () => {
     ]);
     // One that puts records back creates some.
     expect(auditedRunsOf([entry('checkpoint_rewind')])[0]?.createsNone).toBeUndefined();
+  });
+
+  it('names what a run of the other side noted as it ended well, whose last call was answered', () => {
+    const org = '00D000000000003AAA';
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-noted-well-'));
+    const at = (minutes: number) => ({ dir, now: new Date(during + minutes * 60_000) });
+    noteRunsAs('extension');
+    try {
+      for (const run of ['well', 'untold']) {
+        noteStorageBegun(org, run, 0, { ...at(0), action: 'checkpoint_rewind' });
+        const whole = run === 'well';
+        noteStorageWritten(org, { Task: 1 }, { ...at(1), run, over: ['Case'], whole });
+      }
+      noteRunsAs('terminal');
+
+      expect(notedRunsOn(org, {}, { ...at(2), alive: () => false })).toMatchObject([
+        { ids: [], idsUntold: true, objects: ['Task', 'Case'] },
+        { ids: [], idsUntold: true, lastCallUntold: true },
+      ]);
+      const [well, untold] = notedRunsOn(org, {}, { ...at(2), alive: () => false });
+      expect(well).not.toHaveProperty('lastCallUntold');
+      expect(untold).not.toHaveProperty('objects');
+    } finally {
+      noteRunsAs('terminal');
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   describe('one killed on this machine', () => {

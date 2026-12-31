@@ -9,6 +9,7 @@ import {
   type PrintableField,
   type PrintedCall,
 } from './callRowsRecognized';
+import type { OtherRun } from './runsBesideCalls';
 
 const KEY = newPrintKey();
 const WENT = Date.parse('2026-03-01T08:30:00.000Z');
@@ -169,11 +170,35 @@ describe('the records of a call no answer came for', () => {
     expect(told([one], rows)).toEqual({ ofCall: [0, 1, 2], alike: [] });
 
     const { candidates, values } = org(rows);
-    const beside = [{ action: 'sync_execute' }];
+    const from = WENT + 30_000;
+    const run = { ids: [], idsUntold: true as const, action: 'sync_execute', from };
+    const beside = [{ ...run, to: from + 60_000 }];
     const found = callRowsAmong([{ ...one, beside }], candidates, values, FIELDS, ENDED);
     expect(found.ofCall.size).toBe(0);
     expect([...found.alike]).toEqual(candidates.map(({ id }) => id));
-    expect(found.beside).toEqual(found.alike);
+    expect([...found.beside.keys()]).toEqual([...found.alike]);
+    expect([...found.beside.values()].flat().map(({ action }) => action)).toEqual(
+      candidates.map(() => 'sync_execute'),
+    );
+  });
+
+  it('are told of a call another run began after they were made, or that wrote other objects', () => {
+    const one = call([ACME, GLOBEX]);
+    const rows = [ACME, GLOBEX].map((row) => ({ seconds: 5, row }));
+    const { candidates, values } = org(rows);
+    const besides = (run: Partial<OtherRun>, ahead = 0) => {
+      const beside = [{ ids: [], idsUntold: true as const, ...run }];
+      return callRowsAmong([{ ...one, ahead, beside }], candidates, values, FIELDS, ENDED);
+    };
+    const since = { from: WENT + 120_000, to: WENT + 180_000 };
+
+    expect(besides(since).ofCall.size).toBe(2);
+    expect(besides(since).beside.size).toBe(0);
+    // Dated by this machine's clock, two minutes ahead of the org's: it had begun.
+    expect(besides(since, -120_000).ofCall.size).toBe(0);
+    const meanwhile = { from: WENT, to: WENT + 60_000 };
+    expect(besides({ ...meanwhile, objects: ['Case'] }).ofCall.size).toBe(2);
+    expect(besides({ ...meanwhile, objects: ['Account'] }).ofCall.size).toBe(0);
   });
 
   it('are not told of two rows alike, nor of one two calls sent', () => {
@@ -289,6 +314,6 @@ describe('the records of a call no answer came for', () => {
       candidates,
       ENDED,
     );
-    expect(refused).toEqual({ ofCall: new Set(), alike: new Set(), beside: new Set() });
+    expect(refused).toEqual({ ofCall: new Set(), alike: new Set(), beside: new Map() });
   });
 });

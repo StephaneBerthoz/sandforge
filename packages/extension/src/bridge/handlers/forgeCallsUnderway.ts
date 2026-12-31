@@ -53,17 +53,16 @@ export async function callsWaitedFor(
  */
 export function heldByItsCalls(
   asked: 'removal' | 'retry',
-  reconciled: Pick<InFlightReconciliation, 'callsUnderway'> | undefined,
+  reconciled: Pick<InFlightReconciliation, 'callsUnderway' | 'alike'> | undefined,
   targetOrgId: string,
   orgManager: Pick<HandlerDeps['orgManager'], 'getOrg'>,
 ): { said: string; calls: ForgeCallUnderway[] } | undefined {
-  const underway = reconciled?.callsUnderway ?? [];
-  if (underway.length === 0) return undefined;
+  if (!reconciled?.callsUnderway?.length) return undefined;
   const org = orgDisplayName(orgManager.getOrg(targetOrgId), targetOrgId);
   const calls = callsOfTheAnswer(reconciled);
   const said =
     asked === 'retry'
-      ? waitForCallsWords(underway, org, 'Retry the run')
+      ? waitForCallsWords(reconciled, org, 'Retry the run')
       : removalWaitsForCalls(calls, org);
   return { said, calls };
 }

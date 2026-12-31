@@ -905,7 +905,7 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     await handler.handle(request('realtime:stop', { sessionId }));
     vi.setSystemTime(new Date('2026-09-23T12:00:00.000Z'));
     expect(runsNotedIn(org)).toEqual([
-      { ...noted, to: Date.parse('2026-09-23T11:00:00.000Z'), ended: true },
+      { ...noted, to: Date.parse('2026-09-23T11:00:00.000Z'), ended: true, objects: ['Lead'] },
     ]);
   });
 

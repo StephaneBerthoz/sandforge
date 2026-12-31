@@ -1867,7 +1867,9 @@ describe('useForgeStore', () => {
       });
       const said = getState().runError?.message;
       expect(said).toMatch(/^2 Contact rows went in calls, the last one sent on Jan 5, 2026/);
-      expect(said).toContain('Nothing was written: the target shows none of these rows yet');
+      // The page is not told of a record that holds the values of one of them.
+      expect(said).toContain('nothing says yet what the target took of these rows');
+      expect(said).not.toContain('shows none');
       expect(said).not.toContain('row(s)');
     });
 

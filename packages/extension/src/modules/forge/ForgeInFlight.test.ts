@@ -633,6 +633,92 @@ describe('the insert calls a journal names no answer of, looked for in the targe
       );
     });
 
+    describe('made in the second the call went', () => {
+      /** One row, whose answer was lost: its record alone, as the call went. */
+      const itsOwn = { ...held(2), CreatedDate: new Date(sent + 1_000).toISOString() };
+      const lost = (rows: Array<Record<string, unknown>>, ...runs: OtherRun[]) =>
+        reconcileInFlight(memoryRunFile(journalOf([], [2])), {
+          ...targetHolding(rows),
+          otherRuns: async () => runs,
+        });
+      const untold = { ids: [], idsUntold: true as const };
+
+      it('is the call’s when the runs beside it began since, whatever they wrote', async () => {
+        const outcome = await lost(
+          [itsOwn],
+          {
+            ...untold,
+            action: 'checkpoint_rewind',
+            from: sent + 2 * MINUTE,
+            to: sent + 3 * MINUTE,
+          },
+          { ...untold, action: 'frozen_load', from: sent + 4 * MINUTE, to: sent + 5 * MINUTE },
+        );
+
+        expect(outcome.found).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+        expect(outcome.uncertain).toEqual([]);
+        expect(outcome.alike).toBeUndefined();
+      });
+
+      it('is the call’s when the run that went on then says it wrote other objects', async () => {
+        const meanwhile = { ...untold, action: 'frozen_load', from: sent - MINUTE, to: sent };
+
+        const other = await lost([itsOwn], { ...meanwhile, objects: ['Case', 'EmailMessage'] });
+        expect(other.found).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+
+        for (const objects of [['Contact'], undefined]) {
+          const same = await lost([itsOwn], { ...meanwhile, ...(objects ? { objects } : {}) });
+          expect(same.found).toEqual([]);
+          expect(same.alike).toMatchObject([
+            { ids: [target(2)], runs: [{ action: 'frozen_load' }] },
+          ]);
+        }
+      });
+
+      it('is nobody’s to say when only its last change is dated, a run having begun before that', async () => {
+        const disk = memoryRunFile(HEAD);
+        const store = ForgeRunStore.open(disk);
+        store.beginPart(new Date(SENT_AT));
+        const audited = { ...contact(2), CreatedDate: '2020-01-01T00:00:00.000Z' };
+        const fields = fingerprintFields([audited]);
+        const fingerprint = rowFingerprint(audited, fields, KEY);
+        store.sent('Contact', fields, [{ sourceId: source(2), fingerprint }], new Date(SENT_AT));
+        store.flush();
+        const changed = {
+          ...audited,
+          Id: target(2),
+          SystemModstamp: new Date(sent + 5 * MINUTE).toISOString(),
+        };
+
+        const outcome = await reconcileInFlight(memoryRunFile(disk.text()), {
+          ...targetHolding([changed]),
+          otherRuns: async () => [{ ...untold, from: sent + MINUTE, to: sent + 2 * MINUTE }],
+        });
+
+        expect(outcome.found).toEqual([]);
+        expect(outcome.alike).toMatchObject([{ ids: [target(2)], runs: [{}] }]);
+      });
+    });
+
+    it('is told from the call’s own, record by record', async () => {
+      // The call's two of one save; a third row's, once another run had begun.
+      const landed = [2, 3].map((n) => held(n));
+      const late = {
+        ...held(4, target(40)),
+        CreatedDate: new Date(sent + 3 * MINUTE).toISOString(),
+      };
+      const from = sent + 2 * MINUTE;
+
+      const outcome = await reconcileInFlight(memoryRunFile(journalOf([], [2, 3, 4])), {
+        ...targetHolding([...landed, late]),
+        otherRuns: async () => [{ ids: [], idsUntold: true, from, to: from + 2 * MINUTE }],
+      });
+
+      expect(outcome.found).toEqual([{ objectApiName: 'Contact', rows: 2 }]);
+      expect(outcome.uncertain).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+      expect(outcome.alike).toMatchObject([{ ids: [target(40)], runs: [{}] }]);
+    });
+
     it('asks for no run when no call is looked for by its records', async () => {
       const org = beside({ ids });
 

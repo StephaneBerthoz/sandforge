@@ -29,10 +29,10 @@
  *   file loaded again by another tool goes in the batches of that tool. A call
  *   that went several times makes one each time (`callSaves.ts`);
  * - and no other run of this machine whose records are not all named may have
- *   written that object in the time of the call (`runsBesideCalls.ts`): the same
- *   page imported again, from another window or a terminal, leaves the same
- *   values, in one save too. Those of a run that names its records are left
- *   out by their Ids before this reads any.
+ *   written that object as the org made the record (`runsBesideCalls.ts`): the
+ *   same page imported again, from another window or a terminal, leaves the
+ *   same values, in one save too. Those of a run that names its records are
+ *   left out by their Ids before this reads any.
  *
  * What is left holding a row's values without that proof is said apart
  * ({@link CallRows.alike}): the person who looks at it has that to go by.
@@ -54,6 +54,7 @@ import {
   type RowPrints,
 } from '../../core/common/rowPrints.js';
 import { savesOf, savesTogether } from './callSaves.js';
+import { madeSpan, runsThatMayHaveWritten, type OtherRun } from './runsBesideCalls.js';
 import { SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 
 /** A call no answer came for, with the prints of its rows, on the org's clock. */
@@ -65,12 +66,14 @@ export interface PrintedCall {
   ended: number;
   /** When each of its sends went, of a call that went several times. */
   sends?: readonly number[];
+  /** How far the org's clock stood ahead of this machine's as it went, which dates some of `beside`. */
+  ahead?: number;
   /**
    * The other runs of this machine that may have written its object
-   * meanwhile, whose records nothing names (`runsBesideCalls.ts`): while there is
-   * one, no record is told to be the call's.
+   * meanwhile, whose records nothing names (`runsBesideCalls.ts`): a record
+   * one of them may have made is not told to be the call's.
    */
-  beside?: readonly ForgeRunBeside[];
+  beside?: readonly OtherRun[];
 }
 
 /** A record found, as far as its being a call's is told. */
@@ -94,12 +97,12 @@ export interface CallRows {
   ofCall: Set<string>;
   /** Those that hold the values of a row a call sent, with nothing to say who wrote them. */
   alike: Set<string>;
-  /** Of those, the ones another run may have written, whose call they match (`PrintedCall.beside`). */
-  beside: Set<string>;
+  /** Of those, the ones another run may have made, of those beside the call they match, with these runs. */
+  beside: Map<string, readonly ForgeRunBeside[]>;
 }
 
 /** Nothing told of any record. */
-const noneTold = (): CallRows => ({ ofCall: new Set(), alike: new Set(), beside: new Set() });
+const noneTold = (): CallRows => ({ ofCall: new Set(), alike: new Set(), beside: new Map() });
 
 /** The types of the fields that hold a text a person writes. */
 const WRITTEN_TEXT: ReadonlySet<string> = new Set([
@@ -158,6 +161,15 @@ function comparableShapes(prints: RowPrints, fields: readonly PrintableField[]):
       return text ? [{ shape, names }] : [];
     })
     .sort((a, b) => b.names.length - a.names.length);
+}
+
+/** The runs beside `call` that may have made a record of its time: none that began since. */
+function runsThatMayHaveMade(
+  { objectApiName, went, ended, ahead = 0, beside = [] }: PrintedCall,
+  { created }: CallCandidate,
+): ForgeRunBeside[] {
+  const during = { from: went, to: ended };
+  return runsThatMayHaveWritten(beside, objectApiName, madeSpan(created, ahead, during));
 }
 
 /** A record found that holds the values of a row of a call. */
@@ -226,13 +238,13 @@ export function callRowsAmong(
       .find((one) => one !== undefined);
     if (!match) continue;
     found.alike.add(candidate.id);
-    if (over[match.call].beside?.length) found.beside.add(candidate.id);
+    const runs = runsThatMayHaveMade(over[match.call], candidate);
+    if (runs.length > 0) found.beside.set(candidate.id, runs);
     records.set(match.print, (records.get(match.print) ?? 0) + 1);
     matches.push(match);
   }
 
-  for (const [call, { beside, sends }] of over.entries()) {
-    if (beside?.length) continue;
+  for (const [call, { sends }] of over.entries()) {
     // One row, one record: a row sent twice, or there twice, proves neither.
     const proven = matches.filter(
       (match) =>
@@ -243,6 +255,7 @@ export function callRowsAmong(
     );
     const together = savesTogether(savesOf(proven.map(({ candidate }) => candidate)), sends) ?? [];
     for (const { id } of together.flat()) {
+      if (found.beside.has(id)) continue;
       found.ofCall.add(id);
       found.alike.delete(id);
     }

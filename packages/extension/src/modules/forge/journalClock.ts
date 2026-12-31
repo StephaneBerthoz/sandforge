@@ -1,7 +1,7 @@
 /**
  * How far the target's clock stood ahead of this machine's as a clone wrote,
- * kept in its journal: read as each part of it first writes, again as it goes
- * on, and as it ends.
+ * kept in its journal: read as each part of it begins, again as it goes on,
+ * and as it ends.
  *
  * The times of a journal are this machine's. What reads them on the org's
  * clock — the window a sweep looks in, the end of a part taken back, the call
@@ -10,6 +10,10 @@
  * another machine, moved the run by the wrong gap. A run dated late so takes
  * what a colleague changed after it, and one dated early keeps everything. A
  * journal kept before says no reading, and is read by the gap now, as it was.
+ *
+ * Read beside the first call, the answer was lost with that call's own when
+ * the network went: the one record it had made could not be placed by a clock
+ * the run had kept, and the resume left it for someone's (`callRowsProven`).
  */
 import { readClock } from '../sync/clockReadings.js';
 import type { ClockReading, ReadClock } from '../sync/clockReadings.js';
@@ -60,6 +64,9 @@ export class JournalClock {
   private readings: Promise<void> | undefined;
   private first: Promise<ClockReading | undefined> | undefined;
   private askedAt = Number.NEGATIVE_INFINITY;
+  private written = false;
+  /** The part's first question got no answer: asked once more as it first writes. */
+  private unsaid = false;
 
   /** @param keep - Adds a line to the journal. */
   constructor(
@@ -67,20 +74,26 @@ export class JournalClock {
     private readonly keep: (line: string) => void,
   ) {}
 
-  /** The part writes: ask the target its time, unless it said it a moment ago. */
-  wrote(): void {
-    if (Date.now() - this.askedAt < READ_AGAIN_AFTER_MS) return;
+  /** The part begins: ask the target its time, for its first call to find it kept. */
+  began(): void {
     this.note();
   }
 
-  /** The part ended: ask a last time, and wait for every reading. One that wrote nothing asks nothing. */
-  async ended(): Promise<void> {
-    if (!this.readings) return;
+  /** The part writes: ask the target its time, unless it said it a moment ago. */
+  wrote(): void {
+    const again = !this.written && this.unsaid;
+    this.written = true;
+    if (!again && Date.now() - this.askedAt < READ_AGAIN_AFTER_MS) return;
     this.note();
+  }
+
+  /** The part ended: ask a last time, unless it wrote nothing, and wait for every reading. */
+  async ended(): Promise<void> {
+    if (this.written) this.note();
     await this.readings;
   }
 
-  /** How far the target's clock stood ahead as the part first wrote; undefined where it was not read. */
+  /** How far the target's clock stood ahead as the part began, or first wrote; undefined where it was not read. */
   async aheadAtFirst(): Promise<number | undefined> {
     return (await this.first?.catch(() => undefined))?.ahead;
   }
@@ -88,8 +101,9 @@ export class JournalClock {
   private note(): void {
     this.askedAt = Date.now();
     const asked = this.read();
-    this.first ??= asked;
+    this.first = this.first?.then(async (read) => read ?? asked) ?? asked;
     const reading = asked.then((read) => {
+      this.unsaid = read === undefined;
       if (read) this.keep(clockLine(read));
     });
     this.readings = Promise.all([this.readings, reading]).then(() => undefined);

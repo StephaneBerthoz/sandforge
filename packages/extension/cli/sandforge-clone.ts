@@ -624,6 +624,7 @@ import {
   typeCloneTarget,
   typeDryRunCloneTarget,
 } from './clone/dryRunRefusals.js';
+import { waysOnWords } from './clone/uncertainWaysOn.js';
 import { cloneDryRunVerdict } from './clone/verdict.js';
 import { windowToVerify } from './clone/windowToVerify.js';
 import { writtenByThePlatform } from './clone/writtenByThePlatform.js';
@@ -1159,11 +1160,7 @@ export function uncertainRefusal(reconciled: InFlightReconciliation, target: str
     );
   }
   if (untold + changed + rest > 0) {
-    said.push(
-      `Look at the records of those objects the run's user created in ${target} as the run ` +
-        'stopped; run the same --resume with --write-uncertain to write those rows all the same ' +
-        '(one already there is then there twice), or --remove the run.',
-    );
+    said.push(waysOnWords(reconciled, target, untold + changed + rest));
   }
   return said.join(' ');
 }

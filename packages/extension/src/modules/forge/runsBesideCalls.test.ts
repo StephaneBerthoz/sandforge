@@ -3,6 +3,7 @@ import {
   OTHER_RUN_LEEWAY_MS,
   callSpan,
   createdBy,
+  madeSpan,
   mayHaveWritten,
   runsThatMayHaveWritten,
   spansMeet,
@@ -70,6 +71,23 @@ describe('mayHaveWritten', () => {
     expect(
       mayHaveWritten(unnamed({ ...span, createsNone: true }), 'Account', DURING),
     ).toBeUndefined();
+  });
+
+  it('leaves out a run that says what it wrote, for any other object but those the platform makes with it', () => {
+    const span = { from: SENT, to: SENT + MINUTE };
+    const wrote = (...objects: string[]) => unnamed({ ...span, objects });
+
+    expect(mayHaveWritten(wrote('EmailMessage', 'Case'), 'Event', DURING)).toBeUndefined();
+    expect(mayHaveWritten(wrote('EVENT'), 'Event', DURING)).toBeDefined();
+    // Each email came with a task no run counts, and a followed record with a post.
+    expect(mayHaveWritten(wrote('EmailMessage'), 'Task', DURING)).toBeDefined();
+    expect(mayHaveWritten(wrote('Account'), 'Contact', DURING)).toBeDefined();
+    expect(mayHaveWritten(wrote('Case'), 'FeedItem', DURING)).toBeDefined();
+    // Its calls no answer came for are named by their own object.
+    const at = { objectApiName: 'Event', from: SENT, to: SENT };
+    expect(mayHaveWritten({ ...wrote('Case'), unanswered: [at] }, 'Event', DURING)).toMatchObject({
+      unanswered: true,
+    });
   });
 
   it('names a run that names its records by its own calls no answer came for, of that object alone', () => {
@@ -147,5 +165,36 @@ describe('spansMeet', () => {
   it('takes a span with a side not dated for meeting any on that side', () => {
     expect(spansMeet({ from: Number.NaN, to: Number.NaN }, DURING)).toBe(true);
     expect(spansMeet({ from: Number.NaN, to: SENT - 5 * MINUTE }, DURING)).toBe(false);
+  });
+});
+
+describe('madeSpan', () => {
+  it('is when the org dated a record, by its own clock and by this machine’s', () => {
+    const at = SENT + 2_000;
+
+    expect(madeSpan(at, 0, DURING)).toEqual({ from: at, to: at });
+    expect(madeSpan(at, 90_000, DURING)).toEqual({ from: at - 90_000, to: at });
+    expect(madeSpan(at, -90_000, DURING)).toEqual({ from: at, to: at + 90_000 });
+  });
+
+  it('goes back to the call for a record dated by its last change, and is all of its time for one not dated', () => {
+    const at = SENT + 5 * MINUTE;
+
+    expect(madeSpan(at, 0, DURING, true)).toEqual({ from: DURING.from, to: at });
+    expect(madeSpan(Number.NaN, 0, DURING)).toEqual(DURING);
+  });
+
+  it('leaves out a run that began since, by more than the two clocks may differ', () => {
+    const made = madeSpan(SENT + 2_000, 0, DURING);
+    const began = (after: number): OtherRun => ({
+      ids: [],
+      idsUntold: true,
+      from: SENT + after,
+      to: SENT + after + MINUTE,
+    });
+
+    expect(mayHaveWritten(began(2 * MINUTE), 'Event', DURING)).toBeDefined();
+    expect(mayHaveWritten(began(2 * MINUTE), 'Event', made)).toBeUndefined();
+    expect(mayHaveWritten(began(50_000), 'Event', made)).toBeDefined();
   });
 });

@@ -2014,6 +2014,7 @@ describe('DataOpsHandler', () => {
             ids: [],
             idsUntold: true,
             action: 'backup_restore',
+            objects: ['Account'],
             from: Date.parse('2026-10-15T09:04:00.000Z'),
             to: Date.parse('2026-10-15T10:04:00.000Z'),
           },

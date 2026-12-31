@@ -510,7 +510,7 @@
       "rows_one": "{{formatted}} {{object}} row went in a call sent on {{at}}, which the target may still be running, ten minutes at most after it went.",
       "rows_other": "{{formatted}} {{object}} rows went in calls, the last one sent on {{at}}, which the target may still be running, ten minutes at most after they went.",
       "removeFrom": "Nothing was deleted: what the call writes after a removal would stay in the target. Ask for the removal again from {{until}} on: it then deletes what the call wrote.",
-      "retryFrom": "Nothing was written: the target shows none of these rows yet, and written again now, they could be there twice. Retry the run from {{until}} on: what the target took of them is known then.",
+      "retryFrom": "Nothing was written: the run stopped before the answer, so nothing says yet what the target took of these rows, and written again now, they could be there twice. Retry the run from {{until}} on: it is known then.",
       "noAnswer": "{{object}} ({{formatted}}): the call that carried them got no answer, and the org may still be running it, ten minutes at most; try again from {{until}} on, in about {{minutes}} min",
       "noteUnread": "records not known, the note of a call that names them could not be read ({{why}}): that call got no answer, and the org may still be running it, ten minutes at most; try again from {{until}} on, in about {{minutes}} min",
       "jobOpen": "{{object}} ({{formatted}}): Bulk API job {{job}}, which carries them, is open and was never closed; it does nothing unless it is closed, and is ended when read again from {{until}} on",

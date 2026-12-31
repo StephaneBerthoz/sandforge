@@ -250,6 +250,7 @@ const noteSchema = z.union([
     over: z.array(z.string()).optional(),
     run: runKeySchema.optional(),
     mb: z.number().positive().optional(),
+    whole: z.literal(true).optional(),
     reached: aimSchema.optional().catch(undefined),
   }),
   z.object({
@@ -283,6 +284,8 @@ interface Wrote {
    * what its gate let it through to write.
    */
   mb?: number;
+  /** Set of a run that ended well: each of its calls was answered, and `wrote` and `over` name all it wrote to. */
+  whole?: true;
   /** What it brought its org to, of a run that ended well there. */
   reached?: RunAim;
 }
@@ -360,6 +363,7 @@ function notesAdded(file: string, unread: string[] = []): Note[] {
               ...(data.over !== undefined ? { over: data.over } : {}),
               ...(data.run !== undefined ? { run: data.run } : {}),
               ...(data.mb !== undefined ? { mb: data.mb } : {}),
+              ...(data.whole ? { whole: data.whole } : {}),
               ...(data.reached !== undefined ? { reached: data.reached } : {}),
             }
           : {
@@ -610,6 +614,11 @@ export interface RunNoted {
   to: number;
   /** Its end is noted. */
   ended?: true;
+  /**
+   * Of one noted as having ended well, the objects it wrote records of, all of
+   * them: each of its calls was answered.
+   */
+  objects?: readonly string[];
   /** Of one whose end is not, what a refusal names it by. */
   unended?: ForgeUnendedRun;
   side?: RunSide;
@@ -646,6 +655,13 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
       'wrote' in note && note.run !== undefined ? [[note.run, note.at] as const] : [],
     ),
   );
+  const wroteOf = new Map(
+    notes.flatMap((note) =>
+      'wrote' in note && note.run !== undefined && note.whole
+        ? [[note.run, [...Object.keys(note.wrote), ...(note.over ?? [])]] as const]
+        : [],
+    ),
+  );
   // In the order they came: the last of each run stays.
   const lastBegun = new Map(
     notes.flatMap((note) => ('begunMB' in note ? [[note.run, note.at] as const] : [])),
@@ -675,6 +691,7 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
     const stopped = goneBy.get(note.run);
     const countedTo = Math.min(stopped ?? Infinity, (lastBegun.get(note.run) ?? note.at) + KEPT_MS);
     const finished = stopped !== undefined ? finishedAt(note) : undefined;
+    const objects = wroteOf.get(note.run) ?? [];
     return [
       {
         id: note.keptAs ?? note.run,
@@ -684,7 +701,7 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
         from: note.at,
         to: Math.max(note.at, ended ?? Math.min(now, countedTo)),
         ...(ended !== undefined
-          ? { ended: true as const }
+          ? { ended: true as const, ...(objects.length > 0 ? { objects } : {}) }
           : {
               unended: {
                 action: note.action,
@@ -808,6 +825,8 @@ function endedIn(notes: readonly Note[]): Set<string> {
  * and the gates of the org no longer take it off as still writing. `over`
  * names the objects it wrote records of that `written` does not: those it
  * changed, which take no room, and those it created as many of as it deleted.
+ * `whole` says that these are all it wrote to, and that each of its calls was
+ * answered: of a run that ended well.
  *
  * `reached`, what the run brought its org to ({@link RunAim}), is noted
  * whatever it wrote: a run toward the same that was killed before is told as
@@ -820,6 +839,7 @@ export function noteStorageWritten(
   options: StorageWrittenOptions & {
     run?: string;
     over?: readonly string[];
+    whole?: boolean;
     reached?: RunAim;
   } = {},
 ): void {
@@ -831,9 +851,10 @@ export function noteStorageWritten(
   const nothing = Object.keys(wrote).length === 0 && reached === undefined;
   if (nothing && !begunUnder(orgId, keyed, options)) return;
   const at = (options.now ?? new Date()).toISOString();
-  const { over } = options;
+  const { over, whole } = options;
   const ended = {
     ...(over !== undefined ? { over } : {}),
+    ...(whole ? { whole: true as const } : {}),
     ...(keyed !== undefined ? { run: keyed } : {}),
     ...(reached !== undefined ? { reached } : {}),
   };

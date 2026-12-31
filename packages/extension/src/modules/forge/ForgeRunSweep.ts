@@ -1052,14 +1052,13 @@ async function callEndsOf(
     ends.set(key, Math.max(end, ends.get(key) ?? end));
     // By either clock: the other runs are dated by this machine's, or by the org's.
     const during = callSpan(sent, went, first);
-    const beside = otherRuns.flatMap((run) => {
-      const named = mayHaveWritten(run, objectApiName, during);
-      if (named) besideCalls.add(run);
-      return named ?? [];
-    });
+    const beside = otherRuns.filter((run) => mayHaveWritten(run, objectApiName, during));
+    for (const run of beside) besideCalls.add(run);
     if (prints) {
-      const each = sends.map((one) => epochOf(one) + (went - sent));
-      printed.push({ objectApiName, prints, went: each[0], sends: each, ended: end, beside });
+      const gap = went - sent;
+      const each = sends.map((one) => epochOf(one) + gap);
+      const of = { objectApiName, prints, went: each[0], sends: each, ended: end };
+      printed.push({ ...of, ahead: gap, beside });
     }
   }
   return { ends, printed, besideCalls };
@@ -1633,7 +1632,7 @@ function classify(
       (listing.callsBeside ??= []).push({
         objectApiName,
         count: mayBeTheirs.length,
-        runs: eachRunOnce(mayBeTheirs[0]),
+        runs: eachRunOnce(mayBeTheirs.flat()),
       });
     }
     if (inPlace > 0) (listing.leftInPlace ??= []).push({ objectApiName, count: inPlace });
@@ -2013,10 +2012,7 @@ async function findTied(
     );
     const told = await rowsOfCalls(org, overCalls, described, mayBe, readAt);
     for (const id of told.alike) alike.add(recordKey(id));
-    const runs = overCalls
-      .filter((call) => sameName(call.objectApiName, objectApiName))
-      .flatMap((call) => call.beside ?? []);
-    for (const id of told.beside) beside.set(recordKey(id), runs);
+    for (const [id, runs] of told.beside) beside.set(recordKey(id), runs);
     for (const { id, created } of mayBe.filter((row) => told.ofCall.has(row.id))) {
       tying.set(recordKey(id), {
         kind: 'created',

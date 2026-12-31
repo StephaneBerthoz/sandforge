@@ -222,13 +222,13 @@ describe('the requests a clone sends its target besides its rows', () => {
 
     expect(summary).toMatchObject({ successCount: CONTACTS + 2, failedCount: 0, errors: [] });
     const reads = sent.filter((call) => !/^(?:insert|update)Records /.test(call));
-    // The clock twice; the names of the record types, and the picklists of the
-    // account's; the user by its id, and the queues in two; the drafts of the
-    // orders' statuses; the dates of 1, 201 and 1 records. And, counted with
-    // the updates, the clock once, the 201 contacts looked at in two calls and
-    // the order whose status goes back.
+    // The clock as the run ends, first read before its gate; the names of the
+    // record types, and the picklists of the account's; the user by its id, and
+    // the queues in two; the drafts of the orders' statuses; the dates of 1, 201
+    // and 1 records. And, counted with the updates, the clock once, the 201
+    // contacts looked at in two calls and the order whose status goes back.
     const looks = 1 + 2 + 1;
-    expect(reads).toHaveLength(2 + 2 + 1 + 2 + 1 + 4 + looks);
+    expect(reads).toHaveLength(1 + 2 + 1 + 2 + 1 + 4 + looks);
     // And, at most, the user by its username, which this source does not say.
     expect(boundary.writeReads).toBe(reads.length - looks + 2);
     expect(priced).toEqual({ run: sent.length + 2 });
@@ -258,9 +258,9 @@ describe('the requests a clone sends its target besides its rows', () => {
 
     expect(summary).toMatchObject({ successCount: objects, failedCount: 0, errors: [] });
     expect(sent.filter((call) => call.startsWith('insertRecords '))).toHaveLength(objects);
-    // The dates of each object's rows, and the clock twice; apart, the type the
+    // The dates of each object's rows, and the clock as it ends; apart, the type the
     // target gave the account, sent without one, and the names of its types.
-    expect(boundary.writeReads).toBe(objects + 2);
+    expect(boundary.writeReads).toBe(objects + 1);
     expect(priced).toEqual({ run: sent.length - 2, readBack: 2 });
   });
 

@@ -923,11 +923,12 @@ export class ForgeRunStore {
   }
 
   /**
-   * Tell how the target's clock is read: as the part first writes, again as
-   * it goes on, and as it ends (`JournalClock`). Without it, none is kept.
+   * Tell how the target's clock is read: now, as the part begins, again as it
+   * goes on, and as it ends (`JournalClock`). Without it, none is kept.
    */
   orgClock(read: ReadClock | undefined): void {
     this.clock = read && new JournalClock(read, (line) => void this.write(line));
+    this.clock?.began();
   }
 
   /** Where the run's calls are noted while they are out: see {@link noteCalls}. */
@@ -942,7 +943,7 @@ export class ForgeRunStore {
     this.callsOut = callsOut;
   }
 
-  /** How far the target's clock stood ahead of this machine's as the part first wrote, where it was read. */
+  /** How far the target's clock stood ahead of this machine's as the part began, where it was read. */
   async clockAhead(): Promise<number | undefined> {
     return this.clock?.aheadAtFirst();
   }

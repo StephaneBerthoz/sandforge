@@ -830,6 +830,27 @@ describe('noteRunWritten', () => {
     expect([...objects].sort()).toEqual(['Account', 'Case', 'Contact']);
     expect(every).toBe(true);
   });
+
+  it('names all it wrote to of a run that ended well, and of no other', () => {
+    const wrote = (outcome: WriteRun['outcome']) => {
+      const operationId = `op-${outcome}`;
+      const load = { action: 'frozen_load', orgId: SOURCE, operationId } as const;
+      noteRunBegun(load, 0);
+      noteRunWritten({
+        ...load,
+        outcome,
+        objects: [
+          { ...emptyCounts('Account'), created: 3 },
+          { ...emptyCounts('Contact'), updated: 2 },
+        ],
+      });
+      return runsNotedIn(SOURCE).find(({ id }) => id === operationId);
+    };
+
+    expect(wrote('success')).toMatchObject({ ended: true, objects: ['Account', 'Contact'] });
+    expect(wrote('partial')).toMatchObject({ ended: true });
+    expect(wrote('partial')).not.toHaveProperty('objects');
+  });
 });
 
 describe('auditEntryOf', () => {

@@ -114,12 +114,42 @@ describe('JournalClock', () => {
     );
   });
 
-  it('asks nothing of the target for a part that wrote nothing', async () => {
+  it('keeps a reading as the part begins, before its first write, which asks for none', async () => {
     const read = anHourAhead();
+    const kept: string[] = [];
+    const clock = new JournalClock(read, (line) => void kept.push(line));
 
-    await new JournalClock(read, () => undefined).ended();
+    clock.began();
+    await vi.waitFor(() => expect(kept).toHaveLength(1));
+    clock.wrote();
 
-    expect(read).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(clockOf(kept[0])).toEqual({ at: new Date(NOW).toISOString(), ahead: HOUR_MS });
+    expect(await clock.aheadAtFirst()).toBe(HOUR_MS);
+  });
+
+  it('asks once more at the first write of a target that did not say its time as the part began', async () => {
+    const said = [undefined, { at: new Date(NOW).toISOString(), ahead: HOUR_MS }];
+    const read = vi.fn(async () => said.shift());
+    const clock = new JournalClock(read, () => undefined);
+    clock.began();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    clock.wrote();
+    clock.wrote();
+
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(await clock.aheadAtFirst()).toBe(HOUR_MS);
+  });
+
+  it('asks nothing at the end of a part that wrote nothing', async () => {
+    const read = anHourAhead();
+    const clock = new JournalClock(read, () => undefined);
+
+    clock.began();
+    await clock.ended();
+
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it('keeps no line of a reading the target did not give', async () => {

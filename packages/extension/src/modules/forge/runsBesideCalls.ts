@@ -11,7 +11,9 @@
  * cannot be told: two imports of one page, the first having written nothing,
  * read as one, and taking back the first deleted what the second had written.
  * While such a run may have written the object of the call in its time,
- * nothing is taken for the call's ({@link runsThatMayHaveWritten}).
+ * nothing is taken for the call's that it may have made: a record the org
+ * dated before the run began is none of its ({@link madeSpan}), nor is one of
+ * an object it says it wrote nothing of ({@link OtherRun.objects}).
  */
 
 import type { ForgeRunBeside, ForgeUnendedRun } from '@sandforge/shared';
@@ -50,6 +52,13 @@ export interface OtherRun {
   readonly wroteOver?: readonly string[];
   /** Set for a run whose records could not be named. */
   readonly idsUntold?: true;
+  /**
+   * The objects such a run says it wrote records of, all of them: it made none
+   * of any other, but what the platform makes with them ({@link MADE_WITH}).
+   * Absent where nothing says so of all it wrote, as of a run that did not end
+   * well.
+   */
+  readonly objects?: readonly string[];
   /** Set for a run that only changed records or deleted some: none it creates. */
   readonly createsNone?: true;
   /** Set for one that wrote only outside the window of the run it is told to. */
@@ -84,6 +93,24 @@ export function callSpan(sent: number, went: number, first = sent): Span {
     from: first + Math.min(0, went - sent),
     to: Math.max(sent, went) + LONGEST_CALL_MS,
   };
+}
+
+/**
+ * When a record found in the time of a call, `during`, may have been made, by
+ * either clock, as {@link callSpan} dates a call: a run that began since did
+ * not make it. Judged by the ten minutes the call may have run in, a record
+ * made in its first second was nobody's to say, for a rewind begun two minutes
+ * later.
+ *
+ * @param at - What the org dates the record by; not a number where it says no date.
+ * @param ahead - How far the org's clock stood ahead of this machine's.
+ * @param stamped - Whether `at` is when it last changed, for a record whose
+ *   creation the run dates itself: it was made then or before.
+ */
+export function madeSpan(at: number, ahead: number, during: Span, stamped = false): Span {
+  if (!Number.isFinite(at)) return during;
+  const [from, to] = [Math.min(at, at - ahead), Math.max(at, at - ahead)];
+  return { from: stamped ? Math.min(during.from, from) : from, to };
 }
 
 /** The records a run names as its own making, those it only wrote over left out. */
@@ -142,24 +169,52 @@ function named(
   };
 }
 
+/** The object of a feed's posts, which the platform writes under any record it follows. */
+const POST = 'feeditem';
+
+/**
+ * Per object, those the platform makes records of it with, which no run counts
+ * among what it wrote: a load of emails names no task, and each email came
+ * with one. In small letters.
+ */
+const MADE_WITH: Readonly<Record<string, readonly string[]>> = {
+  accountcontactrelation: ['account', 'contact'],
+  contact: ['account'],
+  emailmessagerelation: ['emailmessage'],
+  eventrelation: ['event'],
+  opportunitycontactrole: ['opportunity'],
+  opportunitysplit: ['opportunity', 'opportunityteammember'],
+  opportunityteammember: ['opportunity'],
+  task: ['emailmessage'],
+  taskrelation: ['task', 'emailmessage'],
+};
+
+/** Whether a run that says it wrote `objects`, and no other, may have made records of `name`, in small letters. */
+function mayHaveMade(objects: readonly string[], name: string): boolean {
+  if (name === POST) return true;
+  const its = new Set([name, ...(MADE_WITH[name] ?? [])]);
+  return objects.some((one) => its.has(one.toLowerCase()));
+}
+
 /**
  * Whether `run`, whose records are not all named, may have created records of
  * `objectApiName` in the time `during`, and what a list names it by. One
  * dated by its end alone may have begun at any time before it. Undefined for a
- * run every record of which is named, or that wrote at another time, or
- * creates none.
+ * run every record of which is named, or that wrote at another time or other
+ * objects, or creates none.
  */
 export function mayHaveWritten(
   run: OtherRun,
   objectApiName: string,
   during: Span,
 ): ForgeRunBeside | undefined {
-  if (run.idsUntold && !run.createsNone) {
+  const name = objectApiName.toLowerCase();
+  const itsObject = run.objects === undefined || mayHaveMade(run.objects, name);
+  if (run.idsUntold && !run.createsNone && itsObject) {
     const { from = Number.NaN, to = Number.NaN } = run;
     const wrote = { from: from < to ? from : Number.NaN, to };
     if (spansMeet(withLastCall({ ...run, ...wrote }), during)) return named(run, wrote);
   }
-  const name = objectApiName.toLowerCase();
   const calls = (run.unanswered ?? []).filter(
     (call) => call.objectApiName.toLowerCase() === name && spansMeet(call, during),
   );

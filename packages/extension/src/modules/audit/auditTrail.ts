@@ -441,7 +441,7 @@ export function wroteToOrg(entry: Pick<AuditLogEntry, 'action' | 'outcome'>): bo
  */
 export function noteRunWritten(
   run: Pick<WriteRun, 'action' | 'orgId' | 'objects' | 'reached'> &
-    Partial<Pick<WriteRun, 'operationId'>>,
+    Partial<Pick<WriteRun, 'operationId' | 'outcome'>>,
   now: Date = new Date(),
 ): void {
   const begun = begunAs(run);
@@ -454,6 +454,7 @@ export function noteRunWritten(
   noteStorageWritten(run.orgId, wrote, {
     now,
     over: [...new Set(over)],
+    whole: run.outcome === 'success',
     ...(run.operationId !== undefined ? { run: run.operationId } : {}),
     ...(run.reached !== undefined ? { reached: run.reached } : {}),
   });

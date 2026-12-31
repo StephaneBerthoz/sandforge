@@ -112,7 +112,7 @@ describe('the date a refusal gives to come back at', () => {
     ['a call of a rewind', () => unanswered(), AT],
     [
       'the calls of a clone taken up',
-      () => waitForCallsWords([call], 'TGT', 'Run the same --resume again'),
+      () => waitForCallsWords({ callsUnderway: [call] }, 'TGT', 'Run the same --resume again'),
       AT,
     ],
     [

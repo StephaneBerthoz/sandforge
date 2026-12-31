@@ -13,6 +13,7 @@ import type { ForgeCallUnderway, ForgeUndoStatus } from '@sandforge/shared';
 import { callEndsWords } from '../../core/common/callStillRunning.js';
 import { sleep } from '../../core/common/passingFailure.js';
 import {
+  idsNamed,
   uncertainRows,
   type InFlightCallUnderway,
   type InFlightObjectRows,
@@ -86,23 +87,42 @@ export function lastToEnd(calls: readonly InFlightCallUnderway[]): InFlightCallU
   return calls.reduce((last, call) => (call.leftMs > last.leftMs ? call : last));
 }
 
+/** Of `reconciled`, the records that hold the values of a row of the calls under way, with nothing to say who wrote them. */
+function alikeOfCalls({ callsUnderway = [], alike = [] }: CallsMet): InFlightAlike[] {
+  const objects = new Set(callsUnderway.map(({ objectApiName }) => objectApiName));
+  return alike.filter(({ objectApiName, ids }) => objects.has(objectApiName) && ids.length > 0);
+}
+
+type CallsMet = Pick<InFlightReconciliation, 'callsUnderway' | 'alike'>;
+type InFlightAlike = NonNullable<InFlightReconciliation['alike']>[number];
+
 /**
  * Why nothing is written while `org` may still be running the calls of
- * `reconciled`, and from when to come back.
+ * `reconciled`, and from when to come back: with the records it holds that
+ * may be theirs, which no wait tells whose they are.
  *
  * @param again - How it is played again: "Run the same --resume again".
  */
-export function waitForCallsWords(
-  calls: readonly InFlightCallUnderway[],
-  org: string,
-  again: string,
-): string {
+export function waitForCallsWords(reconciled: CallsMet, org: string, again: string): string {
+  const calls = reconciled.callsUnderway ?? [];
   const { until, leftMs } = lastToEnd(calls);
   const said = byObject(calls).map((object) => sentWords(object, org));
+  const alike = alikeOfCalls(reconciled);
+  const records = alike.reduce((sum, { ids }) => sum + ids.length, 0);
+  const which = alike.map(
+    ({ objectApiName, ids }) => `${String(ids.length)} ${objectApiName} (${idsNamed(ids)})`,
+  );
+  const shown =
+    records === 0
+      ? `${org} shows none of these rows yet`
+      : `${org} holds record(s) of the same values, which nothing says the call wrote: ` +
+        which.join(', ') +
+        (rowsUnderway(reconciled) > records ? '; it shows none of the other rows yet' : '');
   return (
-    `${said.join('; ')}: the run stopped before the answer, and ${org} shows none of these rows ` +
-    'yet. Written again now, they could be there twice. Nothing was written. ' +
-    `${again} from ${callEndsWords(until, leftMs)}: what ${org} took of them is known then.`
+    `${said.join('; ')}: the run stopped before the answer, and ${shown}. ` +
+    'Written again now, they could be there twice. Nothing was written. ' +
+    `${again} from ${callEndsWords(until, leftMs)}: what ${org} took of them is known then` +
+    (records === 0 ? '.' : ', but for the record(s) named: look at them there meanwhile.')
   );
 }
 

@@ -795,6 +795,28 @@ describe('otherRunsOf', () => {
     });
   });
 
+  it('says what a run the audit trail alone names wrote to, of one that ended well', async () => {
+    appendDiskAuditEntry(
+      join(dir, 'audit'),
+      {
+        id: 'load-1',
+        action: 'frozen_load',
+        module: 'frozen',
+        orgId: ORG,
+        operationId: 'load-1',
+        outcome: 'success',
+        objects: [{ objectApiName: 'Case', created: 2, updated: 0, deleted: 0, failed: 0 }],
+        details: { startedAt: '2026-10-15T09:03:00.000Z' },
+        timestamp: '2026-10-15T09:04:00.000Z',
+      },
+      'cli',
+    );
+
+    expect(
+      await otherRunsOf({ organizationId: ORG, span: SPAN, own: OWN, journalDir: dir }),
+    ).toEqual([expect.objectContaining({ ids: [], idsUntold: true, objects: ['Case'] })]);
+  });
+
   it('finds none in a folder that keeps no run', async () => {
     expect(
       await otherRunsOf({

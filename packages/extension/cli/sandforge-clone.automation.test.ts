@@ -1607,10 +1607,10 @@ describe('sandforge-clone target automation', () => {
           // With the clock and the dates its write reads, the read of what the
           // target's automation did, as a run ends, and the row a duplicate rule of the target may refuse, sent again.
           target: {
-            estimate: 8 + ORG_REACTION_MOST + 1,
+            estimate: 7 + ORG_REACTION_MOST + 1,
             verdict: 'unread',
             unread: 'the limits the org answered list no DailyApiRequests',
-            parts: { run: 8, observe: ORG_REACTION_MOST, duplicates: 1 },
+            parts: { run: 7, observe: ORG_REACTION_MOST, duplicates: 1 },
             sent: 2,
           },
           source: { sent: 0 },
@@ -3060,7 +3060,7 @@ describe('sandforge-clone target automation', () => {
       // as sent, and the 30 of the read after the run. The rows the target refuses for a record lock go
       // again, which no estimate counts: said, as a sync's refusal says it.
       expect(stderr).toBe(
-        'refused (API_BUDGET_EXCEEDED): The run takes about 106 API requests (68 of them for the ' +
+        'refused (API_BUDGET_EXCEEDED): The run takes about 105 API requests (68 of them for the ' +
           "checkpoint taken first, 30 to read what the target's automation did after the run), and " +
           'TGT has 50 of its 15000 daily requests left: it would stop part way through, its ' +
           'records refused with REQUEST_LIMIT_EXCEEDED. Run it once the org has requests to ' +
@@ -3094,11 +3094,11 @@ describe('sandforge-clone target automation', () => {
       // requests than its summary's `sent`. Past what it has left without the
       // read after the run too, that read is named among them.
       expect(printed).toContain(
-        '  API requests: about 38 (more if TGT refuses records, which then go again), of the 1 TGT ' +
+        '  API requests: about 37 (more if TGT refuses records, which then go again), of the 1 TGT ' +
           'has left of its 15000 a day: more than it has left',
       );
       expect(stderr).toBe(
-        'refused (API_BUDGET_EXCEEDED): The run takes about 38 API requests (30 of them to read ' +
+        'refused (API_BUDGET_EXCEEDED): The run takes about 37 API requests (30 of them to read ' +
           "what the target's automation did after the run), and TGT has 1 of " +
           'its 15000 daily requests left: it ' +
           'would stop part way through, its records refused with REQUEST_LIMIT_EXCEEDED. Run it ' +

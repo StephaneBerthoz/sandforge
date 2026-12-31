@@ -116,6 +116,8 @@ import { tellsRecords, writtenByTheCall, type MatchedField } from './callRowsPro
 import {
   callSpan,
   createdBy,
+  madeSpan,
+  mayHaveWritten,
   runsThatMayHaveWritten,
   type OtherRun,
   type RunsDuring,
@@ -1733,6 +1735,10 @@ export async function reconcileInFlight(
     const fields = [
       ...new Set([...ofObject.flatMap((call) => call.fields), ...upsertFields]),
     ].sort();
+    // A run that writes the source's audit fields dates its records by the
+    // source and names their creator from it: the system stamp is the org's
+    // own, and the user is told by the fingerprint then.
+    const stamped = fields.includes('CreatedDate');
     let candidates: Candidate[];
     try {
       if (user === undefined && userUnread === undefined) {
@@ -1747,10 +1753,7 @@ export async function reconcileInFlight(
       const firsts = ofObject.map((call) => sendsOf(call)[0]);
       const from = Math.min(...firsts.map((at) => at + ahead(at))) - IN_FLIGHT_LEAD_MS;
       const to = last + ahead(last) + IN_FLIGHT_TRAIL_MS;
-      // A run that writes the source's audit fields dates its records by the
-      // source and names their creator from it: the system stamp is the org's
-      // own, and the user is told by the fingerprint then.
-      const dated = fields.includes('CreatedDate') ? 'SystemModstamp' : 'CreatedDate';
+      const dated = stamped ? 'SystemModstamp' : 'CreatedDate';
       const by = fields.includes('CreatedById') ? '' : `CreatedById = '${user}' AND `;
       /** The window's records, but those the platform wrote aside where it is told by which. */
       const read = async (aside?: WrittenAside): Promise<Candidate[]> => {
@@ -1811,8 +1814,8 @@ export async function reconcileInFlight(
     /**
      * Keep each row of `call` matched to a record as that record, which the
      * call created: see `foundLines`. Returns how many it may not have: those
-     * records may be a person's, or another run's that names none, and stay
-     * where they are.
+     * records may be a person's, or another run's that names none and may have
+     * been writing as the org made them, and stay where they are.
      */
     const found = async (
       call: SentCall,
@@ -1822,35 +1825,42 @@ export async function reconcileInFlight(
       const went = call.at + ahead(call.at);
       const sends = sendsOf(call);
       const during = callSpan(call.at, went, sends[0]);
-      const runs = runsThatMayHaveWritten(beside, objectApiName, during);
-      const written = await writtenByTheCall(
-        // While another run may have written them, nothing says the call did.
-        (runs.length > 0 ? [] : matched).map(({ row, candidate }) => ({
-          row,
-          candidate,
-          created: candidate.created,
-        })),
-        {
-          rows,
-          went: sends[0] + (went - call.at),
-          sends: sends.map((at) => at + (went - call.at)),
-          clockKept: aheadAt(clock, call.at) !== undefined,
-          tells: async () => {
-            if (call.upsertField !== undefined) return true;
-            tells ??= Promise.resolve(target.fieldsOf?.(objectApiName) ?? []).catch(() => []);
-            return tellsRecords(call.fields, await tells);
-          },
-        },
+      const near = beside.filter((run) => mayHaveWritten(run, objectApiName, during));
+      /** The other runs that may have made each record: with one, nothing says the call did. */
+      const theirs = new Map(
+        matched.map(({ candidate }) => {
+          const made = madeSpan(candidate.created, went - call.at, during, stamped);
+          return [candidate, runsThatMayHaveWritten(near, objectApiName, made)];
+        }),
       );
+      const written = matched.every(({ candidate }) => theirs.get(candidate)?.length)
+        ? []
+        : await writtenByTheCall(
+            matched.map((match) => ({ ...match, created: match.candidate.created })),
+            {
+              rows,
+              went: sends[0] + (went - call.at),
+              sends: sends.map((at) => at + (went - call.at)),
+              clockKept: aheadAt(clock, call.at) !== undefined,
+              tells: async () => {
+                if (call.upsertField !== undefined) return true;
+                tells ??= Promise.resolve(target.fieldsOf?.(objectApiName) ?? []).catch(() => []);
+                return tellsRecords(call.fields, await tells);
+              },
+            },
+          );
       for (const { row, candidate } of written) {
+        if (theirs.get(candidate)?.length) continue;
         candidate.taken = true;
         lines.push(...foundLines(call, row, candidate.id));
         tally(outcome.found, objectApiName);
       }
-      const mine = new Set([...written].map(({ candidate }) => candidate));
-      const ids = matched.flatMap(({ candidate }) => (mine.has(candidate) ? [] : [candidate.id]));
-      if (ids.length > 0) addAlike((outcome.alike ??= []), objectApiName, ids, runs);
-      return ids.length;
+      const notTheCalls = matched.filter(({ candidate }) => !candidate.taken);
+      for (const { candidate } of notTheCalls) {
+        const runs = theirs.get(candidate) ?? [];
+        addAlike((outcome.alike ??= []), objectApiName, [candidate.id], runs);
+      }
+      return notTheCalls.length;
     };
 
     const doubtful = new Set<string>();
@@ -2040,6 +2050,12 @@ export function uncertainWithRuns(
 /** The most records of an object a line names by their ids. */
 const IDS_NAMED = 10;
 
+/** `ids` as a line names them: the first ten, and how many more. */
+export function idsNamed(ids: readonly string[]): string {
+  const more = ids.length > IDS_NAMED ? ` and ${ids.length - IDS_NAMED} more` : '';
+  return `${ids.slice(0, IDS_NAMED).join(', ')}${more}`;
+}
+
 /**
  * The lines a command or a log says of a reconciliation: the calls under way
  * when the run stopped, what of their rows the target holds, and what it may
@@ -2099,7 +2115,6 @@ export function inFlightLines(
   }
   for (const { objectApiName, ids, runs } of reconciled.alike ?? []) {
     if (ids.length === 0) continue;
-    const more = ids.length > IDS_NAMED ? ` and ${ids.length - IDS_NAMED} more` : '';
     lines.push(
       `  ${objectApiName}: ${ids.length} record(s) in ${org} hold the values of a row of the call, ` +
         (runs
@@ -2107,7 +2122,7 @@ export function inFlightLines(
             'kept as no record of this run, '
           : 'and nothing says that the call wrote them and not someone, by hand or with another ' +
             'tool: kept as no record of the run, ') +
-        `${ids.slice(0, IDS_NAMED).join(', ')}${more}`,
+        idsNamed(ids),
     );
   }
   for (const job of reconciled.underway ?? []) {

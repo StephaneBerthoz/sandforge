@@ -125,15 +125,16 @@ describe('ForgeRunStore', () => {
     expect(callsOutIn(orgId)).toEqual([]);
   });
 
-  it('keeps the target’s clock as the part first writes and as it ends, beside what it wrote', async () => {
+  it('keeps the target’s clock as the part begins and as it ends, beside what it wrote', async () => {
     const { store, file } = freshStore();
     const read = vi.fn(async () => ({ at: '2026-10-14T08:00:01.000Z', ahead: 3_600_000 }));
     store.orgClock(read);
 
-    // Linking to a record of the target writes nothing to it.
+    // Before its first call goes, which may be the last the run hears of.
     store.setMapping('existing', src('01t', 1), tgt('01t', 1), 'Product2');
-    expect(read).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(1);
     store.sent('Account', [], [], at);
+    expect(read).toHaveBeenCalledTimes(1);
     store.setMapping('created', src('001', 1), tgt('001', 1), 'Account');
     await store.settleClock();
     store.flush();

@@ -120,9 +120,9 @@ describe('what a run taken up sends to finish what the one before left', () => {
     // The lifecycle; three calls, each asked first and looked at right before it goes, and the
     // orders read before and after.
     expect(await requestsOf(runOf({ store }), none, asked())).toBe(1 + 3 * (3 + 2));
-    // The clock those calls are dated by, and the run's, twice.
+    // The clock those calls are dated by, and the run's as it ends.
     expect(await requestsOf(runOf({ store }), none, asked({ clock: true }))).toBe(
-      1 + 3 * (3 + 2) + 1 + 2,
+      1 + 3 * (3 + 2) + 1 + 1,
     );
     // Its rows have the lifecycle and the run's clock read already.
     const objects = [{ objectApiName: 'Order', rows: [{ Id: '801A' }] }];
@@ -168,8 +168,8 @@ describe('what a run taken up sends to finish what the one before left', () => {
       requestsOf(runOf({ pendingFkUpdates, ...more }, { '003S': '003T' }), none, asked({ clock }));
     // Two calls, each looked at first; the accounts and the contacts they name, read twice.
     expect(await of()).toBe(2 + 2 + 2 * (2 + 2));
-    // The clock twice, for the run, and once for the calls it dates.
-    expect((await of({}, true)) - (await of())).toBe(2 + 1);
+    // The clock as the run ends, and once for the calls it dates.
+    expect((await of({}, true)) - (await of())).toBe(1 + 1);
     expect(await of({ pendingFkUpdates: [] }, true)).toBe(0);
 
     // Read page by page from the journal, as it is held in memory.

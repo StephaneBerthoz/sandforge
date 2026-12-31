@@ -1992,13 +1992,14 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       { dir: storageWrittenDirIn(dir) },
     ),
   ];
-  for (const { from, to, action, createsNone, lastCallUntold, unended } of unnamed) {
+  for (const { from, to, action, objects, createsNone, lastCallUntold, unended } of unnamed) {
     if (inReach({ from, to, ...(lastCallUntold ? { lastCallUntold } : {}) })) {
       others.push({
         ids: [],
         idsUntold: true,
         ...(createsNone ? { createsNone } : {}),
         ...(action !== undefined ? { action } : {}),
+        ...(objects ? { objects } : {}),
         ...(lastCallUntold ? { lastCallUntold } : {}),
         from,
         to,

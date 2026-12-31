@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
+import type { AuditAction } from '@sandforge/shared';
 
 vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 // The files are real; what is written is recorded, write by write.
@@ -45,6 +46,7 @@ import { commandOf, typedWord } from './invocation.js';
 import { failureAnswer } from './jsonFailure.js';
 import { bulkJobSeconds } from '../src/core/engine/bulkJobCost.js';
 import type { InFlightJobUnderway } from '../src/modules/forge/ForgeInFlight.js';
+import { appendDiskAuditEntry } from '../src/modules/audit/diskAuditTrail.js';
 
 /** Thrown in place of `process.exit` so a test can read the code it was given. */
 class ExitCalled extends Error {
@@ -1244,6 +1246,114 @@ describe('sandforge-clone --summary', () => {
           { objectApiName: 'Contact', ids: ['003000000000900AAA'] },
           { objectApiName: 'Account', ids: ['001000000000900AAA'] },
         ]);
+      });
+
+      describe('and other commands ran on the org around it', () => {
+        /**
+         * The clone killed in its first call, the account's: the network went
+         * once the org had written it, with whatever was on its way back.
+         */
+        const killedInItsFirstCall = async (): Promise<{ journal: string; sent: number }> => {
+          let gone = false;
+          const answers = (): void => {
+            if (gone) throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+          };
+          const target = fakeOrg(
+            [],
+            answers,
+            TARGET_ORG,
+            () => {},
+            (name) => {
+              gone = breaks && name === 'Account';
+              answers();
+            },
+          );
+          const { soap } = target.conn as unknown as {
+            soap: { getServerTimestamp: () => Promise<{ timestamp: string }> };
+          };
+          soap.getServerTimestamp = async () => {
+            const timestamp = new Date().toISOString();
+            await new Promise((resolve) => setImmediate(resolve));
+            answers();
+            return { timestamp };
+          };
+          withOrgs(target);
+          const first = join(dir, 'first.json');
+          const sent = Date.now();
+          await run(argv('--summary', first));
+          expect(orgs.TGT.written).toEqual(['Account']);
+          gone = false;
+          return { journal: killedDuringTheCall(first), sent };
+        };
+
+        /** A run the trail alone names, that ended well: what it wrote to, from when to when. */
+        const ran = (action: AuditAction, from: number, to: number, ...names: string[]): void =>
+          appendDiskAuditEntry(
+            join(String(process.env['SANDFORGE_JOURNAL_DIR']), 'audit'),
+            {
+              id: `${action}-${String(from)}`,
+              action,
+              module: 'checkpoint',
+              orgId: TARGET_ORG,
+              operationId: `${action}-${String(from)}`,
+              outcome: 'success',
+              objects: names.map((objectApiName) => ({
+                objectApiName,
+                created: 1,
+                updated: 0,
+                deleted: 0,
+                failed: 0,
+              })),
+              details: { startedAt: new Date(from).toISOString() },
+              timestamp: new Date(to).toISOString(),
+            },
+            'cli',
+          );
+        const MINUTE = 60_000;
+
+        it('knows the record of its call, which they began after or say they did not write', async () => {
+          const { journal, sent } = await killedInItsFirstCall();
+          ran('checkpoint_undo', sent - MINUTE, sent + MINUTE, 'EmailMessage', 'Task');
+          ran('checkpoint_rewind', sent + 2 * MINUTE, sent + 3 * MINUTE, 'EmailMessage', 'Task');
+          ran('frozen_load', sent + 4 * MINUTE, sent + 5 * MINUTE, 'Account');
+          elevenMinutesPass();
+
+          expect(await run(argv('--resume', journal))).toBeUndefined();
+
+          expect(printed).toContain(
+            '  found in TGT, kept as written by the run and not written again: 1 Account',
+          );
+          expect(orgs.TGT.written).toEqual(['Account', 'Contact']);
+        });
+
+        it('names the record one of them may have written, and what to do of it that leaves no double', async () => {
+          const { journal, sent } = await killedInItsFirstCall();
+          ran('frozen_load', sent - MINUTE, sent + MINUTE, 'Account');
+          const its = '001000000000900AAA';
+
+          // As soon as the run stopped: the record is there, and is not said to be missing.
+          vi.setSystemTime(sent + 9_000);
+          expect(await run(argv('--resume', journal))).toBe(1);
+          expect(stderr).toContain(
+            'TGT holds record(s) of the same values, which nothing says the call wrote: ' +
+              `1 Account (${its}); it shows none of the other rows yet. Written again now`,
+          );
+          expect(stderr).not.toContain('shows none of these rows');
+
+          stderr = '';
+          elevenMinutesPass();
+          expect(await run(argv('--resume', journal))).toBe(1);
+          expect(stderr).toContain(
+            `Look at the record(s) of the same values in TGT: Account ${its}. Those the run's ` +
+              'calls made: delete them there, then run the same --resume again, which writes ' +
+              'their rows.',
+          );
+          expect(orgs.TGT.written).toEqual(['Account']);
+
+          orgs.TGT.created.Account = [];
+          expect(await run(argv('--resume', journal))).toBeUndefined();
+          expect(orgs.TGT.written).toEqual(['Account', 'Account', 'Contact']);
+        });
       });
 
       /*

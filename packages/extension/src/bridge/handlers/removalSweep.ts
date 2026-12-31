@@ -332,6 +332,8 @@ export interface LocalRun {
    * the sweep, but it counts as a run of the window all the same.
    */
   idsUntold?: true;
+  /** The objects it says it wrote records of, all of them (`OtherRun.objects`). */
+  objects?: readonly string[];
   /** Set for a run that only changed records or deleted some: none of what a sweep finds is its. */
   createsNone?: true;
   /** Set for a run that wrote only outside the window itself (`SweepTies.otherRuns`). */
@@ -415,6 +417,7 @@ function isDated(span: Span): boolean {
 /** Of a run whose records are not all named, what it does and when it may have written them. */
 function toldByTime({
   action,
+  objects,
   from,
   to,
   lastCallUntold,
@@ -423,6 +426,7 @@ function toldByTime({
 }: LocalRun): Omit<OtherRun, 'ids'> {
   return {
     ...(action !== undefined ? { action } : {}),
+    ...(objects ? { objects } : {}),
     from,
     to,
     ...(lastCallUntold ? { lastCallUntold } : {}),
@@ -483,7 +487,7 @@ const CREATES_NO_RECORD: ReadonlySet<AuditAction> = new Set<AuditAction>([
  */
 export function auditedRunsOf(
   entries: ReadonlyArray<
-    Pick<AuditLogEntry, 'action' | 'outcome' | 'timestamp' | 'details' | 'operationId'>
+    Pick<AuditLogEntry, 'action' | 'outcome' | 'timestamp' | 'details' | 'operationId' | 'objects'>
   >,
   own: readonly AuditAction[] = [],
   itself?: string,
@@ -499,11 +503,17 @@ export function auditedRunsOf(
     .map((entry) => {
       const at = Date.parse(entry.timestamp);
       const began = Date.parse(String(entry.details?.startedAt));
+      // All it wrote to, of one that ended well; an entry that names none may keep none.
+      const objects =
+        entry.outcome === 'success'
+          ? (entry.objects ?? []).map(({ objectApiName }) => objectApiName)
+          : [];
       return {
         ids: [],
         idsUntold: true,
         ...(CREATES_NO_RECORD.has(entry.action) ? { createsNone: true as const } : {}),
         action: entry.action,
+        ...(objects.length > 0 ? { objects } : {}),
         // One that did not end well may have been waiting for a call.
         ...(entry.outcome === 'success' ? {} : { lastCallUntold: true as const }),
         from: began <= at ? began : at,
@@ -548,13 +558,15 @@ export function notedRunsOn(
       if (isOfTheOtherSide(run)) return true;
       return run.ended !== true && isIn(WRITES_WITH_NO_RUN_FILE, run.action);
     })
-    .map(({ action, from, to, ended, unended }) => ({
+    .map(({ action, from, to, ended, objects, unended }) => ({
       ids: [],
       idsUntold: true,
       ...(isIn(CREATES_NO_RECORD, action) ? { createsNone: true as const } : {}),
       action,
-      // Its note says it ended, not how; one that did not counts its last call already.
-      ...(ended ? { lastCallUntold: true as const } : {}),
+      ...(objects ? { objects } : {}),
+      // Its note says it ended, not how, but for one that ended well and says
+      // what it wrote; one that did not end counts its last call already.
+      ...(ended && !objects ? { lastCallUntold: true as const } : {}),
       from,
       to,
       ...(unended ? { unended } : {}),
