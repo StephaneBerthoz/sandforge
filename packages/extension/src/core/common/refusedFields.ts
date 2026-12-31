@@ -41,7 +41,7 @@
  * no one of a row that carries no audit field.
  */
 
-import type { ForgeFieldRefusal, ForgeRefusedField } from '@sandforge/shared';
+import type { ForgeFieldRefusal, ForgeFirstOf, ForgeRefusedField } from '@sandforge/shared';
 import { reachesSomeone } from '../../modules/frozendataset/schemaWords.js';
 import { codeAndMessage, quotesADuplicate, type SaveErrorDetail } from './existingRecordMatch.js';
 
@@ -398,12 +398,20 @@ export function addWrittenWithoutFields<F extends ForgeRefusedField & { otherFor
         f.field === field.field &&
         f.reason === field.reason &&
         f.otherForm === field.otherForm &&
-        f.replacedWith === field.replacedWith,
+        f.replacedWith === field.replacedWith &&
+        f.firstOf === field.firstOf,
     );
     if (known) known.rows += field.rows;
     else sum.fields.push({ ...field });
   }
   return sum;
+}
+
+/** Which value a run wrote in place of one refused, as a line says it. */
+export function theFirstValue(firstOf: ForgeFirstOf | undefined): string {
+  return firstOf === 'record-type'
+    ? 'the first value its record type takes'
+    : 'the first value of its list';
 }
 
 /** What refused a field rows went without, as a line says it. */

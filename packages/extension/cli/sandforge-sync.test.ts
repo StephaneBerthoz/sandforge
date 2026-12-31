@@ -247,17 +247,20 @@ describe('what a run prints of an object', () => {
     expect(
       objectWrittenLines({
         writtenWithoutFields: {
-          rows: 5,
+          rows: 6,
           fields: [
             { ...refused, field: 'Tier__c', rows: 2 },
-            { ...refused, rows: 3, replacedWith: 'Low' },
+            { ...refused, rows: 3, replacedWith: 'Low', firstOf: 'record-type' },
+            { ...refused, field: 'Rank__c', rows: 1, replacedWith: 'Low', firstOf: 'list' },
           ],
         },
       }),
     ).toEqual([
-      '5 record(s) written again without the fields the target refused them on:',
+      '6 record(s) written again without the fields the target refused them on:',
       `  2 without Tier__c: a restricted picklist of the target refused its value, ${refused.reason}`,
-      '  3 with Kind__c set to "Low", the first value of its list: a restricted picklist of the ' +
+      '  3 with Kind__c set to "Low", the first value its record type takes: a restricted ' +
+        `picklist of the target refused its value, ${refused.reason}`,
+      '  1 with Rank__c set to "Low", the first value of its list: a restricted picklist of the ' +
         `target refused its value, ${refused.reason}`,
     ]);
   });

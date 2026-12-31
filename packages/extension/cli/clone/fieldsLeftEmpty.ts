@@ -18,6 +18,7 @@ import {
   type ForgeFieldsLeftOut,
   type ForgeWrittenWithoutFields,
 } from '@sandforge/shared';
+import { theFirstValue } from '../../src/core/common/refusedFields.js';
 import { API_NAME_RE, summaryIdSchema } from '../removal/sweepCli.js';
 
 const apiNameSchema = z.string().regex(API_NAME_RE);
@@ -95,6 +96,7 @@ export const writtenWithoutFieldsSchema = z.array(
         reason: z.string().optional(),
         rows: countSchema.optional(),
         replacedWith: z.string().optional(),
+        firstOf: z.enum(['record-type', 'list']).optional(),
       }),
     ),
   }),
@@ -132,13 +134,15 @@ export function writtenAgainLines(withoutFields: readonly ForgeWrittenWithoutFie
     '',
     `written again without a field the target refused (${withoutFields.length} object(s)):`,
     ...withoutFields.flatMap(({ objectApiName, fields }) =>
-      fields.map(({ field, refusedBy = 'validation-rule', reason, rows, replacedWith }) => {
-        const now =
-          replacedWith === undefined
-            ? ''
-            : ` — written with "${replacedWith}", the first value of its list`;
-        return `  ${objectApiName}.${field}  ${rows} record(s) — ${REFUSED_IT[refusedBy]}${now} — ${reason}`;
-      }),
+      fields.map(
+        ({ field, refusedBy = 'validation-rule', reason, rows, replacedWith, firstOf }) => {
+          const now =
+            replacedWith === undefined
+              ? ''
+              : ` — written with "${replacedWith}", ${theFirstValue(firstOf)}`;
+          return `  ${objectApiName}.${field}  ${rows} record(s) — ${REFUSED_IT[refusedBy]}${now} — ${reason}`;
+        },
+      ),
     ),
   ];
 }
@@ -177,11 +181,11 @@ export function fieldsLeftEmptyNotes(left: FieldsLeftEmpty, dryRun: boolean): st
   };
   for (const { objectApiName, fields } of left.writtenWithoutFields ?? []) {
     for (const refusal of fields) {
-      const { field, refusedBy = 'validation-rule', reason, rows = 0, replacedWith } = refusal;
+      const { field, refusedBy = 'validation-rule', reason, rows = 0 } = refusal;
       const how =
-        replacedWith === undefined
+        refusal.replacedWith === undefined
           ? undefined
-          : `written with the first value of its list in ${field}`;
+          : `written with ${theFirstValue(refusal.firstOf)} in ${field}`;
       const entry = at(objectApiName, field, refusedBy, how);
       entry.rows += rows;
       if (reason !== undefined) {

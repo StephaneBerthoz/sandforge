@@ -604,6 +604,26 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       { key: 'syncNotes.notListed', params: { count: 1, field: 'Tier__c' } },
       { key: 'syncNotes.notListedFirst', params: { count: 1, field: 'Kind__c', value: 'Low' } },
     ]);
+
+    const typed = await valuesNotListed(
+      'Visit__c',
+      [1, 2, 3].map((n) => ({
+        payload: { Kind__c: n === 3 ? 'Even' : 'Odd', RecordTypeId: `type ${n % 2}` },
+        source: {},
+        creates: true,
+      })),
+      targetWriteFieldsOf({ name: 'Visit__c', fields: [list('Kind__c', false)] }),
+      new RequiredLists({
+        recordTypePicklists: async (_object, type) =>
+          new Map([['Kind__c', { values: type === 'type 1' ? ['Low'] : [], defaultValue: null }]]),
+      }),
+    );
+    expect(wordsOf(typed.notes[0])).toMatchObject([
+      {
+        key: 'syncNotes.notListedFirstOfType',
+        params: { count: 2, field: 'Kind__c', value: 'Low' },
+      },
+    ]);
   });
 
   it('knows a value the target keeps unique, whoever holds it', () => {

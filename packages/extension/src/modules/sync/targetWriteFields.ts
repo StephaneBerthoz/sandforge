@@ -301,6 +301,20 @@ export function targetWriteFieldsOf(
 }
 
 /**
+ * What {@link RequiredLists} is told of an object the target described: the
+ * lists it requires a value of, and its record type when it has one.
+ */
+export function listedFieldsOf({
+  requiredLists,
+  fields,
+}: Pick<TargetWriteFields, 'requiredLists' | 'fields'>): ListedField[] {
+  return [
+    ...(requiredLists?.values() ?? []),
+    ...(fields ?? []).flatMap(({ name }) => (name === 'RecordTypeId' ? [{ name }] : [])),
+  ];
+}
+
+/**
  * The fields the target takes only as a record is created — a line's
  * opportunity, a price's product, the parent of a detail that may not move —:
  * creatable, and not updatable. A write to a record it already holds is

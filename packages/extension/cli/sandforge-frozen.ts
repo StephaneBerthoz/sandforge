@@ -221,7 +221,8 @@ import {
   prepareMute,
   type RunMute,
 } from '../src/modules/forge/AutomationMuteLease.js';
-import type { MutedAutomation, MutePlan } from '@sandforge/shared';
+import type { ForgeFirstOf, MutedAutomation, MutePlan } from '@sandforge/shared';
+import { theFirstValue } from '../src/core/common/refusedFields.js';
 import { beforeRunFailedWords } from '../src/modules/checkpoint/beforeRunCheckpoint.js';
 import {
   API_BUDGET_EXCEEDED,
@@ -2294,7 +2295,7 @@ export function messageLines(
               reason: string;
               rows: number;
               replacedWith?: string;
-              firstOfList?: true;
+              firstOf?: ForgeFirstOf;
               otherForm?: true;
             }>;
           };
@@ -2440,8 +2441,8 @@ export function messageLines(
               : replacedWith === undefined
                 ? ''
                 : ` — written with "${replacedWith}", ` +
-                  (refused.firstOfList
-                    ? 'the first value of its list'
+                  (refused.firstOf
+                    ? theFirstValue(refused.firstOf)
                     : 'as its picklist rule declares');
             lines.push(
               `  ${objectApiName}.${field}  ${rows} record(s) — ${REFUSED_IT[refusedBy ?? 'validation-rule']}${instead} — ${reason}`,

@@ -949,6 +949,7 @@ describe('RecordTypePicklistReads', () => {
             values: ['Gone'],
             replacedBy: 'High',
             replacement: 'first',
+            firstOf: 'record-type',
           },
         ]);
       }
@@ -1271,6 +1272,31 @@ describe('describePicklistChange', () => {
       }),
     ).toBe(
       'Status__c on 2 rows: "Old" not a value of the field in the target, replaced by "North", the first value of its list: the field is required and has no default there',
+    );
+    // The type the target gives a record that names none is not named: what it takes is said its.
+    expect(
+      describePicklistChange({
+        ...base,
+        reason: 'not-in-target',
+        replacedBy: 'North',
+        replacement: 'first',
+        firstOf: 'record-type',
+      }),
+    ).toBe(
+      'Status__c on 2 rows: "Old" not a value of the field in the target, replaced by "North", the first value its record type takes: the field is required and has no default there',
+    );
+    // Refused for its type, whose values the target did not say.
+    expect(
+      describePicklistChange({
+        ...base,
+        reason: 'record-type',
+        recordType: 'Retail',
+        replacedBy: 'North',
+        replacement: 'first',
+        firstOf: 'list',
+      }),
+    ).toBe(
+      'Status__c on 2 rows: "Old" not allowed for record type Retail, replaced by "North", the first value of its list: the field is required and has no default there',
     );
     expect(
       describePicklistChange({

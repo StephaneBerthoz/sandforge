@@ -45,30 +45,37 @@ describe('WrittenWithoutFields', () => {
     );
   });
 
-  it('says the value written of a required field whose value its list does not hold', () => {
-    render(
-      <WrittenWithoutFields
-        written={{
-          rows: 2,
-          fields: [
-            {
-              field: 'Kind__c',
-              refusedBy: 'restricted-picklist',
-              reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value',
-              rows: 2,
-              replacedWith: 'Low',
-            },
-          ],
-        }}
-        testId="without"
-      />,
-    );
+  it.each([
+    ['record-type', 2, 'the first value their record type takes, on 2 records'],
+    ['record-type', 1, 'the first value its record type takes, on 1 record'],
+    ['list', 2, 'the first value of its list, on 2 records'],
+  ] as const)(
+    'says the value written of a required field, the first of its %s, on %i',
+    (firstOf, rows, said) => {
+      render(
+        <WrittenWithoutFields
+          written={{
+            rows,
+            fields: [
+              {
+                field: 'Kind__c',
+                refusedBy: 'restricted-picklist',
+                reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value',
+                rows,
+                replacedWith: 'Low',
+                firstOf,
+              },
+            ],
+          }}
+          testId="without"
+        />,
+      );
 
-    expect(screen.getByTestId('without-Kind__c').textContent).toContain(
-      'Kind__c, written with “Low”, the first value of its list, on 2 records: ' +
-        'a restricted picklist refused its value.',
-    );
-  });
+      expect(screen.getByTestId('without-Kind__c').textContent).toContain(
+        `Kind__c, written with “Low”, ${said}: a restricted picklist refused its value.`,
+      );
+    },
+  );
 
   it('says an address the org takes for none, and the words it refused it in', () => {
     render(

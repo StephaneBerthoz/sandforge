@@ -2914,7 +2914,15 @@ describe('messageLines', () => {
                     reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Odd',
                     rows: 1,
                     replacedWith: 'Low',
-                    firstOfList: true,
+                    firstOf: 'record-type',
+                  },
+                  {
+                    field: 'Rank__c',
+                    refusedBy: 'restricted-picklist',
+                    reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Odd',
+                    rows: 1,
+                    replacedWith: 'Low',
+                    firstOf: 'list',
                   },
                 ],
               },
@@ -2943,6 +2951,8 @@ describe('messageLines', () => {
       '  Account.Email__c  1 record(s) — a validation rule refused it — written in another form ' +
         'that reaches no one — FIELD_CUSTOM_VALIDATION_EXCEPTION: Not this address',
       '  Account.Kind__c  1 record(s) — a restricted picklist refused its value — written with ' +
+        '"Low", the first value its record type takes — INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Odd',
+      '  Account.Rank__c  1 record(s) — a restricted picklist refused its value — written with ' +
         '"Low", the first value of its list — INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Odd',
       'pass 2: 0 resolved, 0 unresolved',
     ]);

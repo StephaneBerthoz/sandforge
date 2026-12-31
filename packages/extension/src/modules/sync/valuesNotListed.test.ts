@@ -29,12 +29,16 @@ const found = (
   fields: ReturnType<typeof list>[],
   takes?: readonly string[],
   asRead?: string[],
+  recordTypes = true,
 ) => {
   const recordTypePicklists = vi.fn(
     async () => new Map([['Kind__c', { values: takes ?? [], defaultValue: null }]]),
   );
   const lists = new RequiredLists(takes ? { recordTypePicklists } : {});
-  const target = targetWriteFieldsOf({ name: 'Visit__c', fields });
+  const target = targetWriteFieldsOf({
+    name: 'Visit__c',
+    fields: recordTypes ? [...fields, { name: 'RecordTypeId', type: 'reference' }] : fields,
+  });
   return valuesNotListed('Visit__c', rows, target, lists, asRead).then((said) => ({
     ...said,
     asked: recordTypePicklists.mock.calls.length,
@@ -73,9 +77,28 @@ describe('the values a Sync’s simulation finds off the lists of the target', (
       // One it updates keeps the value it holds.
       "1 record(s) hold a Kind__c the target's list does not hold: the run writes them without it.",
       `2 record(s) hold a Kind__c the target's list does not hold: the run writes "High" there, ` +
-        'the first value of its list, as the target requires one.',
+        'the first value their record type takes, as the target requires one.',
     ]);
     expect(said.asked).toBe(1);
+  });
+
+  it('are said replaced by the first of the list of an object without record types, or whose type is not read', async () => {
+    const said = (takes?: string[], recordTypes?: boolean) =>
+      found(
+        [row({ Kind__c: 'Odd' })],
+        [list('Kind__c', REQUIRED)],
+        takes,
+        undefined,
+        recordTypes,
+      ).then(({ notes }) => notes);
+    const written = (value: string, what: string) => [
+      `1 record(s) hold a Kind__c the target's list does not hold: the run writes "${value}" ` +
+        `there, the first value ${what}, as the target requires one.`,
+    ];
+
+    expect(await said(['High'])).toEqual(written('High', 'its record type takes'));
+    expect(await said(['High'], false)).toEqual(written('High', 'of its list'));
+    expect(await said()).toEqual(written('Low', 'of its list'));
   });
 
   it('are refused with their record where its list takes no other in such a field', async () => {

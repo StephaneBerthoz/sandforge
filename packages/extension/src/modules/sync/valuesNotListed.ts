@@ -12,9 +12,9 @@
 
 import { asListed } from '../../core/common/listedSpelling.js';
 import type { SyncSimulatedRefusal } from '@sandforge/shared';
-import type { RequiredLists } from '../forge/stages/requiredLists.js';
+import type { RequiredLists, ValueToGive } from '../forge/stages/requiredLists.js';
 import type { PayloadToCheck } from './SyncSimulation.js';
-import type { TargetWriteFields } from './targetWriteFields.js';
+import { listedFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
 
 /** What {@link valuesNotListed} finds: the positions of the rows refused, and the notes. */
 export interface ValuesNotListed {
@@ -41,7 +41,7 @@ function holds(listed: ReadonlySet<string>, value: string): boolean {
 export async function valuesNotListed(
   objectApiName: string,
   rows: readonly PayloadToCheck[],
-  target: Pick<TargetWriteFields, 'listedValues' | 'requiredLists'>,
+  target: Pick<TargetWriteFields, 'listedValues' | 'requiredLists' | 'fields'>,
   lists: RequiredLists,
   asRead: readonly string[] = [],
 ): Promise<ValuesNotListed> {
@@ -57,15 +57,16 @@ export async function valuesNotListed(
     await lists.readFor(
       objectApiName,
       creating.map((i) => rows[i].payload),
-      [...(target.requiredLists?.values() ?? [])],
+      listedFieldsOf(target),
     );
-    const instead = new Map<string, number>();
+    const instead = new Map<string, ValueToGive & { count: number }>();
     let refused = 0;
     for (const position of creating) {
       const { payload } = rows[position];
-      const value = lists.valueFor(objectApiName, payload, field, payload[field]);
-      if (value !== undefined) {
-        instead.set(value, (instead.get(value) ?? 0) + 1);
+      const first = lists.firstFor(objectApiName, payload, field, payload[field]);
+      if (first) {
+        const key = `${first.firstOf}:${first.value}`;
+        instead.set(key, { ...first, count: (instead.get(key)?.count ?? 0) + 1 });
         continue;
       }
       refused++;
@@ -78,10 +79,14 @@ export async function valuesNotListed(
           `them without it.`,
       );
     }
-    for (const [value, count] of instead) {
+    for (const { value, firstOf, count } of instead.values()) {
+      const which =
+        firstOf === 'list'
+          ? 'the first value of its list'
+          : `the first value ${count === 1 ? 'its' : 'their'} record type takes`;
       found.notes.push(
         `${count} record(s) hold a ${field} the target's list does not hold: the run writes ` +
-          `"${value}" there, the first value of its list, as the target requires one.`,
+          `"${value}" there, ${which}, as the target requires one.`,
       );
     }
     if (refused > 0) {

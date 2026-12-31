@@ -193,6 +193,11 @@ const PICKLISTS: readonly Wording[] = [
       'and has no default there',
   ),
   wording(
+    'monitor.liveOps.part.picklistFirstOfItsType',
+    'replaced by "{{quotedValue}}", the first value its record type takes: the field is required ' +
+      'and has no default there',
+  ),
+  wording(
     'monitor.liveOps.part.picklistFirst',
     'replaced by "{{quotedValue}}", the first value of its list: the field is required and has no ' +
       'default there',

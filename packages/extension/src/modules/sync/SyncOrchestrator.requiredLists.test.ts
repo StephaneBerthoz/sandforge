@@ -37,6 +37,7 @@ const describeTargetFields = async () =>
     fields: [
       { name: 'Id', type: 'id', createable: false },
       { name: 'Name', type: 'string', createable: true, nillable: true, length: 80 },
+      { name: 'RecordTypeId', type: 'reference', createable: true, nillable: true },
       list('Tier__c', true),
       list('Kind__c', false),
     ],
@@ -136,10 +137,14 @@ describe('SyncOrchestrator, values the lists of the target do not hold', () => {
       { Name: 'One', Kind__c: 'High' },
     ]);
     expect(
-      result.objectResults[0].writtenWithoutFields?.fields.map((f) => [f.field, f.replacedWith]),
+      result.objectResults[0].writtenWithoutFields?.fields.map((f) => [
+        f.field,
+        f.replacedWith,
+        f.firstOf,
+      ]),
     ).toEqual([
-      ['Tier__c', undefined],
-      ['Kind__c', 'High'],
+      ['Tier__c', undefined, undefined],
+      ['Kind__c', 'High', 'record-type'],
     ]);
     const [visit] = dry.objects;
     expect(visit).toMatchObject({ insert: 2, refused: 0 });
@@ -150,7 +155,7 @@ describe('SyncOrchestrator, values the lists of the target do not hold', () => {
           params: { count: 1, field: 'Tier__c' },
         }),
         expect.objectContaining({
-          key: 'syncNotes.notListedFirst',
+          key: 'syncNotes.notListedFirstOfType',
           params: { count: 1, field: 'Kind__c', value: 'High' },
         }),
       ]),

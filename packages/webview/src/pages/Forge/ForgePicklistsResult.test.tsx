@@ -67,6 +67,27 @@ const CHANGES: ForgePicklistValuesChanged[] = [
     rows: 2,
     keptInTarget: true,
   },
+  {
+    objectApiName: 'Visit__c',
+    field: 'Kind__c',
+    reason: 'not-in-target',
+    values: ['Old'],
+    rows: 1,
+    replacedBy: 'North',
+    replacement: 'first',
+    firstOf: 'record-type',
+  },
+  {
+    objectApiName: 'Visit__c',
+    field: 'Kind__c',
+    reason: 'record-type',
+    values: ['East'],
+    rows: 1,
+    recordType: 'Retail',
+    replacedBy: 'North',
+    replacement: 'first',
+    firstOf: 'list',
+  },
 ];
 
 describe('ForgePicklistsResult', () => {
@@ -86,6 +107,8 @@ describe('ForgePicklistsResult', () => {
       'Invoice__c.Zone__c — 1 row: East — not a value of the field in the target org, replaced by North, the first value of its list: the field is required and has no default there',
       'Invoice__c.Stage__c — 1 row: Old — not a value of the field in the target org, replaced by New, the default you chose for the field',
       'Invoice__c.Stage__c — 2 rows: Old — not a value of the field in the target org, the field left as the target org holds it',
+      'Visit__c.Kind__c — 1 row: Old — not a value of the field in the target org, replaced by North, the first value its record type takes: the field is required and has no default there',
+      'Visit__c.Kind__c — 1 row: East — not allowed for record type Retail, replaced by North, the first value of its list: the field is required and has no default there',
     ]);
   });
 

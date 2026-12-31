@@ -1796,6 +1796,7 @@ describe('OrphanExpander', () => {
               reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: Not so',
               rows: 1,
               replacedWith: 'Silver',
+              firstOf: 'record-type',
             },
           ],
         },

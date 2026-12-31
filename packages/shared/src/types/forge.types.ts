@@ -3426,7 +3426,16 @@ export interface ForgeRefusedField {
    * Absent when they went without the field.
    */
   replacedWith?: string;
+  /** What `replacedWith` is the first value of; absent of one a rule declares. */
+  firstOf?: ForgeFirstOf;
 }
+
+/**
+ * What a value written in a picklist the target requires is the first of: the
+ * values the record's type takes there, or the field's own list, for an object
+ * without record types and where the target does not say what a type takes.
+ */
+export type ForgeFirstOf = 'record-type' | 'list';
 
 /**
  * Of one article version object (`Knowledge__kav`), what became of the
@@ -3567,6 +3576,13 @@ export interface ForgePicklistValuesChanged {
   replacedBy?: string;
   /** How `replacedBy` was chosen. */
   replacement?: ForgePicklistReplacement;
+  /**
+   * What a `first` value is the first of, where `recordType` does not say it:
+   * `record-type`, of the type the target gives a record that names none;
+   * `list`, where the target did not say what `recordType` takes. Absent, it
+   * is `recordType`'s, or, with none, the field's list's.
+   */
+  firstOf?: ForgeFirstOf;
   /**
    * Set where the value was left out of records an upsert found in the target
    * with a value of their own there, which they keep.

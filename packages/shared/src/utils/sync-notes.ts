@@ -636,6 +636,12 @@ const SENTENCES: readonly Wording[] = [
       '"{{value}}" there, the first value of its list, as the target requires one.',
   ),
   wording(
+    'syncNotes.notListedFirstOfType',
+    "{{count}} record(s) hold a {{field}} the target's list does not hold: the run writes " +
+      '"{{value}}" there, the first value [its|their] record type takes, as the target requires ' +
+      'one.',
+  ),
+  wording(
     'syncNotes.textTooLong',
     "{{count}} record(s) hold a {{field}} longer than the {{limit}} characters the target's " +
       'field takes (the longest, {{longest}}): it refuses them (STRING_TOO_LONG).',

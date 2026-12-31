@@ -77,6 +77,11 @@ export const RESULT_LISTS: WordingLists = {
         'default there',
     ),
     wording(
+      'runResults.picklists.replacedFirstOfItsType',
+      'replaced by "{{value}}", the first value its record type takes: the field is required ' +
+        'and has no default there',
+    ),
+    wording(
       'runResults.picklists.replacedFirst',
       'replaced by "{{value}}", the first value record type {{recordType}} allows: the field is ' +
         'required and has no default there',
@@ -604,9 +609,9 @@ export const RESULT_WORDS_BEFORE_THE_ORGS: readonly Wording[] = [
       'again without {{fields}}: {{why}}',
   ),
   wording(
-    'runNotes.again.firstOfList',
+    'runNotes.again.valueOfItsList',
     '{{count}} record(s) the target requires a value of {{fields}} for, whose list refused ' +
-      'theirs, could not be written again with the first of the list: {{why}}',
+      'theirs, could not be written again with one it takes there: {{why}}',
   ),
   wording(
     'runNotes.again.fields',

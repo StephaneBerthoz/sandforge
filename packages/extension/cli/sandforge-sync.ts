@@ -374,7 +374,7 @@ import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
 import { createOnlyKeptLines } from '../src/modules/sync/createOnlyKept.js';
 import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
 import { pricesAtStandardLines } from '../src/core/common/standardPriceAmounts.js';
-import { WHAT_REFUSED_IT } from '../src/core/common/refusedFields.js';
+import { WHAT_REFUSED_IT, theFirstValue } from '../src/core/common/refusedFields.js';
 import { pricesLinkedCheckLines } from '../src/modules/sync/pricesHeld.js';
 import {
   SFDMU_FLAG,
@@ -2243,11 +2243,11 @@ export function objectWrittenLines(
     lines.push(
       `${without.rows} record(s) written again without the fields the target refused them on:`,
       ...without.fields.map(
-        ({ field, rows, refusedBy = 'validation-rule', reason, replacedWith }) =>
+        ({ field, rows, refusedBy = 'validation-rule', reason, replacedWith, firstOf }) =>
           `  ${rows} ${
             replacedWith === undefined
               ? `without ${field}`
-              : `with ${field} set to "${replacedWith}", the first value of its list`
+              : `with ${field} set to "${replacedWith}", ${theFirstValue(firstOf)}`
           }: ${WHAT_REFUSED_IT[refusedBy]}, ${reason}`,
       ),
     );

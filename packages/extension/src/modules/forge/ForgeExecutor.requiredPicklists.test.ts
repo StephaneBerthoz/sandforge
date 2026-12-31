@@ -321,7 +321,9 @@ describe('ForgeExecutor, a value a list the target requires does not hold', () =
 
       const { summary } = await run(deps, { dryRun });
 
-      expect(summary.picklistValuesChanged).toEqual([{ ...CHANGED, replacedBy: 'Qualification' }]);
+      expect(summary.picklistValuesChanged).toEqual([
+        { ...CHANGED, replacedBy: 'Qualification', firstOf: 'record-type' },
+      ]);
       expect(summary.writtenWithoutFields).toBeUndefined();
       expect(summary).toMatchObject({
         [dryRun ? 'wouldInsertCount' : 'successCount']: 2,
@@ -360,6 +362,7 @@ describe('ForgeExecutor, a value a list the target requires does not hold', () =
               'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Prospecting',
             rows: 1,
             replacedWith: 'Qualification',
+            firstOf: 'record-type',
           },
         ],
       },

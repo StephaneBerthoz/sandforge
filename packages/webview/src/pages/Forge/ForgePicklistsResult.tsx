@@ -14,13 +14,15 @@ function outcomeKeyOf({
   replacedBy,
   replacement,
   recordType,
+  firstOf,
   keptInTarget,
 }: ForgePicklistValuesChanged): string {
   if (keptInTarget) return 'runResults.picklists.keptInTarget';
   if (replacedBy === undefined) return 'runResults.picklists.leftOut';
   if (replacement === 'decision') return 'runResults.picklists.replacedDecision';
   if (replacement !== 'first') return 'runResults.picklists.replacedDefault';
-  return recordType
+  if (firstOf === 'record-type') return 'runResults.picklists.replacedFirstOfItsType';
+  return recordType && firstOf !== 'list'
     ? 'runResults.picklists.replacedFirst'
     : 'runResults.picklists.replacedFirstOfList';
 }
@@ -79,6 +81,7 @@ export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({
                 recordType,
                 change.controllingField ?? '',
                 change.replacedBy ?? '',
+                change.firstOf ?? '',
                 change.keptInTarget ?? '',
               ].join('|')}
               data-testid="forge-results-picklists-row"

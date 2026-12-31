@@ -34,7 +34,15 @@ describe('ReplayWrittenWithoutFields', () => {
                   reason: 'bad value for restricted picklist field: Odd',
                   rows: 1,
                   replacedWith: 'Low',
-                  firstOfList: true,
+                  firstOf: 'record-type',
+                },
+                {
+                  field: 'Rank__c',
+                  refusedBy: 'restricted-picklist',
+                  reason: 'bad value for restricted picklist field: Odd',
+                  rows: 1,
+                  replacedWith: 'Low',
+                  firstOf: 'list',
                 },
               ],
             },
@@ -65,7 +73,8 @@ describe('ReplayWrittenWithoutFields', () => {
     ).toEqual([
       'Account.Tier__c — 2 records — a restricted picklist refused its value — without the field — bad value for restricted picklist field: Gold',
       'Account.Phone — 1 record — a validation rule refused it — in another form that reaches no one — Write it +33',
-      'Account.Kind__c — 1 record — a restricted picklist refused its value — written with “Low”, the first value of its list — bad value for restricted picklist field: Odd',
+      'Account.Kind__c — 1 record — a restricted picklist refused its value — written with “Low”, the first value its record type takes — bad value for restricted picklist field: Odd',
+      'Account.Rank__c — 1 record — a restricted picklist refused its value — written with “Low”, the first value of its list — bad value for restricted picklist field: Odd',
       'Contact.Email — 1 record — the target org does not take its value as an email address — without the field — invalid email',
     ]);
   });

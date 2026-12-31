@@ -419,7 +419,10 @@ describe('DataSync — the run a write is part of', () => {
       expect(sent.at(-1)).toEqual([{ LastName: 'Roe', [REQUIRED]: 'Low' }]);
       expect(result.writtenWithoutFields).toEqual({
         rows: 1,
-        fields: [leftOut('Tier__c'), { ...leftOut(REQUIRED), replacedWith: 'Low' }],
+        fields: [
+          leftOut('Tier__c'),
+          { ...leftOut(REQUIRED), replacedWith: 'Low', firstOf: 'list' },
+        ],
       });
     });
 

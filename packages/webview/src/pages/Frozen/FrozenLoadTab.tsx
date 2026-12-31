@@ -787,7 +787,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   // another form that reaches no one: per object and field, what refused it, in what words, and how many.
   const withoutFieldRows = (loadReport?.perObject ?? []).flatMap((o) =>
     (o.writtenWithoutFields?.fields ?? []).map((f) => ({
-      key: `${o.objectApiName}\u0000${f.field}\u0000${f.reason}`,
+      key: [o.objectApiName, f.field, f.reason, f.replacedWith, f.firstOf].join('\u0000'),
       field: `${o.objectApiName}.${f.field}`,
       refusedBy: t(REFUSED_BY_KEYS[f.refusedBy]),
       written: f.otherForm
@@ -795,9 +795,11 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
         : f.replacedWith === undefined
           ? t('frozen.report.writtenWithoutFields.leftOut')
           : t(
-              f.firstOfList
-                ? 'runResults.writtenWithoutFields.withFirstOfList'
-                : 'frozen.report.writtenWithoutFields.replacedWith',
+              f.firstOf === undefined
+                ? 'frozen.report.writtenWithoutFields.replacedWith'
+                : f.firstOf === 'record-type'
+                  ? 'runResults.writtenWithoutFields.withFirstOfType'
+                  : 'runResults.writtenWithoutFields.withFirstOfList',
               { value: f.replacedWith },
             ),
       reason: f.reason,

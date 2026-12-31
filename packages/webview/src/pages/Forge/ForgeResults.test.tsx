@@ -3701,6 +3701,15 @@ describe('ForgeResults', () => {
                 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Odd',
               rows: 1,
               replacedWith: 'Low',
+              firstOf: 'record-type',
+            },
+            {
+              field: 'Rank__c',
+              refusedBy: 'restricted-picklist',
+              reason: 'bad value: Odd',
+              rows: 1,
+              replacedWith: 'Low',
+              firstOf: 'list',
             },
           ],
         },
@@ -3724,7 +3733,8 @@ describe('ForgeResults', () => {
       'Contact.Preferred_Account__c — 1 record — a lookup filter refused the record it names — FIELD_FILTER_VALIDATION_EXCEPTION: Value does not exist or does not match filter criteria.',
       'Contact.Second_Email__c — 1 record — the target org does not take its value as an email address — INVALID_EMAIL_ADDRESS: invalid email address: <value>',
       'Visit__c.Rating__c — 3 records — a restricted picklist refused its value — INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Yes',
-      'Visit__c.Kind__c — 1 record — a restricted picklist refused its value — written with “Low”, the first value of its list — INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Odd',
+      'Visit__c.Kind__c — 1 record — a restricted picklist refused its value — written with “Low”, the first value its record type takes — INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Odd',
+      'Visit__c.Rank__c — 1 record — a restricted picklist refused its value — written with “Low”, the first value of its list — bad value: Odd',
     ]);
   });
 
@@ -3815,6 +3825,7 @@ describe('ForgeResults', () => {
               reason: 'bad value for restricted picklist field: Odd',
               rows: 1,
               replacedWith: 'Low | Slow',
+              firstOf: 'record-type',
             },
           ],
         },
@@ -3847,7 +3858,7 @@ describe('ForgeResults', () => {
           'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Yes |',
       );
       expect(report).toContain(
-        '| Visit__c | Kind__c, written with "Low \\| Slow", the first value of its list | 1 | ' +
+        '| Visit__c | Kind__c, written with "Low \\| Slow", the first value its record type takes | 1 | ' +
           'restricted picklist | bad value for restricted picklist field: Odd |',
       );
     } finally {

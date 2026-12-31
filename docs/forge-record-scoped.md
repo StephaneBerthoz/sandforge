@@ -1369,11 +1369,12 @@ a picklist it went without (`REQUIRED_FIELD_MISSING`), which the target requires
 of a row it creates, goes once more with the first value its record type takes
 there: the target is asked for it then, once a run for each record type, the one
 it gives a row that names none included, and the first value of the field's list
-stands in when it does not answer. The result names it (`replacedWith` in the
-field's entry, `written with "Low", the first value of its list` on the command
-line); refused with that one too, the row fails. A cancel before such a call,
-or a call that throws — of the first write or of these — leaves the rows it
-would have sent failed with their last refusal, saying why they were not
+stands in when it does not answer, or when the object has no record types. The
+result names it (`replacedWith` in the field's entry, `firstOf` saying which of
+the two it is, and `written with "Low", the first value its record type takes`
+on the command line); refused with that one too, the row fails. A cancel before
+such a call, or a call that throws — of the first write or of these — leaves the
+rows it would have sent failed with their last refusal, saying why they were not
 written again.
 
 A call is sent again only when the target cannot have written any of its rows.

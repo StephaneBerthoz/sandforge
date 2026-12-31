@@ -286,7 +286,7 @@ describe('recordsSentAgain', () => {
       return { ...refusal(sent.payload, MISSING), sent };
     };
 
-    it('goes with the first value its record type takes, and says it is the first of the list', async () => {
+    it('goes with the first value its record type takes, and says it is the first of what', async () => {
       const { again, failed } = await decide(
         [await wanting()],
         { action: 'clear' },
@@ -301,7 +301,7 @@ describe('recordsSentAgain', () => {
           refusedBy: 'restricted-picklist',
           reason: `${GOLD.statusCode}: ${GOLD.message}`,
           replacedWith: 'Silver',
-          firstOfList: true,
+          firstOf: 'list',
         },
       ]);
 

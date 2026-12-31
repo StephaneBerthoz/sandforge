@@ -856,15 +856,11 @@ export interface FrozenRefusedField extends ForgeRefusedField {
   refusedBy: ForgeFieldRefusal;
   /**
    * The value the declared picklist rule gave the field in place of the one
-   * the target refused, or the first the record's type takes there
-   * (`firstOfList`). Absent when the records went without the field.
+   * the target refused, or, in a field the target requires, the first of what
+   * `firstOf` names, which no rule declared. Absent when the records went
+   * without the field.
    */
   replacedWith?: string;
-  /**
-   * Set when `replacedWith` is the first value the record's type takes in a
-   * field the target requires, which no picklist rule declared.
-   */
-  firstOfList?: true;
   /**
    * Set when the records hold the field in another form that reaches no one:
    * an address under `.test`, a number of the range kept for fiction in

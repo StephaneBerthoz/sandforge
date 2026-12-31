@@ -298,7 +298,7 @@ async function picklistsRefused(
         values: field.picklistValues,
         ...(field.controllerName ? { controllerName: field.controllerName } : {}),
         ...(required.has(name.toLowerCase())
-          ? { insteadIn: (row) => lists.valueFor(objectApiName, row, name, row[name]) }
+          ? { insteadIn: (row) => lists.firstFor(objectApiName, row, name, row[name])?.value }
           : {}),
       });
     }

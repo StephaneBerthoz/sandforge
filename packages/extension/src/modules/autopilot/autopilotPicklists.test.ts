@@ -225,6 +225,28 @@ describe('AutopilotPicklists — a field the target requires, of a record of a t
         replacement: 'first',
       },
     ]);
+    expect(saidOf(picklists, records[0])[0]).not.toHaveProperty('firstOf');
+  });
+
+  it('says the first of the list given in place of a value refused for the type of a record, which the target did not say the values of', async () => {
+    const { picklists } = inA({}, required, typed);
+    const records = [{ Level__c: 'Mid', RecordTypeId: RETAIL.target }];
+    await picklists.settle('Case', records, mapped);
+
+    expect(await picklists.leaveOutRefused('Case', records[0], [LEVEL])).toBe(true);
+    expect(saidOf(picklists, records[0])).toEqual([
+      {
+        objectApiName: 'Case',
+        field: 'Level__c',
+        reason: 'record-type',
+        values: ['Mid'],
+        rows: 1,
+        recordType: 'Retail',
+        replacedBy: 'Low',
+        replacement: 'first',
+        firstOf: 'list',
+      },
+    ]);
   });
 
   it('gives one value once: refused with that too, a record keeps its refusal and says both', async () => {

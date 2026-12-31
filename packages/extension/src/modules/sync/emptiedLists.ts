@@ -12,7 +12,7 @@
 
 import type { RequiredLists, TypeOfARecord } from '../forge/stages/requiredLists.js';
 import type { SyncRecordTypes } from './syncRecordTypes.js';
-import type { TargetWriteFields } from './targetWriteFields.js';
+import { listedFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
 
 export interface EmptiedLists {
   readonly objectApiName: string;
@@ -21,7 +21,7 @@ export interface EmptiedLists {
   /** The required picklists the anonymization emptied of each, by its place. */
   readonly emptied: (index: number) => readonly string[];
   /** The object as the target describes it; null when it would not. */
-  readonly target: Pick<TargetWriteFields, 'requiredLists'> | null | undefined;
+  readonly target: Pick<TargetWriteFields, 'requiredLists' | 'fields'> | null | undefined;
   readonly lists: RequiredLists;
   /** The record types of both orgs matched; one unread is told by the write. */
   readonly recordTypes?: () => Promise<Pick<SyncRecordTypes, 'mappings'> | undefined>;
@@ -46,5 +46,5 @@ export async function fillEmptiedLists({
     );
     return mapped && { id: mapped.targetId, developerName: mapped.developerName };
   };
-  await lists.fillEmptied(objectApiName, rows, emptied, typeOf, [...target.requiredLists.values()]);
+  await lists.fillEmptied(objectApiName, rows, emptied, typeOf, listedFieldsOf(target));
 }

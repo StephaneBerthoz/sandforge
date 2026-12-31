@@ -1661,6 +1661,7 @@ describe('sandforge-clone summary', () => {
             reason: 'bad value for restricted picklist field: Odd',
             rows: 1,
             replacedWith: 'Low',
+            firstOf: 'record-type' as const,
           },
         ],
       },
@@ -1678,7 +1679,7 @@ describe('sandforge-clone summary', () => {
           'names — FIELD_FILTER_VALIDATION_EXCEPTION: Value does not exist',
         '  Contact.Email  1 record(s) — a validation rule refused it — FIELD_CUSTOM_VALIDATION_EXCEPTION: Bad mail',
         '  Contact.Kind__c  1 record(s) — a restricted picklist refused its value — written with ' +
-          '"Low", the first value of its list — bad value for restricted picklist field: Odd',
+          '"Low", the first value its record type takes — bad value for restricted picklist field: Odd',
       ]),
     );
     expect(jsonResult(summary({ writtenWithoutFields })).writtenWithoutFields).toEqual(

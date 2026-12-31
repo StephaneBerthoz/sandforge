@@ -458,7 +458,7 @@ export class AutopilotPicklists {
       this.recordTypeNames.get(String(record[RECORD_TYPE])) ??
       (await this.givenTypeOf(objectApiName))?.developerName ??
       MASTER_RECORD_TYPE_NAME;
-    for (const { field, replacedWith } of settled) {
+    for (const { field, replacedWith, firstOf } of settled) {
       const value = String(record[field]);
       const listed = sets?.picklistValuesByField?.get(field)?.has(value) !== false;
       const before = changes.findIndex(
@@ -471,7 +471,8 @@ export class AutopilotPicklists {
         field,
         reason: first?.reason ?? (listed ? 'record-type' : 'not-in-target'),
         values: first?.values ?? [value],
-        ...(listed || replacedWith !== undefined ? { recordType } : {}),
+        ...(listed || firstOf === 'record-type' ? { recordType } : {}),
+        ...(listed && firstOf === 'list' ? { firstOf } : {}),
         ...(replacedWith === undefined ? {} : { replacedBy: replacedWith, replacement: 'first' }),
       });
       if (replacedWith === undefined) delete record[field];

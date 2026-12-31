@@ -151,7 +151,10 @@ describe('sendRefusedRowsAgain', () => {
       const refusals = {
         objectApiName: 'Order__c',
         rules: new RefusingRules(),
-        lists: new RequiredLists({ recordTypePicklists }),
+        lists: new RequiredLists({
+          describe: async () => [{ name: 'RecordTypeId' }, { name: 'Level__c' }],
+          recordTypePicklists,
+        }),
       };
       const again = async (records: Record<string, unknown>[]) =>
         sendRefusedRowsAgain(send, records, await send(records), new Set(), () => false, refusals);
@@ -187,6 +190,7 @@ describe('sendRefusedRowsAgain', () => {
             reason:
               'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Low',
             replacedWith: 'High',
+            firstOf: 'record-type',
             rows: 2,
           },
         ],

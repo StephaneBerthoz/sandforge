@@ -110,8 +110,8 @@ describe('the value a record goes in with in place of the one its list refused',
     left: [left('Kind__c')],
     ...more,
   });
-  /** What `refused` goes again with, its list having refused `own`, asked of a target that answers `takes`. */
-  const decide = async (
+  /** The values `refused` goes again with, and what each is the first of: see {@link decide}. */
+  const given = async (
     takes:
       | ((objectApiName: string, recordTypeId?: string) => Promise<RecordTypePicklists>)
       | undefined,
@@ -120,8 +120,27 @@ describe('the value a record goes in with in place of the one its list refused',
   ) => {
     const lists = new RequiredLists(takes ? { recordTypePicklists: takes } : {});
     await lists.load('Visit__c', [row], fields);
-    return lists.inTheirPlace('Visit__c', row, () => own)?.map(({ replacedWith }) => replacedWith);
+    return lists
+      .inTheirPlace('Visit__c', row, () => own)
+      ?.map(({ replacedWith, firstOf }) => [replacedWith, firstOf]);
   };
+  /** What `refused` goes again with, its list having refused `own`, asked of a target that answers `takes`. */
+  const decide = async (...of: Parameters<typeof given>) =>
+    (await given(...of))?.map(([value]) => value);
+
+  it('is said the first of what its record type takes, or of the list of an object that has none or whose types are not read', async () => {
+    const typeAnswers = async () => typed(['High', 'Low']);
+    const typesOfTheObject: ListedField[] = [KIND, { name: 'RecordTypeId' }];
+    const named = refused({ RecordTypeId: RETAIL });
+
+    expect(await given(typeAnswers, named)).toEqual([['High', 'record-type']]);
+    expect(await given(typeAnswers, refused({}), { fields: typesOfTheObject })).toEqual([
+      ['High', 'record-type'],
+    ]);
+    // The master type answers for an object that has none.
+    expect(await given(typeAnswers, refused({}))).toEqual([['High', 'list']]);
+    expect(await given(async () => new Map(), named)).toEqual([['Low', 'list']]);
+  });
 
   it('is the first the record type of the record takes, not the first of the list', async () => {
     const takes = vi.fn(async (_object: string, type?: string) =>
@@ -217,7 +236,7 @@ describe('a record refused on a value of a list, as it goes again', () => {
     expect(recordTypePicklists).not.toHaveBeenCalled();
     expect(
       await lists.withoutOrGiven('Visit__c', record, named, requires('Kind__c'), [], [KIND, TIER]),
-    ).toEqual([left('Kind__c', { replacedWith: 'High' }), left('Tier__c')]);
+    ).toEqual([left('Kind__c', { replacedWith: 'High', firstOf: 'record-type' }), left('Tier__c')]);
     expect(recordTypePicklists).toHaveBeenCalledExactlyOnceWith('Visit__c', RETAIL);
     // What it goes again with is said, and the record given is left as it was.
     expect(record).toMatchObject({ Kind__c: 'Low', Tier__c: 'Tin' });
@@ -269,9 +288,10 @@ describe('a record a check gave the first of a field’s list, before it is writ
       { Kind__c: 'Low' },
       { Kind__c: 'Low' },
       { Kind__c: 'Low' },
+      { Kind__c: 'Low' },
     ];
     const known = first({ recordType: 'Energy' });
-    const changes = [[first()], [known], [], [first()]];
+    const changes = [[first()], [known], [], [first()], [first({ firstOf: 'record-type' })]];
 
     await lists.asTheirTypeTakes(
       'Visit__c',
@@ -282,12 +302,13 @@ describe('a record a check gave the first of a field’s list, before it is writ
     );
 
     // Checked by its type already, holding a value of its own, or of a type not known: left as is.
-    expect(records.map(({ Kind__c }) => Kind__c)).toEqual(['High', 'Low', 'Low', 'Low']);
+    expect(records.map(({ Kind__c }) => Kind__c)).toEqual(['High', 'Low', 'Low', 'Low', 'Low']);
     expect(changes).toEqual([
       [first({ replacedBy: 'High', recordType: 'Retail' })],
       [known],
       [],
       [first()],
+      [first({ firstOf: 'record-type' })],
     ]);
     expect(recordTypePicklists).toHaveBeenCalledExactlyOnceWith('Visit__c', RETAIL);
   });

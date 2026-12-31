@@ -170,11 +170,10 @@ export async function recordsSentAgain(
       input.firstSent(referenceId, field),
     );
     if (sent && given) {
-      const now = given.map((field): FieldRefused => ({ ...field, firstOfList: true }));
       again.push({
         ...sent,
         payload: { ...payload, ...givenIn(given) },
-        fields: asLastLeft([...sent.fields, ...now]),
+        fields: asLastLeft([...sent.fields, ...given]),
         errors: errorsOfTheRefused(record),
       });
       continue;
@@ -195,7 +194,7 @@ export async function recordsSentAgain(
     const spent = kindSpent(others, sent?.othersLeft ?? []);
     // The value its list gave it is refused too: it goes nowhere without one.
     const refusedAgain = step?.leftOut.some(({ field }) =>
-      sent?.fields.some((each) => each.field === field && each.firstOfList),
+      sent?.fields.some((each) => each.field === field && each.firstOf),
     );
     if (!step || spent || refusedAgain) {
       const why = spent && sentSoOften(spent);

@@ -21,6 +21,7 @@
  */
 
 import type {
+  ForgeFirstOf,
   ForgePicklistRefusal,
   ForgePicklistReplacement,
   ForgePicklistValuesChanged,
@@ -174,6 +175,8 @@ export interface PicklistChange {
   readonly replacedBy?: string;
   /** How `replacedBy` was chosen. */
   readonly replacement?: ForgePicklistReplacement;
+  /** What a `first` value is the first of, where `recordType` does not say it: `ForgePicklistValuesChanged.firstOf`. */
+  readonly firstOf?: ForgeFirstOf;
   /** Set where nothing was sent as the record an upsert finds in the target holds a value there. */
   readonly keptInTarget?: true;
 }
@@ -381,14 +384,17 @@ function checkAgainstTheList(
         )
       : {},
   );
-  const saysItsType = kept.length > 0 && instead.replacedBy !== undefined && !typed?.given && typed;
+  const ofAType = kept.length > 0 && instead.replacedBy !== undefined ? typed : undefined;
   return [
     {
       field,
       reason: 'not-in-target',
       values: [...new Set(refused)],
-      ...(saysItsType ? { recordType: typed.recordType } : {}),
+      ...(ofAType && !ofAType.given ? { recordType: ofAType.recordType } : {}),
       ...instead,
+      ...(ofAType?.given && instead.replacement === 'first'
+        ? { firstOf: 'record-type' as const }
+        : {}),
     },
   ];
 }
@@ -881,6 +887,7 @@ export class PicklistChangeTally {
         change.controllingField ?? '',
         change.replacement ?? '',
         change.replacedBy ?? '',
+        change.firstOf ?? '',
         change.keptInTarget ?? '',
       ].join('\u0000');
       const known = this.entries.get(key);
@@ -902,6 +909,7 @@ export class PicklistChangeTally {
             : {}),
           ...(change.replacedBy !== undefined ? { replacedBy: change.replacedBy } : {}),
           ...(change.replacement !== undefined ? { replacement: change.replacement } : {}),
+          ...(change.firstOf !== undefined ? { firstOf: change.firstOf } : {}),
           ...(change.keptInTarget ? { keptInTarget: true } : {}),
         },
         values: new Set(valuesToSay(change)),
@@ -942,9 +950,14 @@ export function describePicklistChange(change: ForgePicklistValuesChanged): stri
         ? 'the field left as the target holds it'
         : 'left out'
       : change.replacement === 'first'
-        ? `replaced by "${change.replacedBy}", the first value ` +
-          (change.recordType ? `record type ${change.recordType} allows` : 'of its list') +
-          ': the field is required and has no default there'
+        ? change.firstOf === 'record-type'
+          ? `replaced by "${change.replacedBy}", the first value its record type takes: the field ` +
+            'is required and has no default there'
+          : change.recordType && change.firstOf !== 'list'
+            ? `replaced by "${change.replacedBy}", the first value record type ` +
+              `${change.recordType} allows: the field is required and has no default there`
+            : `replaced by "${change.replacedBy}", the first value of its list: the field is ` +
+              'required and has no default there'
         : change.replacement === 'decision'
           ? `replaced by "${change.replacedBy}", the default you chose for the field`
           : `replaced by "${change.replacedBy}", the default of record type ${change.recordType ?? ''}`;

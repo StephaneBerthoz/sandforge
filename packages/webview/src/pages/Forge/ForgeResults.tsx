@@ -800,11 +800,15 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             reason,
             rows: count,
             replacedWith,
+            firstOf,
           } = refused;
           const said =
             replacedWith === undefined
               ? field
-              : `${field}, written with "${replacedWith}", the first value of its list`;
+              : `${field}, written with "${replacedWith}", ` +
+                (firstOf === 'record-type'
+                  ? 'the first value its record type takes'
+                  : 'the first value of its list');
           lines.push(
             // The refusal is the org's message: a line break or a `|` in it
             // broke the row.
@@ -2067,15 +2071,27 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             <ul className="mt-1 space-y-0.5">
               {writtenWithoutFields.flatMap(({ objectApiName, fields }) =>
                 fields.map(
-                  ({ field, refusedBy = 'validation-rule', reason, rows, replacedWith }) => (
+                  ({
+                    field,
+                    refusedBy = 'validation-rule',
+                    reason,
+                    rows,
+                    replacedWith,
+                    firstOf,
+                  }) => (
                     <li
-                      key={`${objectApiName}.${field}\u0000${reason}\u0000${replacedWith ?? ''}`}
+                      key={[objectApiName, field, reason, replacedWith, firstOf].join('\u0000')}
                       data-testid="forge-results-written-without-row"
                     >
                       <span className="font-mono text-text-primary">{`${objectApiName}.${field}`}</span>
                       {` — ${t('common.recordCount', { count: rows })} — ${t(REFUSED_BY_KEYS[refusedBy])} — `}
                       {replacedWith !== undefined &&
-                        `${t('runResults.writtenWithoutFields.withFirstOfList', { value: replacedWith })} — `}
+                        `${t(
+                          firstOf === 'record-type'
+                            ? 'runResults.writtenWithoutFields.withFirstOfType'
+                            : 'runResults.writtenWithoutFields.withFirstOfList',
+                          { value: replacedWith },
+                        )} — `}
                       <span className="font-mono">{reason}</span>
                     </li>
                   ),

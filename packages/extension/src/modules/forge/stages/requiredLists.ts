@@ -17,6 +17,7 @@
  * Seed's copy, Autopilot, a frozen load and a checkpoint's replay.
  */
 
+import type { ForgeFirstOf } from '@sandforge/shared';
 import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import type { FieldToLeaveOut } from '../../../core/common/refusedFields.js';
@@ -46,6 +47,12 @@ export interface ListedField {
 
 /** A field a record went without, a list of the target having refused its value. */
 export type LeftOut = FieldToLeaveOut;
+
+/** A value to give in place of another, and what it is the first of. */
+export interface ValueToGive {
+  readonly value: string;
+  readonly firstOf: ForgeFirstOf;
+}
 
 /** The record type of the target a record goes in with. */
 export interface TypeOfARecord {
@@ -83,8 +90,8 @@ function listedOf(field: ListedField | undefined): string[] {
 }
 
 /** Whether a check gave a record the first of a field's list, what its type takes not known to it. */
-const isTheFirstOfTheList = ({ replacement, recordType }: PicklistChange): boolean =>
-  replacement === 'first' && recordType === undefined;
+const isTheFirstOfTheList = ({ replacement, recordType, firstOf }: PicklistChange): boolean =>
+  replacement === 'first' && recordType === undefined && firstOf === undefined;
 
 /** The id of the record type a record names; none for one the target gives its default. */
 function recordTypeOf(payload: Readonly<Record<string, unknown>>): string | undefined {
@@ -155,7 +162,8 @@ export class RequiredLists {
    * read the target will not answer leaves the field's own list to say it, and
    * never stops a write.
    *
-   * @param fields - The object's fields, when the caller holds them; else described.
+   * @param fields - The object's fields, when the caller holds them, its
+   *   record type among them; else described.
    */
   async load(
     objectApiName: string,
@@ -185,9 +193,9 @@ export class RequiredLists {
     const given: LeftOut[] = [];
     for (const each of wantedOfALeftOut(details, left) ?? []) {
       const sent = { ...payload, ...givenIn(given) };
-      const value = this.valueFor(objectApiName, sent, each.field, refusedIn(each.field));
-      if (value === undefined) return undefined;
-      given.push({ ...each, replacedWith: value });
+      const first = this.firstFor(objectApiName, sent, each.field, refusedIn(each.field));
+      if (!first) return undefined;
+      given.push({ ...each, replacedWith: first.value, firstOf: first.firstOf });
     }
     return given.length > 0 ? given : undefined;
   }
@@ -221,10 +229,10 @@ export class RequiredLists {
         settled.push(each);
         continue;
       }
-      const value = this.valueFor(objectApiName, sent, each.field, record[each.field]);
-      if (value === undefined) return undefined;
-      sent[each.field] = value;
-      settled.push({ ...each, replacedWith: value });
+      const first = this.firstFor(objectApiName, sent, each.field, record[each.field]);
+      if (!first) return undefined;
+      sent[each.field] = first.value;
+      settled.push({ ...each, replacedWith: first.value, firstOf: first.firstOf });
     }
     return settled;
   }
@@ -313,10 +321,10 @@ export class RequiredLists {
         const controller = this.describedOf(objectApiName, field)?.controllerName;
         const above = controller && empty.find((name) => isSame(name, controller));
         if (above) fill(above);
-        const value = this.valueFor(objectApiName, as, field, undefined);
-        if (value === undefined) return;
-        as[field] = value;
-        records[index][field] = value;
+        const first = this.firstFor(objectApiName, as, field, undefined);
+        if (!first) return;
+        as[field] = first.value;
+        records[index][field] = first.value;
       };
       for (const field of empty) fill(field);
     }
@@ -348,16 +356,21 @@ export class RequiredLists {
    * target did not say. Of a field another controls, one the value it holds
    * there allows. Nothing when there is none but the one refused.
    */
-  valueFor(
+  firstFor(
     objectApiName: string,
     payload: Readonly<Record<string, unknown>>,
     field: string,
     refused: unknown,
-  ): string | undefined {
-    const takes =
-      this.takenByItsType(objectApiName, payload, field) ??
-      listedOf(this.describedOf(objectApiName, field));
-    return this.firstBut(refused, takes, objectApiName, field);
+  ): ValueToGive | undefined {
+    const ofItsType = this.takenByItsType(objectApiName, payload, field);
+    const takes = ofItsType ?? listedOf(this.describedOf(objectApiName, field));
+    const value = this.firstBut(refused, takes, objectApiName, field);
+    // The master type answers for an object that has none: its list, then.
+    const typed =
+      recordTypeOf(payload) !== undefined || !!this.describedOf(objectApiName, RECORD_TYPE);
+    return value === undefined
+      ? undefined
+      : { value, firstOf: ofItsType && typed ? 'record-type' : 'list' };
   }
 
   /** The same, by what the record type takes alone: nothing where the target did not say. */

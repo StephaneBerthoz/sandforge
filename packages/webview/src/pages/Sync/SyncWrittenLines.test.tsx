@@ -442,7 +442,13 @@ describe('SyncWrittenLines', () => {
             rows: 3,
             fields: [
               { ...refused, field: 'Tier__c', rows: 1 },
-              { ...refused, field: 'Kind__c', rows: 3, replacedWith: 'Low' },
+              {
+                ...refused,
+                field: 'Kind__c',
+                rows: 3,
+                replacedWith: 'Low',
+                firstOf: 'record-type',
+              },
             ],
           },
         }}
@@ -454,7 +460,7 @@ describe('SyncWrittenLines', () => {
       /^Tier__c, left out of 1 record: /,
     );
     expect(screen.getByTestId('lines-withoutFields-Kind__c').textContent).toMatch(
-      /^Kind__c, written with “Low”, the first value of its list, on 3 records: /,
+      /^Kind__c, written with “Low”, the first value their record type takes, on 3 records: /,
     );
   });
 

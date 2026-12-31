@@ -54,21 +54,35 @@ describe('the fields a clone’s records went without, in lines', () => {
     expect(notes.join()).not.toMatch(/Private|005/);
   });
 
-  it('tells a field that went in with the first value of its list from one left empty', () => {
+  it('tells a field that went in with the first value its record type takes, or of its list, from one left empty', () => {
     const writtenWithoutFields = writtenWithoutFieldsSchema.parse([
       {
         objectApiName: 'Account',
-        rows: 5,
+        rows: 6,
         fields: [
-          { ...refused('Kind__c', 'restricted-picklist', 2, 'Private'), replacedWith: 'Low' },
-          { ...refused('Kind__c', 'restricted-picklist', 1, 'Private'), replacedWith: 'High' },
+          {
+            ...refused('Kind__c', 'restricted-picklist', 2, 'Private'),
+            replacedWith: 'Low',
+            firstOf: 'record-type',
+          },
+          {
+            ...refused('Kind__c', 'restricted-picklist', 1, 'Private'),
+            replacedWith: 'High',
+            firstOf: 'record-type',
+          },
+          {
+            ...refused('Kind__c', 'restricted-picklist', 1, 'Private'),
+            replacedWith: 'Low',
+            firstOf: 'list',
+          },
           refused('Tier__c', 'restricted-picklist', 2, 'Private'),
         ],
       },
     ]);
 
     expect(fieldsLeftEmptyNotes({ writtenWithoutFields }, false)).toEqual([
-      `Account: written with the first value of its list in Kind__c on 3 rows: a restricted picklist refused its value${MESSAGE}`,
+      `Account: written with the first value its record type takes in Kind__c on 3 rows: a restricted picklist refused its value${MESSAGE}`,
+      `Account: written with the first value of its list in Kind__c on 1 row: a restricted picklist refused its value${MESSAGE}`,
       `Account: written without Tier__c on 2 rows: a restricted picklist refused its value${MESSAGE}`,
     ]);
   });
@@ -88,6 +102,7 @@ describe('the fields a clone’s records went without, in lines', () => {
               reason: 'bad',
               rows: 1,
               replacedWith: 'Low',
+              firstOf: 'record-type',
             },
           ],
         },
@@ -97,7 +112,7 @@ describe('the fields a clone’s records went without, in lines', () => {
       'written again without a field the target refused (1 object(s)):',
       '  Account.Kind__c  2 record(s) — a restricted picklist refused its value — bad',
       '  Account.Tier__c  1 record(s) — a restricted picklist refused its value — written with ' +
-        '"Low", the first value of its list — bad',
+        '"Low", the first value its record type takes — bad',
     ]);
   });
 
