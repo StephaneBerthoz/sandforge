@@ -1339,7 +1339,9 @@ mask:
     a title after a label, `<label>Dossier 12</label>Mme Quorvath`, an address
     after a name, a phone after a postal code, `<b>75011</b> 01 23 45 67 89`. A
     paragraph, a cell, a list item, a `<br>` or an image ends a line, and a name
-    or a number in two cells is read as two texts are. Digits a tag cuts that
+    or a number in two cells is read as two texts are, but for a name a label, a
+    heading or the record itself says is one ([The names read in a
+    text](#the-names-read-in-a-text)). Digits a tag cuts that
     prove nothing stay, `12 <b>500</b> 000`, and so do an IP address a tag cuts
     and, of a phone the record does not hold, the last digits raised as a note
     is, `0171/12345<sup>67</sup>`, with the digits before them; a word in lower
@@ -1657,7 +1659,10 @@ mask:
   each alone, or beside a word that says someone, "call mark stone": "Max power
   3.5 kW" and "la luz roja" stay where a contact is named Max Power or Luz Roja,
   "12 Hope Street" and "Max Power 3.5 kW" take the name written on the record
-  of a contact so named. Where the last name is no such word, the first name
+  of a contact so named. A contact typed for a service, a role, a room, a
+  document or a place, "Help Desk", "Purchase Order" or "San Marino", is found,
+  since 1.96.0, in the texts about that contact alone, with a capital to each
+  word: "open a help desk ticket" stays, there too. Where the last name is no such word, the first name
   being one asks for nothing, since 1.96.0: "will müller", "Hope de la Tour" and
   "mark van dyke" are found as they are typed. So is a name whose two words a
   sentence says now and then, "Quote for rose waters", "New customer waters
@@ -1704,12 +1709,13 @@ mask:
   verification lists the last two, on the records about that person, for someone
   to read. A last name alone is
   looked for too, since 1.96.0. After a title, Mr, Mrs, Dr, Mme, Frau or Sra.
-  among them, or before one in Japanese, 田中様, it is that of anyone whose
+  among them, a rank or a profession, or before one in Japanese, 田中様, it is that of anyone whose
   name the run holds, in any text. Without a title it is looked for in the
   texts of the person's own record and of those that point at them, in any
   case, "Dupont called", "dupont called", "Duponts Vertrag" or "J. Dupont". One that is a common
   word too, "Long", "Petit" or "Rosa", stays there where the sentence may say
-  the word, "a long call", "Petit colis perdu" or "una luz rosa", and is
+  the word, "a long call", "Petit colis perdu" or "una luz rosa", or where a
+  label, a date, an amount or a phrase says it, "Colour: White", and is
   replaced where a title or the sentence says someone, "Mr Long" or "Long
   called"; a street's stays, "rue Dupont". One that is a small word of any
   sentence, "Le" or "Do", goes after a title or with its capital within a
@@ -1725,8 +1731,10 @@ mask:
   a code, "SKU-DUPONT-4417". A first name the run does not know
   beside a last name replaced so, a relative's, becomes `[REDACTED]`: "Tor
   Dupont" on Marie Dupont's case. Someone else of that last name, after a
-  title, takes the made-up one of the person the run holds. What stays as
-  written: the first or the last name alone of anyone else, "Call Marie" or
+  title, takes the made-up one of the person the run holds. The other forms a name is
+  read in, under a label, with its ending, cut or without its accents, each with
+  an example, are in [The names read in a text](#the-names-read-in-a-text). What
+  stays as written: the first or the last name alone of anyone else, "Call Marie" or
   "Dupont called" on
   another contact's task that does not say her full name, a last name that reads as a verb, "Rose waters the garden", a list that
   writes one last name first, "Martin, Falk and Zed" for Falk Martin, a last
@@ -2128,6 +2136,100 @@ under `--json`). The line that masks them follows.
   minutes it gives 45 seconds to the counts of tied records: past them, each is
   said not counted (`COUNT_TIMED_OUT`), the rest of the tab is drawn, and the
   run says the counts that came meanwhile
+
+### The names read in a text
+
+A run that anonymizes everything -- a clone, a Sync, an Autopilot plan, a frozen
+dataset, a checkpoint's replay, a masking by the automatic template -- looks in
+each text for the people it holds and for those the text's record points at.
+Since 1.96.0 it finds them in more forms than a first and a last name side by
+side. **Verify the masking**, **Verify the values** of a clone and the control of a
+frozen dataset look for them by the same reading: a form a run replaces, they
+count when one is left. A run in `standard` reads no text for them, and a Redact
+rule of a template you write looks for its own record's names, and for those the
+masking writes over, side by side or alone, and in none of the other forms below.
+
+In the examples, the run writes Alex Ashbury on the record of each person.
+**In any text**, whoever its record is about:
+
+| What the text writes                                                                                                                              | For example                                                                            | Becomes                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| each name under its own label, in either order, as a web form, a JSON, an XML or a CSV writes them                                                | `Last name: Dupont, first name: Marie`                                                 | `Last name: Ashbury, first name: Alex`                                                 |
+| each in a column or a row its heading names                                                                                                       | `<tr><th>First name</th><th>Last name</th></tr><tr><td>Marie</td><td>Dupont</td></tr>` | `<tr><th>First name</th><th>Last name</th></tr><tr><td>Alex</td><td>Ashbury</td></tr>` |
+| each in its cell, where the last name is no word nor a first name                                                                                 | `Marie;Dupont`                                                                         | `Alex;Ashbury`                                                                         |
+| a nickname, a middle name, a patronymic or a particle between the two                                                                             | `Marie "Mimi" Dupont`                                                                  | `Alex Ashbury`                                                                         |
+| another last name joined to theirs                                                                                                                | `Marie Dupont-Hahn`                                                                    | `Alex Ashbury`                                                                         |
+| one of the last names the record holds, or theirs without its particle, its `Jr.` or its note in brackets, for Lucía Ferrándiz Oquendo            | `Lucía Oquendo`                                                                        | `Alex Ashbury`                                                                         |
+| a last name without its apostrophe, its space or a letter a keyboard lacks, for Conor O'Rourke and Elif Yıldırım                                  | `Conor ORourke, Elif Yildirim`                                                         | `Alex Ashbury, Alex Ashbury`                                                           |
+| the whole name typed in the last name field, its first name left empty, for Astrid Lindqvist                                                      | `Astrid Lindqvist called`                                                              | `Ashbury called`                                                                       |
+| either first name of a couple held as one contact, Odile & Marc Vasseur                                                                           | `Marc Vasseur`                                                                         | `Alex Ashbury`                                                                         |
+| a name with the ending its sentence gives it, in Russian, Ukrainian, Polish or Greek, for Łukasz Wiśniewski                                       | `Umowa dla Łukasza Wiśniewskiego`                                                      | `Umowa dla Alex Ashbury`                                                               |
+| a name with a letter joined before it, or its vowel points, in Hebrew or Arabic, for יעל כהן                                                      | `ליעל כהן`                                                                             | `לAlex Ashbury`                                                                        |
+| a name right after an escape of a payload, a number or a word                                                                                     | `Ref\nMarie Dupont`                                                                    | `Ref\nAlex Ashbury`                                                                    |
+| a last name alone after a title, a rank or a profession, or the Mr and Mrs of Polish, Czech, Russian, Ukrainian, Greek, Turkish, Arabic or Hebrew | `Capt. Dupont`                                                                         | `Capt. Ashbury`                                                                        |
+| a login where a link gives an address, or after the tool it is of                                                                                 | `skype: mdupont`                                                                       | `skype: aashbury`                                                                      |
+| a page named without its `https://`                                                                                                               | `linkedin.com/in/marie-dupont`                                                         | `linkedin.com/in/Alex-Ashbury`                                                         |
+| the two names in a link, side by side or each under the name of its answer                                                                        | `https://acme.example/?first=Marie&city=Lyon&last=Dupont`                              | `https://acme.example/?first=Alex&city=Lyon&last=Ashbury`                              |
+| tags written as text, or the mark of a note, within the name                                                                                      | `Marie &lt;b&gt;Dupont&lt;/b&gt;`                                                      | `Alex &lt;b&gt;Ashbury&lt;/b&gt;`                                                      |
+| a header of an email cut in parts                                                                                                                 | `filename*0="CV Marie"; filename*1=" Dupont.pdf"`                                      | `filename*0="CV Alex Ashbury"; filename*1=".pdf"`                                      |
+
+A name that the length of its field cut, "Marie Dup" at the very end of a text as
+long as its field, is replaced too, from three letters of what is cut; anywhere
+else, "Marie Dup called" stays.
+
+**In the texts about them** more is replaced: a first name alone, a last name
+alone, and what may be another's anywhere else. These are the texts of their own
+record, of a record that points at them, and, one record further, of a comment, a
+task, a post or an email on their case, whether the run copies the case or not.
+Someone who is a record of a custom object is one of them, a patient or a tenant
+([which objects](#masking)): a lookup that may name any object, as the one of a
+task, leads to those of an object called a person, `Patient__c` or `Tenant__c`.
+
+| About whom                                                                                             | For example                     | Becomes                         |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------- | ------------------------------- |
+| Marie Dupont                                                                                           | `Marie and Paul Dupont`         | `Alex and [REDACTED] Ashbury`   |
+| Marie Dupont, each name in its cell or on its line                                                     | `<td>Marie</td><td>Dupont</td>` | `<td>Alex</td><td>Ashbury</td>` |
+| 王伟, a full name written in one, in Chinese or in Korean                                              | `王伟来电`                      | `Ashbury Alex来电`              |
+| 田中美咲, a first name alone in a script with no capitals: Arabic, Hebrew, Japanese, Chinese or Korean | `美咲より連絡`                  | `Alexより連絡`                  |
+| Владимир Зуев, a name with its ending, alone                                                           | `Письмо Владимиру`              | `Письмо Alex`                   |
+| Help Desk, a contact typed for a service, a room or a document, with its capitals                      | `Help Desk called`              | `Alex Ashbury called`           |
+| Ana White, whose last name is a word, where it stands as a name                                        | `White called again`            | `Ashbury called again`          |
+
+**Left, and listed to read again** by **Verify the masking** and **Verify the
+values** ([To read again](#verifying-a-masking)), never by the control of a frozen
+dataset, a Sync, an Autopilot plan or a replay, which list nothing: what may be
+someone's name, and that nothing proves is.
+
+| Whose text                                                                      | For example                     |
+| ------------------------------------------------------------------------------- | ------------------------------- |
+| someone else's, each name in a cell or on a line of its own                     | `<td>Marie</td><td>Dupont</td>` |
+| someone else's, the names joined to other words                                 | `CV-Marie-Dupont.pdf`           |
+| someone else's, a last name two people share                                    | `Marie and Paul Dupont`         |
+| someone else's, a third word between or after the two                           | `Marie Hahn Dupont`             |
+| someone else's, a full name written in one, for 王伟                            | `王伟来电`                      |
+| someone else's, two words that may be someone, for a contact named Green Field  | `Green Field`                   |
+| someone else's, a title that is a word before a name that is one, for Ana Price | `General Price`                 |
+| Ana White's own, the word where it may be the name                              | `a White shirt`                 |
+| Nancy's own, a town                                                             | `Livraison à Nancy`             |
+| Marie Dupont's own, a last name alone in a link, or spelled a letter at a time  | `D U P O N T`                   |
+
+**Left, and listed nowhere**: read the texts before you share the copy.
+
+| Whose text                                                                                             | For example        |
+| ------------------------------------------------------------------------------------------------------ | ------------------ |
+| someone else's, a first or a last name alone                                                           | `Dupont called`    |
+| anyone's, the name of a street or a code                                                               | `rue Dupont`       |
+| anyone's, a contact typed for a service in the text of anyone else, or in lower case                   | `Help Desk 4417`   |
+| Ana White's own, the word a label, an amount, a date or a phrase says                                  | `Colour: White`    |
+| anyone's, the endings of any other language, Czech or Finnish, and the name of a family, for Jan Novák | `Panu Novákovi`    |
+| anyone's, base64 no header announces                                                                   | `TWFyaWUgRHVwb250` |
+
+A whole name held in a field takes one made-up name wherever it stands, since
+1.96.0: the web name of a case, `SuppliedName`, the sender of an email,
+`FromName`, a contact's `AssistantName`, or a `Manager_Name__c`, that names someone
+of the run takes what the run writes on their record, and so do the texts beside
+it. A masking in place looks these people up in the org by their name, in a
+request more for each object of people and each batch of records it masks.
 
 ### Masking in slices
 
@@ -2896,7 +2998,10 @@ those values. It writes nothing.
   anonymized and that the masking leaves, because a sentence says them as well:
   "please mark stone as delivered" where a contact is named Mark Stone, "la luz
   roja" for Luz Roja, and, on the person's own record, "Livraison à Nancy" for
-  Nancy, "the june file" for June or "Long wait" for Tom Long. So is his last
+  Nancy, "the june file" for June or "Long wait" for Tom Long. After a masking under the
+  automatic template, since 1.96.0, so are the two names of someone the record is
+  not about each in its cell or on its line, joined to other words or shared by
+  two people ([the whole list](#the-names-read-in-a-text)). So is his last
   name alone in a link, a company's as often: "www.roy-plumbing.example" on Rémi
   Roy's case. His full name in a link, the address of his profile, is a value
   left, but in a text a Redact rule of a template you wrote masked: it leaves

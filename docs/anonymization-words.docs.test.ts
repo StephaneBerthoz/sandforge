@@ -32,6 +32,7 @@ import {
 import { RUN_NAMES_MOST, RunNames } from '../packages/extension/src/modules/dataops/runNames.js';
 import { redactShortText } from '../packages/extension/src/modules/dataops/shortTextRedaction.js';
 import { redactText } from '../packages/extension/src/modules/dataops/textRedaction.js';
+import { PeopleOfTheRun } from '../packages/extension/src/modules/forge/peopleOfTheRun.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -558,7 +559,6 @@ describe('what the pages say of a text, on examples the rule reads', () => {
     ['the last name alone of someone the record is not about', 'J. Dupont'],
     ['a name in two cells of a rich text', '<td>Marie</td><td>Dupont</td>'],
     ['a name hyphens join in a file name', 'CV-Marie-Dupont.pdf'],
-    ['a name a link splits by another answer', '?first=Marie&city=Lyon&last=Dupont'],
     ['a name spelled letter by letter', 'D U P O N T'],
     ['base64 no message announces', 'TWFyaWUgRHVwb250'],
     ['a last name alone in a link', 'www.dupont-plumbing.example'],
@@ -585,7 +585,7 @@ describe('what the pages say of a text, on examples the rule reads', () => {
     ['?email=marie%40acme.example', /^\?email=redacted-[\da-f]{8}%40example\.invalid$/],
     ['/in/marie-dupont', /^\/in\/Alex-Ashbury$/],
     ['?name=Marie%20Dupont', /^\?name=Alex%20Ashbury$/],
-    ['?first=Marie&last=Dupont', /^\?first=Alex&last=Ashbury$/],
+    ['?first=Marie&city=Lyon&last=Dupont', /^\?first=Alex&city=Lyon&last=Ashbury$/],
     ['/users/mdupont', /^\/users\/aashbury$/],
     ['?user=mdupont', /^\?user=aashbury$/],
   ])(
@@ -726,4 +726,124 @@ describe('what the pages say of a text, on examples the rule reads', () => {
         'when personal data is found in it; and any field SandForge does not recognize',
     );
   });
+});
+
+/**
+ * The tables of the page on masking that say which names of a text a run
+ * replaces, which it leaves for someone to read again and which it leaves
+ * without a word: each row is read by the engine and by the verification.
+ */
+describe('what the page says of the names read in a text, row by row', () => {
+  const PEOPLE: ReadonlyArray<readonly [string | null, string]> = [
+    ['Marie', 'Dupont'],
+    ['Lucía', 'Ferrándiz Oquendo'],
+    ['Conor', "O'Rourke"],
+    ['Elif', 'Yıldırım'],
+    [null, 'Astrid Lindqvist'],
+    ['Odile & Marc', 'Vasseur'],
+    ['Łukasz', 'Wiśniewski'],
+    ['יעל', 'כהן'],
+    ['伟', '王'],
+    ['美咲', '田中'],
+    ['Владимир', 'Зуев'],
+    ['Help', 'Desk'],
+    ['Ana', 'White'],
+    ['Ana', 'Price'],
+    ['Green', 'Field'],
+    ['Nancy', 'Kesselring'],
+    ['Jan', 'Novák'],
+  ];
+  const names = new RunNames();
+  const verified = new PeopleOfTheRun(true);
+  const ids = new Map<string, string>();
+  for (const [at, [first, last]] of PEOPLE.entries()) {
+    const id = `003${String(at + 1).padStart(12, '0')}AAA`;
+    ids.set(last, id);
+    names.addPerson({ id, first, last }, () => ({
+      first: first === null ? null : 'Alex',
+      last: 'Ashbury',
+    }));
+    verified.addPerson(id, first, last);
+  }
+  /** The record a text is about, for the rows that say whose; the others are about no one the run holds. */
+  const recordOf = (whose: string): { ContactId: string } => {
+    const theirs = /^(Marie Dupont|王伟|田中|Владимир|Help Desk|Ana White|Nancy)/.exec(whose)?.[1];
+    const last = {
+      'Marie Dupont': 'Dupont',
+      王伟: '王',
+      田中: '田中',
+      Владимир: 'Зуев',
+      'Help Desk': 'Desk',
+      'Ana White': 'White',
+      Nancy: 'Kesselring',
+    }[theirs ?? ''];
+    return { ContactId: ids.get(last ?? '') ?? '003000000000999AAA' };
+  };
+  const page = read('docs/modules/dataops.md');
+  const section = page.slice(
+    page.indexOf('### The names read in a text'),
+    page.indexOf('### Masking in slices'),
+  );
+  /** The rows of each table: whom or what a row is about, and its examples. */
+  const tables = section
+    .split(/\n\s*\n/)
+    .filter((block) => block.startsWith('|'))
+    .map((table) =>
+      table
+        .trim()
+        .split('\n')
+        .slice(2)
+        .map((row) => ({
+          whose: row.split('|')[1]!.trim(),
+          examples: Array.from(
+            row.slice(row.indexOf('|', 1)).matchAll(/`([^`]+)`/g),
+            ([, code]) => code!,
+          ),
+        })),
+    );
+  const [anywhere, aboutThem, listed, nowhere] = tables as [
+    (typeof tables)[number],
+    (typeof tables)[number],
+    (typeof tables)[number],
+    (typeof tables)[number],
+  ];
+  const readBy = (text: string, whose: string): { oneLine: string; long: string } => {
+    const options = { names: names.around(recordOf(whose)), digest: () => 'a'.repeat(64) };
+    return {
+      oneLine: redactShortText(text, options),
+      long: redactText(text, { ...options, machines: true }),
+    };
+  };
+
+  it('has its four tables, each with its rows', () => {
+    expect(tables.map((rows) => rows.length >= 6)).toEqual([true, true, true, true]);
+    expect([...anywhere, ...aboutThem].every(({ examples }) => examples.length === 2)).toBe(true);
+    expect([...listed, ...nowhere].every(({ examples }) => examples.length === 1)).toBe(true);
+  });
+
+  it.each([...anywhere, ...aboutThem].map((row) => [row.examples[0]!, row] as const))(
+    'replaces, and finds where one is left: %s',
+    (_text, { whose, examples: [text, becomes] }) => {
+      expect(readBy(text!, whose)).toEqual({ oneLine: becomes, long: becomes });
+      expect(verified.foundIn(text!, recordOf(whose)).size).toBeGreaterThan(0);
+    },
+  );
+
+  it.each(listed.map((row) => [row.examples[0]!, row] as const))(
+    'leaves, and lists to read again: %s',
+    (_text, { whose, examples: [text] }) => {
+      expect(readBy(text!, whose)).toEqual({ oneLine: text, long: text });
+      expect(verified.foundIn(text!, recordOf(whose)).size).toBe(0);
+      expect(verified.doubtsIn(text!, recordOf(whose)).size).toBeGreaterThan(0);
+    },
+  );
+
+  it.each(nowhere.map((row) => [row.examples[0]!, row] as const))(
+    'leaves, and lists nowhere: %s',
+    (_text, { whose, examples: [text] }) => {
+      expect(readBy(text!, whose)).toEqual({ oneLine: text, long: text });
+      expect(verified.foundIn(text!, recordOf(whose)).size).toBe(0);
+      expect(verified.doubtsIn(text!, recordOf(whose)).size).toBe(0);
+    },
+  );
 });
