@@ -17,7 +17,9 @@
  * - an IBAN, a card number, a social security number (the French NIR as well
  *   as the US one) and an account number become a fixed token that says what
  *   stood there; an IBAN whose check digits hold and a card number that
- *   passes Luhn, as the detector takes them (`paymentIdentifiers`);
+ *   passes Luhn, as the detector takes them (`paymentIdentifiers`); in the mode
+ *   `everything`, a number the word before it names too, whatever signs part it
+ *   (`namedNumbers.ts`);
  * - a value the same run masks in another field of the record — a name, an
  *   email, a phone, an address — becomes what the run writes there, so that
  *   the text still speaks of the record's made-up person; the web address it
@@ -51,6 +53,7 @@
 
 import { plainDigits, plainDigitsInPlace } from '@sandforge/shared';
 
+import { apiNameWords } from '../../core/precheck/PIIDetector.js';
 import {
   IBAN_PATTERN_SOURCE,
   ibanLengthAt,
@@ -75,6 +78,7 @@ import { isFirstNameField, isLastNameField } from './firstNameFields.js';
 import { saysTheirWord } from './lastNameAlone.js';
 import { machineAddressesIn, madeUpMachineAddress } from './machineAddresses.js';
 import { partsOfAMessage, type PartOfAMessage } from './mimeBodies.js';
+import { namedNumbersIn } from './namedNumbers.js';
 import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
 import {
   loginsIn,
@@ -88,6 +92,7 @@ import {
   MARKUP,
   isAComment,
   isWithinALine,
+  nameOfAnElement,
   saidInAComment,
   tagsOf,
   type PageTag,
@@ -628,6 +633,8 @@ interface Known {
   /** What stands on the same line right before the part read and right after it, of a rich text cut at its tags. */
   ahead: string;
   behind: string;
+  /** What names a number the part read starts with: the words before it, its cell's, or its element's. */
+  before: () => string;
   /** The companies among them that a text may name without their legal form. */
   shorts: Array<{ short: string; replacement: string }>;
   /** What the record holds in the fields the run empties, its web addresses among it. */
@@ -944,6 +951,8 @@ const isOfAField =
   ({ field, original }: KnownValue): boolean =>
     field !== undefined && isIts(field) && !isPlaceholder(original);
 
+const NOTHING = (): string => '';
+
 /** The record's values sorted by how each is found in a text. */
 function knownOf({
   known: own = [],
@@ -971,6 +980,7 @@ function knownOf({
     named: [],
     ahead: '',
     behind: '',
+    before: NOTHING,
     shorts: (names?.companies ?? []).flatMap((company) =>
       company.short === undefined
         ? []
@@ -1696,6 +1706,10 @@ function changesIn(
   }
   const ibans = ibansOf(text).filter(([start]) => !inLink(start));
   for (const [start, end] of ibans) add(start, end - start, 2, REDACTION_TOKENS.iban);
+  const named = (known.encoded ? namedNumbersIn(text, known.before) : []).filter(
+    ({ start }) => !inLink(start),
+  );
+  for (const { start, end, kind } of named) add(start, end - start, 2, REDACTION_TOKENS[kind]);
   for (const { index, found: nir } of matchesOf(NIR_IN_TEXT, text)) {
     // Fifteen digits after "IMEI" are a device's, though they have the shape.
     const before = text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index);
@@ -1719,8 +1733,11 @@ function changesIn(
   for (const { start, end, replaced } of machines) {
     if (replaced) add(start, end - start, 4, madeUpMachineAddress(text.slice(start, end), digest));
   }
-  /** What no number is read in: a bank account, a machine's address, a version. */
-  const apart = [...ibans, ...machines.map(({ start, end }): [number, number] => [start, end])];
+  /** What no number is read in: a bank account, a number named, a machine's address, a version. */
+  const apart = [
+    ...ibans,
+    ...[...named, ...machines].map(({ start, end }): [number, number] => [start, end]),
+  ];
   apart.sort((a, b) => a[0] - b[0]);
   const cards = cardNumbersIn(text, [...apart, ...held.map(ownDigitsOf)]).filter(
     ([start]) => !inLink(start),
@@ -1930,6 +1947,28 @@ function behindEach(text: string, tags: readonly PageTag[], encoded: boolean): s
   return behinds;
 }
 
+/** How far before a part of a rich text the words that name a number are read, its tags among them. */
+const LABEL_REACH = 300;
+
+/** The name of an element or of an attribute as a label in words of its own: "tax Id: ". */
+const labelOf = (name: string): string => `${apiNameWords(name.trim()).join(' ')}: `;
+
+/**
+ * What names a number right after a tag: the words before it on its line, in
+ * the cell or on the line before, or the name of its element where no page
+ * shows it by, "<ssn>219456789</ssn>".
+ */
+function beforeATag(text: string, tag: PageTag): string {
+  const element = nameOfAnElement(tag.found);
+  if (element !== undefined) return labelOf(element);
+  const words = text
+    .slice(Math.max(0, tag.index + tag.found.length - LABEL_REACH), tag.index + tag.found.length)
+    // The end of the tag it starts within.
+    .replace(/^[^<>]*>/, '')
+    .replace(/<[^<>]*>/g, (each) => (isWithinALine(each, true) ? '' : '\n'));
+  return asLookedUp(besideRead(words, true)).slice(-BESIDE_REACH);
+}
+
 /** What the values of a tag's attributes become, its names and its layout kept. */
 function changesInTag(
   tag: string,
@@ -1951,6 +1990,7 @@ function changesInTag(
   return [...tag.matchAll(values)].flatMap(
     ({ 1: equals, 2: doubleQuoted, 3: singleQuoted, 4: bare, index }) => {
       const start = index + equals.length;
+      known.before = () => labelOf(/[\w:.-]*\s*$/.exec(tag.slice(0, index))![0]);
       if (bare === undefined) {
         return shifted(
           changesInPlain(doubleQuoted ?? singleQuoted ?? '', known, digest),
@@ -2421,6 +2461,7 @@ function changesInRich(
     ahead = aheadOf(ahead, part, known.encoded);
     known.ahead = before(ahead, part);
     known.behind = behinds[place] ?? '';
+    known.before = place > 0 ? () => beforeATag(text, tags[place - 1]) : NOTHING;
     for (const change of shifted(changesInPlain(part, known, digest), at)) changes.push(change);
     const parted = known.encoded ? readsAs({ index, found: tag }, text, 0) : '';
     ahead =
@@ -2434,10 +2475,13 @@ function changesInRich(
   }
   const rest = text.slice(at);
   known.ahead = before(aheadOf(ahead, rest, known.encoded), rest);
+  const last = tags.at(-1);
+  known.before = last ? () => beforeATag(text, last) : NOTHING;
   for (const change of shifted(changesInPlain(rest, known, digest), at)) {
     changes.push(change);
   }
   known.ahead = '';
+  known.before = NOTHING;
   if (lines.length === 0) return changes;
   const inItsParts: InItsParts = (change) => overlapping(changes, change);
   const read = lines.map((line) => ({

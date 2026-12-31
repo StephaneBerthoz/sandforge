@@ -1351,6 +1351,21 @@ mask:
     `j.roy @ acme.example`; "webinar @ zoom.us", "arrive (at) noon",
     "3 @ 5 EUR" and "meet at acme.example" stay
 
+  In the mode `everything` too, and under the automatic template, since 1.96.0,
+  a number the text names goes with whatever signs part it, in a long text as
+  in a text of one line. The word stands before it in the sentence, as a label,
+  in the cell or on the line before, or in the name of a key,
+  `"customerSsn":"219456789"`; each word is read with the shapes its numbers are
+  written in and no other, so that the same digits beside another word, or
+  beside none, stay:
+  - a social security number becomes `[SSN]`: `SSN 219456789`,
+    `Social security number: 219/45/6789`, `NIR 1850578006084`,
+    `Sozialversicherungsnummer: 65 180539 W 007`, `AHV-Nr. 756.1234.5678.97`,
+    `Seguridad social: 28 12345678 40`, `PIS 120.12345.67-8`,
+    `NISS 85.07.30-033.28`, `NINO: QQ123456C`, `SIN 046 454 286`,
+    `マイナンバー：1234 5678 9012`. One between long dashes,
+    `219–45–6789`, needs no word
+
   A Redact rule of a template you write reads none of these forms, but for a
   plain address in a link: mask the texts that hold them by the automatic
   template. What it does not

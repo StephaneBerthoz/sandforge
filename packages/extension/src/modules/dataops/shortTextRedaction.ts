@@ -13,7 +13,8 @@
  * - an email address;
  * - an IBAN whose check digits hold, run together or in groups of four;
  * - a French social security number of fifteen characters whose key holds, a
- *   US one as it is written;
+ *   US one as it is written, and any the word before it names, whatever signs
+ *   part it (`namedNumbers.ts`);
  * - a card number of fifteen to nineteen digits that passes Luhn, starts as
  *   one is given somewhere and is written as a card is, what stands beside it
  *   read apart (`cardNumbersIn`);
@@ -69,6 +70,7 @@ import { namesThemAgain } from './firstNameAgain.js';
 import { folded, namesThemAlone } from './firstNameAlone.js';
 import { isFirstNameField, isLastNameField, isMiddleNameField } from './firstNameFields.js';
 import { disguisedAddressesIn } from './disguisedAddresses.js';
+import { namedNumbersIn } from './namedNumbers.js';
 import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
 import { loginsIn, ownLogin, ownTogether, ownTogetherIn } from './namesRunTogether.js';
 import { phonesInLinks } from './phonesInLinks.js';
@@ -399,6 +401,10 @@ function provenSpans(
   for (const [start, end] of ibans) add(start, end - start, REDACTION_TOKENS.iban);
   const nirs = nirsWithTheirKey(text);
   for (const [start, end] of nirs) add(start, end - start, REDACTION_TOKENS.ssn);
+  const named = namedNumbersIn(text);
+  for (const { start, end, kind } of named) add(start, end - start, REDACTION_TOKENS[kind]);
+  /** What no other number is read in. */
+  const apart = [...ibans, ...named.map(({ start, end }): [number, number] => [start, end])];
   const phones = new Map<string, string>();
   const words: KnownValue[] = [];
   const givenNames: KnownValue[] = [];
@@ -417,11 +423,11 @@ function provenSpans(
     if (token !== undefined) spans.push({ start, end, token });
   }
   const held = heldPhonesIn(text, phones);
-  const cards = cardNumbersIn(text, [...ibans, ...nirs, ...held.map(ownDigitsOf)]);
+  const cards = cardNumbersIn(text, [...apart, ...nirs, ...held.map(ownDigitsOf)]);
   for (const { start, end, digits } of nationalPhonesIn(text, field)) {
     if (!inLink(start)) spans.push({ start, end, digits });
   }
-  for (const { start, end } of numbersApartFrom(text, { held, ibans, cards })) {
+  for (const { start, end } of numbersApartFrom(text, { held, ibans: apart, cards })) {
     const proof = numberProof(text.slice(start, end), phones);
     if (proof === undefined) continue;
     add(start, end - start, proof === 'phone' ? undefined : REDACTION_TOKENS[proof]);

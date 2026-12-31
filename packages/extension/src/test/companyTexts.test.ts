@@ -57,6 +57,7 @@ import {
   type CompanyRow,
 } from './companyTexts.js';
 import { parseSoql, selectFrom } from './memorySoql.js';
+import { asTheTableWrites, TEXTS_LEFT, TEXTS_THAT_GO } from './numbersInTexts.js';
 import { ReplayTargetOrg, fabricateCheckpoint } from './replayOrgs.js';
 
 vi.mock('../logger.js', () => ({
@@ -584,6 +585,50 @@ describe.each(ENGINES)('the texts that quote a company, read by $engine', (engin
     expect(read(written, stay)).toEqual(saying(stay));
   });
 });
+
+/** Each text of the table of numbers on a case of its own, in its subject and in its description. */
+const NUMBERED = [
+  ...Object.values(TEXTS_THAT_GO).flat(),
+  ...Object.values(TEXTS_LEFT)
+    .flat()
+    .map((says) => ({ says, becomes: says })),
+].map((text, at) => ({
+  inALongText: text.becomes,
+  ...text,
+  id: companyRecordId('Case', at + 100),
+}));
+
+describe.each(ENGINES)(
+  'the numbers and the addresses of a text, read by $engine',
+  ({ run, overALongText }) => {
+    it('are replaced where the text names them, and nothing next door is', async () => {
+      const org = new Org();
+      const isOfOneLine = (says: string): boolean => !says.includes('\n') && says.length <= 255;
+      org.rows.Case.push(
+        ...NUMBERED.map(({ id, says }) => ({
+          Id: id,
+          Subject: isOfOneLine(says) ? says : null,
+          Description: says,
+          AccountId: null,
+          ContactId: null,
+        })),
+      );
+      const written = await run(org, EVERY_OBJECT);
+      const said = (id: string, field: string): string =>
+        asTheTableWrites(String(written.get(id)?.[field] ?? ''));
+
+      expect(NUMBERED.map(({ id }) => said(id, 'Description'))).toEqual(
+        NUMBERED.map(({ inALongText }) => overALongText ?? inALongText),
+      );
+      const subjects = NUMBERED.filter(({ says }) => isOfOneLine(says));
+      // A frozen dataset and a masking in place read a subject as a long text.
+      const wrong = subjects.filter(
+        ({ id, becomes, inALongText }) => ![becomes, inALongText].includes(said(id, 'Subject')),
+      );
+      expect(wrong.map(({ id, says }) => [says, said(id, 'Subject')])).toEqual([]);
+    });
+  },
+);
 
 describe('what reads those texts another way, and says so on its page', () => {
   it('the erasure of a person, whose company is no person: their record alone is written, its title as it was', async () => {

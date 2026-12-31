@@ -85,6 +85,12 @@ const TAG = /^<(\/?[a-z][\w.:-]*)([^>]*)>$/i;
 const AFTER_ITS_NAME =
   /^(?:\s+(?:nowrap|noshade|compact|disabled|checked|selected|hidden|readonly|required|multiple|reversed|open|controls|async|defer|ismap|declare)(?=[\s/]|$))*(?:\s+[\w:-]+\s*=[^]*|\s*\/?)$/i;
 
+/** The name of an element no page has, which says what it holds: "ssn" of `<ssn>`, "Tax_Id" of `<c:Tax_Id>`. */
+export function nameOfAnElement(tag: string): string | undefined {
+  if (OF_A_PAGE.test(tag) || ENDS_A_LINE.test(tag)) return undefined;
+  return /^<(?:[\w-]+:)?([a-z][\w.-]*)/i.exec(tag)?.[1];
+}
+
 /**
  * The tags of a text where every form it writes a name in is read, in order:
  * between brackets, words that are no attribute are text, and so is a word

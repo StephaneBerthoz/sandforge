@@ -1,8 +1,9 @@
 /**
  * The numbers of a text that prove whose they are: an IBAN whose check digits
  * hold, a card number that passes Luhn and is written as one, a French social
- * security number whose key holds or in its own groups, a US one, a phone
- * after its country code or in the groups a country dials it by.
+ * security number whose key holds or in its own groups, a US one, one the word
+ * before it names (`namedNumbers.ts`), a phone after its country code or in the
+ * groups a country dials it by.
  *
  * What a tag cuts is read by them, "carte <b>4111</b> 1111 1111 1111": read by
  * the shape of its digits alone, an amount in a rich text, "12 <i>500</i>
@@ -12,6 +13,7 @@
  */
 
 import { cardNumbersIn } from './cardNumbersInText.js';
+import { namedNumbersIn } from './namedNumbers.js';
 import { nationalPhonesIn } from './nationalPhones.js';
 import { ibansOf, withPlainSeparators } from './textRedaction.js';
 
@@ -80,6 +82,7 @@ export function provenNumbersIn(written: string): ProvenNumber[] {
   const text = withPlainSeparators(written);
   const ibans = ibansOf(text);
   const nirs = nirsWithTheirKey(text);
+  const named = namedNumbersIn(text);
   const of = (read: string, pattern: RegExp): Array<[number, number]> =>
     Array.from(read.matchAll(pattern), ({ 0: found, index }) => [index, index + found.length]);
   const as =
@@ -87,7 +90,12 @@ export function provenNumbersIn(written: string): ProvenNumber[] {
     ([start, end]: readonly [number, number]): ProvenNumber => ({ start, end, kind });
   const told = noneOverAnother([
     ...ibans.map(as('iban')),
-    ...cardNumbersIn(text, [...ibans, ...nirs]).map(as('card')),
+    ...named,
+    ...cardNumbersIn(text, [
+      ...ibans,
+      ...nirs,
+      ...named.map(({ start, end }): [number, number] => [start, end]),
+    ]).map(as('card')),
     ...[...nirs, ...of(text, NIR_IN_ITS_GROUPS), ...of(text, US_SSN)].map(as('ssn')),
   ]);
   let rest = '';
