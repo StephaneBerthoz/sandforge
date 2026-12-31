@@ -6,6 +6,15 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { ProductionGuard } from '../../../core/precheck/ProductionGuard.js';
 import { EmailTarget } from '../../../test/emailTarget.js';
+import type { FakeRow } from '../../../test/fakeSoql.js';
+import {
+  ANSWERED_AS_READ,
+  EACH_ONCE,
+  ONE_SENT_AGAIN,
+  answered,
+  postedCase,
+} from '../../../test/postedCase.js';
+import { PostingTarget } from '../../../test/postingTarget.js';
 import { TARGET_ORG_ID, fabricateCheckpoint, idOf } from '../../../test/replayOrgs.js';
 import { TYPED, tasksHeld, tiedEmail } from '../../../test/tiedEmail.js';
 import { FrozenDatasetLoader } from '../../frozendataset/FrozenDatasetLoader.js';
@@ -40,10 +49,14 @@ const LOOKUPS: Readonly<Record<string, string[]>> = {
   ActivityId: ['Task'],
   WhoId: ['Contact', 'Lead'],
   WhatId: ['Case'],
+  FeedItemId: ['FeedItem'],
 };
 
 /** What a replay of a checkpoint of `source` leaves in an empty org, and its report. */
-async function replayed(source = tiedEmail()) {
+async function replayed<T extends EmailTarget = EmailTarget>(
+  source: Record<string, FakeRow[]> = tiedEmail(),
+  target = new EmailTarget() as T,
+) {
   const dir = mkdtempSync(join(tmpdir(), 'sandforge-replay-emails-'));
   dirs.push(dir);
   const opened = openCheckpointStore({ root: join(dir, 'store'), locksDir: join(dir, 'locks') });
@@ -61,7 +74,6 @@ async function replayed(source = tiedEmail()) {
     annex: { recordTypes: [], users: [], queues: [] },
   });
 
-  const target = new EmailTarget();
   const access: TargetOrgAccess = {
     query: async (_orgId, soql) =>
       /FROM Organization\b/.test(soql) ? [{ Id: TARGET_ORG_ID }] : target.query(soql),
@@ -174,4 +186,14 @@ it('ties an email to every contact but one of an address the checkpoint does not
   expect(report.leftToThePlatform?.filter(({ untied }) => untied !== undefined)).toEqual([
     expect.objectContaining({ objectApiName: 'EmailMessageRelation', count: 1, untied: 'address' }),
   ]);
+});
+
+it('hangs what people answered on each email of a case under the post of its copy', async () => {
+  const target = new PostingTarget();
+
+  const { report } = await replayed(postedCase(ONE_SENT_AGAIN), target);
+
+  expect(target.feed()).toEqual(EACH_ONCE);
+  expect(answered(target)).toEqual(ANSWERED_AS_READ);
+  expect(report.status).toBe('completed');
 });

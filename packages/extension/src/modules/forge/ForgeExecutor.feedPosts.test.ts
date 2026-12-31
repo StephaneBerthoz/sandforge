@@ -11,12 +11,18 @@ import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import {
   ANSWERED_AS_READ,
+  ANSWERED_NOT_TOLD,
+  ANSWERED_WITHOUT_THE_FIRST,
   CASE,
   EACH_ONCE,
+  NOT_TOLD,
+  ONE_POST_GONE,
+  ONE_SENT_AGAIN,
   POSTS_OF_THE_EMAILS,
   POST_OF_THE_CASE,
   answered,
   postedCase,
+  type PostedCaseOver,
 } from '../../test/postedCase.js';
 import { PostingTarget } from '../../test/postingTarget.js';
 
@@ -60,6 +66,7 @@ const FIELDS: Record<string, FieldInfo[]> = {
     field('Id'),
     field('Subject'),
     field('FromAddress'),
+    field('CcAddress', { nillable: true }),
     under('ParentId', 'Case'),
     { ...under('ActivityId', 'Task'), nillable: true },
   ],
@@ -117,8 +124,9 @@ async function run(
   target: PostingTarget,
   options: Partial<ExecuteOptions> = {},
   objects = OBJECTS,
+  over: PostedCaseOver = {},
 ) {
-  const tables = postedCase();
+  const tables = postedCase(over);
   const events: ForgeProgressEvent[] = [];
   const read = (soql: string): FakeRow[] => {
     if (/ WHERE /.test(soql) && !/ ORDER BY /.test(soql)) return selectRows(tables, soql);
@@ -169,6 +177,36 @@ describe('the feed of a case a clone copies', () => {
     expect(summary.failedCount).toBe(0);
     expect(line('FeedItem')).toContain(
       '4 written by the platform with the record or the email they tell of',
+    );
+  });
+
+  it.each<[string, Partial<ExecuteOptions>, PostedCaseOver, string[]]>([
+    ['one goes again after the others', {}, ONE_SENT_AGAIN, ANSWERED_AS_READ],
+    [
+      'one goes again, page by page',
+      { stream: { everything: true } },
+      ONE_SENT_AGAIN,
+      ANSWERED_AS_READ,
+    ],
+    ['the post of one is gone', {}, ONE_POST_GONE, ANSWERED_WITHOUT_THE_FIRST],
+  ])('hangs each comment under the post of its own email when %s', async (_, options, over, as) => {
+    const target = new PostingTarget();
+    const { summary } = await run(target, options, OBJECTS, over);
+
+    expect(target.feed()).toEqual(EACH_ONCE);
+    expect(answered(target)).toEqual(as);
+    expect(summary.failedCount).toBe(0);
+  });
+
+  it('sends as read, and says so, the posts it cannot tell the email of', async () => {
+    const target = new PostingTarget();
+    const { summary, line } = await run(target, {}, OBJECTS, NOT_TOLD);
+
+    expect(answered(target)).toEqual(ANSWERED_NOT_TOLD);
+    expect(summary.failedCount).toBe(0);
+    expect(line('FeedItem')).toContain(
+      ', 2 went as read, with the comments left on them, and may stand beside the posts ' +
+        'Salesforce wrote: which email, comment, activity or article each tells of could not be told',
     );
   });
 

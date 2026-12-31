@@ -21,6 +21,21 @@ describe('PostingTarget', () => {
     ).toBe(true);
   });
 
+  it('says which email a post of its own tells of, and of none it was sent', () => {
+    const target = new PostingTarget();
+    const [broken] = target.insert('Case', [{ Subject: 'Broken' }]);
+    const mail = (subject: string) => ({ Subject: subject, ParentId: broken.id });
+    target.insert('EmailMessage', [mail('Mail 2'), mail('Mail 1')]);
+    target.insert('FeedItem', [{ Type: 'EmailMessageEvent', ParentId: broken.id }]);
+
+    expect(target.tables['FeedItem'].map(({ Id: id }) => target.tellsOf(id))).toEqual([
+      'Broken',
+      'Mail 2',
+      'Mail 1',
+      undefined,
+    ]);
+  });
+
   it('keeps a post it is sent beside its own, and posts nothing of what it does not follow', () => {
     const target = new PostingTarget();
     target.follows = false;

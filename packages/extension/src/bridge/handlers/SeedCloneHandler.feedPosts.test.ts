@@ -10,7 +10,12 @@ import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { PostingTarget } from '../../test/postingTarget.js';
 import {
   ANSWERED_AS_READ,
+  ANSWERED_NOT_TOLD,
+  ANSWERED_WITHOUT_THE_FIRST,
   EACH_ONCE,
+  NOT_TOLD,
+  ONE_POST_GONE,
+  ONE_SENT_AGAIN,
   POSTS_OF_THE_EMAILS,
   POST_OF_THE_CASE,
   answered,
@@ -75,6 +80,7 @@ const FIELDS: Record<string, unknown[]> = {
   EmailMessage: [
     field('Subject'),
     field('FromAddress', 'email'),
+    field('CcAddress'),
     lookup('ParentId', ['Case']),
     { ...lookup('ActivityId', ['Task']), updateable: false },
   ],
@@ -99,11 +105,12 @@ const PREFIXES: Record<string, string> = {
 describe('SeedCloneHandler — the feed of a case it copies', () => {
   let target: PostingTarget;
   let deps: HandlerDeps;
+  let rows: Record<string, FakeRow[]>;
 
   beforeEach(() => {
     vi.clearAllMocks();
     target = new PostingTarget();
-    const rows = postedCase();
+    rows = postedCase();
     const connection = (read: (soql: string) => FakeRow[]) => ({
       describe: vi.fn(async (name: string) => ({
         keyPrefix: PREFIXES[name],
@@ -206,6 +213,29 @@ describe('SeedCloneHandler — the feed of a case it copies', () => {
       .map(({ sourceId }) => sourceId);
     expect(ofThePlatform.sort()).toEqual([POST_OF_THE_CASE, ...POSTS_OF_THE_EMAILS]);
     expect(result.status).toBe('success');
+  });
+
+  it.each([
+    ['one goes again after the others', ONE_SENT_AGAIN, ANSWERED_AS_READ],
+    ['the post of one is gone', ONE_POST_GONE, ANSWERED_WITHOUT_THE_FIRST],
+  ])('hangs each comment under the post of its own email when %s', async (_, over, as) => {
+    rows = postedCase(over);
+
+    const result = await clone();
+
+    expect(target.feed()).toEqual(EACH_ONCE);
+    expect(answered(target)).toEqual(as);
+    expect(feedOf(result)?.postsNotTied).toBeUndefined();
+    expect(result.status).toBe('success');
+  });
+
+  it('sends as read, and counts, the posts it cannot tell the email of', async () => {
+    rows = postedCase(NOT_TOLD);
+
+    const feed = feedOf(await clone());
+
+    expect(answered(target)).toEqual(ANSWERED_NOT_TOLD);
+    expect(feed).toMatchObject({ insertedCount: 3, writtenByThePlatform: 1, postsNotTied: 2 });
   });
 
   it('is sent as read, and says so, when the target will not say what it posted', async () => {

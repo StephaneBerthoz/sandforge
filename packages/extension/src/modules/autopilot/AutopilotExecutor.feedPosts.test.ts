@@ -8,11 +8,17 @@ import { selectRows } from '../../test/fakeSoql.js';
 import { PostingTarget } from '../../test/postingTarget.js';
 import {
   ANSWERED_AS_READ,
+  ANSWERED_NOT_TOLD,
+  ANSWERED_WITHOUT_THE_FIRST,
   EACH_ONCE,
+  NOT_TOLD,
+  ONE_POST_GONE,
+  ONE_SENT_AGAIN,
   POSTS_OF_THE_EMAILS,
   POST_OF_THE_CASE,
   answered,
   postedCase,
+  type PostedCaseOver,
 } from '../../test/postedCase.js';
 
 vi.mock('../../logger.js', () => ({
@@ -72,8 +78,8 @@ function planOf(objects: string[]): ExecutionPlan {
 }
 
 /** The copy of a case, its emails and its feed into `target`. */
-async function copy(target: PostingTarget, objects = WAVES) {
-  const rows = postedCase();
+async function copy(target: PostingTarget, over: PostedCaseOver = {}, objects = WAVES) {
+  const rows = postedCase(over);
   const remapper = new RecordIdRemapper();
   const deps: AutopilotExecutorDeps = {
     query: async (objectApiName, afterId, limit) => {
@@ -122,6 +128,34 @@ describe('AutopilotExecutor — the feed of a case it copies', () => {
     });
     expect(result.objectOutcomes?.['FeedItem']?.postsNotLookedUp).toBeUndefined();
     expect(autopilotRunStatus(result)).toBe('success');
+  });
+
+  it.each([
+    ['one goes again after the others', ONE_SENT_AGAIN, ANSWERED_AS_READ],
+    ['the post of one is gone', ONE_POST_GONE, ANSWERED_WITHOUT_THE_FIRST],
+  ])('hangs each comment under the post of its own email when %s', async (_, over, as) => {
+    const target = new PostingTarget();
+
+    const { result } = await copy(target, over);
+
+    expect(target.feed()).toEqual(EACH_ONCE);
+    expect(answered(target)).toEqual(as);
+    expect(result.objectOutcomes?.['FeedItem']?.postsNotTied).toBeUndefined();
+    expect(autopilotRunStatus(result)).toBe('success');
+  });
+
+  it('sends as read, and counts, the posts it cannot tell the email of', async () => {
+    const target = new PostingTarget();
+
+    const { result } = await copy(target, NOT_TOLD);
+
+    expect(answered(target)).toEqual(ANSWERED_NOT_TOLD);
+    expect(result.objectOutcomes?.['FeedItem']).toMatchObject({
+      written: 3,
+      linked: 1,
+      failed: 0,
+      postsNotTied: 2,
+    });
   });
 
   it('holds what the source holds where the target follows no case', async () => {

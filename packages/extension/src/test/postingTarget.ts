@@ -24,6 +24,8 @@ export class PostingTarget extends EmailTarget {
   /** Whether it follows its cases: one that does not posts nothing. */
   follows = true;
   private posted = 0;
+  /** The record each post it made tells of, by the post's id. */
+  private readonly told = new Map<string, { objectApiName: string; id: string }>();
 
   constructor() {
     super();
@@ -50,14 +52,23 @@ export class PostingTarget extends EmailTarget {
     return typeof id === 'string' && id.startsWith('0D5TGTOWN');
   }
 
+  /** What a post it made itself tells of, by its subject: the email, or the case it says the creation of. */
+  tellsOf(post: unknown): string | undefined {
+    const told = this.told.get(String(post));
+    const record = this.tables[told?.objectApiName ?? '']?.find(({ Id: id }) => id === told?.id);
+    return record && String(record['Subject']);
+  }
+
   protected override add(objectApiName: string, row: Readonly<Record<string, unknown>>): Inserted {
     const answer = super.add(objectApiName, row);
     const post = POSTS[objectApiName];
     const under = post?.under === 'Id' ? answer.id : row[post?.under ?? ''];
     if (this.follows && post && answer.success && typeof under === 'string' && under !== '') {
       this.posted++;
+      const id = `0D5TGTOWN${String(this.posted).padStart(6, '0')}AAA`;
+      this.told.set(id, { objectApiName, id: answer.id });
       this.tables['FeedItem'].push({
-        Id: `0D5TGTOWN${String(this.posted).padStart(6, '0')}AAA`,
+        Id: id,
         Type: post.type,
         ParentId: under,
         Body: null,

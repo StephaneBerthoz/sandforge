@@ -12,8 +12,13 @@ import type { FakeRow } from '../../test/fakeSoql.js';
 import { PostingTarget } from '../../test/postingTarget.js';
 import {
   ANSWERED_AS_READ,
+  ANSWERED_NOT_TOLD,
+  ANSWERED_WITHOUT_THE_FIRST,
   CASE,
   EACH_ONCE,
+  NOT_TOLD,
+  ONE_POST_GONE,
+  ONE_SENT_AGAIN,
   POSTS_OF_THE_EMAILS,
   POST_OF_THE_CASE,
   answered,
@@ -53,7 +58,7 @@ const refsOf = (source: Record<string, FakeRow[]>): Map<string, string> =>
 
 /**
  * The rows of a source as a dataset carries them: its lookups by reference, no
- * empty value, and which record each post of its feed tells of.
+ * empty value nor date, and which record each post of its feed tells of.
  */
 function datasetOf(source: Record<string, FakeRow[]>): FrozenDataset {
   const refs = refsOf(source);
@@ -67,7 +72,7 @@ function datasetOf(source: Record<string, FakeRow[]>): FrozenDataset {
     datasetVersion: '1.0.0',
     objects: Object.entries(source).map(([objectApiName, rows]) => ({
       objectApiName,
-      records: rows.map(({ Id, ...fields }) => ({
+      records: rows.map(({ Id, CreatedDate: _at, ...fields }) => ({
         referenceId: refs.get(String(Id)) as string,
         fields: Object.fromEntries(
           Object.entries(fields)
@@ -173,6 +178,36 @@ describe('FrozenDatasetLoader — the feed of a case', () => {
       ),
     );
     expect(loadRecordsLeft(kept).map(({ objectApiName }) => objectApiName)).toContain('FeedItem');
+  });
+
+  it.each([
+    ['one goes again after the others', ONE_SENT_AGAIN, ANSWERED_AS_READ],
+    ['the post of one is gone', ONE_POST_GONE, ANSWERED_WITHOUT_THE_FIRST],
+  ])('hangs each comment under the post of its own email when %s', async (_, over, as) => {
+    const target = new PostingTarget();
+    const { loader, options } = setup(datasetOf(postedCase(over)), target);
+
+    const report = await loader.load(options());
+
+    expect(target.feed()).toEqual(EACH_ONCE);
+    expect(answered(target)).toEqual(as);
+    expect(report.perObject.flatMap(({ failed }) => failed)).toEqual([]);
+  });
+
+  it('sends as read, and says so, the posts the dataset cannot tell the email of', async () => {
+    const target = new PostingTarget();
+    const { loader, options, progress } = setup(datasetOf(postedCase(NOT_TOLD)), target);
+
+    const report = await loader.load(options());
+
+    expect(answered(target)).toEqual(ANSWERED_NOT_TOLD);
+    expect(ofObject(report.perObject, 'FeedItem')).toMatchObject({ inserted: 3, reused: 1 });
+    expect(progress.filter((e) => e.objectName === 'FeedItem').at(-1)?.message).toBe(
+      'FeedItem: 3 inserted, 1 reused, 0 duplicates skipped, 0 failed, ' +
+        '1 written by the platform with the record or the email they tell of, ' +
+        '2 went as read, with the comments left on them, and may stand beside the posts ' +
+        'Salesforce wrote: which email, comment, activity or article each tells of could not be told',
+    );
   });
 
   it('is sent as read, and says so, when the target will not say what it posted', async () => {

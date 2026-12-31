@@ -14,7 +14,18 @@ import { TransformPipeline } from './TransformPipeline.js';
 import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
 import { selectRows } from '../../test/fakeSoql.js';
 import { PostingTarget } from '../../test/postingTarget.js';
-import { ANSWERED_AS_READ, EACH_ONCE, answered, postedCase } from '../../test/postedCase.js';
+import {
+  ANSWERED_AS_READ,
+  ANSWERED_NOT_TOLD,
+  ANSWERED_WITHOUT_THE_FIRST,
+  EACH_ONCE,
+  NOT_TOLD,
+  ONE_POST_GONE,
+  ONE_SENT_AGAIN,
+  answered,
+  postedCase,
+  type PostedCaseOver,
+} from '../../test/postedCase.js';
 
 const FIXED_AT_CREATION = ['TaskSubtype', 'ActivityId', 'Type', 'ParentId', 'FeedItemId'];
 
@@ -43,6 +54,7 @@ const DESCRIBES: Record<string, TargetWriteFields> = {
     fields: [
       field('Subject'),
       field('FromAddress', 'email'),
+      field('CcAddress'),
       field('ParentId', 'reference', ['Case']),
       field('ActivityId', 'reference', ['Task']),
     ],
@@ -95,8 +107,8 @@ const CONFIG: SyncConfig = {
   updatedAt: '2026-01-01T00:00:00Z',
 };
 
-function orchestrator(target: PostingTarget): SyncOrchestrator {
-  const rows = postedCase();
+function orchestrator(target: PostingTarget, over: PostedCaseOver = {}): SyncOrchestrator {
+  const rows = postedCase(over);
   const describeTargetFields = async (object: string) => DESCRIBES[object];
   return new SyncOrchestrator({
     dataSync: new DataSync({
@@ -136,6 +148,35 @@ describe('SyncOrchestrator — the feed of a case', () => {
         'linked to its own and not sent',
     ]);
     expect(result.status).toBe('success');
+  });
+
+  it.each([
+    ['one goes again after the others', ONE_SENT_AGAIN, ANSWERED_AS_READ],
+    ['the post of one is gone', ONE_POST_GONE, ANSWERED_WITHOUT_THE_FIRST],
+  ])('hangs each comment under the post of its own email when %s', async (_, over, as) => {
+    const target = new PostingTarget();
+
+    const result = await orchestrator(target, over).execute(CONFIG);
+
+    expect(target.feed()).toEqual(EACH_ONCE);
+    expect(answered(target)).toEqual(as);
+    expect(result.objectResults.map(({ failed }) => failed)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('sends as read, and says so, the posts it cannot tell the email of', async () => {
+    const target = new PostingTarget();
+
+    const result = await orchestrator(target, NOT_TOLD).execute(CONFIG);
+
+    expect(answered(target)).toEqual(ANSWERED_NOT_TOLD);
+    const feed = result.objectResults.find(({ objectApiName }) => objectApiName === 'FeedItem');
+    expect(feed).toMatchObject({ processed: 3, failed: 0, skipped: 1 });
+    expect(feed?.errors).toEqual([
+      '1 post of a feed written by the platform with the record or the email they tell of: ' +
+        'linked to its own and not sent',
+      '2 went as read, with the comments left on them, and may stand beside the posts Salesforce ' +
+        'wrote: which email, comment, activity or article each tells of could not be told',
+    ]);
   });
 
   it('is written after what the platform posts to it, which a simulation says with how many it may', async () => {
