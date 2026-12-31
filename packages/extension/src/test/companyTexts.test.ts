@@ -57,7 +57,12 @@ import {
   type CompanyRow,
 } from './companyTexts.js';
 import { parseSoql, selectFrom } from './memorySoql.js';
-import { asTheTableWrites, TEXTS_LEFT, TEXTS_THAT_GO } from './numbersInTexts.js';
+import {
+  asAnEngineWrites,
+  TEXTS_LEFT,
+  TEXTS_THAT_GO,
+  type TextThatGoes,
+} from './numbersInTexts.js';
 import { ReplayTargetOrg, fabricateCheckpoint } from './replayOrgs.js';
 
 vi.mock('../logger.js', () => ({
@@ -592,14 +597,16 @@ describe.each(ENGINES)('the texts that quote a company, read by $engine', (engin
 });
 
 /** Each text of the table of numbers on a case of its own, in its subject and in its description. */
-const NUMBERED = [
+const EACH_TEXT: TextThatGoes[] = [
   ...Object.values(TEXTS_THAT_GO).flat(),
   ...Object.values(TEXTS_LEFT)
     .flat()
     .map((says) => ({ says, becomes: says })),
-].map((text, at) => ({
-  inALongText: text.becomes,
-  ...text,
+];
+const NUMBERED = EACH_TEXT.map(({ says, becomes, inALongText = becomes }, at) => ({
+  says,
+  becomes: asAnEngineWrites(becomes),
+  inALongText: asAnEngineWrites(inALongText),
   id: companyRecordId('Case', at + 100),
 }));
 const PART = 100;
@@ -627,7 +634,7 @@ describe.each(ENGINES)(
         );
         const written = await run(org, EVERY_OBJECT);
         const said = (id: string, field: string): string =>
-          asTheTableWrites(String(written.get(id)?.[field] ?? ''));
+          asAnEngineWrites(String(written.get(id)?.[field] ?? ''));
 
         expect(part.map(({ id }) => said(id, 'Description'))).toEqual(
           part.map(({ inALongText }) => overALongText ?? inALongText),

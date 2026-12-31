@@ -1180,7 +1180,9 @@ mask:
   data it finds in the text and keeps the rest. It replaces what the personal
   data detector's content patterns find: an email address becomes one at
   `example.invalid`; a phone number one of the range kept for fiction,
-  `+33 6 39 98 XX XX`, the range the rest of SandForge writes; an IBAN, a card
+  `+33 6 39 98 XX XX`, the range the rest of SandForge writes, and, in a run of
+  Recognized personal fields, the very number a phone field that holds it
+  takes, in the layout the text has; an IBAN, a card
   number, a social security number (the French NIR as well as the US one) and
   a number written after "account", "acct", "compte" or "RIB" become
   `[IBAN]`, `[CARD NUMBER]`, `[SSN]` and `[ACCOUNT NUMBER]`. An IBAN is one
@@ -1844,7 +1846,11 @@ mask:
   its first two characters, a state, a country, a date or a number emptied, a
   person's number in a Number field made up, or emptied where the org takes each
   value once and does not require one, an identifier hashed, a long text
-  redacted. A restore of the backup gives the number back as it was. An address an admin added to a contact, a
+  redacted. Since 1.96.0 a phone number is one made-up number wherever the run
+  meets it, however it is typed: `01 98 76 54 32` on a contact, `0198765432` on
+  another record and `+33 1 98 76 54 32` in a description become
+  `06 39 98 XX XX`, `063998XXXX` and `+33 6 39 98 XX XX`, the same four digits
+  at the end of each. A restore of the backup gives the number back as it was. An address an admin added to a contact, a
   lead or a person account, `Home__c`, takes the made-up address of that
   person as their mailing one does, and is looked for in their texts. A
   checkbox that says something of a person by its name, its label or the
@@ -3295,7 +3301,9 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     result counts it as left as it is, and the request log says how many
     such fields the erasure left. A made-up value where the
     anonymizer knows one (a name, an email, a phone, an address), nothing where
-    the field may be empty. A checkbox that says something of a person by its
+    the field may be empty. Since 1.96.0 a phone number takes one of the range
+    kept for fiction, in the layout it has on each record, `06 39 98 XX XX` for
+    `01 98 76 54 32`: one for the same number on two of the records, two for two. A checkbox that says something of a person by its
     name, its label or the org's classification is unticked, and the review
     names it; one that says what the person chose, an opt-out, a refusal or a
     consent, is left as it is, and the review and the result name it too. A field that held nothing is left empty, and a

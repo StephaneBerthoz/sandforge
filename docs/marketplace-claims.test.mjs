@@ -1539,7 +1539,7 @@ test('anchor: what the first steps say of Forge is what its code does', () => {
   );
   assert.match(
     read(...EXT, 'src', 'modules', 'forge', 'ForgeAnonymizer.ts'),
-    /contactPoints: keepContactPoints\s*\?\s*null\s*:\s*new ContactPointNeutralizer\(/,
+    /const contactPoints = new ContactPointNeutralizer\([^;]*;[^;]*\bcontactPoints: keepContactPoints \? null : contactPoints,/,
     'a run no longer neutralizes contact points unless told to keep them — step 4 is false',
   );
   // The fictional range runs out: past its last number a phone field goes in

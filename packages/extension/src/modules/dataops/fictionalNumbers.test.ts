@@ -41,6 +41,23 @@ describe('FictionalNumbers', () => {
     expect(run.over('01 23 45 6000', 12)).toMatch(/^\+3363998\d{4}$/);
   });
 
+  it('gives a text the number of the field that holds it, however each writes it, past the range too', () => {
+    const run = new FictionalNumbers('the key of a run', true);
+    const lastOf = (number = ''): string => number.replace(/\D/g, '').slice(-4);
+    expect(lastOf(run.inAText('+33 1 98 76 54 32'))).toBe(lastOf(run.over('01 98 76 54 32', 40)));
+    expect(lastOf(run.over('0198765433', 40))).toBe(lastOf(run.inAText('01 98 76 54 33')));
+    // One that an earlier masking or a Sync left is given another in both.
+    for (const left of ['06 39 98 12 34', '+34312345678901']) {
+      expect(lastOf(run.inAText(left))).toBe(lastOf(run.over(left, 40)));
+      expect(lastOf(run.inAText(left))).not.toBe(lastOf(left));
+    }
+
+    for (let at = 0; at < 10_000; at++) run.over(`01987${`${at}`.padStart(5, '0')}`);
+    const past = run.inAText('01 23 45 67 89');
+    expect(past).toMatch(/^\+343\d{11}$/);
+    expect(run.over('+33 1 23 45 67 89', 40)).toBe(past);
+  });
+
   it('writes another over a number no country gives, which a Sync left', () => {
     expect(numbers().over('+34312345678901', 40)).toMatch(/^\+3363998\d{4}$/);
   });

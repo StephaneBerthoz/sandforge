@@ -3,6 +3,7 @@ import type { FieldInfo } from '../ForgeExecutor.js';
 import {
   ContactPointNeutralizer,
   EMAIL_FIELD_LENGTH,
+  FICTIONAL_NUMBERS,
   contactPointFieldInfos,
   contactPointFieldsOf,
   contactPointsInText,
@@ -189,6 +190,100 @@ describe('ContactPointNeutralizer', () => {
     expect(neutralizer.phone('01 42 50 10 11')).toBe(alone);
     neutralizer.giveAgain('01 42 50 10 11', '06 39 98 00 01');
     expect(neutralizer.phone('01 42 50 10 11')).toBe(alone);
+  });
+
+  describe('where one number is one however it is typed', () => {
+    const run = (): ContactPointNeutralizer =>
+      new ContactPointNeutralizer('salt', { anyWriting: true });
+    const lastOf = (number: string | null): string => digitsOf(number ?? '').slice(-4);
+
+    it('gives every writing of a number the same one, in the layout of each', () => {
+      const neutralizer = run();
+      const written = [
+        '01 98 76 54 32',
+        '0198765432',
+        '+33 1 98 76 54 32',
+        '0033198765432',
+        '01 98 76 54 32 poste 12',
+      ].map((number) => neutralizer.phone(number));
+
+      expect(new Set(written.map(lastOf)).size).toBe(1);
+      expect(written[0]).toMatch(/^06 39 98 \d\d \d\d$/);
+      expect(written[2]).toMatch(/^\+33 6 39 98 \d\d \d\d$/);
+      expect(lastOf(neutralizer.phone('01 98 76 54 33'))).not.toBe(lastOf(written[0]));
+    });
+
+    it('gives two of two countries two numbers, the one written without a country that of the first', () => {
+      const neutralizer = run();
+      const spanish = neutralizer.phone('+34 612 345 678');
+      const unsaid = neutralizer.phone('612 345 678');
+      const french = neutralizer.phone('+33 612 345 678');
+
+      expect(lastOf(unsaid)).toBe(lastOf(spanish));
+      expect(lastOf(french)).not.toBe(lastOf(spanish));
+      expect(lastOf(neutralizer.phone('0033612345678'))).toBe(lastOf(french));
+
+      // Met without its country first, it is told to be of the one it is met with next.
+      const other = run();
+      const first = other.phone('612 345 678');
+      expect(lastOf(other.phone('+34 612 345 678'))).toBe(lastOf(first));
+      expect(lastOf(other.phone('+33 612 345 678'))).not.toBe(lastOf(first));
+    });
+
+    it('keeps two writings two numbers in a run that did not ask for it', () => {
+      const neutralizer = new ContactPointNeutralizer('salt');
+      expect(lastOf(neutralizer.phone('+33 1 98 76 54 32'))).not.toBe(
+        lastOf(neutralizer.phone('01 98 76 54 32')),
+      );
+    });
+
+    it('gives a text the number of the field that holds it, met before it or after', () => {
+      const neutralizer = run();
+      const field = neutralizer.phone('01 98 76 54 32');
+      expect(neutralizer.inAText('+33 1 98 76 54 32')).toBe(`+3363998${lastOf(field)}`);
+
+      const said = neutralizer.inAText('0198765433');
+      expect(lastOf(neutralizer.phone('01 98 76 54 33'))).toBe(lastOf(said));
+      // One that reaches nobody stays its own.
+      expect(neutralizer.inAText('06 39 98 12 34')).toBe('+33639981234');
+      expect(neutralizer.inAText('+34 312 345 678 901')).toBe('+34 312 345 678 901');
+    });
+
+    it('leaves no field without a number for those its texts say', () => {
+      const neutralizer = run();
+      const said = Array.from({ length: FICTIONAL_NUMBERS + 5 }, (_, at) =>
+        neutralizer.inAText(`+33 7 ${String(10_000_000 + at)}`),
+      );
+      expect(new Set(said.slice(0, FICTIONAL_NUMBERS)).size).toBe(FICTIONAL_NUMBERS);
+      expect(said.slice(FICTIONAL_NUMBERS)).toEqual([null, null, null, null, null]);
+
+      const fields = Array.from({ length: FICTIONAL_NUMBERS }, (_, at) =>
+        neutralizer.phone(`+33 1 ${String(20_000_000 + at)}`),
+      );
+      expect(new Set(fields.map(lastOf)).size).toBe(FICTIONAL_NUMBERS);
+      expect(neutralizer.phone('+33 1 30 00 00 00')).toBeNull();
+    });
+
+    it('leaves the number a text took first to it, where the caller has others past the range', () => {
+      const neutralizer = new ContactPointNeutralizer('salt', {
+        anyWriting: true,
+        textsKeepTheirs: true,
+      });
+      const said = neutralizer.inAText('0198765432');
+      for (let at = 1; at < FICTIONAL_NUMBERS; at++) {
+        neutralizer.phone(`+33 1 ${String(20_000_000 + at)}`);
+      }
+      expect(neutralizer.phone('+33 1 30 00 00 00')).toBeNull();
+      expect(lastOf(neutralizer.phone('01 98 76 54 32'))).toBe(lastOf(said));
+    });
+
+    it('gives a number again the one its copy holds in whatever writing, in place of one a text was lent', () => {
+      const neutralizer = run();
+      expect(neutralizer.inAText('01 98 76 54 32')).not.toBe('+33639981234');
+      neutralizer.giveAgain('+33 1 98 76 54 32', '06 39 98 12 34');
+      expect(neutralizer.phone('01 98 76 54 32')).toBe('06 39 98 12 34');
+      expect(neutralizer.inAText('0198765432')).toBe('+33639981234');
+    });
   });
 
   it('writes an email field’s address under .invalid, readable and never delivered', () => {

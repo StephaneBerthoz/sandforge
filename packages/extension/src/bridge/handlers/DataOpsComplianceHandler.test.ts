@@ -605,6 +605,48 @@ describe('DataOpsComplianceHandler', () => {
     expect(erased).toMatchObject({ kind: 'erased', mode: 'anonymize', outcome: 'success' });
   });
 
+  it('gives a number the person has on two records one made-up number, in the layout of each, and another to each other', async () => {
+    const phone = (name: string) => ({
+      name,
+      label: name,
+      type: 'phone',
+      length: 40,
+      filterable: true,
+      updateable: true,
+      nillable: true,
+    });
+    org.conn.describe.mockResolvedValue({
+      ...contactDescribe,
+      fields: [...contactDescribe.fields, phone('Phone'), phone('MobilePhone')],
+    });
+    const records = [
+      { ...janeRecord, Phone: '01 98 76 54 32', MobilePhone: '06 12 34 56 78' },
+      { ...janeRecord, Id: '003000000000002AAA', Phone: '+33 1 98 76 54 32', MobilePhone: null },
+    ];
+    org.query.mockImplementation(async (soql) =>
+      soql.startsWith('SELECT COUNT()')
+        ? { totalSize: records.length, records: [] }
+        : { totalSize: records.length, records, done: true },
+    );
+    const { requestId } = await searchJane();
+
+    await handler.handle(
+      request('dataops:dsr:erase', {
+        orgId: 'org-1',
+        requestId,
+        mode: 'anonymize',
+        records: [{ objectApiName: 'Contact', ids: records.map(({ Id }) => Id) }],
+        dryRun: false,
+      }),
+    );
+
+    const [[[first, second]]] = org.update.mock.calls;
+    expect(first.Phone).toMatch(/^06 39 98 \d\d \d\d$/);
+    expect(second.Phone).toBe(`+33 ${String(first.Phone).slice(1)}`);
+    expect(first.MobilePhone).toMatch(/^06 39 98 \d\d \d\d$/);
+    expect(first.MobilePhone).not.toBe(first.Phone);
+  });
+
   it('erases the rest of a person whose name a rule holds, its error at the top of the page, and says which field stays', async () => {
     const words = 'Ask the registry first';
     const rules = new ValidationRulesOrg([

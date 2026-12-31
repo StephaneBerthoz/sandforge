@@ -778,6 +778,8 @@ export class DataOpsComplianceHandler implements DomainHandler {
         leased ? { mutedAutomation: given.back ?? leased.outcome } : {};
 
       const engine = new AnonymizationEngine(undefined, this.maskingKey);
+      // A number the person gave on two records is one made-up number on both.
+      engine.keepsLayouts = true;
       // The field history and the feed posts of what it overwrites, deleted
       // once it has written; or the posts left, counted.
       const describe = describedOnce(conn);

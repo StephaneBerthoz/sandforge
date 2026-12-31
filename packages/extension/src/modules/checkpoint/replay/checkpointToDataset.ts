@@ -1417,10 +1417,15 @@ export async function checkpointToDataset(
   // real person unless asked, and personal data goes masked when asked, as
   // Forge masks it (`replayMasking.ts`): the detector's fields and the org's
   // classification, the mode's, and the free text redacted where it stands.
-  const neutralizer = new ContactPointNeutralizer(input.salt);
-  const anonymizer = choices.mask ? new ForgeAnonymizer(undefined, input.salt) : undefined;
-  const detector = choices.mask ? new PIIDetector() : undefined;
   const mode = choices.anonymizationMode ?? 'standard';
+  // One for the fields and the texts of a replay that masks everything: a
+  // number has one made-up number, however each writes it.
+  const isEverything = choices.mask && mode === 'everything';
+  const neutralizer = new ContactPointNeutralizer(input.salt, { anyWriting: isEverything });
+  const anonymizer = choices.mask
+    ? new ForgeAnonymizer(undefined, input.salt, isEverything ? neutralizer : undefined)
+    : undefined;
+  const detector = choices.mask ? new PIIDetector() : undefined;
   const heldFields = new Map(replayed.map((object) => [object.objectApiName, object.fields]));
   const classifications = choices.mask
     ? replayClassificationOf(

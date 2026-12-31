@@ -54,7 +54,10 @@
 
 import { plainDigits, plainDigitsInPlace } from '@sandforge/shared';
 
+import { numbersOf } from '../../core/common/contactPointLists.js';
+import { withoutExtension, writtenAs } from '../../core/common/numberLayout.js';
 import { isNumberOfNoOne } from '../../core/common/numbersOfNoOne.js';
+import { nationalNumberOf } from '../../core/common/phoneNumbers.js';
 import { apiNameWords } from '../../core/precheck/PIIDetector.js';
 import {
   IBAN_PATTERN_SOURCE,
@@ -342,6 +345,17 @@ export interface RedactionOptions {
    * @param drawn - The one drawn from it.
    */
   addressOf?: ((address: string, drawn: string) => string) | undefined;
+  /**
+   * The made-up number the run gives one the record does not hold, so that a
+   * text and the phone field of whoever it rings give the same, however each
+   * writes it. Given, every number is written in the layout the text writes it
+   * in (`numberLayout.ts`), the record's own among them; absent, each takes
+   * the one drawn from its digits, and the record's what its field holds.
+   *
+   * @param written - The number, as the text writes it.
+   * @returns The made-up one, in any layout; none, and it is drawn from its digits.
+   */
+  numberOf?: ((written: string) => string | null | undefined) | undefined;
   /**
    * Whether the addresses of machines are replaced by made-up ones, as the
    * mode `everything` does. Otherwise a long one is read as a phone, and a
@@ -663,6 +677,10 @@ interface Known {
   words: Array<{ words: WordsAsWritten; replacement: string; saysAWord: SaysAWord | undefined }>;
   /** What the run gave the addresses the record does not hold ({@link RedactionOptions.addressOf}). */
   addressOf: (address: string, drawn: string) => string;
+  /** What the run gave the numbers the record does not hold ({@link RedactionOptions.numberOf}). */
+  numberOf: RedactionOptions['numberOf'];
+  /** The characters a made-up number may take past the one it replaces: none once a text outgrew its field. */
+  room: number;
   /** The names of the run's other records. */
   names?: NamesAround;
   /** Whom the text names, one part of a rich text after another. */
@@ -1011,18 +1029,31 @@ const isOfAField =
 
 const NOTHING = (): string => '';
 
+/**
+ * The number of a field that holds several known by its last eight digits, as
+ * the field writes it: each is one of the run's by itself, where a text that
+ * said one of the two had both. None where the run writes no number there.
+ */
+function oneOfSeveral(key: string, value: string, replacement: string): string | null {
+  if (numbersOf(replacement).length === 0) return null;
+  return numbersOf(value).find((number) => phoneKey(digitsOf(number)) === key) ?? null;
+}
+
 /** The record's values sorted by how each is found in a text. */
 function knownOf({
   known: own = [],
   names,
   addresses = [],
   addressOf = (_address, drawn) => drawn,
+  numberOf,
   machines = false,
   encoded = machines,
   isTheirs,
 }: RedactionOptions): Known {
   const known: Known = {
     addressOf,
+    numberOf,
+    room: Infinity,
     machines,
     encoded,
     together: encoded
@@ -1058,8 +1089,10 @@ function knownOf({
       known.emails.set(original.toLowerCase(), replacement);
       continue;
     }
-    for (const { key, prefix } of phonesHeldBy(value)) {
-      known.phones.set(key, { prefix, replacement });
+    const phones = phonesHeldBy(value);
+    for (const { key, prefix } of phones) {
+      const its = numberOf && phones.length > 1 ? oneOfSeveral(key, original, replacement) : null;
+      known.phones.set(key, { prefix, replacement: (its && numberOf?.(its)) || replacement });
     }
     const words = wordsHeldBy(value);
     if (words) known.words.push({ words, replacement, saysAWord: saysAWordOf(value) });
@@ -1127,7 +1160,7 @@ function numberReplacement(
   if (digits.length >= 5 && ACCOUNT_BEFORE.test(before)) return REDACTION_TOKENS.account;
   if (digits.length < 8) return undefined;
   const held = known.phones.get(phoneKey(digits));
-  if (held !== undefined) return held.replacement;
+  if (held !== undefined) return laidOut(asWritten, held.replacement, known);
   if (AMOUNT_IN_THOUSANDS.test(asWritten)) return undefined;
   if (THOUSANDS.test(number) && besideItsCurrency(before, after)) return undefined;
   const written = number.startsWith('+') || /[ .()-]/.test(number);
@@ -1146,14 +1179,26 @@ function numberReplacement(
   const code = known.encoded ? ahead : () => before;
   if (!written && namesACode(code()) && !/^0[1-9]\d{8,9}$/.test(digits)) return undefined;
   if (known.encoded && written && isSaidNoPhone(number, ahead())) return undefined;
-  return madeUpPhone(digits, digest);
+  return madeUpPhone(asWritten, digits, known, digest);
 }
 
-/** The number kept for fiction the run gives one the record does not hold, by its digits, however it is written. */
-function madeUpPhone(digits: string, digest: (input: string) => string): string {
-  const pick = parseInt(digest(`redact:phone:${digits}`).slice(0, 8), 16) % 10_000;
-  return `${FICTION_PHONE_PREFIX}${String(pick).padStart(4, '0')}`;
+/** The number the run gives one the record does not hold. */
+function madeUpPhone(
+  asWritten: string,
+  digits: string,
+  known: Known,
+  digest: (input: string) => string,
+): string {
+  const given = known.numberOf?.(withoutExtension(asWritten));
+  if (given) return laidOut(asWritten, given, known);
+  const drawnFrom = known.numberOf ? nationalNumberOf(asWritten) : digits;
+  const pick = parseInt(digest(`redact:phone:${drawnFrom}`).slice(0, 8), 16) % 10_000;
+  return laidOut(asWritten, `${FICTION_PHONE_PREFIX}${String(pick).padStart(4, '0')}`, known);
 }
+
+/** A made-up number as the text writes the one it replaces, where the run says which each gets. */
+const laidOut = (found: string, made: string, { numberOf, room }: Known): string =>
+  numberOf ? writtenAs(found, made, room) : made;
 
 /**
  * Where no name is looked for in a text, start and end: its links and its
@@ -1206,14 +1251,17 @@ function closesItsBracket(text: string): boolean {
  * link writes one, where it is one of the record's; undefined for any other.
  *
  * @param phones - The record's, by {@link phonesOf}: what stands before the last eight digits, and what the run writes.
+ * @param inItsLayout - Whether it is written with a country code where the link has one, and without where it has none.
  */
 export function phoneWrittenInALink(
   digits: string,
   phones: ReadonlyMap<string, { prefix: string; replacement: string }>,
+  inItsLayout = false,
 ): string | undefined {
   const held = phones.get(phoneKey(digits));
   if (!held || !isItsPrefix(digits.slice(0, -8), held.prefix, true)) return undefined;
-  return digitsOf(held.replacement) || inALink(held.replacement);
+  const written = inItsLayout ? writtenAs(digits, held.replacement) : held.replacement;
+  return digitsOf(written) || inALink(written);
 }
 
 /** Where one of the record's phones stands in a text. */
@@ -1508,6 +1556,16 @@ export function knownValuesLeftIn<V extends KnownValue>(
   );
 }
 
+/** Whether a number is one a run writes, its `+` left out where a JSON body holds it bare. */
+function ringsNoOne(number: string): boolean {
+  const digits = digitsOf(number);
+  return (
+    digits.includes(FICTION_PHONE_DIGITS) ||
+    isNumberOfNoOne(number) ||
+    isNumberOfNoOne(`+${digits}`)
+  );
+}
+
 /**
  * The kinds of the numbers a redacted text still holds that prove whose they
  * are ({@link provenNumbersIn}), as redact finds them, those its tags cut
@@ -1531,9 +1589,7 @@ export function provenNumbersLeftIn(text: string): Array<ProvenNumber['kind']> {
     .flatMap((lines) => {
       const read = asLookedUp(lines);
       const proven = provenNumbersIn(read).filter(
-        ({ start, end }) =>
-          !digitsOf(read.slice(start, end)).includes(FICTION_PHONE_DIGITS) &&
-          !isNumberOfNoOne(read.slice(start, end)),
+        ({ start, end }) => !ringsNoOne(read.slice(start, end)),
       );
       if (proven.length === 0) return [];
       // What redact leaves, a code or an amount, is none.
@@ -1705,14 +1761,14 @@ function changesInPlain(
  */
 function readOnce(
   written: string,
-  { named, ahead, behind, before, forms: { cut, disguised, login }, read }: Known,
+  { named, ahead, behind, before, room, forms: { cut, disguised, login }, read }: Known,
   reading: () => readonly Change[],
   kind: 'part' | 'tag' = 'part',
 ): readonly Change[] {
   // What names a number is asked of a part that may hold one: `=?` opens a word an email encodes.
   const label = kind === 'part' && /\p{N}|=\?/u.test(written) ? before() : '';
   // Whom the text named before it: the list only grows.
-  const around = [ahead.length, behind.length, label.length];
+  const around = [ahead.length, behind.length, label.length, room];
   const place = [kind, named.length, cut, disguised, login, ...around].join();
   const key = `${place}:${ahead}${behind}${label}${written}`;
   const held = read.get(key);
@@ -1878,7 +1934,7 @@ function changesIn(
     }
   }
   for (const { start, end, digits } of known.encoded ? phonesInLinks(text, links) : []) {
-    const written = phoneWrittenInALink(digits, known.phones);
+    const written = phoneWrittenInALink(digits, known.phones, known.numberOf !== undefined);
     if (written !== undefined) found.push({ start, end, rank: 4, replacement: written });
   }
   const named = (
@@ -1963,11 +2019,13 @@ function changesIn(
     addNumber(start, end, 4, named ? REDACTION_TOKENS.account : token);
   }
   for (const { start, end, digits } of said) {
-    addNumber(start, end, 4, madeUpPhone(digits, digest));
+    addNumber(start, end, 4, madeUpPhone(decoded.slice(start, end), digits, known, digest));
   }
   for (const { start, starts, end, key } of held) {
     const phone = known.phones.get(key);
-    if (phone) found.push({ start, end, rank: 4, replacement: phone.replacement, starts });
+    if (!phone) continue;
+    const replacement = laidOut(decoded.slice(start, end), phone.replacement, known);
+    found.push({ start, end, rank: 4, replacement, starts });
   }
   // The first to start wins, the longest of those, then the surest kind: an
   // address holds a name, a number in an IBAN is the IBAN's.
@@ -2284,12 +2342,16 @@ function isANumberOverTags(
   line: LineOverTags,
   change: Change,
   proven: readonly ProvenNumber[],
-  { phones }: Known,
+  known: Known,
   inItsParts: InItsParts,
 ): boolean {
   const { text, read, at, from } = line;
   const { start, end, replacement } = change;
-  if ([...phones.values()].some((phone) => phone.replacement === replacement)) return true;
+  const number = text.slice(start, end);
+  const isItsPhone = [...known.phones.values()].some(
+    (phone) => laidOut(number, phone.replacement, known) === replacement,
+  );
+  if (isItsPhone) return true;
   if (isCutWithinItsDigits(line, change)) return true;
   if (replacement === REDACTION_TOKENS.account && ACCOUNT_BEFORE.test(text.slice(0, start))) {
     return true;
@@ -2751,6 +2813,10 @@ function howKnownIs(address: string, { emails, names, together }: Known): Return
   return isSomeoneOf(names, local) ? 'theirs' : undefined;
 }
 
+/** Whether a redacted text is longer than its field takes: see {@link withinLength}. */
+export const outgrows = (text: string, length: number | undefined): boolean =>
+  length !== undefined && length > 0 && text.length > length;
+
 /**
  * The changes of a text, with that of the address it ends on where its field
  * left no room for the rest, "rkessler@halvorsen-l" ({@link RedactionOptions.readWithin}).
@@ -2809,10 +2875,18 @@ export function redactText(text: string, options: RedactionOptions): string {
   // Whom one paragraph names, another names again by their first name.
   const isInParts = parts.length > 1 || parts.some(({ read }) => read.tags.length > 0);
   if (isInParts && known.named.length > 0) all = changes();
-  // The header that says the charset of a body stands before it.
-  if (parts.length > 1) all.sort((a, b) => a.start - b.start);
-  if (known.encoded) all = withItsEnd(text, all, known, options);
-  const redacted = changed(text, all);
+  const written = (): string => {
+    // The header that says the charset of a body stands before it.
+    if (parts.length > 1) all.sort((a, b) => a.start - b.start);
+    return changed(text, known.encoded ? withItsEnd(text, all, known, options) : all);
+  };
+  let redacted = written();
+  if (options.numberOf && outgrows(redacted, options.length)) {
+    // Each number in no more characters than the one it replaces, rather than the end of the text.
+    known.room = 0;
+    all = changes();
+    redacted = written();
+  }
   const held = withinLength(redacted, options.length, {
     everyForm: known.encoded,
     lostItsEnd: options.lostItsEnd,

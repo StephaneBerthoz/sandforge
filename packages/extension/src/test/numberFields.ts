@@ -152,7 +152,10 @@ export function rowOf(fields: readonly NumberField[]): Record<string, number | s
   return Object.fromEntries(fields.map(({ name, value }) => [name, value]));
 }
 
-/** Whether a phone number held as a number is one kept for fiction: `+33 6 39 98`, and four digits. */
+/**
+ * Whether a phone number held as a number rings nobody: `+33 6 39 98` and four
+ * digits, kept for fiction, or `+34 3` and eleven, which no country gives.
+ */
 export function isFictional(value: unknown): boolean {
-  return typeof value === 'number' && /^(?:33)?63998\d{4}$/.test(String(value));
+  return typeof value === 'number' && /^(?:(?:33)?63998\d{4}|343\d{11})$/.test(String(value));
 }

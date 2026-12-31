@@ -392,7 +392,7 @@ describe('DeterministicPseudonymizer — redact', () => {
     expect(redacted).not.toContain('12 34 56 78');
     expect(redacted).not.toContain('FR76');
     expect(redacted).toMatch(
-      /^Customer called from \+3363998\d{4}, wrote to user-[0-9a-f]{8}@example\.invalid, IBAN \[IBAN\]\.$/,
+      /^Customer called from \+34 3\d\d \d{3} \d{3} \d{3}, wrote to user-[0-9a-f]{8}@example\.invalid, IBAN \[IBAN\]\.$/,
     );
   });
 

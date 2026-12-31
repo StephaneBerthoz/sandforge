@@ -382,11 +382,13 @@ function erasureRules({
  * @param key - What an address or a number none of them holds is made up with.
  * @param written - What the erasure writes over each record, in the order
  *   they were read; absent, before it made any of it up, or for a delete.
+ * @param numberOf - The number it gives one a text holds.
  */
 export function peopleErased(
   prepared: readonly PreparedErasure[],
   key: string,
   written?: ReadonlyMap<PreparedErasure, ReadonlyArray<Record<string, unknown>>>,
+  numberOf?: (written: string) => string,
 ): ErasedPeople {
   return new ErasedPeople(
     prepared.flatMap((object) => {
@@ -401,6 +403,7 @@ export function peopleErased(
       }));
     }),
     key,
+    numberOf,
   );
 }
 
@@ -468,7 +471,7 @@ function neverChangedCounts({
  */
 export async function runErasure(
   conn: Pick<OrgSession, 'update' | 'destroy'> & AboveOrg,
-  engine: Pick<AnonymizationEngine, 'anonymize' | 'madeUpFor'>,
+  engine: Pick<AnonymizationEngine, 'anonymize' | 'madeUpFor' | 'keepsLayouts' | 'numberInAText'>,
   prepared: readonly PreparedErasure[],
   onObject?: (objectApiName: string, counts: WriteCounts) => void,
   signal?: AbortSignal,
@@ -490,7 +493,11 @@ export async function runErasure(
     if (!masked) return [];
     madeUp.set(object, masked);
   }
-  const people = texts && peopleErased(prepared, key, madeUp);
+  // And of a number the texts hold, the one its fields take.
+  const numberOf = engine.keepsLayouts
+    ? (written: string): string => engine.numberInAText(written)
+    : undefined;
+  const people = texts && peopleErased(prepared, key, madeUp, numberOf);
   const done = texts && people ? await texts.writeHanging(conn, people, onObject, signal) : [];
   const refusing =
     tooling &&

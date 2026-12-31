@@ -357,7 +357,8 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
     expect(sentRow(ran, 'Case', 0)).toMatchObject({
       SuppliedName: named[0],
       SuppliedEmail: contact['Email'],
-      SuppliedPhone: contact['Phone'],
+      // The same number, as she typed it there.
+      SuppliedPhone: String(contact['Phone']).replace('+33 ', '0'),
     });
     expect(named).not.toContain(sentRow(ran, 'Case', 1)['SuppliedName']);
     expect(sentRow(ran, 'Case', 1)['SuppliedName']).not.toBe('Robin Hale');

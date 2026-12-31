@@ -20,32 +20,52 @@ const ABROAD = /^[^\p{L}\d]*(?:[+\uff0b]|00(?!0))/u;
 /** `1` before the ten digits of a number of North America, and `8` before those of a Russian mobile. */
 const TRUNK_OF_ELEVEN = /^(?:1(?=[2-9]\d{2}[2-9]\d{6}$)|8(?=9\d{9}$))/;
 
+/** A number as it is told from another, however each is written. */
+export interface PhoneNumber {
+  /**
+   * Its digits as its own country dials them: no country code, no prefix a
+   * call within the country opens with, no space nor sign; 0 to 9 whatever
+   * script they are written in, and none for a value that holds none.
+   */
+  national: string;
+  /** Its country code; absent where it is written without. */
+  country?: string;
+}
+
 /**
- * The digits of a number as its own country dials them: no country code, no
- * prefix a call within the country opens with, no space nor sign. Two writings
- * of one number give the same, and so do two numbers of two countries that
- * differ by their code alone, which nothing in `0198765432` could tell apart.
+ * A number read from its own characters.
  *
  * @param value - A number alone, as a field or a text writes it.
- * @returns Its digits, 0 to 9 whatever script they are written in; empty for a
- *   value that holds none.
  */
-export function nationalNumberOf(value: string): string {
+export function phoneNumberOf(value: string): PhoneNumber {
   const read = plainDigits(value);
   const groups = read.match(/\d+/g) ?? [];
   const digits = groups.join('');
   if (ABROAD.test(read)) {
     const abroad = digits.replace(/^00/, '');
-    const national = abroad.replace(COUNTRY_CODE, '').replace(/^0+/, '');
-    return national === '' ? abroad : national;
+    const [country = ''] = COUNTRY_CODE.exec(abroad) ?? [];
+    const national = abroad.slice(country.length).replace(/^0+/, '');
+    if (national === '') return { national: abroad };
+    return { national, ...(country === '' ? {} : { country }) };
   }
   if (digits.length === 11) {
     // The country code of France with no plus before it, as an export writes it.
-    if (groups.length === 1 && /^33[1-9]/.test(digits)) return digits.slice(2);
-    if (groups.length === 1 || groups[0]?.length === 1) {
-      return digits.replace(TRUNK_OF_ELEVEN, '').replace(/^0+/, '');
+    if (groups.length === 1 && /^33[1-9]/.test(digits)) {
+      return { national: digits.slice(2), country: '33' };
+    }
+    const [trunk] = TRUNK_OF_ELEVEN.exec(digits) ?? [];
+    if (trunk !== undefined && (groups.length === 1 || groups[0]?.length === 1)) {
+      return { national: digits.slice(1), country: trunk === '1' ? '1' : '7' };
     }
   }
   const national = digits.replace(/^0+/, '');
-  return national === '' ? digits : national;
+  return { national: national === '' ? digits : national };
 }
+
+/**
+ * The digits of a number as its own country dials them ({@link PhoneNumber}).
+ * Two writings of one number give the same, and so do two numbers of two
+ * countries that differ by their code alone, which nothing in `0198765432`
+ * could tell apart.
+ */
+export const nationalNumberOf = (value: string): string => phoneNumberOf(value).national;

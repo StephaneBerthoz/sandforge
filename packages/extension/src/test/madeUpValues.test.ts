@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { canonicalRecordId } from '../core/common/existingRecordMatch.js';
 import { field, ID, lookup, type CompanyField, type CompanyRow } from './companyTexts.js';
+import { isFictional } from './numberFields.js';
 import { deleteWhatRunsWrote, ENGINES, Org, type World, type Written } from './everyEngine.js';
 
 vi.mock('../core/common/logger.js', () => ({
@@ -24,6 +25,7 @@ const FIELDS: Readonly<Record<string, readonly CompanyField[]>> = {
     field('OtherPhone', 'phone', 40),
     field('Second_Phone__c', 'phone', 40),
     field('Phone_Backup__c', 'string', 40),
+    field('Mobile_Number__c', 'double', 0, { precision: 18, scale: 0 } as Partial<CompanyField>),
     field('Email', 'email', 80),
     field('Contact_Email__c', 'string', 24),
     field('Second_Email__c', 'string', 28),
@@ -31,7 +33,13 @@ const FIELDS: Readonly<Record<string, readonly CompanyField[]>> = {
     field('Code_Email__c', 'string', 14),
     lookup('AccountId', 'Account'),
   ],
-  Case: [ID, field('Subject'), lookup('AccountId', 'Account'), lookup('ContactId', 'Contact')],
+  Case: [
+    ID,
+    field('Subject'),
+    field('Description', 'textarea', 32_000),
+    lookup('AccountId', 'Account'),
+    lookup('ContactId', 'Contact'),
+  ],
 };
 
 const PREFIXES: Readonly<Record<string, string>> = { Account: '001', Contact: '003', Case: '500' };
@@ -47,10 +55,10 @@ const worldOf = (contacts: CompanyRow[], cases: CompanyRow[] = []): World => ({
   records: () => ({
     Account: [{ Id: id('Account', 1), Name: 'Quorvath Reliures SARL' }],
     Contact: contacts.map((contact) => ({ AccountId: null, ...contact })),
-    Case: cases.map((row) => ({ AccountId: null, ...row })),
+    Case: cases.map((row) => ({ AccountId: null, ContactId: null, ...row })),
   }),
   waves: [['Account'], ['Contact'], ['Case']],
-  empty: ['Lead', 'User', 'Group'],
+  empty: ['Lead', 'User', 'Group', 'CaseContactRole'],
 });
 
 afterEach(deleteWhatRunsWrote);
@@ -227,3 +235,84 @@ describe.each(ENGINES.filter(({ engine }) => /Sync|frozen/.test(engine)))(
     });
   },
 );
+
+/** Contacts who share a number, each typing it their own way, and one whose number is another. */
+const ONE_NUMBER: CompanyRow[] = [
+  { Id: id('Contact', 1), LastName: 'Tresilian', Phone: '01 98 76 54 32' },
+  { Id: id('Contact', 2), LastName: 'Kesselring', Phone: '+33 1 98 76 54 32' },
+  { Id: id('Contact', 3), LastName: 'Ravensdale', Phone: '01 98 76 54 33' },
+  { Id: id('Contact', 4), LastName: 'Okonkwo', Mobile_Number__c: 33_612_345_678 },
+  { Id: id('Contact', 5), LastName: 'Vasseur', Mobile_Number__c: 612_345_679 },
+];
+
+/** The writings of that number in texts, and the layout each made-up number is looked for in. */
+const WRITINGS: ReadonlyArray<readonly [written: string, inTheRange: RegExp, noOnes: RegExp]> = [
+  ['01 98 76 54 32', /^06 39 98 \d\d \d\d$/, /^\+34 3\d\d \d{3} \d{3} \d{3}$/],
+  ['0198765432', /^063998\d{4}$/, /^\+343\d{11}$/],
+  ['01.98.76.54.32', /^06\.39\.98\.\d\d\.\d\d$/, /^\+34\.3\d\d\.\d{3}\.\d{3}\.\d{3}$/],
+  ['+33 1 98 76 54 32', /^\+33 6 39 98 \d\d \d\d$/, /^\+34 3\d\d \d{3} \d{3} \d{3}$/],
+  ['0033198765432', /^0033639\d{6}$/, /^\+343\d{11}$/],
+];
+
+describe.each(ENGINES)('one number wherever it is written, by $engine', ({ engine, run }) => {
+  const range = !/Sync|frozen/.test(engine);
+  /** What tells the made-up number, of whatever layout. */
+  const told = (number: string): string => number.replace(/\D/g, '').slice(range ? -4 : 0);
+
+  it('has one made-up number, in the layout of each place', async () => {
+    const cases: CompanyRow[] = [
+      ...WRITINGS.map(([written], at) => ({
+        Id: id('Case', at + 1),
+        Subject: `Tel ${written} today`,
+        Description: `Nobody answers.\nCall ${written}, then write.`,
+      })),
+      // The record of the one who has it, and of the one who types it otherwise.
+      ...WRITINGS.map(([written], at) => ({
+        Id: id('Case', at + 11),
+        Subject: `Tel ${written} today`,
+        Description: `Nobody answers.\nCall ${written}, then write.`,
+        ContactId: id('Contact', 1 + (at % 2)),
+      })),
+      { Id: id('Case', 21), Subject: 'Call 01 98 76 54 33 today', Description: '' },
+      { Id: id('Case', 22), Subject: 'Call 06 12 34 56 78 today', Description: '' },
+      { Id: id('Case', 23), Subject: 'Call +33 6 12 34 56 79 today', Description: '' },
+      { Id: id('Case', 24), Subject: 'Call 01 98 76 54 33 poste 12', Description: '' },
+    ];
+    const written = await run(new Org(worldOf(ONE_NUMBER, cases)), EVERY_OBJECT);
+    const [first, second, other] = ONE_NUMBER.map(({ Id }) => of(written, Id, 'Phone'));
+
+    expect(first).toMatch(range ? /^06 39 98 \d\d \d\d$/ : /^\+343\d{11}$/);
+    expect(second).toMatch(range ? /^\+33 6 39 98 \d\d \d\d$/ : /^\+343\d{11}$/);
+    expect(told(second)).toBe(told(first));
+    expect(told(other)).not.toBe(told(first));
+
+    for (const from of [1, 11]) {
+      for (const [at, [as, inTheRange, noOnes]] of WRITINGS.entries()) {
+        const record = id('Case', at + from);
+        const inSubject = /^Tel (.+) today$/.exec(of(written, record, 'Subject'))?.[1] ?? '';
+        const inTheText =
+          /^Nobody answers\.\nCall (.+), then write\.$/.exec(
+            of(written, record, 'Description'),
+          )?.[1] ?? '';
+        expect({ as, number: told(inSubject) }).toEqual({ as, number: told(first) });
+        expect(inSubject).toMatch(range ? inTheRange : noOnes);
+        // An Autopilot copy leaves out the long texts.
+        expect(inTheText).toBe(engine === 'Autopilot' ? '' : inSubject);
+      }
+    }
+    const said = (at: number): string =>
+      told(/^Call (.+) today$/.exec(of(written, id('Case', at), 'Subject'))?.[1] ?? '');
+    expect(said(21)).toBe(told(other));
+    const extended = /^Call ([\d .+]+)( poste 12)?$/.exec(of(written, id('Case', 24), 'Subject'));
+    expect(told(extended?.[1] ?? '')).toBe(told(other));
+    // A mobile held as a number, with its country code or without.
+    for (const [contact, at] of [
+      [4, 22],
+      [5, 23],
+    ]) {
+      const held = written.get(id('Contact', contact))?.['Mobile_Number__c'];
+      expect(isFictional(held)).toBe(true);
+      expect(said(at)).toBe(told(String(held)));
+    }
+  });
+});

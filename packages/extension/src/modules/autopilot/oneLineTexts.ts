@@ -107,6 +107,8 @@ export interface OneLineTextsRun extends OneLineTextsScope {
   anonymizer: Pick<SmartAnonymizer, 'anonymize'>;
   /** The made-up address the run writes in place of one of the source, as its record ends with. */
   addressOf?: RedactionOptions['addressOf'];
+  /** The made-up number it writes in place of one, as the phone field that holds it is given. */
+  numberOf?: RedactionOptions['numberOf'];
   /** SOQL against the source: without it no name can be read, and the run says so. */
   query?: SoqlQuery;
   /**
@@ -473,7 +475,11 @@ export class OneLineTexts {
         // phone or an email was made unreachable by now, and the source's value
         // would put the real number back.
         const known = { values, names: around(at), digest, addressOf: this.run.addressOf };
-        redactShortTexts(texts, written, written, { ...known, lostItsEnd });
+        redactShortTexts(texts, written, written, {
+          ...known,
+          numberOf: this.run.numberOf,
+          lostItsEnd,
+        });
         readKeys(keysRead, written, known);
       });
   }

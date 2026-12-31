@@ -96,6 +96,7 @@ export interface ShortText {
  * @param names - The names of the run's other records (`NamesOfTheRun`).
  * @param digest - What the replacements are drawn with, keyed.
  * @param addressOf - The address the run gave one the record does not hold.
+ * @param numberOf - The number it gave one the record does not hold.
  * @param lostItsEnd - Told of a text cut to its field's length, by its name.
  */
 export function redactShortTexts(
@@ -107,12 +108,13 @@ export function redactShortTexts(
     names,
     digest,
     addressOf,
+    numberOf,
     lostItsEnd,
   }: {
     values: Pick<ValuesOfTheRow, 'knownToShort' | 'addresses'>;
     names: NamesAround | undefined;
     lostItsEnd?: ((field: string) => void) | undefined;
-  } & Pick<RedactionOptions, 'digest' | 'addressOf'>,
+  } & Pick<RedactionOptions, 'digest' | 'addressOf' | 'numberOf'>,
 ): void {
   for (const { name, length } of texts) {
     const held = original[name];
@@ -123,6 +125,7 @@ export function redactShortTexts(
       names,
       digest,
       addressOf,
+      numberOf,
       length,
       field: name,
       lostItsEnd: lostItsEnd && (() => lostItsEnd(name)),

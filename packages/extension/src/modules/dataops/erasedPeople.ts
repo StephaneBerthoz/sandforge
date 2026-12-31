@@ -300,10 +300,13 @@ export class ErasedPeople {
    * @param records - Their records, those of one person first or not: a value
    *   two of them hold becomes what is made up for the first.
    * @param key - What an address or a number none of them holds is made up with.
+   * @param numberOf - The number the erasure gives one, wherever it holds it:
+   *   each is then written in the layout the text has (`numberLayout.ts`).
    */
   constructor(
     records: readonly ErasedRecord[],
     private readonly key: string,
+    private readonly numberOf?: (written: string) => string,
   ) {
     this.values = records.map((one) => ({ of: String(one.record.Id), held: valuesOf(one) }));
     this.all = readingOf(this.values.flatMap(({ held }) => held));
@@ -392,6 +395,7 @@ export class ErasedPeople {
     const options = {
       names,
       digest: (input: string) => createHmac('sha256', this.key).update(input).digest('hex'),
+      numberOf: this.numberOf,
       encoded: true,
       // As read, a text fits its field.
       ...(field.length ? { length: Math.max(field.length, text.length) } : {}),

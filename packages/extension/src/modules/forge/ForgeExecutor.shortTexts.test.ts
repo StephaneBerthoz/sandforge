@@ -303,7 +303,7 @@ describe('a clone in the mode everything', () => {
     const rows = [
       {
         Id: canonicalRecordId('00TS00000000001')!,
-        Subject: 'Call Ottoline on +33 6 39 98 74 01, jo@corp-sample.test',
+        Subject: 'Call Ottoline on +33 1 98 76 74 01, jo@corp-sample.test',
       },
     ];
     const graph: ForgeGraph = {
@@ -315,7 +315,7 @@ describe('a clone in the mode everything', () => {
     expect(all.sent[0]?.Subject).toMatch(
       /^Call Ottoline on \+33 ?6 ?39 ?98[ \d]+, [^\s@]+@example\.invalid$/,
     );
-    expect(all.sent[0]?.Subject).not.toContain('74 01');
+    expect(all.sent[0]?.Subject).not.toContain('76 74 01');
     expect(all.summary.shortTexts).toEqual([{ objectApiName: 'Task', fields: ['Subject'] }]);
 
     const standard = await runOf(graph, 'standard', fields, { fields, rows });

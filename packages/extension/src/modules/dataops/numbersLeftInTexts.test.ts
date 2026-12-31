@@ -8,6 +8,8 @@ import { redactText } from './textRedaction.js';
 
 const digest = (input: string): string => createHash('sha256').update(input).digest('hex');
 const everything = { digest, machines: true, encoded: true };
+/** What the engines give a phone, each written in the layout the text has. */
+const NUMBERS = ['+33639981234', '+34312345678901'];
 const LONG = { name: 'Description', isOneLine: false };
 const SHORT = { name: 'Reference__c', isOneLine: true };
 
@@ -22,6 +24,11 @@ describe.each(Object.entries(TEXTS_THAT_GO))('holdsANumberOfSomeone, of %s', (_w
       expect(holdsANumberOfSomeone(says, SHORT)).toBe(isOfANumber(becomes));
       expect(holdsANumberOfSomeone(redactText(says, everything), LONG)).toBe(false);
       expect(holdsANumberOfSomeone(redactShortText(says, everything), SHORT)).toBe(false);
+      for (const made of NUMBERS) {
+        const engine = { ...everything, numberOf: () => made };
+        expect(holdsANumberOfSomeone(redactText(says, engine), LONG)).toBe(false);
+        expect(holdsANumberOfSomeone(redactShortText(says, engine), SHORT)).toBe(false);
+      }
     },
   );
 });
@@ -53,6 +60,8 @@ describe('holdsANumberOfSomeone', () => {
     for (const text of [
       'Call +33639981234',
       'Call 06 39 98 12 34',
+      'Call +34 312 345 678 901',
+      '{"msisdn":34312345678901}',
       '[SSN] and [IBAN]',
       'No digit',
     ]) {

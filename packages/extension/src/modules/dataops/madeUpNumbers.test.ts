@@ -5,6 +5,8 @@ import {
   isKeptForFiction,
   numberAsTyped,
   numberInPlaceOf,
+  phoneAsTyped,
+  phoneInPlaceOf,
 } from './madeUpNumbers.js';
 
 /** Draws spread over the 64 bits, the first and the last among them. */
@@ -85,5 +87,35 @@ describe('a 0 in a field named for a number of a person', () => {
     for (const held of [null, undefined, '', ' ', false, 7, '33612345678', 'see Rémi']) {
       expect(holdsNobodysNumber('Mobile__c', held), String(held)).toBe(false);
     }
+  });
+});
+
+describe('the number a run gives a phone, in a field of numbers', () => {
+  it('ends as the one of its phone fields, with its country code where the number had one', () => {
+    for (const made of ['+33639981234', '06 39 98 12 34']) {
+      expect(phoneInPlaceOf(33_198_765_432, 18, made)).toBe(33_639_981_234);
+      expect(phoneInPlaceOf(198_765_432, 18, made)).toBe(639_981_234);
+      expect(phoneInPlaceOf(198_765_432, 8, made)).toBeNull();
+    }
+  });
+
+  it('is one no country gives whole where the field takes it, and one kept for fiction otherwise', () => {
+    expect(phoneInPlaceOf(33_198_765_432, 18, '+34312345678901')).toBe(34_312_345_678_901);
+    expect(phoneInPlaceOf(33_198_765_432, 13, '+34312345678901')).toBe(33_639_988_901);
+    // The describe says no width: what the field held fits.
+    expect(phoneInPlaceOf(33_198_765_432, undefined, '+34312345678901')).toBe(33_639_988_901);
+    for (const held of [34_312_345_678_901, 33_639_988_901, 639_988_901]) {
+      expect(isKeptForFiction(held)).toBe(true);
+    }
+    for (const held of [34_212_345_678_901, 3_431_234_567_890, 34_612_345_678]) {
+      expect(isKeptForFiction(held)).toBe(false);
+    }
+  });
+
+  it('is asked for as a text writes the one held, its country code said where it has one', () => {
+    expect(phoneAsTyped(33_198_765_432)).toBe('+33198765432');
+    expect(phoneAsTyped(198_765_432)).toBe('198765432');
+    expect(phoneAsTyped(4_158_675_309)).toBe('4158675309');
+    expect(phoneAsTyped(14_158_675_309.0)).toBe('+14158675309');
   });
 });

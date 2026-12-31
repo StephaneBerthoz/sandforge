@@ -509,3 +509,27 @@ export const asTheTableWrites = (text: string): string =>
     .replace(/\+3363998\d{4}/g, '{phone}')
     .replace(/(?:33|0)?63998\d{4}/g, '{digits}')
     .replace(/[\w.-]+@example\.invalid/g, '{email}');
+
+/** What may stand between two digits of a number, as the one it replaces was written. */
+const BETWEEN = String.raw`[ \u00a0.()/\-]{0,3}`;
+
+/** The digits of a made-up phone, one after the other, whatever parts them. */
+const apart = (digits: string): string => digits.match(/\\?./g)!.join(BETWEEN);
+
+/** One of the range kept for fiction, and one no country gives, their country code written or not. */
+const MADE_UP = new RegExp(
+  String.raw`(?<!\d)(?:\+ ?)?\(?(?:` +
+    ['00330', '0033', '330', '33', '0', '']
+      .map((code) => apart(String.raw`${code}63998\d\d\d\d`))
+      .concat(['0034', '34'].map((code) => apart(`${code}3${String.raw`\d`.repeat(11)}`)))
+      .join('|') +
+    String.raw`)(?!\d)`,
+  'g',
+);
+
+/**
+ * The same of an engine, which writes each number in the layout of the one it
+ * replaces: a phone, and one without its `+`, are both `{phone}`.
+ */
+export const asAnEngineWrites = (text: string): string =>
+  asTheTableWrites(text.replace(MADE_UP, '{phone}')).replaceAll('{digits}', '{phone}');

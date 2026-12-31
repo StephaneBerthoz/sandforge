@@ -24,7 +24,6 @@ import { namesSomeoneWhole } from '../dataops/everyPersonalField.js';
 import { FictionalNumbers } from '../dataops/fictionalNumbers.js';
 import type { PersonNamePart } from '../dataops/personNameParts.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
-import { isNumberOfASender, NumbersOfPeople } from '../dataops/numbersOfPeople.js';
 import { madeUpSender } from '../dataops/senderNames.js';
 import type { RuleOnItsField } from '../dataops/fieldTakes.js';
 import { ValuesApart } from '../dataops/valuesApart.js';
@@ -438,7 +437,7 @@ export class PersonaRegistry {
   constructor(key?: string) {
     this.key = key ?? randomBytes(32).toString('hex');
     this.addresses = new AddressBook(this.key);
-    this.numbers = new FictionalNumbers(this.key);
+    this.numbers = new FictionalNumbers(this.key, true);
   }
 
   private readonly cities = [
@@ -670,7 +669,7 @@ export class PersonaRegistry {
     this.timesGiven.fill(0);
     this.ahead.clear();
     this.addresses.clear();
-    this.numbers = new FictionalNumbers(this.key);
+    this.numbers = new FictionalNumbers(this.key, true);
   }
 
   /**
@@ -750,9 +749,6 @@ export class SmartAnonymizer {
   /** Keeps apart the values of a field no two records may hold one of. */
   private readonly apart: ValuesApart;
 
-  /** What the people of the run were given for their numbers. */
-  private readonly numbers = new NumbersOfPeople();
-
   /**
    * Whether `fake` writes over each number one of its own, in its layout
    * (`FictionalNumbers`), as a run that anonymizes everything asks. Without
@@ -776,7 +772,7 @@ export class SmartAnonymizer {
   constructor(personaRegistry?: PersonaRegistry, hashSalt?: string) {
     this.hashSalt = hashSalt ?? randomBytes(32).toString('hex');
     this.personaRegistry = personaRegistry ?? new PersonaRegistry(this.hashSalt);
-    this.apart = new ValuesApart(this.hashSalt);
+    this.apart = new ValuesApart(this.hashSalt, undefined, (written) => this.numberInText(written));
   }
 
   /** Get the persona registry for inspection/testing. */
@@ -828,10 +824,8 @@ export class SmartAnonymizer {
               rule,
               value,
               this.senderOver(rule, String(value), given) ??
-                (beside.length > 0 ? this.theirNumber(rule, value) : undefined) ??
                 this.writtenOver(rule, String(value), recordId, names),
             );
-        if (rule.method === 'fake') this.numbers.note(objectApiName, value, written);
         // An empty text is no value either: `truncate` keeps nothing.
         const empty = written === null || written === '';
         record[rule.fieldApiName] =
@@ -872,15 +866,6 @@ export class SmartAnonymizer {
     return namePartOf(objectApiName, fieldApiName, fieldType) === 'whole'
       ? wholeNameOf(this.personaRegistry.getPersona(made, { wholeName: value }), value)
       : made;
-  }
-
-  /** The number whoever opened a case gave, as the record the run copied of them was given it. */
-  private theirNumber(
-    { method, unique, fieldApiName }: AnonymizationRule,
-    held: unknown,
-  ): string | undefined {
-    if (method !== 'fake' || unique === true || !isNumberOfASender(fieldApiName)) return undefined;
-    return this.numbers.of(held);
   }
 
   /**
@@ -925,6 +910,15 @@ export class SmartAnonymizer {
    */
   addressInText(address: string, drawn: string): string {
     return this.personaRegistry.addresses.of(address, drawn);
+  }
+
+  /**
+   * The number a text takes in place of one its record does not hold: that of
+   * the phone field that holds it, however each writes it. None without
+   * {@link keepsLayouts}, where a phone takes the one of its record's persona.
+   */
+  numberInText(written: string): string | undefined {
+    return this.keepsLayouts ? this.personaRegistry.numbers.inAText(written) : undefined;
   }
 
   /**

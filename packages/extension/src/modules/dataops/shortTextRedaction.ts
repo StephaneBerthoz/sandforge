@@ -63,6 +63,7 @@
 
 import { phoneDigits } from '@sandforge/shared';
 
+import { withoutExtension, writtenAs } from '../../core/common/numberLayout.js';
 import { bankAccountsIn } from './bankAccounts.js';
 import { cardNumbersIn, isNamedAnIban } from './cardNumbersInText.js';
 import { shortNamesIn } from './companyShortNames.js';
@@ -92,6 +93,7 @@ import {
   isPlaceholder,
   isSomeoneOf,
   numbersApartFrom,
+  outgrows,
   ownDigitsOf,
   phonesInALineOf,
   phonesHeldBy,
@@ -107,6 +109,7 @@ import {
   withinLength,
   wordsAsRead,
   wordsOf,
+  type KnownOverTags,
   type KnownValue,
   type NamesAround,
   type RedactionOptions,
@@ -429,7 +432,7 @@ function provenSpans(
         ({ key, prefix }) => [key, { prefix, replacement: replacementOf(value) }] as const,
       ),
     );
-    const token = phoneWrittenInALink(digits, new Map(theirs));
+    const token = phoneWrittenInALink(digits, new Map(theirs), true);
     if (token !== undefined) spans.push({ start, end, token });
   }
   const held = heldPhonesIn(text, phones);
@@ -634,7 +637,7 @@ export function redactShortText(text: string, options: ShortTextOptions): string
   const decoded = reading?.text ?? text;
   const known = lookedFor([...(options.known ?? []), ...(names?.companies ?? [])]);
   const beside = namesBeside(options.known ?? []);
-  const { digest, addressOf } = options;
+  const { digest, addressOf, numberOf } = options;
   /** What the run writes over the record's addresses, in lower case, and over any other. */
   const own = {
     emails: new Map(
@@ -644,6 +647,8 @@ export function redactShortText(text: string, options: ShortTextOptions): string
     ),
     addressOf: addressOf ?? ((_address: string, drawn: string) => drawn),
   };
+  /** The characters a made-up number may take past the one it replaces: none once the text outgrew its field. */
+  let room = Infinity;
   let numbers: KnownValue[] | undefined;
   const changesIn = (said: string): Change[] => {
     // Read with its spaces and hyphens written as such, one character for one:
@@ -664,14 +669,26 @@ export function redactShortText(text: string, options: ShortTextOptions): string
         const written = addresses.map((address) => addressWritten(address, own, digest));
         return { start, end, replacement: written.join(', ') };
       }
-      const read = digits === undefined ? said.slice(start, end) : `+${digits}`;
+      const found = said.slice(start, end);
+      const read = digits === undefined ? found : `+${digits}`;
       // The token of what proved it; or what a long text takes there: an
       // address or a number of the run's own, or what the run wrote over the
       // record's value. A number is given the values that hold one alone: every
       // name of the record was looked for in the digits of each phone.
       const values = digits === undefined ? known : (numbers ??= known.filter(holdsANumber));
-      const replacement = token ?? redactText(read, { known: values, digest, addressOf });
-      return { start, end, replacement };
+      if (token !== undefined) return { start, end, replacement: token };
+      const replacement = redactText(read, {
+        known: values,
+        digest,
+        addressOf,
+        numberOf: numberOf && (() => numberOf(withoutExtension(found))),
+      });
+      // In the layout of the text, which those digits no longer have.
+      return {
+        start,
+        end,
+        replacement: numberOf ? writtenAs(found, replacement, room) : replacement,
+      };
     });
     return asBareNumbers(lines, changes);
   };
@@ -700,7 +717,7 @@ export function redactShortText(text: string, options: ShortTextOptions): string
     );
   };
   let phonesInALine: PhonesIn | undefined;
-  const changes = withTagsLeftOut(decoded, changesOf(decoded), changesOf, {
+  const overTags: KnownOverTags = {
     isOfAName,
     phonesIn: (line) => {
       const phones = (): Map<string, string> =>
@@ -717,8 +734,16 @@ export function redactShortText(text: string, options: ShortTextOptions): string
       if (names?.isOfAName !== undefined && isMadeOfNames(local, isOfAName)) return 'named';
       return isSomeoneOf(names, local) ? 'theirs' : undefined;
     },
-  });
-  const redacted = changed(text, withItsEnd(text, reading?.back(changes) ?? changes, own, options));
+  };
+  const written = (): string => {
+    const changes = withTagsLeftOut(decoded, changesOf(decoded), changesOf, overTags);
+    return changed(text, withItsEnd(text, reading?.back(changes) ?? changes, own, options));
+  };
+  let redacted = written();
+  if (numberOf && outgrows(redacted, options.length)) {
+    room = 0;
+    redacted = written();
+  }
   const held = withinLength(redacted, options.length, {
     everyForm: true,
     lostItsEnd: options.lostItsEnd,

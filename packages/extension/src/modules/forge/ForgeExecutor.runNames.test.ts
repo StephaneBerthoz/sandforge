@@ -649,10 +649,13 @@ describe('a clone in the mode everything, the names of its other records', () =>
       const [hers, robins] = [CASE, id('500', 2)].map((each) => copies.get(each)!);
       expect(hers.SuppliedName).toBe(`${String(contact.LastName)} ${String(contact.FirstName)}`);
       expect(hers.SuppliedEmail).toBe(contact.Email);
-      expect(hers.SuppliedPhone).toBe(contact.Phone);
+      // The same number, as she typed it there.
+      expect(contact.Phone).toMatch(/^\+33 6 39 98 \d\d \d\d$/);
+      expect(hers.SuppliedPhone).toBe(String(contact.Phone).replace('+33 ', '0'));
       // Someone the run copies no record of takes a name of nobody.
       expect(robins.SuppliedName).toMatch(/^fake_[0-9a-f]{8}$/);
-      expect(robins.SuppliedPhone).not.toBe(contact.Phone);
+      expect(robins.SuppliedPhone).toMatch(/^06 39 98 \d\d \d\d$/);
+      expect(robins.SuppliedPhone).not.toBe(hers.SuppliedPhone);
     },
   );
 
@@ -1354,7 +1357,7 @@ describe('a clone in the mode everything, a one-line text that holds all it is r
     const company = String(of(ACME)['Name']);
     const spouse = String(marie['Spouse_Name__c']);
     const subject = String(of(CASE)['Subject']);
-    const phones = subject.match(/\+\d+/g) ?? [];
+    const phones = subject.match(/063998\d{4}|06 39 98 \d\d \d\d/g) ?? [];
 
     expect(company).not.toContain('Lumiere');
     expect(spouse).not.toContain('Marchand');

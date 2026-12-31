@@ -1241,8 +1241,11 @@ describe('AnonymizationEngine — the number a contact typed on the case they op
 
   it('is the one their record was given, in a run that masks everything', () => {
     const [hers, onHerCase, onAnother] = masked(true);
-    expect(onHerCase).toBe(hers);
-    expect(onAnother).not.toBe(hers);
+    // Written as she typed it on each.
+    expect(hers).toMatch(/^\+33 6 39 98 \d\d \d\d$/);
+    expect(onHerCase).toBe(String(hers).replace('+33 ', '0'));
+    expect(onAnother).toMatch(/^06 39 98 \d\d \d\d$/);
+    expect(onAnother).not.toBe(onHerCase);
     // A template of rules writes there what it wrote.
     const [byRules, onTheCase] = masked(false);
     expect(onTheCase).not.toBe(byRules);

@@ -11,8 +11,10 @@ const digest = (): string => 'a'.repeat(64);
 
 /** A text as a run that anonymizes everything writes it, as a long one and as a field of one line. */
 const redacted = (text: string, known = KNOWN): string => {
-  const long = redactText(text, { known, digest, machines: true });
-  expect(redactShortText(text, { known, digest })).toBe(long);
+  // Such a run says which number it gives each: here, none but the record's.
+  const run = { known, digest, numberOf: () => null };
+  const long = redactText(text, { ...run, machines: true });
+  expect(redactShortText(text, run)).toBe(long);
   return long;
 };
 
@@ -24,15 +26,18 @@ describe('the phone of a record in a link of its text', () => {
       'https://api.example/send?phone=33612345678&n=2',
       'https://api.example/send?phone=33639981234&n=2',
     ],
-    ['https://shop.example/?n=2&tel=0612345678', 'https://shop.example/?n=2&tel=33639981234'],
-    ['https://shop.example/tel/0612345678', 'https://shop.example/tel/33639981234'],
+    ['https://shop.example/?n=2&tel=0612345678', 'https://shop.example/?n=2&tel=0639981234'],
+    ['https://shop.example/tel/0612345678', 'https://shop.example/tel/0639981234'],
     [
       'https://shop.example/?tel=%2B33%206%2012%2034%2056%2078',
       'https://shop.example/?tel=%2B33639981234',
     ],
-  ])('is replaced where the link says it is one: %s', (text, written) => {
-    expect(redacted(`Voir ${text} demain`)).toBe(`Voir ${written} demain`);
-  });
+  ])(
+    'is replaced where the link says it is one, its country code where the link has it: %s',
+    (text, written) => {
+      expect(redacted(`Voir ${text} demain`)).toBe(`Voir ${written} demain`);
+    },
+  );
 
   it.each([
     'https://files.example/case/0612345678',

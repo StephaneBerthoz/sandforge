@@ -28,11 +28,17 @@ const TOKENS = new RegExp(
 /** The zero that stands for one a JSON body held bare. */
 const ZERO_IN_JSON = /[:,[]\s*0(?=\s*[,}\]])/g;
 
+/** A number no country gives, as a Sync and a frozen dataset write one (`numbersOfNoOne.ts`), its digits joined. */
+const OF_NO_ONE = /(?<!\d)(?:00)?343\d{11}(?!\d)/g;
+
 /** How many of those a text holds, whatever parts the digits of a phone. */
 function writtenIn(text: string): number {
   const joined = text.replace(/(?<=\d)[ ()./-]{1,3}(?=\d)/g, '');
-  const zeros = text.match(ZERO_IN_JSON)?.length ?? 0;
-  return WRITTEN_FOR_A_NUMBER.reduce((sum, one) => sum + joined.split(one).length - 1, zeros);
+  const others = [text.match(ZERO_IN_JSON), joined.match(OF_NO_ONE)];
+  return WRITTEN_FOR_A_NUMBER.reduce(
+    (sum, one) => sum + joined.split(one).length - 1,
+    others.reduce((sum, found) => sum + (found?.length ?? 0), 0),
+  );
 }
 
 /** A field that holds a text, as redact reads it. */

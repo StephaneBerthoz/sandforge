@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { nationalNumberOf } from './phoneNumbers.js';
+import { nationalNumberOf, phoneNumberOf } from './phoneNumbers.js';
 
 describe('nationalNumberOf', () => {
   it.each([
@@ -37,5 +37,18 @@ describe('nationalNumberOf', () => {
     expect(nationalNumberOf('000')).toBe('000');
     expect(nationalNumberOf('+33')).toBe('33');
     expect(nationalNumberOf('ask for her')).toBe('');
+  });
+});
+
+describe('phoneNumberOf', () => {
+  it.each([
+    ['33', ['+33 1 98 76 54 32', '0033 198765432', '33198765432', '+33 (0)1 98 76 54 32']],
+    ['1', ['+1 415 867 5309', '1-415-867-5309', '14158675309']],
+    ['7', ['+7 912 123-45-67', '8 (912) 123-45-67']],
+    [undefined, ['01 98 76 54 32', '(415) 867-5309', '4012', 'ask for her', '+33']],
+  ])('reads the country code %s in each number that says it', (country, writings) => {
+    expect(writings.map((each) => phoneNumberOf(each).country)).toEqual(
+      writings.map(() => country),
+    );
   });
 });

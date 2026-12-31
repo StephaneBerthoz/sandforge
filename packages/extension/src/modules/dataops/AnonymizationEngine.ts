@@ -35,7 +35,6 @@ import { numberAsTyped } from './madeUpNumbers.js';
 import { madeUpSender, nameOfTheirRecord } from './senderNames.js';
 import { redactShortText } from './shortTextRedaction.js';
 import { TextsCutOfRecords } from './textsCut.js';
-import { isNumberOfASender, NumbersOfPeople } from './numbersOfPeople.js';
 import { isContactPointValue, redactText } from './textRedaction.js';
 import type { KnownValue, NamesAround } from './textRedaction.js';
 import type { RuleOnItsField } from './fieldTakes.js';
@@ -216,6 +215,14 @@ export class AnonymizationEngine {
   private readonly fallbackKey: string;
 
   /**
+   * Whether `fake` writes over each phone number one of its own, in its layout
+   * and the same wherever the run meets it (`FictionalNumbers`), as one that
+   * masks everything does and an erasure too. Without it, a phone takes the
+   * persona's, one for all those of a record.
+   */
+  keepsLayouts: boolean;
+
+  /**
    * @param personaRegistry - Shared persona source for rules that carry no
    *   `config.hashSalt`. Pass the same registry as the
    *   autopilot run to keep a record's fake identity consistent across modules.
@@ -240,6 +247,7 @@ export class AnonymizationEngine {
     fallbackKey?: string,
     private readonly everything = false,
   ) {
+    this.keepsLayouts = everything;
     this.fallbackKey = fallbackKey ?? randomBytes(32).toString('hex');
     this.personaRegistry = personaRegistry ?? new PersonaRegistry(this.fallbackKey);
   }
@@ -275,9 +283,17 @@ export class AnonymizationEngine {
 
   private apartFor(rule: DataOpsAnonymizationRule): ValuesApart {
     const key = rule.config.hashSalt ?? this.fallbackKey;
-    const apart = this.apart.get(key) ?? new ValuesApart(key);
+    // A mobile held as a number is given the one of the phone fields that hold it.
+    const numberOf = (written: string): string | undefined =>
+      this.keepsLayouts ? this.registryFor(rule).numbers.inAText(written) : undefined;
+    const apart = this.apart.get(key) ?? new ValuesApart(key, undefined, numberOf);
     this.apart.set(key, apart);
     return apart;
+  }
+
+  /** The number the run writes in a text over one it holds, that of the phone fields that hold it: see {@link keepsLayouts}. */
+  numberInAText(written: string): string {
+    return this.personaRegistry.numbers.inAText(written);
   }
 
   /**
@@ -393,17 +409,13 @@ export class AnonymizationEngine {
               lengths?.get(rule.fieldApiName),
               names,
             );
-          const own = this.apartFor(rule).of(
+          copy[rule.fieldApiName] = this.apartFor(rule).of(
             rule,
             record[rule.fieldApiName],
             written,
             this.everything,
             !this.ahead,
           );
-          copy[rule.fieldApiName] = own;
-          if (rule.method === 'fake') {
-            this.numbers.note(rule.objectApiName, record[rule.fieldApiName], own);
-          }
         }
       }
       if (redacted.length > 0) {
@@ -481,11 +493,10 @@ export class AnonymizationEngine {
   }
 
   /**
-   * What `fake` writes, in the mode `everything`, over the name and the number
-   * whoever wrote in gave: those the run writes on their record, where it masks
-   * one of that name or of that number (`nameOfTheirRecord`), else, for the
-   * name, the same on each record that holds the address they gave, a case's
-   * and an email's (`madeUpSender`).
+   * What `fake` writes, in the mode `everything`, over the name whoever wrote
+   * in gave: the one the run writes on their record, where it masks one of that
+   * name (`nameOfTheirRecord`), else the same on each record that holds the
+   * address they gave, a case's and an email's (`madeUpSender`).
    */
   private senderOver(
     rule: RuleOnItsField,
@@ -496,7 +507,6 @@ export class AnonymizationEngine {
     const held = record[rule.fieldApiName];
     if (held === null || held === undefined || held === '') return undefined;
     const isUnique = rule.takes?.unique === true;
-    if (isNumberOfASender(rule.fieldApiName)) return isUnique ? undefined : this.numbers.of(held);
     const beside = addressOfASender(rule.fieldApiName);
     if (beside === undefined) return undefined;
     return (
@@ -507,10 +517,6 @@ export class AnonymizationEngine {
 
   /** The texts it cut to the length of their field, of the records whose update is not answered. */
   readonly cut = new TextsCutOfRecords();
-
-  /** What the people the run masked were given for their numbers. */
-  private readonly numbers = new NumbersOfPeople();
-
   /** Whether the record anonymized now is one whose own turn comes later: {@link anonymizeAhead}. */
   private ahead = false;
 
@@ -730,7 +736,7 @@ export class AnonymizationEngine {
         : drawn;
     }
     const text = String(value ?? '');
-    const numberIn = this.everything ? this.phoneHeldBy(rule, personaField) : undefined;
+    const numberIn = this.keepsLayouts ? this.phoneHeldBy(rule, personaField) : undefined;
     if (numberIn !== undefined && text.trim() !== '') {
       const number =
         numberIn === 'field'
@@ -852,6 +858,9 @@ export class AnonymizationEngine {
       digest: (input: string) => this.keyedDigest(input, rule),
       addressOf: (address: string, drawn: string) =>
         this.registryFor(rule).addresses.of(address, drawn),
+      numberOf: this.keepsLayouts
+        ? (written: string) => this.registryFor(rule).numbers.inAText(written)
+        : undefined,
       length: length !== undefined && length > 0 ? Math.max(length, value.length) : undefined,
       lostItsEnd,
     };

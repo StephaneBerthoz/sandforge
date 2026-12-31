@@ -17,12 +17,8 @@ import {
   numberWithin,
 } from '../../core/common/numbersOfNoOne.js';
 import { nationalNumberOf } from '../../core/common/phoneNumbers.js';
-import {
-  ContactPointNeutralizer,
-  inLayoutOf,
-  isFictionalNumber,
-  reachesNobody,
-} from '../forge/stages/ContactPointNeutralizer.js';
+import { inLayoutOf, isFictionalNumber, reachesNobody } from '../../core/common/numberLayout.js';
+import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 
 /**
  * The fictional numbers of a run, the same for the same number, drawn with a
@@ -34,10 +30,14 @@ export class FictionalNumbers {
   private readonly inTheRange: ContactPointNeutralizer;
   private readonly key: string;
 
-  /** @param key - What the run hashes with. */
-  constructor(key: string) {
+  /**
+   * @param key - What the run hashes with.
+   * @param anyWriting - Whether one number is one however it is typed, as the
+   *   mode `everything` asks, rather than one for each writing of it.
+   */
+  constructor(key: string, anyWriting = false) {
     this.key = createHmac('sha256', key).update('fictional numbers').digest('hex');
-    this.inTheRange = new ContactPointNeutralizer(this.key);
+    this.inTheRange = new ContactPointNeutralizer(this.key, { anyWriting, textsKeepTheirs: true });
   }
 
   /**
@@ -50,10 +50,18 @@ export class FictionalNumbers {
    * @returns The number, or nothing when none fits the field.
    */
   over(value: string, maxLength?: number, unique = false): string | undefined {
-    const number = this.drawnIn(value, maxLength, unique);
+    const number = this.inTheRange.numberAlone(moved(value), maxLength, unique);
     if (number !== null) return number;
     const national = unique && /\p{L}/u.test(value) ? '' : nationalNumberOf(value);
     return numberWithin(numberOfNoOne(national || value, this.key), maxLength) || undefined;
+  }
+
+  /** The number written in a text for one its record does not hold: that of the field that holds it. */
+  inAText(value: string): string {
+    return (
+      this.inTheRange.inAText(moved(value)) ??
+      numberOfNoOne(nationalNumberOf(value) || value, this.key)
+    );
   }
 
   /**
@@ -82,19 +90,17 @@ export class FictionalNumbers {
     const fictional = inTheRangeOfFiction(drawn);
     return inLayoutOf(value, fictional) ?? fictional;
   }
+}
 
-  /**
-   * A number of the range drawn for `value`. One that reaches nobody already,
-   * as an earlier masking or a Sync leaves it, comes back from the draw as it
-   * is, which would read as a record left unmasked: it is taken, then another
-   * is drawn, from the same number moved out of the range.
-   */
-  private drawnIn(value: string, maxLength: number | undefined, unique: boolean): string | null {
-    const itself = this.inTheRange.numberAlone(value, maxLength, unique);
-    if (itself === null || !reachesNobody(value)) return itself;
-    const moved = isFictionalNumber(value)
-      ? value.replace(/\d(?=(?:\D*\d){8}\D*$)/, '1')
-      : value.replace(/\d/, '1');
-    return this.inTheRange.numberAlone(moved, maxLength, unique);
-  }
+/**
+ * The number one of the range is drawn from: the one read. One that reaches
+ * nobody already, as an earlier masking or a Sync leaves it, comes back from
+ * the draw as it is, which would read as a record left unmasked: it is drawn
+ * from the same number moved out of the range.
+ */
+function moved(value: string): string {
+  if (!reachesNobody(value)) return value;
+  return isFictionalNumber(value)
+    ? value.replace(/\d(?=(?:\D*\d){8}\D*$)/, '1')
+    : value.replace(/\d/, '1');
 }

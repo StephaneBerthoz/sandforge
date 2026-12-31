@@ -224,7 +224,7 @@ const VALUES: Record<string, unknown> = {
  * address.
  */
 const SUBJECT =
-  'Call Quentin Lemaire on 06 12 34 56 78 or +33 6 39 98 74 01, q.lemaire@home.example (order 0498070615)';
+  'Call Quentin Lemaire on 06 12 34 56 78 or +33 1 98 76 74 01, q.lemaire@home.example (order 0498070615)';
 
 /**
  * What a text of the source says: a person, their numbers, an address of
@@ -654,8 +654,10 @@ describe('what a clone an agent starts from a production org sends the target, f
     }
 
     for (const subject of subjects) {
-      expect(subject).not.toMatch(/98 74 01|q\.lemaire@|06 12 34 56 78/);
-      expect(subject).toMatch(/ on \+3363998\d{4} or \+3363998\d{4}, .+ \(order 0498070615\)$/);
+      expect(subject).not.toMatch(/98 76 74 01|q\.lemaire@|06 12 34 56 78/);
+      expect(subject).toMatch(
+        / on 06 39 98 \d\d \d\d or \+33 6 39 98 \d\d \d\d, .+ \(order 0498070615\)$/,
+      );
     }
     // The case is copied with its contact, and an email holds the name of who
     // sent it; a task or an event cloned alone holds no one's.

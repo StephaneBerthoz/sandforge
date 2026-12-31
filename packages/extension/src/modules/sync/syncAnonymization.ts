@@ -833,6 +833,8 @@ export function anonymizeSyncRow(
   let changed = 0;
   /** An address in a text is the one an email field is given in its place. */
   const addressOf = (address: string): string => pseudonyms.oneOf('email', address);
+  /** And a number the one a phone field is, in the layout the text writes it in. */
+  const numberOf = (written: string): string => pseudonyms.numberOfNoOne(written);
   for (const key of Object.keys(row)) {
     const field = byKey.get(key.toLowerCase());
     const held = row[key];
@@ -877,6 +879,7 @@ export function anonymizeSyncRow(
       addresses,
       digest,
       addressOf,
+      numberOf,
       length: field.length,
       names,
       machines: true,
@@ -897,6 +900,7 @@ export function anonymizeSyncRow(
       addresses,
       digest,
       addressOf,
+      numberOf,
       length: field.length,
       field: field.name,
       names,

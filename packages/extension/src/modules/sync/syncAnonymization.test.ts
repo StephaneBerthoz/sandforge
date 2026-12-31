@@ -1235,7 +1235,8 @@ describe('a person’s number held as a number', () => {
       { Mobile__c: '06 12 34 56 78' },
     ];
     (await begin()).anonymize(config, target, 'Ext_Id__c', rows);
-    expect(rows[0].Notes__c).toBe(`Call ${String(rows[0].Mobile__c)} on Monday`);
+    // The plus tells a text's reader that no country gives it.
+    expect(rows[0].Notes__c).toBe(`Call +${String(rows[0].Mobile__c)} on Monday`);
     expect(rows[1].Mobile__c).toBeNull();
   });
 });

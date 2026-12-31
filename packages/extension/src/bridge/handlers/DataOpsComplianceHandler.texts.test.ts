@@ -219,6 +219,23 @@ describe('DataOpsComplianceHandler, the texts that name the person', () => {
     expect(JSON.stringify([texts, await lastErased()])).not.toMatch(/Kessler|00300|50000/);
   });
 
+  it('writes the number of their phone field in each text that holds it, in the layout found there', async () => {
+    const [[contact], [subject]] = [org.rowsOf('Contact'), org.rowsOf('Case')];
+    contact.Phone = '01 98 76 54 32';
+    contact.Description = 'Robert Kessler: +33 1 98 76 54 32, before 0198765433.';
+    subject.Subject = 'Tel 01.98.76.54.32';
+    await eraseThem({ mode: 'anonymize', dryRun: false });
+
+    const [last] = /\d\d \d\d$/.exec(String(org.rowsOf('Contact')[0].Phone)) ?? [];
+    expect(org.rowsOf('Contact')[0]).toMatchObject({
+      Phone: `06 39 98 ${last}`,
+      Description: expect.stringMatching(
+        new RegExp(`: \\+33 6 39 98 ${last}, before 063998(?!${last?.replace(' ', '')})\\d{4}\\.$`),
+      ),
+    });
+    expect(org.rowsOf('Case')[0].Subject).toBe(`Tel 06.39.98.${last?.replace(' ', '.')}`);
+  });
+
   it('says what a delete leaves in the texts of the records that stay', async () => {
     const { texts } = await eraseThem({ mode: 'delete', dryRun: false });
     expect(texts).toMatchObject({

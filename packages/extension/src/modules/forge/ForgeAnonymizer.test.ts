@@ -1613,7 +1613,7 @@ describe('ForgeAnonymizer', () => {
         texts: [...Object.keys(codes), 'Subject__c'].map((name) => ({ name, type: 'string' })),
       });
       expect(row).toMatchObject(codes);
-      expect(row.Subject__c).toMatch(/^\+3363998\d{4}$/);
+      expect(row.Subject__c).toMatch(/^063-998-\d{4}$/);
     });
 
     it('replaces a card whose groups mix signs or that a date follows, in a short text and in a long one', () => {

@@ -56,7 +56,14 @@ import type {
   ForgeContactPointsReport,
 } from '@sandforge/shared';
 import { PHONE_IN_TEXT, digitsOf, numbersOf } from '../../../core/common/contactPointLists.js';
+import {
+  inLayoutOf,
+  isFictionalNumber,
+  reachesNobody,
+  withoutExtension,
+} from '../../../core/common/numberLayout.js';
 import { isNumberOfNoOne } from '../../../core/common/numbersOfNoOne.js';
+import { phoneNumberOf, type PhoneNumber } from '../../../core/common/phoneNumbers.js';
 import { contactPointOf } from '../../../core/precheck/PIIDetector.js';
 import { DeterministicPseudonymizer } from '../../frozendataset/DeterministicPseudonymizer.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
@@ -69,6 +76,8 @@ import {
   type UnreachableField,
 } from './contactPointForms.js';
 import { readOverTags, writtenOverTags } from './contactPointsOverTags.js';
+
+export { inLayoutOf, isFictionalNumber, reachesNobody };
 
 /** The most characters an email field takes: 80, whatever the object. */
 export const EMAIL_FIELD_LENGTH = 80;
@@ -99,24 +108,6 @@ const ENDS_INVALID = NEUTRALIZED_ADDRESS;
 const ADDRESS_IN_TEXT = /[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 
 /**
- * Whether a number is already one of the range kept for fiction, written with
- * its country code — `+33`, `0033`, with `(0)` or not — or in the national
- * form.
- */
-export function isFictionalNumber(value: string): boolean {
-  return /^(?:(?:00)?330?|0)63998\d{4}$/.test(digitsOf(value));
-}
-
-/**
- * Whether a number reaches nobody: one of the range kept for fiction, or one
- * no country gives, which a Sync and a Frozen dataset write
- * (`numbersOfNoOne.ts`).
- */
-export function reachesNobody(value: string): boolean {
-  return isFictionalNumber(value) || isNumberOfNoOne(value);
-}
-
-/**
  * Whether a phone field's value is written as it is
  * ({@link ContactPointNeutralizer.phone}): it holds no digit of any script,
  * so no number, or it is already a number that reaches nobody
@@ -144,6 +135,32 @@ export function keepsNoWord(value: string): boolean {
 /** A number of the source as the run keeps the fictional one it drew for it by: its digits, and its plus. */
 const sourceKey = (value: string): string => value.replace(/[^\p{Nd}+]/gu, '');
 
+/** From how many digits a number among other words of a value is one whole. */
+const WHOLE_FROM = 9;
+
+/**
+ * The number a value holds, as the same one is told in any of its writings:
+ * the first of several, and without the words beside it.
+ */
+function numberHeld(value: string): PhoneNumber {
+  const without = withoutExtension(value);
+  // "poste 4012" is all the number there is.
+  const alone = digitsOf(without) === '' ? value : without;
+  const [first, second] = numbersOf(alone);
+  const isWhole =
+    first !== undefined && (second !== undefined || digitsOf(first).length >= WHOLE_FROM);
+  return phoneNumberOf(isWhole ? first : alone);
+}
+
+/** The fictional number a run gave one of the source. */
+interface Given {
+  made: string;
+  /** The country code the source writes the number with; absent while it was met without. */
+  country?: string | undefined;
+  /** Whether only a text of the run says that number so far: see {@link ContactPointNeutralizer.inAText}. */
+  lent?: boolean;
+}
+
 /** A number of the range in the one form the run keeps them taken by: `+3363998` and its last four digits. */
 function fictionalKey(value: string): string {
   return `+3363998${value.replace(/\D/g, '').slice(-4)}`;
@@ -164,38 +181,6 @@ export function contactPointsInText(kind: ForgeContactPointKind, text: string): 
 function reachesNoOne(point: ContactPointField, value: string): boolean {
   if (!point.typed) return contactPointsInText(point.kind, value).length > 0;
   return point.kind === 'email' ? ENDS_INVALID.test(value.trim()) : reachesNobody(value);
-}
-
-/** A value made of a number alone: digits, a `+`, and the separators a number is written with. */
-const NUMBER_ONLY = /^[\d\s.()/+-]+$/;
-
-/**
- * The fictional number `drawn` (`+3363998XXXX`) written in the layout of
- * `value`, the number it replaces: every digit of `value` replaced in turn,
- * every other character left where it is. The digits are those of a form of
- * the fiction as long as `value`'s — national (`0` and nine digits), with the
- * country code (`33`), with `(0)` after it (`330`), or after `00` — of the
- * forms a number starting with `+` can be when it does. The country code goes
- * without a `+` or a `00` only over a number that has it so: "0171/3920012"
- * became "3363/9981234", which reads as no number kept for fiction. Null when
- * no form is that long, or when `value` holds more than a number.
- */
-export function inLayoutOf(value: string, drawn: string): string | null {
-  if (!NUMBER_ONLY.test(value)) return null;
-  const subscriber = drawn.slice(3);
-  const digits = value.replace(/\D/g, '');
-  const forms = /^[\s(]*\+/.test(value)
-    ? [`33${subscriber}`, `330${subscriber}`]
-    : [
-        `0${subscriber}`,
-        ...(digits.startsWith('33') ? [`33${subscriber}`, `330${subscriber}`] : []),
-        `0033${subscriber}`,
-        `00330${subscriber}`,
-      ];
-  const form = forms.find((candidate) => candidate.length === digits.length);
-  if (form === undefined) return null;
-  let next = 0;
-  return value.replace(/\d/g, () => form[next++]);
 }
 
 /** One field of an object that holds a contact point, as the run's rows hold it. */
@@ -367,6 +352,18 @@ export interface ContactPointOptions {
    * and every fictional number, is drawn with the run's key.
    */
   upsertKeys?: boolean;
+  /**
+   * One number of the source is one number of the run however it is typed,
+   * `01 98 76 54 32` in a field and `+33 1 98 76 54 32` in another, as a run in
+   * the mode `everything` asks. Without it, two writings are two numbers.
+   */
+  anyWriting?: boolean;
+  /**
+   * A number a text says first keeps the one it is written with, as a field's
+   * does: the caller has others to give once the range is all taken. Without
+   * it, no field goes without a number for one a text alone holds.
+   */
+  textsKeepTheirs?: boolean;
 }
 
 /**
@@ -383,8 +380,20 @@ export class ContactPointNeutralizer {
   /** See {@link ContactPointOptions.upsertKeys}. */
   private readonly upsertKeys: boolean;
 
-  /** Per source number, as its digits — as written, one given apart —, the fictional one the run gave it. */
-  private readonly drawnFor = new Map<string, string>();
+  /** See {@link ContactPointOptions.anyWriting}. */
+  private readonly anyWriting: boolean;
+
+  /** See {@link ContactPointOptions.textsKeepTheirs}. */
+  private readonly textsKeepTheirs: boolean;
+
+  /**
+   * Per source number, as its digits — as written, one given apart —, the
+   * fictional ones the run gave it: more than one where two countries have it.
+   */
+  private readonly drawnFor = new Map<string, Given[]>();
+
+  /** The fictional numbers written in texts alone so far: a field takes one of them once no other is left. */
+  private readonly lent = new Set<string>();
 
   /** The fictional numbers taken in this run, drawn or met in the source, by {@link fictionalKey}. */
   private readonly taken = new Set<string>();
@@ -429,6 +438,8 @@ export class ContactPointNeutralizer {
   constructor(salt: string = randomBytes(32).toString('hex'), options: ContactPointOptions = {}) {
     this.pseudonymizer = new DeterministicPseudonymizer(salt);
     this.upsertKeys = options.upsertKeys === true;
+    this.anyWriting = options.anyWriting === true;
+    this.textsKeepTheirs = options.textsKeepTheirs === true;
   }
 
   /**
@@ -561,11 +572,33 @@ export class ContactPointNeutralizer {
    * keeps the one it has.
    */
   giveAgain(value: string, made: string): void {
-    const digits = sourceKey(value);
-    if (!/\p{Nd}/u.test(digits) || keepsItsNumber(value) || !isFictionalNumber(made)) return;
-    if (this.drawnFor.has(digits)) return;
-    this.drawnFor.set(digits, fictionalKey(made));
-    this.taken.add(fictionalKey(made));
+    if (keepsItsNumber(value) || !isFictionalNumber(made)) return;
+    const { key, country } = this.keyOf(value);
+    const given = this.givenTo(key, country);
+    if (given && !given.lent) return;
+    this.give(key, { made: fictionalKey(made), country }, given);
+  }
+
+  /**
+   * The number the run writes in a text in place of one the text's record does
+   * not hold: the one the field that holds it has, or is to have, wherever the
+   * run reads it (`+3363998XXXX`, for the text to write in its own layout).
+   *
+   * Lent, not taken, while no field holds the number: the numbers of the range
+   * are the fields', which go in empty without one, and a run reads more
+   * numbers in its texts than the range has. Null once the fields have them all.
+   */
+  inAText(value: string): string | null {
+    if (keepsItsNumber(value)) return isFictionalNumber(value) ? fictionalKey(value) : value;
+    if (this.textsKeepTheirs) return this.drawnNumber(value, false);
+    const { key, country } = this.keyOf(value);
+    const known = this.givenTo(key, country);
+    if (known) return known.made;
+    if (this.taken.size + this.lent.size >= FICTIONAL_NUMBERS) return null;
+    const made = this.unlike(key, (drawn) => this.taken.has(drawn) || this.lent.has(drawn));
+    this.lent.add(made);
+    this.drawnFor.set(key, [...(this.drawnFor.get(key) ?? []), { made, country, lent: true }]);
+    return made;
   }
 
   /**
@@ -764,34 +797,80 @@ export class ContactPointNeutralizer {
     return national.length <= maxLength ? national : null;
   }
 
+  /** What the run keeps the fictional number of one of the source by. */
+  private keyOf(value: string): { key: string; country?: string | undefined } {
+    if (!this.anyWriting) return { key: sourceKey(value) };
+    const { national, country } = numberHeld(value);
+    return { key: national, country };
+  }
+
   /**
-   * `+3363998XXXX`, the same for the same digits throughout the run and never
-   * the same for two of them: a draw another number of the run already has is
-   * drawn again, from the digits and a counter, and after {@link REDRAWS}
-   * draws the next free number in order is taken. Null once every number of
-   * the range is taken, counted in the report.
+   * What the run gave a number, by {@link keyOf}: one written with its country
+   * code is that of its country, or the one met so far without any, which is
+   * then told to be of that country; one written without is the first met.
+   */
+  private givenTo(key: string, country: string | undefined): Given | undefined {
+    const given = this.drawnFor.get(key);
+    if (country === undefined) return given?.[0];
+    const its = given?.find((each) => each.country === country);
+    if (its) return its;
+    const open = given?.find((each) => each.country === undefined);
+    if (open) open.country = country;
+    return open;
+  }
+
+  /** Note the number a field of the run takes for one of the source, in place of the one lent to a text. */
+  private give(key: string, given: Given, lent: Given | undefined): string {
+    if (lent) this.lent.delete(lent.made);
+    // One lent to a text that names another number, no other being left.
+    this.lent.delete(given.made);
+    this.taken.add(given.made);
+    if (lent) Object.assign(lent, { ...given, lent: false });
+    else this.drawnFor.set(key, [...(this.drawnFor.get(key) ?? []), given]);
+    return given.made;
+  }
+
+  /**
+   * `+3363998XXXX`, the same for the same number throughout the run and never
+   * the same for two of them, which a text may have been given first
+   * ({@link inAText}). Null once every number of the range is taken, counted
+   * in the report.
    *
    * @param asWritten - The same for the same writing alone: see {@link apart}.
    */
   private drawnNumber(value: string, asWritten: boolean): string | null {
-    const digits = asWritten ? `${value} as written` : sourceKey(value);
-    const known = this.drawnFor.get(digits);
-    if (known !== undefined) return known;
+    const { key, country } = asWritten ? { key: `${value} as written` } : this.keyOf(value);
+    const known = this.givenTo(key, country);
+    if (known && !known.lent) return known.made;
+    if (known && !this.taken.has(known.made)) return this.give(key, { ...known }, known);
     if (this.taken.size >= FICTIONAL_NUMBERS) {
       this.exhausted += 1;
       return null;
     }
+    const isLeft = this.taken.size + this.lent.size < FICTIONAL_NUMBERS;
+    const made = this.unlike(
+      key,
+      (drawn) => this.taken.has(drawn) || (isLeft && this.lent.has(drawn)),
+    );
+    return this.give(key, { made, country }, known);
+  }
+
+  /**
+   * A number of the range `isTaken` leaves, the same for the same key: a draw
+   * another number of the run already has is drawn again, from the key and a
+   * counter, and after {@link REDRAWS} draws the next free number in order is
+   * taken.
+   */
+  private unlike(key: string, isTaken: (drawn: string) => boolean): string {
     const draw = (input: string): string => this.pseudonymizer.oneOf('phoneE164', input);
-    let drawn = draw(digits);
-    for (let attempt = 1; this.taken.has(drawn) && attempt <= REDRAWS; attempt += 1) {
-      drawn = draw(`${digits}#${attempt}`);
+    let drawn = draw(key);
+    for (let attempt = 1; isTaken(drawn) && attempt <= REDRAWS; attempt += 1) {
+      drawn = draw(`${key}#${attempt}`);
     }
-    for (let next = Number(drawn.slice(-4)); this.taken.has(drawn);) {
+    for (let next = Number(drawn.slice(-4)); isTaken(drawn);) {
       next = (next + 1) % FICTIONAL_NUMBERS;
       drawn = `+3363998${String(next).padStart(4, '0')}`;
     }
-    this.drawnFor.set(digits, drawn);
-    this.taken.add(drawn);
     return drawn;
   }
 

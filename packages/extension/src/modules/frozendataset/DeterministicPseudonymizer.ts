@@ -351,6 +351,8 @@ export class DeterministicPseudonymizer {
       digest: (input) => createHmac('sha256', this.salt).update(`redact|${input}`).digest('hex'),
       // An address in a text is the one its field is given.
       addressOf: (address) => this.email(address),
+      // So is a number, in the layout the text writes it in.
+      numberOf: (written) => this.numberOfNoOne(written),
       machines: true,
       readWithin,
     });
@@ -359,10 +361,11 @@ export class DeterministicPseudonymizer {
   /**
    * What keeps apart the values of a field no two records may hold one of,
    * drawn with the salt: a name, an address or a code is drawn from the value
-   * alone, and two values may share one. One per dataset, or per run.
+   * alone, and two values may share one. A mobile held as a number is given
+   * the one of the phone fields that hold it. One per dataset, or per run.
    */
   valuesApart(): ValuesApart {
-    return new ValuesApart(this.salt);
+    return new ValuesApart(this.salt, undefined, (written) => this.numberOfNoOne(written));
   }
 
   /** Raw HMAC-SHA256 digest of `"<generator>|<value>"`. */

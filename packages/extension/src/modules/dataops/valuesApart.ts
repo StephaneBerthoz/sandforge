@@ -30,7 +30,7 @@ import {
 } from '@sandforge/shared';
 import { DistinctPseudonyms } from '../forge/uniquePersonalFields.js';
 import { holdsNumber, holdsText, type RuleOnItsField } from './fieldTakes.js';
-import { numberInPlaceOf } from './madeUpNumbers.js';
+import { numberInPlaceOf, phoneAsTyped, phoneInPlaceOf } from './madeUpNumbers.js';
 import { methodsThatDo } from './methodsThatDo.js';
 
 /** The most digits of a made-up number: every whole number of that many is exact. */
@@ -107,10 +107,14 @@ export class ValuesApart {
   /**
    * @param key - What the values are drawn with: the run's.
    * @param most - The most values of one field remembered.
+   * @param numberOf - The number the run writes in place of a phone, so that a
+   *   mobile held as a number is given the one of the phone fields and of the
+   *   texts that hold it; absent, or giving none, each is drawn with the key.
    */
   constructor(
     private readonly key: string,
     private readonly most = REMEMBERED,
+    private readonly numberOf?: (written: string) => string | null | undefined,
   ) {
     this.pseudonyms = new DistinctPseudonyms(key, most);
   }
@@ -176,10 +180,15 @@ export class ValuesApart {
     if (kind === undefined || !Number.isFinite(held)) return undefined;
     if (held === 0) return held;
     const once = takes.unique === true || (apart && takes.externalId === true);
+    const given =
+      kind === 'phone' && attempt === 0 ? this.numberOf?.(phoneAsTyped(held)) : undefined;
     for (let draw = 0; draw < DRAWS; draw++) {
       // Drawn from the number, not from its field: held by two objects, it stays one.
       const drawn = this.digest(`${kind}|${attempt * DRAWS + draw}|${held}`).readBigUInt64BE();
-      const madeUp = numberInPlaceOf(kind, held, takes.digits, drawn);
+      const madeUp =
+        given && draw === 0
+          ? phoneInPlaceOf(held, takes.digits, given)
+          : numberInPlaceOf(kind, held, takes.digits, drawn);
       if (madeUp === null) break;
       if (madeUp === held) continue;
       if (!once || this.takenBy(rule, String(held), String(madeUp))) return madeUp;

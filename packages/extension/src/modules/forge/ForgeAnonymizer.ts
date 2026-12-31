@@ -68,7 +68,6 @@ import {
 import { addressPartOfRule } from '../dataops/personAddress.js';
 import type { PersonNamePart } from '../dataops/personNameParts.js';
 import { nameOfAddressRule, nameOfTheirRecord } from '../dataops/senderNames.js';
-import { isNumberOfASender, NumbersOfPeople } from '../dataops/numbersOfPeople.js';
 import { takesOf } from '../dataops/fieldTakes.js';
 import { USERS_LEFT_NAMED } from '../dataops/namesInTexts.js';
 import { madeUpWhereRequired, takesOneOfItsList } from '../dataops/requiredValues.js';
@@ -555,13 +554,23 @@ export class ForgeAnonymizer {
    * @param salt - The key everything it makes up is drawn with, the people of
    *   a registry it is not given among them; omitted, a random one, so what a
    *   run writes says nothing of the next run's.
+   * @param contactPoints - What the run makes contact points unreachable with,
+   *   where one number is one of the run's however it is typed; omitted, one of
+   *   its own, drawn with the same key.
    */
-  constructor(personaRegistry?: PersonaRegistry, salt?: string) {
+  constructor(
+    personaRegistry?: PersonaRegistry,
+    salt?: string,
+    contactPoints = new ContactPointNeutralizer(salt),
+  ) {
     this.smartAnonymizer = new SmartAnonymizer(personaRegistry, salt);
-    this.contactPoints = new ContactPointNeutralizer(salt);
+    this.contactPoints = contactPoints;
     this.redactionKey = salt ?? randomBytes(32).toString('hex');
     this.distinct = new DistinctPseudonyms(this.redactionKey);
-    this.apart = new ValuesApart(this.redactionKey);
+    // A mobile held as a number is given the one of the phone fields that hold it.
+    this.apart = new ValuesApart(this.redactionKey, undefined, (written) =>
+      this.contactPoints.phone(written),
+    );
   }
 
   /** What a long text's redaction draws its replacements with, in the mode `everything`. */
@@ -571,8 +580,6 @@ export class ForgeAnonymizer {
   private readonly distinct: DistinctPseudonyms;
   /** What such a field takes in place of nothing where the target requires it. */
   private readonly apart: ValuesApart;
-  /** What the people of the run were given for their numbers. */
-  private readonly numbers = new NumbersOfPeople();
   /** What the mode `everything` anonymizes each field for, and of which object it was read. */
   private readonly kinds = new WeakMap<
     PIIFieldInfo,
@@ -808,21 +815,13 @@ export class ForgeAnonymizer {
         );
       }
       for (const field of numberFields) {
-        const { name, length } = field;
-        const held = original[name];
-        // Known by the number the source holds: made unreachable ahead of this,
-        // one number typed two ways is two numbers.
-        const read = readOf(held, request.asRead?.(index, name));
-        // The number a contact typed on the case they opened is their own.
-        const theirs =
-          everything === true && field.unique !== true && isNumberOfASender(name)
-            ? this.numbers.of(read)
-            : undefined;
-        written[name] =
-          theirs !== undefined && theirs.length <= (length || Infinity)
-            ? theirs
-            : this.fictionalNumber(held, written[name], field, everything === true);
-        this.numbers.note(objectApiName, read, written[name]);
+        const { name } = field;
+        written[name] = this.fictionalNumber(
+          original[name],
+          written[name],
+          field,
+          everything === true,
+        );
       }
       if (everything === true && rules.name === 'fake') {
         this.namesOfTheirRecords(request, original, written, index);
@@ -934,6 +933,11 @@ export class ForgeAnonymizer {
     const isFake = (request.methods.email ?? this.getDefaultMethod('email')) === 'fake';
     const addressOf = (address: string, drawn: string): string =>
       isFake ? book.of(address, drawn) : (book.known(address) ?? drawn);
+    // And a number the one the phone field that holds it is given.
+    const numberOf =
+      request.everything === true
+        ? (written: string): string | null => this.contactPoints.inAText(written)
+        : undefined;
     for (const name of texts) {
       const held = original[name];
       // Held to its field's length: the address redact writes is longer than
@@ -951,12 +955,20 @@ export class ForgeAnonymizer {
               digest,
               length,
               addressOf,
+              numberOf,
               machines: request.everything === true,
               lostItsEnd: lostItsEnd && (() => lostItsEnd(name)),
             })
           : held;
     }
-    redactShortTexts(short, original, written, { values, names, digest, addressOf, lostItsEnd });
+    redactShortTexts(short, original, written, {
+      values,
+      names,
+      digest,
+      addressOf,
+      numberOf,
+      lostItsEnd,
+    });
     if (keys) readKeys(keys, original, { values, names, digest, addressOf });
   }
 
@@ -1262,18 +1274,28 @@ export interface AnonymizerOfARun {
  */
 export function madeUpWith(
   deps: { anonymize?: AnonymizerOfARun['anonymize'] },
-  config: { anonymization?: unknown; keepContactPoints?: boolean; upsertMode?: string },
+  config: {
+    anonymization?: { everything?: boolean } | undefined;
+    keepContactPoints?: boolean;
+    upsertMode?: string;
+  },
   journal: Pick<ForgeRunStore, 'keepAddresses' | 'maskingKey'> | undefined,
 ): { anonymizer: AnonymizerOfARun | null; contactPoints: ContactPointNeutralizer | null } {
   const { anonymization, keepContactPoints, upsertMode } = config;
   const key = anonymization || !keepContactPoints ? journal?.maskingKey() : undefined;
+  const everything = anonymization?.everything === true;
+  // An upsert matches by external id: one written neutralized is drawn the
+  // same from one run to the next, or the next run matches nothing.
+  const contactPoints = new ContactPointNeutralizer(key, {
+    upsertKeys: upsertMode === 'auto',
+    anyWriting: everything,
+  });
   return {
-    anonymizer: anonymization ? anonymizerOf(deps, key, journal) : null,
-    // An upsert matches by external id: one written neutralized is drawn the
-    // same from one run to the next, or the next run matches nothing.
-    contactPoints: keepContactPoints
-      ? null
-      : new ContactPointNeutralizer(key, { upsertKeys: upsertMode === 'auto' }),
+    // One for both: the number a text says is the one its phone field was given.
+    anonymizer: anonymization
+      ? anonymizerOf(deps, key, journal, everything ? contactPoints : undefined)
+      : null,
+    contactPoints: keepContactPoints ? null : contactPoints,
   };
 }
 
@@ -1285,9 +1307,10 @@ function anonymizerOf(
   { anonymize: injected }: { anonymize?: AnonymizerOfARun['anonymize'] },
   key: string | undefined,
   journal?: Pick<ForgeRunStore, 'keepAddresses'>,
+  contactPoints?: ContactPointNeutralizer,
 ): AnonymizerOfARun {
   if (injected) return { anonymize: injected, rows: async (request) => injected(request) };
-  const anonymizer = new ForgeAnonymizer(undefined, key);
+  const anonymizer = new ForgeAnonymizer(undefined, key, contactPoints);
   journal?.keepAddresses(anonymizer.addresses);
   return {
     anonymize: (request) => anonymizer.anonymize(request),

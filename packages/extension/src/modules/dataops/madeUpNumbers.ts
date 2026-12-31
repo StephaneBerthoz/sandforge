@@ -11,6 +11,8 @@
 
 import { personalNumberOf, type PersonalNumberKind } from '@sandforge/shared';
 
+import { isNumberOfNoOne } from '../../core/common/numbersOfNoOne.js';
+
 /**
  * The first of the numbers kept for fiction, +33 6 39 98 00 00, with its
  * country code and without it: a number holds no leading 0.
@@ -62,10 +64,43 @@ export function numberInPlaceOf(
   return most >= DIGITS.national ? FICTION.national + last : null;
 }
 
-/** Whether a phone number held as a number is one kept for fiction already, which rings nobody. */
+/** A phone number a field of numbers holds, as a text writes it whole: past ten digits, its country code is in it. */
+export function phoneAsTyped(held: number): string {
+  const digits = BigInt(Math.trunc(Math.abs(held))).toString();
+  return digits.length > PHONE_AT_HOME ? `+${digits}` : digits;
+}
+
+/** The most digits a phone number has without its country code. */
+const PHONE_AT_HOME = 10;
+
+/**
+ * The number a run made up for a phone, as a field of numbers holds it: one no
+ * country gives whole where the field takes its fourteen digits, and otherwise
+ * the one of the range kept for fiction that ends as it does.
+ *
+ * @param made - The run's, `+3363998XXXX` or one no country gives, in any layout.
+ */
+export function phoneInPlaceOf(
+  held: number,
+  room: number | undefined,
+  made: string,
+): number | null {
+  const digits = made.replace(/\D/g, '');
+  const most = Math.min(room ?? digitsOf(held), MOST_DIGITS_OF_A_FIELD);
+  if (isNumberOfNoOne(made) && most >= digits.length) return Number(digits);
+  return numberInPlaceOf('phone', held, room, BigInt(digits.slice(-4)));
+}
+
+/**
+ * Whether a phone number held as a number is one a run wrote, which rings
+ * nobody: one kept for fiction, or one no country gives.
+ */
 export function isKeptForFiction(held: number): boolean {
-  return Object.values(FICTION).some(
-    (first) => held >= first && held < first + Number(FICTIONAL_NUMBERS),
+  return (
+    isNumberOfNoOne(`+${held}`) ||
+    Object.values(FICTION).some(
+      (first) => held >= first && held < first + Number(FICTIONAL_NUMBERS),
+    )
   );
 }
 
