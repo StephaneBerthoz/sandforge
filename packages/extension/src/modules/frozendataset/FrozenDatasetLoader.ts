@@ -229,7 +229,7 @@ import {
   withoutTheTaskOfTheTied,
 } from './loadEmailTasks.js';
 import { cancelledBeforeItNamed, mayHaveBeenWrittenPart } from './loadWrote.js';
-import { leftOfTheLoad, leftWords } from './stoppedLoad.js';
+import { leftOfTheLoad, whatTheLoadLeft } from './stoppedLoad.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
 import { alreadyGoneNote, countPurged, type ReadBeforePurge } from './purgedRecords.js';
 import { deactivatedHoldReads, keptUnderDeactivated } from './undeletableHold.js';
@@ -695,55 +695,6 @@ function failedLoadMessage(
   notKept: string | undefined,
 ): string {
   return `${extractErrorMessage(cause)}\nThe load failed ${whatTheLoadLeft(written, notKept)}`;
-}
-
-/**
- * What a load that stopped once it had written — failed, or cancelled — left
- * in the target: the records it created, per object, and how many of the
- * earlier loads' it purged; and whether the mapping names them, for a removal
- * and a reload, which the panel and the command line both offer. Follows
- * `The load failed ` or `The load was cancelled `.
- */
-function whatTheLoadLeft(written: LoadWritten, notKept: string | undefined): string {
-  const createdPerObject = new Map<string, number>();
-  const count = (objectApiName: string, records: number): void => {
-    if (records === 0) return;
-    createdPerObject.set(objectApiName, (createdPerObject.get(objectApiName) ?? 0) + records);
-  };
-  for (const placeholder of written.placeholders) count(placeholder.placeholderObjectApiName, 1);
-  for (const object of written.perObject) count(object.objectApiName, object.inserted);
-  const created = [...createdPerObject.values()].reduce((sum, n) => sum + n, 0);
-  const purged = [
-    ...Object.values(written.purge.deleted),
-    ...Object.values(written.purge.deactivated),
-  ].reduce((sum, n) => sum + n, 0);
-  const left = [
-    ...(created > 0
-      ? [
-          `created ${created} record(s) (` +
-            [...createdPerObject].map(([object, n]) => `${object}: ${n}`).join(', ') +
-            ')',
-        ]
-      : []),
-    ...(purged > 0 ? [`deleted ${purged} record(s) that earlier loads created`] : []),
-  ].join(' and ');
-  let named: string;
-  if (notKept !== undefined) {
-    named =
-      created > 0
-        ? `The mapping could not be written, and nothing names what it created — no removal or reload will find it: ${notKept}`
-        : `The mapping could not be written: ${notKept}`;
-  } else {
-    named =
-      created > 0
-        ? 'What it created is kept in the mapping: a removal deletes it, and a reload deletes it or finds it again.'
-        : 'What the earlier loads created and it did not delete is still named in the mapping, for a removal or the next reload.';
-    if (written.left) named += ' The reload then writes the whole dataset.';
-  }
-  const toDo = leftWords(written.left);
-  return left === ''
-    ? `before it had written the whole dataset.${toDo} ${named}`
-    : `after it had ${left}.${toDo} ${named}`;
 }
 
 /** What `load` is handed of a load as it runs, to end it however it stops. */
