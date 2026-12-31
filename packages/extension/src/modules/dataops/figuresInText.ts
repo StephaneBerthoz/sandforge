@@ -14,8 +14,10 @@
 
 import { amountAt, fractionsIn } from './amountsInText.js';
 import { NUMBER_IN_TEXT } from './cardNumbersInText.js';
+import { coordinatesIn } from './coordinatesInText.js';
 import { bareNumbersIn, machineNumberAt, provesItself } from './dataInText.js';
 import { dateAt, endOfFirst } from './datesInText.js';
+import { versionAt } from './versionsInText.js';
 
 /** Where a figure starts and ends in the text. */
 export type Figure = readonly [start: number, end: number];
@@ -57,7 +59,9 @@ function figuresOfARun(
       day ??
       (isFirst ? endOfFirst([REFERENCE], text, at) : undefined) ??
       amountAt(text, at, before(at), { isInAPhone: ofAPhone > 0, previous }) ??
-      (isFirst ? machineNumberAt(text, at, before(at)) : undefined);
+      (isFirst
+        ? (versionAt(text, at, before(at)) ?? machineNumberAt(text, at, before(at)))
+        : undefined);
     if (last !== undefined) {
       figures.push([at, last]);
       at = SIGN.test(text.charAt(last)) ? last + 1 : last;
@@ -100,7 +104,7 @@ export function figuresIn(text: string, before: () => string = () => ''): Figure
   const bare = bareNumbersIn(text).filter(
     ([start, end]) => !provesItself(text.slice(start, end).replace(/\D/g, '')),
   );
-  const figures: Figure[] = [...fractionsIn(text), ...bare];
+  const figures: Figure[] = [...fractionsIn(text), ...coordinatesIn(text), ...bare];
   for (const { 0: number, index } of text.matchAll(NUMBER_IN_TEXT)) {
     // A number after its country code is a phone.
     if (number.startsWith('+') || !HOLDS_AS_MANY.test(number)) continue;

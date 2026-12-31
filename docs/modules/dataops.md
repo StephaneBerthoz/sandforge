@@ -1419,6 +1419,11 @@ mask:
     `12 345 678 rows`. Digits past the first groups of a phone are more of it,
     `212 555.0123`, and in groups of three with none of these they are a phone,
     `612 345 678`
+  - the coordinates of a place and any number with a decimal point, whatever its
+    digits, `48.856614, 2.352222`, `8.34615917`, `0.1 0.2 0.3`; with a comma,
+    two side by side or one after its word, `48,8566140 2,3522219`, `Latitude
+    48,8566140123`; and a version, after its word or by a group that is a zero
+    alone, `version 12.10.4567.1234`, `16.0.17126.20132`
   - a code in groups after its word or its letters, `Order 4500-123456`,
     `Invoice 2026-000123`, `SAP-4500-123456`, but for one in the groups of a
     phone of a country, `Order 212-555-0123`; and a company's number after its
