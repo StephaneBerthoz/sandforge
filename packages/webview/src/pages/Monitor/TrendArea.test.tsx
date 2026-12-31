@@ -21,9 +21,9 @@ vi.mock('recharts', async () => {
 describe('TrendArea', () => {
   it('draws the points as an area filled with the accent gradient', () => {
     const data = [
-      { timestamp: Date.UTC(2026, 0, 1, 10), value: 100 },
-      { timestamp: Date.UTC(2026, 0, 1, 11), value: 200 },
-      { timestamp: Date.UTC(2026, 0, 1, 12), value: 150 },
+      { timestamp: Date.UTC(2026, 0, 1, 10), value: 10 },
+      { timestamp: Date.UTC(2026, 0, 1, 11), value: 20 },
+      { timestamp: Date.UTC(2026, 0, 1, 12), value: 15 },
     ];
     const { container } = render(<TrendArea data={data} period="24h" />);
 
@@ -31,5 +31,10 @@ describe('TrendArea', () => {
     expect(area).not.toBeNull();
     expect(area?.getAttribute('fill')).toBe('url(#trendGradient)');
     expect(container.querySelector('linearGradient#trendGradient')).not.toBeNull();
+    // Each value is a share of the limit, said as one.
+    const ticks = [...container.querySelectorAll('.recharts-cartesian-axis-tick-value')].map(
+      (tick) => tick.textContent ?? '',
+    );
+    expect(ticks.filter((tick) => /^\d+%$/.test(tick)).length).toBeGreaterThan(1);
   });
 });

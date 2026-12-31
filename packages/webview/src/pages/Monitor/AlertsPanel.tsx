@@ -9,7 +9,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
-import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
+import { dateTimeFormat, formatPercent, formatStoredDate } from '../../utils/formatters';
 import { alertWords } from '../../utils/limitAlerts';
 import { ALERT_SEVERITY_KEYS } from './monitorUtils';
 
@@ -173,8 +173,8 @@ export const AlertsPanel: React.FC<AlertsPanelProps> = React.memo(
                   <p className="text-xs text-text-primary mt-1">{alertWords(t, alert)}</p>
                   <p className="text-[10px] text-text-secondary mt-0.5 font-mono">
                     {t('monitor.alertReading', {
-                      value: alert.currentValue,
-                      threshold: alert.threshold,
+                      value: formatPercent(alert.currentValue),
+                      threshold: formatPercent(alert.threshold),
                     })}
                   </p>
                   <div className="flex gap-2 mt-1.5">

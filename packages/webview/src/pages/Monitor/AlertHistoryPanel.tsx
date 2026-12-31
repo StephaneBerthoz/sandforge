@@ -8,7 +8,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
-import { dateTimeFormat, formatStoredDate, uiLocale } from '../../utils/formatters';
+import { dateTimeFormat, formatPercent, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { alertWords } from '../../utils/limitAlerts';
 import { ALERT_SEVERITY_KEYS, ALERT_STATUS_KEYS } from './monitorUtils';
 import { withColon } from '../../i18n/typography';
@@ -243,8 +243,8 @@ export const AlertHistoryPanel: React.FC<AlertHistoryPanelProps> = ({
                       </p>
                       <p className="text-[10px] text-text-secondary mt-0.5 font-mono">
                         {t('monitor.alertReading', {
-                          value: alert.currentValue,
-                          threshold: alert.threshold,
+                          value: formatPercent(alert.currentValue),
+                          threshold: formatPercent(alert.threshold),
                         })}
                       </p>
                     </div>

@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../theme';
-import { dateTimeFormat, formatStoredDate, uiLocale } from '../../utils/formatters';
+import { dateTimeFormat, formatPercent, formatStoredDate } from '../../utils/formatters';
 import { TrendArea } from './monitorCharts';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { PartSuspense } from '../../components/ui/PartSuspense';
@@ -10,7 +10,7 @@ import { PartSuspense } from '../../components/ui/PartSuspense';
 export interface TrendDataPoint {
   /** Unix timestamp in milliseconds. */
   timestamp: number;
-  /** Metric value. */
+  /** How much of its limit the org had used, in percent. */
   value: number;
 }
 
@@ -68,9 +68,7 @@ export const ChartTooltip: React.FC<{
       data-testid="trend-tooltip"
     >
       <p className="text-text-secondary">{timeStr}</p>
-      <p className="font-semibold text-text-primary">
-        {payload[0].value.toLocaleString(uiLocale())}
-      </p>
+      <p className="font-semibold text-text-primary">{formatPercent(payload[0].value)}</p>
     </div>
   );
 };

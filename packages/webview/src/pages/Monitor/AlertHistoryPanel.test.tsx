@@ -128,8 +128,9 @@ describe('AlertHistoryPanel', () => {
         ['h1', 'h2', 'h3', 'h4'].map((id) => screen.getByTestId(`${kind}-badge-${id}`).textContent);
       expect(badges('status')).toEqual(['Active', 'Acquittée', 'Résolue', 'Ignorée']);
       expect(badges('severity')).toEqual(['Critique', 'Avertissement', 'Info', 'Avertissement']);
-      expect(screen.getByTestId('history-entry-h1').textContent).toContain(
-        'Valeur : 92 (seuil : 90)',
+      // The space before a colon or a percent sign does not break there.
+      expect(screen.getByTestId('history-entry-h1').textContent?.replace(/\s/gu, ' ')).toContain(
+        'Valeur : 92 % (seuil : 90 %)',
       );
     } finally {
       await i18n.changeLanguage('en');
@@ -229,8 +230,8 @@ describe('AlertHistoryPanel', () => {
     mockData = { alerts: [], history: [historyAlerts[0]] };
     render(<AlertHistoryPanel />);
     expect(screen.getByText('API above 90%')).toBeDefined();
-    // Metric line shows "Value: 92 (threshold: 90)"
-    expect(screen.getByText(/Value.*92.*threshold.*90/)).toBeDefined();
+    // Metric line shows "Value: 92% (threshold: 90%)"
+    expect(screen.getByText(/Value: 92% \(threshold: 90%\)/)).toBeDefined();
   });
 
   it('shows show-more button when entries exceed limit', () => {

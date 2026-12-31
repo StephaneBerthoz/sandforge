@@ -17,7 +17,7 @@ describe('a point whose time is not a date', () => {
 
     const tooltip = screen.getByTestId('trend-tooltip');
     expect(tooltip.textContent).toContain('unknown');
-    expect(tooltip.textContent).toContain('42');
+    expect(tooltip.textContent).toContain('42%');
   });
 });
 

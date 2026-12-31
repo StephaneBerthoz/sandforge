@@ -214,7 +214,7 @@ const MONITOR_DATA_WITH_TRENDS = {
   ...MOCK_MONITOR_DATA,
   trends: {
     DailyApiRequests: {
-      sparklineData: [41000, 47000, 52000, 55000],
+      sparklineData: [41, 47, 52, 55],
       timestamps: [
         '2026-03-13T08:00:00Z',
         '2026-03-13T09:00:00Z',
@@ -573,7 +573,7 @@ test.describe('Monitor — trend chart', () => {
       ...MOCK_MONITOR_DATA,
       trends: {
         DailyApiRequests: {
-          sparklineData: [55000],
+          sparklineData: [55],
           timestamps: ['2026-03-13T11:00:00Z'],
           direction: 'flat',
           changePercent: 0,

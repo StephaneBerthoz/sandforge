@@ -44,8 +44,8 @@ The top row shows five key metrics at a glance:
   tile says Not read instead of drawing a score. Home's health card and
   `sandforge monitor` show the same score.
 - **API calls, last 24 h** -- The API requests the org has used of its allocation, with a progress bar. Salesforce counts them over a rolling 24-hour window, so no hour of the day resets them, and the card says so. Includes a prediction warning when approaching the limit.
-- **Data Storage** -- Storage used vs. allocated in GB with usage percentage.
-- **File Storage** -- File storage used vs. allocated in GB with usage percentage.
+- **Data Storage** -- Storage used vs. allocated, in MB for a small org and in GB for the others, with usage percentage.
+- **File Storage** -- File storage used vs. allocated, in the same units, with usage percentage.
 - **Alerts** -- Active alert count with severity-based coloring.
 
 ### Org Info Panel

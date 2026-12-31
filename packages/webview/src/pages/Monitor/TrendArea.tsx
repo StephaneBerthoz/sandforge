@@ -9,6 +9,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
+import { formatPercent } from '../../utils/formatters';
 import { ChartTooltip, formatXAxis } from './TrendChart';
 import type { Period, TrendDataPoint } from './TrendChart';
 
@@ -49,6 +50,7 @@ export const TrendArea: React.FC<TrendAreaProps> = ({ data, period }) => {
           axisLine={false}
         />
         <YAxis
+          tickFormatter={(used: number) => formatPercent(used)}
           stroke="var(--sf-text-secondary)"
           fontSize={10}
           tickLine={false}

@@ -59,7 +59,10 @@ export const MonitorTrendsJobsRow: React.FC<MonitorTrendsJobsRowProps> = React.m
               actions={<LimitExportButton limits={sortedLimits} trends={trends} />}
             />
             {trendChartData.length >= 2 ? (
-              <TrendChart data={trendChartData} />
+              <>
+                <p className="mb-2 text-xs text-text-secondary">{t('monitor.apiCalls')}</p>
+                <TrendChart data={trendChartData} />
+              </>
             ) : trendSeries.length > 0 ? (
               <TrendCharts series={trendSeries} />
             ) : (

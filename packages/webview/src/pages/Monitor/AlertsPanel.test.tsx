@@ -129,7 +129,7 @@ describe('AlertsPanel', () => {
 
   it('should display current value and threshold', () => {
     render(<AlertsPanel alerts={mockAlerts} />);
-    expect(screen.getByText(/Value: 92.*threshold: 90/)).toBeDefined();
+    expect(screen.getByText(/Value: 92%.*threshold: 90%/)).toBeDefined();
   });
 
   it('says which limit an alert is about, in the language of the page', async () => {
@@ -163,12 +163,15 @@ describe('AlertsPanel', () => {
     await i18n.changeLanguage('fr');
     try {
       render(<AlertsPanel alerts={mockAlerts} />);
-      const first = screen.getByTestId('alert-a1').textContent ?? '';
+      // The space before a colon or a percent sign does not break there.
+      const said = (id: string): string =>
+        (screen.getByTestId(id).textContent ?? '').replace(/\s/gu, ' ');
+      const first = said('alert-a1');
       expect(first).toContain('Critique');
-      expect(first).toContain('Valeur : 92 (seuil : 90)');
-      const second = screen.getByTestId('alert-a2').textContent ?? '';
+      expect(first).toContain('Valeur : 92 % (seuil : 90 %)');
+      const second = said('alert-a2');
       expect(second).toContain('Avertissement');
-      expect(second).toContain('Valeur : 75 (seuil : 70)');
+      expect(second).toContain('Valeur : 75 % (seuil : 70 %)');
       // Of no limit SandForge watches: its own words stand.
       expect(second).toContain('Storage usage above 70%');
     } finally {
