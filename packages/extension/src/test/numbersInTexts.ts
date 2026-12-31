@@ -107,6 +107,14 @@ export const TEXTS_THAT_GO: Readonly<Record<string, readonly TextThatGoes[]>> = 
     ),
     goes('Call 212-555-0147ext33 today', 'Call {phone} today'),
   ],
+  'a phone beside a day': [
+    goes('2026-12-31 06 12 34 56 78', '2026-12-31 {phone}'),
+    goes('Le 12.05.26 06 12 34 56 78', 'Le 12.05.26 {phone}'),
+    goes('Le 31.12.2026 14:30 06.12.34.56.78', 'Le 31.12.2026 14:30 {phone}'),
+    goes('Rappel 14:30 06 12 34 56 78', 'Rappel 14:30 {phone}'),
+    // Pairs that could be a day and an hour, after no word that says a day.
+    goes('06 12 24 14 30', '{phone}'),
+  ],
   'a bank account however it is typed': [
     goes('RIB : 20041 01005 0500013M026 06', 'RIB : [ACCOUNT NUMBER]'),
     goes('RIB : 20041010050500013M02606', 'RIB : [ACCOUNT NUMBER]'),
@@ -156,6 +164,25 @@ export const TEXTS_LEFT: Readonly<Record<string, readonly string[]>> = {
     'Envase sin 123456789 unidades',
     'National insurance certificate, page 12',
     'Part 756-1234, NIR of 12.5 %',
+  ],
+  'that say a day and an hour': [
+    'On 2026-12-31 14:30, the server stopped.',
+    '<p>Sent: 31.12.2026 14:30</p>',
+    'Le 31.12.2026 14:30, le client a \u00e9crit :',
+    '2026-12-31 14:30:05,123 ERROR main - timeout',
+    '2026-12-31 14:30:05.123456789 [1234] INFO main',
+    '12-31-2026 2:30 PM, 12-31-26 2:30 PM, 31.12.26 14:30',
+    '2026-12-31 15 personnes, 2026-01-15 2026-02-15',
+    'Du 01.01.2026-31.12.2026, du 01.01.26-31.12.26, 01.2026-06.2027',
+    'Le 31 12 2026, le 31 12 2026 14:30, le 31/12/2026 14 30',
+    'Scan 2026-12-31 10.15.30.png, backup-2026-12-31-10-15-30.zip',
+    '20261231143005, 20261231-143005, 20261231 1430, 202612311430',
+    '2026/12/31 10.15.30, 31/12/26 14 30 05, 2026-12-31T10:15:30Z',
+    'Dec 31 2026 14:30:05, 31 d\u00e9c. 2026 14.30, 31 Dezember 2026 14 30',
+    'Date: Thu, 31 Dec 2026 14:30:05 +0100 (CET)',
+    'Open 09.00-17.30, 9.00-12.30 14.00-17.30, 14:30-16:00',
+    'In 2026 12 345 visitors, 2023 2024, 2024-2025',
+    'By fax 31.12.2026 14:30',
   ],
   'beside the number of an identity card or a passport': [
     // Those of a company.

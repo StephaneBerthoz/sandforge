@@ -1403,6 +1403,15 @@ mask:
     figure wrong or its last figures left out goes too; a code of the same
     shape that no such word names stays
 
+  There too, what is no one's number stays, whatever digits stand beside it, but
+  for the record's own phone and a number a word says is a phone:
+  - a day and its hour, `2026-12-31 14:30`, `31.12.2026 14:30`, `12-31-2026 2:30
+    PM`, `31 12 2026`, `31 déc. 2026 14.30`, `20261231143005`, the time of a log
+    and of a quoted email; from a day to another, `01.01.2026-31.12.2026`, from
+    an hour to another, `09.00-17.30`, and years, `2023 2024`. A day whose year
+    has two figures is one where nothing but an hour, another day or a phone
+    comes after it, `31.12.26 14:30`
+
   A Redact rule of a template you write reads none of these forms, but for a
   plain address in a link: mask the texts that hold them by the automatic
   template. What it does not

@@ -24,6 +24,7 @@
 
 import { apiNameWords } from '../../core/precheck/PIIDetector.js';
 import { CODE_REACH, NUMBER_WORD, TO_THE_CODE, namesACode } from './codeWords.js';
+import { dateAt } from './datesInText.js';
 import { labelledIn } from './namedNumbers.js';
 import { EXTENSION_TAKEN, besideItsCurrency } from './textRedaction.js';
 
@@ -35,8 +36,12 @@ export interface NationalPhone {
   digits: string;
 }
 
-/** A run of pairs of digits, one sign between them all: "06 12 34 56 78". */
-const PAIRS = /(?<![\p{L}\p{N}_#+])\d{2}([ .-])\d{2}(?:\1\d{2})*(?![\p{L}\p{N}_])/gu;
+/**
+ * A run of pairs of digits, one sign between them all: "06 12 34 56 78". The
+ * minutes before "14:30 06.12.34.56.78" are none of the pairs that follow.
+ */
+const PAIRS =
+  /(?<![\p{L}\p{N}_#+])\d{2}([ .-])\d{2}(?:\1\d{2})*(?![\p{L}\p{N}_]|(?<= \d{2})[.-]\d{2})/gu;
 
 /** The pairs of a French number, and the characters they take, the sign after each but the last. */
 const FRENCH_PAIRS = 5;
@@ -304,6 +309,8 @@ function numberAt(text: string, at: number, word: string): NationalPhone | undef
     const end = at + written.length;
     const most = digits.startsWith('00') ? 15 : 12;
     if (digits.length < 8 || digits.length > most || NO_PHONE.test(written)) return undefined;
+    // "By fax 31.12.2026 14:30": what comes first there is a day.
+    if (dateAt(text, at, { isFirst: true, isAfterADay: false }) !== undefined) return undefined;
     if (DAY_THEN_TIME.test(written) || ROUND.test(written)) return undefined;
     const after = text.slice(end, end + 16);
     if (COUNTED.test(after) || besideItsCurrency('', after)) return undefined;

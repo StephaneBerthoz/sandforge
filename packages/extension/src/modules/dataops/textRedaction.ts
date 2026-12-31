@@ -75,6 +75,7 @@ import { shortNamesIn } from './companyShortNames.js';
 import { disguisedAddressesIn, mayHoldADisguised } from './disguisedAddresses.js';
 import { addressCutAtTheEnd, emailsIn } from './emailsInText.js';
 import { encodedRead, inALink, SPACE_IN_A_LINK } from './encodedText.js';
+import { figuresIn } from './figuresInText.js';
 import { BESIDE_REACH, folded, saysTheWord } from './firstNameAlone.js';
 import { nameOfTheirRecord } from './senderNames.js';
 import { isFirstNameField, isLastNameField } from './firstNameFields.js';
@@ -1795,8 +1796,25 @@ function changesIn(
   for (const { start, end, replaced } of machines) {
     if (replaced) add(start, end - start, 4, madeUpMachineAddress(text.slice(start, end), digest));
   }
-  /** What no number is read in: a bank account, a number named, a machine's address, a version. */
-  const apart = [...named, ...machines].map(({ start, end }): [number, number] => [start, end]);
+  const said = known.encoded
+    ? phonesSaidIn(text, known.before).filter(
+        ({ start, end }) =>
+          !inLink(start) &&
+          ![...held, ...machines].some((each) => each.start < end && each.end > start),
+      )
+    : [];
+  /** What is no one's number, but where the record's phone or one the text says is written so. */
+  const figures = (known.encoded ? figuresIn(text) : []).filter(
+    ([start, end]) =>
+      ![...held, ...said, ...named, ...machines].some(
+        (each) => each.start < end && each.end > start,
+      ),
+  );
+  /** What no number is read in: a bank account, a number named, a machine's address, a version, a figure. */
+  const apart = [
+    ...[...named, ...machines].map(({ start, end }): [number, number] => [start, end]),
+    ...figures,
+  ];
   apart.sort((a, b) => a[0] - b[0]);
   const cards = cardNumbersIn(text, [...apart, ...held.map(ownDigitsOf)]).filter(
     ([start]) => !inLink(start),
@@ -1831,9 +1849,8 @@ function changesIn(
     const token = isNamedAnIban(text, start) ? REDACTION_TOKENS.iban : REDACTION_TOKENS.card;
     add(start, end - start, 4, named ? REDACTION_TOKENS.account : token);
   }
-  for (const { start, end, digits } of known.encoded ? phonesSaidIn(text, known.before) : []) {
-    const isElse = [...held, ...machines].some((each) => each.start < end && each.end > start);
-    if (!isElse && !inLink(start)) add(start, end - start, 4, madeUpPhone(digits, digest));
+  for (const { start, end, digits } of said) {
+    add(start, end - start, 4, madeUpPhone(digits, digest));
   }
   for (const { start, starts, end, key } of held) {
     const phone = known.phones.get(key);
