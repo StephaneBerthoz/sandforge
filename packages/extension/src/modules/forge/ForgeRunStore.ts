@@ -7,7 +7,6 @@ import { tellingSendsAgain } from '../../core/engine/sameSentTwice.js';
 import type { AddressBook } from '../../core/common/contactPointLists.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
-  addressesFile,
   addressesInMemory,
   keepAddresses,
   type AddressesPlace,
@@ -16,7 +15,7 @@ import { logger } from '../../logger.js';
 import { ForgeJournalRefusedError } from './forgeAborted.js';
 import { HeldRunFile, bytesOf } from './heldRunFile.js';
 import { JournalClock } from './journalClock.js';
-import { addressesPathOf, maskingKeyBeside } from './runMaskingKey.js';
+import type { RunDraws } from './runMaskingKey.js';
 import { statusSentLine } from './statusSent.js';
 import { UpdatesKept, type UpdateKept } from './updatesSent.js';
 import type { PendingFkUpdate } from './stages/BatchWriter.js';
@@ -54,9 +53,9 @@ export interface RunFile {
   /** Up to `length` bytes from `offset`. */
   read(offset: number, length: number): Buffer;
   close(): void;
-  /** The key the run makes names, addresses and numbers up with, kept beside the file: see `runMaskingKey.ts`. */
+  /** The key the run makes names, addresses and numbers up with, kept apart from the file: see `runMaskingKey.ts`. */
   maskingKey?(): string | undefined;
-  /** Where the addresses it gave are kept, beside the file too: see `keptAddresses.ts`. */
+  /** Where the addresses it gave are kept, beside that key: see `keptAddresses.ts`. */
   addresses?(): AddressesPlace | undefined;
 }
 
@@ -70,9 +69,13 @@ export const RUN_FILE_MODE = 0o600;
 /**
  * A journal file on disk, at `filePath`: created when it is not there, added
  * to when it is. `readOnly` opens it as it is, for a reading that writes
- * nothing: one that is not there is then an error.
+ * nothing: one that is not there is then an error. `draws` keeps what the run
+ * makes names up with; without it, the run draws its own and keeps none.
  */
-export function nodeRunFile(filePath: string, options: { readOnly?: true } = {}): RunFile {
+export function nodeRunFile(
+  filePath: string,
+  { draws, ...options }: { readOnly?: true; draws?: RunDraws } = {},
+): RunFile {
   const fd = options.readOnly ? openSync(filePath, 'r') : openSync(filePath, 'a+', RUN_FILE_MODE);
   let size = fstatSync(fd).size;
   return {
@@ -99,12 +102,12 @@ export function nodeRunFile(filePath: string, options: { readOnly?: true } = {})
       return buffer.subarray(0, got);
     },
     close: () => closeSync(fd),
-    ...(options.readOnly
-      ? {}
-      : {
-          maskingKey: () => maskingKeyBeside(filePath),
-          addresses: () => addressesFile(addressesPathOf(filePath)),
-        }),
+    ...(draws
+      ? {
+          maskingKey: () => draws.keyOf(filePath),
+          addresses: () => draws.addressesOf(filePath),
+        }
+      : {}),
   };
 }
 
@@ -1902,8 +1905,8 @@ export class ForgeRunStore {
 
   /**
    * The key every part of the run makes names, addresses and numbers up with:
-   * the one kept beside the journal, or a new one, kept there. Undefined where
-   * the journal is kept nowhere it could be. A secret: it goes into no line.
+   * the one kept for the journal, or a new one, kept from there on. Undefined
+   * where the journal is kept nowhere it could be. A secret: it goes into no line.
    */
   maskingKey(): string | undefined {
     return this.file.maskingKey();
@@ -1914,15 +1917,13 @@ export class ForgeRunStore {
 
   /**
    * Have `book` give again the addresses the parts before this one gave, and
-   * keep beside the journal those it gives, before each call that writes them.
+   * keep beside its key those it gives, before each call that writes them.
    */
   keepAddresses(book: AddressBook): void {
     const place = this.file.addresses();
     if (!place) return;
     this.keepGiven = keepAddresses(book, place, (why) => {
-      logger.warn(
-        `Forge: the addresses the run gave were not kept beside its journal (${extractErrorMessage(why)})`,
-      );
+      logger.warn(`Forge: the addresses the run gave were not kept (${extractErrorMessage(why)})`);
     });
   }
 

@@ -1,6 +1,6 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { join, relative } from 'node:path';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 
 import { tlsNotOpened } from '../src/core/common/tlsNotOpened.js';
@@ -378,19 +378,22 @@ describe('a clone its journal stopped', () => {
 
   it('drops with a journal its run let go how its part ended, the key it made names up with and the addresses it gave', () => {
     const folder = mkdtempSync(join(tmpdir(), 'sandforge-dropped-journal-'));
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', folder);
     try {
-      const path = join(folder, 'run-1.ndjson');
+      for (const dir of ['forge-runs', 'keys']) mkdirSync(join(folder, dir));
+      const path = join(folder, 'forge-runs', 'run-1.ndjson');
       const files = filesOfAJournal(path);
-      expect(files.map((file) => basename(file))).toEqual([
-        'run-1.ndjson',
-        'run-1.end.json',
-        'run-1.key',
-        'run-1.addresses',
+      expect(files.map((file) => relative(folder, file))).toEqual([
+        join('forge-runs', 'run-1.ndjson'),
+        join('forge-runs', 'run-1.end.json'),
+        join('keys', 'run-1.masking-key'),
+        join('keys', 'run-1.made-up-addresses'),
       ]);
       for (const file of files) writeFileSync(file, 'x');
       dropJournal(path);
-      expect(readdirSync(folder)).toEqual([]);
+      expect(readdirSync(folder, { recursive: true }).sort()).toEqual(['forge-runs', 'keys']);
     } finally {
+      vi.unstubAllEnvs();
       rmSync(folder, { recursive: true, force: true });
     }
   });

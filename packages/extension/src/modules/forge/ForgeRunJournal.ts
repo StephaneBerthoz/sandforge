@@ -78,10 +78,7 @@ import { runPlanDirOf } from './sample/samplePlanStore.js';
 import { relationWritesSum } from '../../core/common/directRelations.js';
 import { addedInMemory } from './addedInMemory.js';
 import { JournalUnwrittenError } from './forgeAborted.js';
-import { carryDraws, drawsPathsOf } from './runMaskingKey.js';
-
-/** What the files left to a retry of what a run made things up with end with. */
-const LEFT_TO_RETRY = /\.retry\.(?:key|addresses)$/;
+import { RunDraws } from './runMaskingKey.js';
 
 /** Publications whose answer never came a run is dated by, the last of them: a read each. */
 const PUBLICATIONS_READ = 5;
@@ -131,6 +128,7 @@ export function nodeRunJournal(
   storagePath: string,
   options: { readOnly?: true } = {},
 ): ForgeRunJournal {
+  const draws = options.readOnly ? {} : { draws: new RunDraws(storagePath) };
   return new ForgeRunJournal({
     storagePath,
     appendFile: (filePath, content) =>
@@ -154,7 +152,7 @@ export function nodeRunJournal(
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
         throw err;
       }),
-    openRunFile: (filePath) => nodeRunFile(filePath, options),
+    openRunFile: (filePath) => nodeRunFile(filePath, { ...options, ...draws }),
     rmDir: (dirPath) => rm(dirPath, { recursive: true, force: true }),
   });
 }
@@ -576,9 +574,11 @@ function fileSegment(name: string): string {
  */
 export class ForgeRunJournal {
   private readonly dir: string;
+  private readonly draws: RunDraws;
 
   constructor(private readonly deps: ForgeRunJournalDeps) {
     this.dir = path.join(deps.storagePath, 'forge-runs');
+    this.draws = new RunDraws(deps.storagePath);
   }
 
   /** The folder the journals and what goes with them are kept under: the extension's storage. */
@@ -1159,11 +1159,12 @@ export class ForgeRunJournal {
 
   /** What a run leaves its key and its addresses under for the one that runs its failures again. */
   private leftToRetryOf(forgeId: string): string {
-    return path.join(this.dir, `${fileSegment(forgeId)}.retry`);
+    return this.draws.leftToRetryOf(fileSegment(forgeId));
   }
 
+  /** Let go of what the run of the journal at `journalPath` made things up with. */
   private async dropDraws(journalPath: string): Promise<void> {
-    for (const file of drawsPathsOf(journalPath)) await this.deps.rm(file);
+    for (const file of this.draws.pathsOf(journalPath)) await this.deps.rm(file);
   }
 
   /**
@@ -1176,7 +1177,7 @@ export class ForgeRunJournal {
     { forgeId, status, retryOf }: { forgeId: string; status: string; retryOf?: string },
   ): Promise<void> {
     if (status !== 'success') {
-      carryDraws(this.filePath(journalId), this.leftToRetryOf(forgeId));
+      this.draws.carry(this.filePath(journalId), this.leftToRetryOf(forgeId));
     } else if (retryOf !== undefined) await this.dropDraws(this.leftToRetryOf(retryOf));
   }
 
@@ -1186,10 +1187,10 @@ export class ForgeRunJournal {
    */
   drawAs(retried: { forgeId: string; journalId?: string }, journalId: string): void {
     const own = this.filePath(journalId);
-    if (carryDraws(this.leftToRetryOf(retried.forgeId), own)) return;
+    if (this.draws.carry(this.leftToRetryOf(retried.forgeId), own)) return;
     // Of a run stopped before its end, whose journal is kept with it.
     if (retried.journalId !== undefined) {
-      carryDraws(this.filePath(retried.journalId), own);
+      this.draws.carry(this.filePath(retried.journalId), own);
     }
   }
 
@@ -1197,12 +1198,12 @@ export class ForgeRunJournal {
   async dropKeysToRetry(named: readonly string[]): Promise<void> {
     const kept = new Set(
       named.flatMap((forgeId) =>
-        drawsPathsOf(this.leftToRetryOf(forgeId)).map((file) => path.basename(file)),
+        this.draws.pathsOf(this.leftToRetryOf(forgeId)).map((file) => path.basename(file)),
       ),
     );
-    for (const name of await this.deps.listFiles(this.dir)) {
-      if (LEFT_TO_RETRY.test(name) && !kept.has(name)) {
-        await this.deps.rm(path.join(this.dir, name));
+    for (const name of await this.deps.listFiles(this.draws.dir)) {
+      if (this.draws.isLeftToRetry(name) && !kept.has(name)) {
+        await this.deps.rm(path.join(this.draws.dir, name));
       }
     }
   }

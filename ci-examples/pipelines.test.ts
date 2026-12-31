@@ -1,10 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs as checkpointArgs } from '../packages/extension/cli/sandforge-checkpoint.js';
 import { parseArgs as envArgs } from '../packages/extension/cli/sandforge-env.js';
 import { githubActionsWorkflow } from '../packages/extension/src/modules/automation/pipelineRunners.js';
+import { nodeRunJournal } from '../packages/extension/src/modules/forge/ForgeRunJournal.js';
 
 /*
  * The pipelines a Salesforce project copies: each runs the sandforge npm
@@ -351,6 +353,32 @@ describe('the pipelines a Salesforce project copies', () => {
     expect(guide).not.toMatch(/Every pipeline implements the same four stages|pnpm validate/);
     // How the first refresh, which no state of before proves, is let through.
     expect(guide).toContain("-F 'client_payload[accept_no_state]=true'");
+  });
+
+  it('the guide has a job publish the folder of the journals alone, which holds no key', async () => {
+    const guide = read('README.md');
+    const [, published] =
+      /the clone's journal, `([\w-]+)\/` under `SANDFORGE_JOURNAL_DIR`/.exec(guide) ?? [];
+    expect(guide).toContain('Publish that folder alone, not the whole of `SANDFORGE_JOURNAL_DIR`');
+
+    const store = mkdtempSync(join(tmpdir(), 'sandforge-published-'));
+    try {
+      const journals = nodeRunJournal(store);
+      await journals.begin('forge-run-1', 'an-org', new Date());
+      const run = journals.open('forge-run-1');
+      const key = run.maskingKey() as string;
+      run.close();
+      await journals.stop('forge-run-1', 'failure', 'forge-1');
+
+      const names = readdirSync(join(store, published as string));
+      expect(names.sort()).toEqual(['forge-run-1.end.json', 'forge-run-1.ndjson']);
+      for (const name of names) {
+        expect(readFileSync(join(store, published as string, name), 'utf8')).not.toContain(key);
+      }
+      expect(readdirSync(join(store, 'keys'))).toEqual(['forge-run-1.masking-key']);
+    } finally {
+      rmSync(store, { recursive: true, force: true });
+    }
   });
 
   it('name each GitHub action at one version, the one the workflow of an exported pipeline names too', () => {

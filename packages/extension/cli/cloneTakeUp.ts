@@ -17,7 +17,7 @@ import {
 } from '../src/modules/forge/forgeAborted.js';
 import { uncertainRows, type InFlightReconciliation } from '../src/modules/forge/ForgeInFlight.js';
 import type { StoredMapping } from '../src/modules/forge/ForgeRunStore.js';
-import { drawsPathsOf } from '../src/modules/forge/runMaskingKey.js';
+import { RunDraws } from '../src/modules/forge/runMaskingKey.js';
 import {
   lookupsOwedIn,
   lookupsSetSinceIn,
@@ -28,6 +28,7 @@ import { ForgeTargetLostError } from '../src/modules/forge/targetWatch.js';
 import { wroteSome } from '../src/modules/forge/wroteSome.js';
 import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
 import { commandOf, typedWord } from './invocation.js';
+import { journalDirOf } from './journalDir.js';
 import { relayedByAnEnvironment } from './relayWords.js';
 import type { RunRefusal } from './runRefused.js';
 import { fieldOnRecords, valuesSetSinceLines } from './valuesSetSince.js';
@@ -70,11 +71,12 @@ export function stoppedByJournal<D extends { result: object }>(
 }
 
 /**
- * The journal at `path` and what a run keeps beside it from its beginning: how
+ * The journal at `path` and what a run keeps with it from its beginning: how
  * its last part ended, the key it makes names up with, and the addresses it gave.
  */
 export function filesOfAJournal(path: string): string[] {
-  return [path, path.replace(/\.ndjson$/, '.end.json'), ...drawsPathsOf(path)];
+  const draws = new RunDraws(journalDirOf());
+  return [path, path.replace(/\.ndjson$/, '.end.json'), ...draws.pathsOf(path)];
 }
 
 /** Remove what the disk took of a journal its run never began, if it took any. */
