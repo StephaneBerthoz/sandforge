@@ -20,12 +20,25 @@
  *   a sentence nor a first name as well, "Paul;Martin", or where the text says
  *   above that these are first and last names, "prenom,nom". Two that tags
  *   alone part, "<td>Robert</td><td>Kesselring</td>", want it said above.
+ * - Under a row that heads its columns by the two, "First name;City;Last name",
+ *   each row of as many cells is read by their rank (`cellsOfATable.ts`). In a
+ *   row nothing heads, two names with others between them are for someone to
+ *   read again.
  *
  * Pure: words, where they stand and the names they may begin, whom they are
  * out.
  */
 
 import { bothAreWords, isFirstNameToo } from './commonWordNames.js';
+import {
+  asSigns,
+  cellsOf,
+  mayHoldRows,
+  rowsOf,
+  signsOf,
+  TAG_SIGNS,
+  type Stretch,
+} from './cellsOfATable.js';
 import { isAParticle, readsAs } from './commonLastNames.js';
 import type { PageTag } from './pageTags.js';
 
@@ -94,12 +107,12 @@ const OF_THE_FAMILY = ['de', 'famille'];
 /** What a label ends with: the end of an API name, a plural in brackets, what an attribute or a key says its value by. */
 const AFTER_A_LABEL = /^(?:c|r|s|value|val|content|answer)$/;
 
-/** What stands for a tag that says nothing, a character for each of its own. */
-const TAG = '\ue000';
+/** What stands for the tags that say nothing. */
+const A_TAG = new RegExp(`[${TAG_SIGNS}]`);
 
 /** What parts a label from its value: no letter, few signs; a tag counts for one, and so do its spaces. */
 const FEW_SIGNS = 8;
-const A_SIGN = /[:=>|;\t\n\ue000\uff1a\uff1d]|,$/;
+const A_SIGN = /[:=>|;\t\n\ue000-\ue003\uff1a\uff1d]|,$/;
 
 /** The most words that say whose name it is, or how it is asked: "of the applicant", "du client (obligatoire)". */
 const WORDS_OF_A_COMPLEMENT = 6;
@@ -107,11 +120,11 @@ const WORDS_OF_A_COMPLEMENT = 6;
 /** What joins two of them, what opens a bracket among them, and the sign after them. */
 const JOINS = /^(?:[^\S\r\n]{1,2}|['\u2019/-])$/;
 const OPENS_A_BRACKET = /^[^\S\r\n]*[([][^\p{L}\r\n]*$/u;
-const ENDS_A_LABEL = /^[^\S\r\n]*\*?[^\S\r\n]*[:=|;\t\r\n\ue000\uff1a\uff1d]/;
+const ENDS_A_LABEL = /^[^\S\r\n]*\*?[^\S\r\n]*[:=|;\t\r\n\ue000-\ue003\uff1a\uff1d]/;
 
 /** The sign of any label, before what it says. */
 const AFTER_ANY_LABEL =
-  /[:=\uff1a\uff1d]["'\s\u2018\u201c\u00ab*_~\u0060[({\\\ue000]{0,80}(?=\p{L})/gu;
+  /[:=\uff1a\uff1d]["'\s\u2018\u201c\u00ab*_~\u0060[({\\\ue000-\ue003]{0,80}(?=\p{L})/gu;
 
 /** How far one of the two may be from the other, in characters. */
 const REACH = 400;
@@ -250,8 +263,9 @@ export function saysOneOfTheTwo(answer: string): SaysOneOfTheTwo | undefined {
   return undefined;
 }
 
-/** What stands between two words, a sign for each run of tags and of spaces. */
-const withFewSigns = (gap: string): string => gap.replace(/\ue000+|\s+/g, ' ');
+/** What stands between two words, a sign for each run of tags and of spaces, and for the rule under the heading of a table. */
+const withFewSigns = (gap: string): string =>
+  gap.replace(/[\ue000-\ue003]+|[-|+:\s]{5,}|\s+/g, ' ');
 
 /** The labels of a text with the value of each, first to last. */
 function labelsIn(read: WordsRead): LabelThere[] {
@@ -295,7 +309,7 @@ const A_CELL = new RegExp(
       `${CLOSES},${OPENS}`,
       String.raw`\\?["'\u2019\u201d\u00bb][\])}]?\s*,?\s*[[({]?\\?["'\u2018\u201c\u00ab]`,
       String.raw`(?=\s*[*_~\u0060])[*_~\u0060]{0,3}[^\S\r\n]+[*_~\u0060]{0,3}`,
-      String.raw`\s*\ue000[\ue000\s]*`,
+      String.raw`\s*[${TAG_SIGNS}][${TAG_SIGNS}\s]*`,
     ].join('|') +
     ')$',
   'u',
@@ -363,6 +377,35 @@ function underAnyLabels<P>(read: WordsRead, names: NamesLookedFor<P>): NamedApar
   return found;
 }
 
+/** Whoever has the two names after two labels, the first one's a first name. */
+function pairOf<P>(
+  one: LabelThere,
+  other: LabelThere,
+  read: WordsRead,
+  names: NamesLookedFor<P>,
+): NamedApart<P> | undefined {
+  for (const first of names.firstsAt(one.value)) {
+    for (const last of names.lastsAt(other.value)) {
+      const who = names.whose(first.name, last.name);
+      if (who === undefined) continue;
+      // "First: rose, last: garden", of a list, and "First: Rose, Last: Garden" of someone.
+      const saysTheWords =
+        one.wantsASign &&
+        other.wantsASign &&
+        bothAreWords(first.name, last.name) &&
+        !haveCapitals(read, one.value, other.value);
+      return {
+        who,
+        first: { ...first, at: one.value },
+        last: { ...last, at: other.value },
+        isSure: !saysTheWords || names.isAbout(who),
+        isLabelled: true,
+      };
+    }
+  }
+  return undefined;
+}
+
 /** The two of the labels found, and whom they say. */
 function underLabels<P>(
   labels: readonly LabelThere[],
@@ -372,28 +415,6 @@ function underLabels<P>(
   const { starts } = read;
   const found: NamedApart<P>[] = [];
   const taken = new Set<LabelThere>();
-  const pairOf = (one: LabelThere, other: LabelThere): NamedApart<P> | undefined => {
-    for (const first of names.firstsAt(one.value)) {
-      for (const last of names.lastsAt(other.value)) {
-        const who = names.whose(first.name, last.name);
-        if (who === undefined) continue;
-        // "First: rose, last: garden", of a list, and "First: Rose, Last: Garden" of someone.
-        const saysTheWords =
-          one.wantsASign &&
-          other.wantsASign &&
-          bothAreWords(first.name, last.name) &&
-          !haveCapitals(read, one.value, other.value);
-        return {
-          who,
-          first: { ...first, at: one.value },
-          last: { ...last, at: other.value },
-          isSure: !saysTheWords || names.isAbout(who),
-          isLabelled: true,
-        };
-      }
-    }
-    return undefined;
-  };
   /** The first of each pair by the nearest of the others that says the rest of their name. */
   const pairUp = (ones: readonly LabelThere[], others: readonly LabelThere[]): void => {
     let next = 0;
@@ -409,7 +430,7 @@ function underLabels<P>(
       );
       for (const other of near) {
         // Typed in the other's place as well: "First: Kesselring, Last: Robert".
-        const pair = pairOf(label, other) ?? pairOf(other, label);
+        const pair = pairOf(label, other, read, names) ?? pairOf(other, label, read, names);
         if (!pair) continue;
         taken.add(label).add(other);
         found.push(pair);
@@ -447,11 +468,157 @@ export function namedApartIn<P>(
   const saysBoth = sayBoth(labels);
   const found = saysBoth ? underLabels(labels, read, names) : [];
   if (doubtful) found.push(...underAnyLabels(read, names));
+  if ((saysBoth || doubtful) && mayHoldRows(read.plain)) {
+    found.push(...inRows(read, names, saysBoth, doubtful));
+  }
   const { words } = read;
   for (let at = 0; at + 1 < words.length; at++) {
     if (!isACellAfter(read, at)) continue;
     const pair = besideACell(read, at, names);
     if (pair) found.push({ ...pair, isSure: pair.isSure || saysBoth });
+  }
+  return found;
+}
+
+/** The columns of a table that hold the two names, by the row above that says so. */
+interface Heading {
+  /** What parts its cells, and how many it has. */
+  sign: string;
+  count: number;
+  pairs: ReadonlyArray<readonly [first: LabelAt, last: LabelAt]>;
+}
+
+/** A label that heads a column, by its rank. */
+interface LabelAt extends Label {
+  column: number;
+}
+
+/** The most columns of a kind that one heading holds. */
+const MOST_COLUMNS = 4;
+
+/** The first word at a place of the text or past it. */
+function wordFrom({ starts }: WordsRead, place: number): number {
+  let low = 0;
+  let high = starts.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (starts[middle]! < place) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** Which of the two names the cell of a heading says, by its words: "Prénom du client", and no "Company name". */
+function headingOf(words: readonly string[], from: number, to: number): Label | undefined {
+  if (to - from > WORDS_OF_A_COMPLEMENT) return undefined;
+  for (let at = from; at < to; at++) {
+    const label = labelAt(words, at);
+    if (!label || label.end >= to) continue;
+    const isWhole = at === from && label.end === to - 1;
+    if (isWhole || !(OF_A_RANK.has(words[label.end]!) || (label.isAnyName && at > from))) {
+      return label;
+    }
+  }
+  return undefined;
+}
+
+/** The columns a row heads by the two names; undefined where it says neither or one alone. */
+function headingIn(read: WordsRead, row: Stretch): Heading | undefined {
+  for (const sign of signsOf(read.plain, row)) {
+    const cells = cellsOf(read.plain, row, sign);
+    if (cells.length < 2) continue;
+    const labels = cells.flatMap(([start, end], column): LabelAt[] => {
+      const label = headingOf(read.words, wordFrom(read, start), wordFrom(read, end));
+      return label ? [{ ...label, column }] : [];
+    });
+    const those = (kind: Says): LabelAt[] =>
+      labels.filter(({ says, isAnyName }) => says === kind || isAnyName).slice(0, MOST_COLUMNS);
+    const pairs = those('first').flatMap((first) =>
+      those('last').flatMap((last) =>
+        first.column === last.column ||
+        (first.says === last.says && first.isAnyName === last.isAnyName)
+          ? []
+          : [[first, last] as const],
+      ),
+    );
+    if (pairs.length > 0) return { sign, count: cells.length, pairs };
+  }
+  return undefined;
+}
+
+/**
+ * Those whose two names stand in one row of a table: under the row that heads
+ * their columns; and with others between them, in one nothing heads, for
+ * someone to read again.
+ */
+function inRows<P>(
+  read: WordsRead,
+  names: NamesLookedFor<P>,
+  mayBeHeaded: boolean,
+  doubtful: boolean,
+): NamedApart<P>[] {
+  const { plain } = read;
+  const found: NamedApart<P>[] = [];
+  let heading: Heading | undefined;
+  for (const row of rowsOf(plain)) {
+    const cells = heading ? cellsOf(plain, row, heading.sign) : [];
+    if (heading && cells.length === heading.count) {
+      const there = (label: LabelAt): LabelThere => ({
+        ...label,
+        value: wordFrom(read, cells[label.column]![0]),
+      });
+      const isHeld = ([, end]: Stretch, value: number): boolean => read.starts[value]! < end;
+      for (const [first, last] of heading.pairs) {
+        const [one, other] = [there(first), there(last)];
+        if (!isHeld(cells[first.column]!, one.value)) continue;
+        if (!isHeld(cells[last.column]!, other.value)) continue;
+        const pair = pairOf(one, other, read, names) ?? pairOf(other, one, read, names);
+        if (pair) found.push(pair);
+      }
+    }
+    if (mayBeHeaded && mayNameApart(plain.slice(...row))) heading = headingIn(read, row) ?? heading;
+    if (doubtful) found.push(...acrossCells(read, row, names));
+  }
+  return found;
+}
+
+/** Those whose two names stand in a row of three cells or more, no word nor a first name for a last one. */
+function acrossCells<P>(read: WordsRead, row: Stretch, names: NamesLookedFor<P>): NamedApart<P>[] {
+  const { plain } = read;
+  const found: NamedApart<P>[] = [];
+  for (const sign of signsOf(plain, row)) {
+    const cells = cellsOf(plain, row, sign);
+    if (cells.length < 3) continue;
+    let firsts: NameApart[] = [];
+    let lasts: NameApart[] = [];
+    for (const [start, end] of cells) {
+      // "Robert came, then, said Paul, Kesselring left" is a sentence.
+      const isOfASentence = sign === ',' && /^\s+[\p{L}\p{N}]/u.test(plain.slice(start, end));
+      if (isOfASentence) [firsts, lasts] = [[], []];
+      const [from, to] = [wordFrom(read, start), wordFrom(read, end)];
+      const those = (at: (word: number) => readonly NameThere[]): NameApart[] =>
+        [...new Set([from, to - 1])].flatMap((word) =>
+          word < from
+            ? []
+            : at(word)
+                .filter((name) => name.end <= to)
+                .map((name) => ({ ...name, at: word })),
+        );
+      const [ones, others] = [
+        those(names.firstsAt),
+        those(names.lastsAt).filter(({ name }) => isALastName(name)),
+      ];
+      const pairs = [
+        ...ones.flatMap((first) => lasts.map((last) => ({ first, last }))),
+        ...others.flatMap((last) => firsts.map((first) => ({ first, last }))),
+      ];
+      for (const { first, last } of pairs) {
+        const who = names.whose(first.name, last.name);
+        if (who !== undefined) found.push({ who, first, last, isSure: false });
+      }
+      firsts = [...firsts, ...ones].slice(-NEAREST);
+      lasts = [...lasts, ...others].slice(-NEAREST);
+    }
   }
   return found;
 }
@@ -482,7 +649,7 @@ function besideACell<P>(
           if (who === undefined) continue;
           const gap = gapAfter(read, end);
           const isSure =
-            !gap.includes(TAG) &&
+            !A_TAG.test(gap) &&
             (isALastName(last.name) ||
               names.isAbout(who) ||
               // Made bold one by one, two words side by side say what they do without it.
@@ -521,7 +688,7 @@ export function withTagsAsSigns(text: string, tags: readonly PageTag[]): string 
   let read = '';
   let at = 0;
   for (const { index, found } of tags) {
-    read += text.slice(at, index) + (SAYS_A_LABEL.test(found) ? found : TAG.repeat(found.length));
+    read += text.slice(at, index) + asSigns(found, SAYS_A_LABEL.test(found));
     at = index + found.length;
   }
   return read + text.slice(at);

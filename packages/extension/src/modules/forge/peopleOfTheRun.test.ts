@@ -85,12 +85,13 @@ describe('PeopleOfTheRun', () => {
       '<table><tr><td>Astrid</td><td>Lindqvist</td><td>Lyon</td></tr></table>',
       '<p>Lindqvist</p>\n<p>Astrid</p>',
       '<p>Vu avec Astrid<br>Lindqvist</p>',
+      '<td>Astrid</td><td>Lyon</td><td>Lindqvist</td>',
     ]) {
       expect(run.foundIn(text).size, text).toBe(0);
       expect([...run.doubtsIn(text)], text).toEqual([key('Astrid Lindqvist')]);
     }
     for (const text of [
-      '<td>Astrid</td><td>Lyon</td><td>Lindqvist</td>',
+      '<tr><td>Astrid</td><td>Lyon</td></tr><tr><td>12</td><td>Lindqvist</td></tr>',
       '<td>Astrid</td><td>06 00 00 00 00</td>',
       '<p>Rose</p><p>The garden waters</p>',
     ]) {

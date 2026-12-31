@@ -284,6 +284,95 @@ describe('the first and the last name of someone each in its cell', () => {
     expect(found(expected)).toEqual([]);
   });
 
+  // The cell of a row that stands under each heading, whatever stands between the two.
+  it.each([
+    [
+      'First name,Middle name,Last name\nRobert,,Kesselring',
+      'First name,Middle name,Last name\nAlex,,Ashbury',
+    ],
+    [
+      'LastName,Phone,FirstName\nKesselring,none,Robert',
+      'LastName,Phone,FirstName\nAshbury,none,Alex',
+    ],
+    [
+      'Id;Prénom;Ville;Nom\r\n1;Robert;Lyon;Kesselring\r\n2;Paul;Nice;Martin',
+      'Id;Prénom;Ville;Nom\r\n1;Alex;Lyon;Ashbury\r\n2;Casey;Nice;Cranmore',
+    ],
+    [
+      '| First name | City | Last name |\n|---|---|---|\n| Robert | Lyon | Kesselring |',
+      '| First name | City | Last name |\n|---|---|---|\n| Alex | Lyon | Ashbury |',
+    ],
+    [
+      '"First name","City","Last name"\n"Robert","Lyon, France","Kesselring"',
+      '"First name","City","Last name"\n"Alex","Lyon, France","Ashbury"',
+    ],
+    [
+      'First name\tCity\tLast name\nRobert\tLyon\tKesselring',
+      'First name\tCity\tLast name\nAlex\tLyon\tAshbury',
+    ],
+    ['Name;City;Surname\nRobert;Lyon;Kesselring', 'Name;City;Surname\nAlex;Lyon;Ashbury'],
+    [
+      'Company name;Prénom du client;Ville;Nom du client\nAcme;Robert;Lyon;Kesselring',
+      'Company name;Prénom du client;Ville;Nom du client\nAcme;Alex;Lyon;Ashbury',
+    ],
+    [
+      'First name;City;Last name\n1;2;3;4\n\nÉlodie;Lyon;de la Tour',
+      'First name;City;Last name\n1;2;3;4\n\nDrew;Lyon;Dunmere',
+    ],
+    ['First;City;Last\nRose;Lyon;Garden', 'First;City;Last\nBlair;Lyon;Birchwood'],
+    [
+      '<table><tr><th>First name</th><th>City</th><th>Last name</th></tr><tr><td>Robert</td><td>Lyon</td><td>Kesselring</td></tr></table>',
+      '<table><tr><th>First name</th><th>City</th><th>Last name</th></tr><tr><td>Alex</td><td>Lyon</td><td>Ashbury</td></tr></table>',
+    ],
+    [
+      '<table>\n<tr>\n<td>Nom</td>\n<td>Ville</td>\n<td>Prénom</td>\n</tr>\n<tr>\n<td><b>Kesselring</b></td>\n<td></td>\n<td class="name">Robert</td>\n</tr>\n</table>',
+      '<table>\n<tr>\n<td>Nom</td>\n<td>Ville</td>\n<td>Prénom</td>\n</tr>\n<tr>\n<td><b>Ashbury</b></td>\n<td></td>\n<td class="name">Alex</td>\n</tr>\n</table>',
+    ],
+    [
+      '<p>First name;City;Last name<br>Robert;Lyon;Kesselring</p>',
+      '<p>First name;City;Last name<br>Alex;Lyon;Ashbury</p>',
+    ],
+  ])('is read under the heading of its column: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  it.each([
+    'First name;City;Last name\nRobert;Lyon;Martin',
+    'First name;City;Last name\nRobert;Lyon;Hahn;Kesselring',
+    'Product;City;Category\nRose;Lyon;Garden',
+    'First;City;Last\nrose;Lyon;garden',
+  ])('leaves what stands under no such heading: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(found(text)).toEqual([]);
+  });
+
+  it.each([
+    'Robert;Lyon;Kesselring',
+    '12;Robert;Lyon;Kesselring',
+    '| Kesselring | Lyon | 12 | Robert |',
+    'First name;City;Last name\nRobert;Lyon;Hahn;Kesselring',
+    "INSERT INTO c (first_name, city, last_name) VALUES ('Robert','Lyon','Kesselring')",
+    "('Robert', 'Lyon', 'Kesselring')",
+    'First;City;Last\nrose;Lyon;garden',
+    '<table><tr><td>Robert</td><td>Lyon</td><td>Kesselring</td></tr></table>',
+  ])('is left to be read again in one row that no heading says: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(found(text)).toEqual([]);
+    expect(doubts(text)).not.toEqual([]);
+  });
+
+  it.each([
+    'Guests: Paul;Lise;Martin',
+    'Tags: Rose;Terrace;Garden',
+    'Robert came, then, said Paul, Kesselring left',
+    'Robert;Lyon\n12;Kesselring',
+  ])('but where the two say something else, or stand in two rows: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(doubts(text)).toEqual([]);
+  });
+
   it.each(['Guests: Paul;Martin;Lise', 'Tags: Rose;Garden;Terrace', '"rose","garden","terrace"'])(
     'is left to be read again where the two may be two people or two things: %s',
     (text) => {
