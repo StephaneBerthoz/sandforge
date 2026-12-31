@@ -129,7 +129,7 @@ describe('the scenario being drafted', () => {
     askForDraft({ text: 'A shop', language: 'en_US' });
     expect(said()).toBeNull();
     answer('bridge:error', lastSent(), { reason: 'unknown-type' });
-    expect(said()).toContain('ai:scenario-draft');
+    expect(said()).toContain('turned down');
 
     askForDraft({ text: 'A shop', language: 'en_US' });
     vi.advanceTimersByTime(DRAFT_TIMEOUT_MS);

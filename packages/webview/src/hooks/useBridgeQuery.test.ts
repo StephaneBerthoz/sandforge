@@ -110,7 +110,7 @@ describe('useBridgeQuery', () => {
 
     expect(result.current.loading).toBe(false);
     expect(result.current.error).toBe(
-      'SandForge did not answer org:list within 5 s. Try again; if it keeps happening, look in the SandForge output channel.',
+      'SandForge did not answer within 5 s. Try again; if it keeps happening, look in the SandForge output channel.',
     );
     expect(result.current.data).toBeNull();
   });

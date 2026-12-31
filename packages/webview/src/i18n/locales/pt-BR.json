@@ -6787,9 +6787,9 @@
     "protocolMismatch": {
       "message": "O SandForge foi atualizado. Recarregue a janela para aplicar a nova versão."
     },
-    "timedOut": "O SandForge não respondeu a {{request}} em {{seconds}} s. Tente de novo; se continuar acontecendo, consulte o canal de saída do SandForge.",
-    "failed": "{{request}} falhou sem que o SandForge informasse o motivo. Consulte o canal de saída do SandForge.",
-    "rejected": "O SandForge recusou {{request}}. O canal de saída do SandForge informa o motivo.",
+    "timedOut": "O SandForge não respondeu em {{seconds}} s. Tente de novo; se continuar acontecendo, consulte o canal de saída do SandForge.",
+    "failed": "A solicitação falhou sem que o SandForge informasse o motivo. Consulte o canal de saída do SandForge.",
+    "rejected": "O SandForge recusou a solicitação. O canal de saída do SandForge informa o motivo.",
     "dropped": {
       "title": "Solicitação descartada",
       "unreadable": "O SandForge não conseguiu ler uma solicitação deste painel e a descartou. O canal de saída do SandForge informa o que estava errado.",
@@ -6797,7 +6797,7 @@
       "unhandled": "Este painel enviou uma solicitação que o SandForge não trata, e ela foi descartada. Recarregue a janela para que o painel e a extensão executem a mesma versão.",
       "other": "O SandForge descartou uma solicitação deste painel. O canal de saída do SandForge informa o motivo."
     },
-    "runOutlivedWait": "O SandForge parou de esperar por {{request}} após {{hours}} h, mas a execução pode ainda estar gravando. As Operações ao vivo do Monitor mostram em que ponto ela está; iniciá-la de novo gravaria seus registros duas vezes.",
+    "runOutlivedWait": "O SandForge parou de esperar pelo fim da execução após {{hours}} h, mas ela pode ainda estar gravando. As Operações ao vivo do Monitor mostram em que ponto ela está; iniciá-la de novo gravaria seus registros duas vezes.",
     "linkKept": {
       "title": "Um link pede {{page}}",
       "message": "{{shown}} está aberto aqui e continua aberto. Quando terminar, vá para {{page}} pela paleta de comandos (Ctrl+K) e abra o link de novo."

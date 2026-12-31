@@ -6055,9 +6055,9 @@
     "protocolMismatch": {
       "message": "SandForge が更新されました。新しいバージョンを適用するにはウィンドウを再読み込みしてください。"
     },
-    "timedOut": "SandForge は {{request}} に {{seconds}} 秒以内に応答しませんでした。もう一度お試しください。繰り返し発生する場合は、SandForge の出力チャネルを確認してください。",
-    "failed": "{{request}} は失敗しましたが、SandForge から理由は返されませんでした。SandForge の出力チャネルを確認してください。",
-    "rejected": "SandForge は {{request}} を受け付けませんでした。理由は SandForge の出力チャネルに表示されます。",
+    "timedOut": "SandForge は {{seconds}} 秒以内に応答しませんでした。もう一度お試しください。繰り返し発生する場合は、SandForge の出力チャネルを確認してください。",
+    "failed": "要求は失敗しましたが、SandForge から理由は返されませんでした。SandForge の出力チャネルを確認してください。",
+    "rejected": "SandForge は要求を受け付けませんでした。理由は SandForge の出力チャネルに表示されます。",
     "dropped": {
       "title": "リクエストが破棄されました",
       "unreadable": "SandForge はこのパネルからのリクエストを読み取れなかったため、破棄しました。何が問題だったかは SandForge の出力チャネルに表示されます。",
@@ -6065,7 +6065,7 @@
       "unhandled": "このパネルが SandForge の処理しないリクエストを送信したため、破棄されました。パネルと拡張機能が同じバージョンで動作するよう、ウィンドウを再読み込みしてください。",
       "other": "SandForge はこのパネルからのリクエストを破棄しました。理由は SandForge の出力チャネルに表示されます。"
     },
-    "runOutlivedWait": "SandForge は {{hours}} 時間後に {{request}} の待機を終了しましたが、実行はまだ書き込み中の可能性があります。モニターのライブオペレーションで進行状況を確認できます。もう一度開始するとレコードが二重に書き込まれます。",
+    "runOutlivedWait": "SandForge は {{hours}} 時間後に実行の完了待ちを終了しましたが、実行はまだ書き込み中の可能性があります。モニターのライブオペレーションで進行状況を確認できます。もう一度開始するとレコードが二重に書き込まれます。",
     "linkKept": {
       "title": "リンクが {{page}} を求めています",
       "message": "ここでは {{shown}} を開いており、そのまま残しました。作業を終えたら、コマンドパレット（Ctrl+K）で {{page}} に移動し、もう一度リンクを開いてください。"

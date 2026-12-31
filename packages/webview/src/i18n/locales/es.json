@@ -6787,9 +6787,9 @@
     "protocolMismatch": {
       "message": "SandForge se ha actualizado. Recargue la ventana para aplicar la nueva versión."
     },
-    "timedOut": "SandForge no respondió a {{request}} en {{seconds}} s. Vuelva a intentarlo; si se repite, consulte el canal de salida de SandForge.",
-    "failed": "{{request}} falló sin que SandForge diera un motivo. Consulte el canal de salida de SandForge.",
-    "rejected": "SandForge rechazó {{request}}. El canal de salida de SandForge indica el motivo.",
+    "timedOut": "SandForge no respondió en {{seconds}} s. Vuelva a intentarlo; si se repite, consulte el canal de salida de SandForge.",
+    "failed": "La solicitud falló sin que SandForge diera un motivo. Consulte el canal de salida de SandForge.",
+    "rejected": "SandForge rechazó la solicitud. El canal de salida de SandForge indica el motivo.",
     "dropped": {
       "title": "Solicitud descartada",
       "unreadable": "SandForge no pudo leer una solicitud de este panel y la descartó. El canal de salida de SandForge indica qué tenía de incorrecto.",
@@ -6797,7 +6797,7 @@
       "unhandled": "Este panel envió una solicitud que SandForge no gestiona, y se descartó. Recargue la ventana para que el panel y la extensión ejecuten la misma versión.",
       "other": "SandForge descartó una solicitud de este panel. El canal de salida de SandForge indica el motivo."
     },
-    "runOutlivedWait": "SandForge dejó de esperar {{request}} tras {{hours}} h, pero la ejecución puede seguir escribiendo. Las Operaciones en vivo del Monitor muestran en qué punto está; iniciarla de nuevo escribiría sus registros dos veces.",
+    "runOutlivedWait": "SandForge dejó de esperar el final de la ejecución tras {{hours}} h, pero esta puede seguir escribiendo. Las Operaciones en vivo del Monitor muestran en qué punto está; iniciarla de nuevo escribiría sus registros dos veces.",
     "linkKept": {
       "title": "Un enlace pide {{page}}",
       "message": "{{shown}} está abierto aquí y sigue abierto. Cuando termine, vaya a {{page}} desde la paleta de comandos (Ctrl+K) y abra el enlace de nuevo."

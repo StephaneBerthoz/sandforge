@@ -193,7 +193,7 @@ describe('AutopilotPage', () => {
     };
     executeEnded = {
       error:
-        'SandForge stopped waiting for autopilot:execute after 12 h, but the run may still be writing.',
+        'SandForge stopped waiting for the end of the run after 12 h, but the run may still be writing.',
       errorCode: RUN_OUTLIVED_WAIT,
     };
 

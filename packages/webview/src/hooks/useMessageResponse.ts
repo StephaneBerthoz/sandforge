@@ -83,14 +83,18 @@ const FEEDBACK_TIMEOUT_MS = 10_000;
  * A request's failure, in the interface language. These are the fallback of
  * every query and mutation in the panel, and read as developer text in English
  * whatever the language: "Bridge query 'reports:list' timed out after 30000ms".
+ * The type of the request is a name of the code's own: it goes to the console,
+ * where an issue can quote it, never in the sentence.
  * Before i18next is initialised — a hook mounted alone in a test — the key is
  * returned, as `t` does for a missing one.
  */
 export function requestError(
   key: 'bridge.timedOut' | 'bridge.runOutlivedWait' | 'bridge.failed' | 'bridge.rejected',
-  options: { request: string; seconds?: number; hours?: number },
+  { request, ...figures }: { request: string; seconds?: number; hours?: number },
 ): string {
-  return i18n.isInitialized ? i18n.t(key, options) : key;
+  // eslint-disable-next-line no-console
+  console.warn('SandForge %s: %s', request, key);
+  return i18n.isInitialized ? i18n.t(key, figures) : key;
 }
 
 /**

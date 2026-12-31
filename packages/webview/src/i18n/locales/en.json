@@ -6787,9 +6787,9 @@
     "protocolMismatch": {
       "message": "SandForge has been updated. Reload the window to apply the new version."
     },
-    "timedOut": "SandForge did not answer {{request}} within {{seconds}} s. Try again; if it keeps happening, look in the SandForge output channel.",
-    "failed": "{{request}} failed without a reason from SandForge. Look in the SandForge output channel.",
-    "rejected": "SandForge turned down {{request}}. The SandForge output channel says why.",
+    "timedOut": "SandForge did not answer within {{seconds}} s. Try again; if it keeps happening, look in the SandForge output channel.",
+    "failed": "The request failed without a reason from SandForge. Look in the SandForge output channel.",
+    "rejected": "SandForge turned down the request. The SandForge output channel says why.",
     "dropped": {
       "title": "Request dropped",
       "unreadable": "SandForge could not read a request from this panel and dropped it. The SandForge output channel says what was wrong with it.",
@@ -6797,7 +6797,7 @@
       "unhandled": "This panel sent a request SandForge does not handle, and it was dropped. Reload the window so the panel and the extension run the same version.",
       "other": "SandForge dropped a request from this panel. The SandForge output channel says why."
     },
-    "runOutlivedWait": "SandForge stopped waiting for {{request}} after {{hours}} h, but the run may still be writing. Monitor's Live Operations shows where it is; starting it again would write its records twice.",
+    "runOutlivedWait": "SandForge stopped waiting for the end of the run after {{hours}} h, but the run may still be writing. Monitor's Live Operations shows where it is; starting it again would write its records twice.",
     "linkKept": {
       "title": "A link asks for {{page}}",
       "message": "{{shown}} is open here, and stays. When you are done with it, go to {{page}} from the command palette (Ctrl+K), then open the link again."

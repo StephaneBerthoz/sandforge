@@ -65,7 +65,8 @@ describe('useMessageResponse', () => {
     expect(result.current.error).toBeNull();
   });
 
-  it('should set error on timeout', () => {
+  it('should set error on timeout, the type of the request in the console alone', () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { result } = renderHook(() => useMessageResponse<{ orgs: string[] }>(defaultOptions));
 
     act(() => {
@@ -79,8 +80,10 @@ describe('useMessageResponse', () => {
 
     expect(result.current.loading).toBe(false);
     expect(result.current.error).toBe(
-      'SandForge did not answer org:list within 5 s. Try again; if it keeps happening, look in the SandForge output channel.',
+      'SandForge did not answer within 5 s. Try again; if it keeps happening, look in the SandForge output channel.',
     );
+    expect(warned).toHaveBeenCalledWith('SandForge %s: %s', 'org:list', 'bridge.timedOut');
+    warned.mockRestore();
     expect(result.current.data).toBeNull();
   });
 
@@ -101,7 +104,7 @@ describe('useMessageResponse', () => {
         vi.advanceTimersByTime(5000);
       });
       expect(result.current.error).toBe(
-        "SandForge n'a pas répondu à org:list en 5 s. Réessayez ; si cela se reproduit, consultez le canal de sortie SandForge.",
+        "SandForge n'a pas répondu en 5 s. Réessayez ; si cela se reproduit, consultez le canal de sortie SandForge.",
       );
     } finally {
       vi.useRealTimers();
@@ -132,31 +135,11 @@ describe('useMessageResponse', () => {
 
     expect(result.current.loading).toBe(false);
     expect(result.current.error).toBe(
-      "SandForge stopped waiting for seed:execute after 12 h, but the run may still be writing. Monitor's Live Operations shows where it is; starting it again would write its records twice.",
+      "SandForge stopped waiting for the end of the run after 12 h, but the run may still be writing. Monitor's Live Operations shows where it is; starting it again would write its records twice.",
     );
     expect(result.current.error).not.toContain('Try again');
     // Under a code of its own, so a page keeps the run in view rather than fail it.
     expect(result.current.errorCode).toBe(RUN_OUTLIVED_WAIT);
-  });
-
-  it('names the unanswered request in the timeout message', () => {
-    const { result } = renderHook(() =>
-      useMessageResponse<unknown>({
-        ...defaultOptions,
-        requestType: 'org:connect',
-      }),
-    );
-
-    act(() => {
-      result.current.setLoading(true);
-      result.current.listen('req-1');
-    });
-
-    act(() => {
-      vi.advanceTimersByTime(5000);
-    });
-
-    expect(result.current.error).toContain('org:connect');
   });
 
   it('should clean up event listener via returned cleanup function', () => {
@@ -473,7 +456,9 @@ describe('useMessageResponse', () => {
 
       expect(result.current.loading).toBe(false);
       expect(result.current.timedOut).toBe(false);
-      expect(result.current.error).toContain('org:list');
+      expect(result.current.error).toBe(
+        'SandForge turned down the request. The SandForge output channel says why.',
+      );
     });
 
     it('does NOT claim a rejection belonging to another request', () => {
@@ -1640,7 +1625,7 @@ describe('useMessageResponse', () => {
       });
 
       expect(result.current.error).toBe(
-        'org:list failed without a reason from SandForge. Look in the SandForge output channel.',
+        'The request failed without a reason from SandForge. Look in the SandForge output channel.',
       );
     });
 

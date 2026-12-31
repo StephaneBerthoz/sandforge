@@ -6787,9 +6787,9 @@
     "protocolMismatch": {
       "message": "SandForge a été mis à jour. Rechargez la fenêtre pour appliquer la nouvelle version."
     },
-    "timedOut": "SandForge n'a pas répondu à {{request}} en {{seconds}} s. Réessayez ; si cela se reproduit, consultez le canal de sortie SandForge.",
-    "failed": "{{request}} a échoué sans que SandForge en donne la raison. Consultez le canal de sortie SandForge.",
-    "rejected": "SandForge a refusé {{request}}. Le canal de sortie SandForge en donne la raison.",
+    "timedOut": "SandForge n'a pas répondu en {{seconds}} s. Réessayez ; si cela se reproduit, consultez le canal de sortie SandForge.",
+    "failed": "La demande a échoué sans que SandForge en donne la raison. Consultez le canal de sortie SandForge.",
+    "rejected": "SandForge a refusé la demande. Le canal de sortie SandForge en donne la raison.",
     "dropped": {
       "title": "Requête abandonnée",
       "unreadable": "SandForge n'a pas pu lire une requête de ce panneau et l'a abandonnée. Le canal de sortie SandForge indique ce qui n'allait pas.",
@@ -6797,7 +6797,7 @@
       "unhandled": "Ce panneau a envoyé une requête que SandForge ne traite pas, et elle a été abandonnée. Rechargez la fenêtre pour que le panneau et l'extension exécutent la même version.",
       "other": "SandForge a abandonné une requête de ce panneau. Le canal de sortie SandForge en donne la raison."
     },
-    "runOutlivedWait": "SandForge a cessé d'attendre {{request}} au bout de {{hours}} h, mais l'exécution écrit peut-être encore. Les Opérations en cours du Moniteur montrent où elle en est ; la relancer écrirait ses enregistrements deux fois.",
+    "runOutlivedWait": "SandForge a cessé d'attendre la fin de l'exécution au bout de {{hours}} h, mais elle écrit peut-être encore. Les Opérations en cours du Moniteur montrent où elle en est ; la relancer écrirait ses enregistrements deux fois.",
     "linkKept": {
       "title": "Un lien demande {{page}}",
       "message": "{{shown}} est ouvert ici et le reste. Quand vous avez fini, allez à {{page}} par la palette de commandes (Ctrl+K), puis ouvrez le lien à nouveau."

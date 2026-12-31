@@ -6787,9 +6787,9 @@
     "protocolMismatch": {
       "message": "SandForge wurde aktualisiert. Laden Sie das Fenster neu, um die neue Version zu übernehmen."
     },
-    "timedOut": "SandForge hat auf {{request}} nicht innerhalb von {{seconds}} s geantwortet. Versuchen Sie es erneut; wenn es wieder passiert, sehen Sie im SandForge-Ausgabekanal nach.",
-    "failed": "{{request}} ist fehlgeschlagen, ohne dass SandForge einen Grund nennt. Sehen Sie im SandForge-Ausgabekanal nach.",
-    "rejected": "SandForge hat {{request}} abgelehnt. Der SandForge-Ausgabekanal nennt den Grund.",
+    "timedOut": "SandForge hat nicht innerhalb von {{seconds}} s geantwortet. Versuchen Sie es erneut; wenn es wieder passiert, sehen Sie im SandForge-Ausgabekanal nach.",
+    "failed": "Die Anfrage ist fehlgeschlagen, ohne dass SandForge einen Grund nennt. Sehen Sie im SandForge-Ausgabekanal nach.",
+    "rejected": "SandForge hat die Anfrage abgelehnt. Der SandForge-Ausgabekanal nennt den Grund.",
     "dropped": {
       "title": "Anfrage verworfen",
       "unreadable": "SandForge konnte eine Anfrage dieses Panels nicht lesen und hat sie verworfen. Der SandForge-Ausgabekanal nennt, was daran falsch war.",
@@ -6797,7 +6797,7 @@
       "unhandled": "Dieses Panel hat eine Anfrage gesendet, die SandForge nicht verarbeitet, und sie wurde verworfen. Laden Sie das Fenster neu, damit Panel und Erweiterung dieselbe Version ausführen.",
       "other": "SandForge hat eine Anfrage dieses Panels verworfen. Der SandForge-Ausgabekanal nennt den Grund."
     },
-    "runOutlivedWait": "SandForge hat nach {{hours}} h aufgehört, auf {{request}} zu warten, doch der Lauf schreibt möglicherweise noch. Die Live-Operationen im Monitor zeigen, wo er steht; ein erneuter Start würde seine Datensätze doppelt schreiben.",
+    "runOutlivedWait": "SandForge hat nach {{hours}} h aufgehört, auf das Ende des Laufs zu warten, doch der Lauf schreibt möglicherweise noch. Die Live-Operationen im Monitor zeigen, wo er steht; ein erneuter Start würde seine Datensätze doppelt schreiben.",
     "linkKept": {
       "title": "Ein Link verlangt {{page}}",
       "message": "{{shown}} ist hier geöffnet und bleibt es. Wenn Sie damit fertig sind, gehen Sie über die Befehlspalette (Strg+K) zu {{page}} und öffnen Sie den Link dann erneut."
