@@ -19,6 +19,7 @@ import {
   type EarlierRun,
 } from '../../core/common/earlierCopies.js';
 import type { ForgeWriteBoundary } from './ForgeExecutor.js';
+import type { UnansweredRows } from './handWorkOfCalls.js';
 
 /** The filters a run reads its objects under, by object. */
 type RowFilters = Readonly<Record<string, string>>;
@@ -27,6 +28,11 @@ type RowFilters = Readonly<Record<string, string>>;
 export interface KeptClone extends EarlierRun {
   /** What it created that no removal took, by target id. */
   left: readonly CreatedLeft[];
+  /**
+   * The rows it sent no answer came for, by source id: the target may hold
+   * them. None of a clone a removal has gone through, which said what it left.
+   */
+  unanswered?: ReadonlyArray<{ objectApiName: string; sourceIds: readonly string[] }> | undefined;
   /** The target's record of each source record it read. */
   table: Readonly<Record<string, string>>;
   /** What it read its objects under (`objectSoqlFilters`). */
@@ -45,6 +51,28 @@ export interface CloneAgain {
   matched?: (objectApiName: string) => boolean;
 }
 
+/** Whether both clones read an object under filters of their own: neither's records tell the other's. */
+function filteredApart(clone: KeptClone, again: CloneAgain, objectApiName: string): boolean {
+  const [then, now] = [clone.filters?.[objectApiName], again.filters?.[objectApiName]];
+  return then !== undefined && now !== undefined && then !== now;
+}
+
+/** Of what a clone sent no answer came for, the rows this one inserts again. */
+function sentAgain(clone: KeptClone, again: CloneAgain): UnansweredRows[] {
+  const { unanswered = [] } = clone;
+  if (unanswered.length === 0) return [];
+  return again.objects.flatMap(({ objectApiName, rows, counted }): UnansweredRows[] => {
+    const lost = new Set(
+      unanswered.flatMap((one) => (one.objectApiName === objectApiName ? one.sourceIds : [])),
+    );
+    if (lost.size === 0 || again.matched?.(objectApiName) === true) return [];
+    if (counted) {
+      return filteredApart(clone, again, objectApiName) ? [] : [{ objectApiName, rows: lost.size }];
+    }
+    return [{ objectApiName, rows: rows.filter((row) => lost.has(String(row['Id']))).length }];
+  });
+}
+
 /** Of what a clone left, the records this one inserts again, in the order it writes them. */
 function insertedAgain(clone: KeptClone, again: CloneAgain): CreatedLeft[] {
   const left = new Map(clone.left.map(({ objectApiName, ids }) => [objectApiName, ids]));
@@ -52,10 +80,7 @@ function insertedAgain(clone: KeptClone, again: CloneAgain): CreatedLeft[] {
     const ids = left.get(objectApiName);
     if (!ids || again.matched?.(objectApiName) === true) return [];
     if (counted) {
-      const [then, now] = [clone.filters?.[objectApiName], again.filters?.[objectApiName]];
-      return then !== undefined && now !== undefined && then !== now
-        ? []
-        : [{ objectApiName, ids }];
+      return filteredApart(clone, again, objectApiName) ? [] : [{ objectApiName, ids }];
     }
     const kept = new Set(ids);
     const copies = new Set<string>();
@@ -69,7 +94,7 @@ function insertedAgain(clone: KeptClone, again: CloneAgain): CreatedLeft[] {
 
 /**
  * What the last clone of `clones` left of the records `again` inserts:
- * nothing when the target holds none.
+ * nothing when the target holds none, nor may hold any.
  *
  * @param clones - The clones kept between the two orgs, newest first.
  */
@@ -83,5 +108,6 @@ export function earlierCloneCopies(
     (clone) => insertedAgain(clone, again),
     again.asked,
     countInTarget,
+    (clone) => sentAgain(clone, again),
   );
 }

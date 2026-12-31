@@ -42,6 +42,47 @@ describe('lastStillThere', () => {
   });
 });
 
+describe('a run that sent records no answer came for', () => {
+  const lost = [
+    { objectApiName: 'Contact', rows: 200 },
+    { objectApiName: 'Contact', rows: 50 },
+    { objectApiName: 'Case', rows: 0 },
+  ];
+
+  it('is told though it left nothing else, before an older run that left some', async () => {
+    const found = await earlierCopiesFound(
+      [run('newest'), run('older', fakeId('001', 1))],
+      ({ left }) => left,
+      (name) => name === 'Contact',
+      async (_object, ids) => ids.length,
+      ({ startedAt }) => (startedAt === 'newest' ? lost : []),
+    );
+
+    expect(found).toEqual({
+      startedAt: 'newest',
+      objects: [],
+      mayHold: [{ objectApiName: 'Contact', count: 250 }],
+      asked: true,
+    });
+  });
+
+  it('says both what it created and what the target may hold besides', async () => {
+    const found = await earlierCopiesFound(
+      [run('newest', fakeId('001', 1))],
+      ({ left }) => left,
+      () => false,
+      async (_object, ids) => ids.length,
+      () => lost,
+    );
+
+    expect(found).toMatchObject({
+      objects: [{ objectApiName: 'Account', count: 1 }],
+      mayHold: [{ objectApiName: 'Contact', count: 250 }],
+      asked: false,
+    });
+  });
+});
+
 describe('what is asked of the target for a run of many records', () => {
   const many = (prefix: string) =>
     Array.from({ length: EARLIER_COPIES_CHECKED }, (_, n) => fakeId(prefix, n));

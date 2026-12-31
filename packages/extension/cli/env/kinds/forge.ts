@@ -1116,6 +1116,9 @@ export const forgeDryRunAnswerSchema = z.object({
     .object({
       startedAt: z.string().min(1),
       objects: z.array(z.object({ objectApiName: z.string().min(1), count: countSchema })),
+      mayHold: z
+        .array(z.object({ objectApiName: z.string().min(1), count: countSchema }))
+        .optional(),
     })
     .loose()
     .optional()

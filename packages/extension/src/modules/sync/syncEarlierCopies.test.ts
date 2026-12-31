@@ -66,6 +66,33 @@ describe('earlierCopiesOf', () => {
     });
   });
 
+  it('says what a run that ended never read back of a Bulk API job, which the target may hold', async () => {
+    const lost = run({
+      created: [],
+      end: { at: '2026-10-14T09:05:00.000Z', status: 'failure' },
+      jobs: [
+        { objectApiName: 'Contact', rows: 2100, at: '2026-10-14T09:01:00.000Z', job: '750x' },
+        { objectApiName: 'Case', rows: 300, at: '2026-10-14T09:02:00.000Z', job: '750y' },
+      ],
+    });
+    const countInTarget = vi.fn(async () => 0);
+
+    const copies = await earlierCopiesOf(ASKED, {
+      runs: async () => [lost],
+      isSaved: () => false,
+      countInTarget,
+    });
+
+    // Nothing was said of it, and Quick Sync inserted those contacts again.
+    expect(copies).toEqual({
+      leftAsIs: false,
+      run: { runId: 'run-1', configName: 'Quick Sync', startedAt: '2026-10-14T09:00:00.000Z' },
+      objects: [],
+      mayHold: [{ objectApiName: 'Contact', count: 2100 }],
+    });
+    expect(countInTarget).not.toHaveBeenCalled();
+  });
+
   it('says a saved configuration leaves its earlier copies as they are, asking nothing', async () => {
     const runs = vi.fn();
 

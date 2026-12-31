@@ -54,6 +54,8 @@ async function* clonesOf({
     yield {
       startedAt: startOf(kept),
       left: forgeRunRecordsLeft(read.entry),
+      // A removal that went through it looked for them, and said what it left.
+      unanswered: read.entry.undo === undefined ? read.entry.mayHaveBeenWritten : undefined,
       table: read.entry.idRemapTable ?? {},
       filters: kept.config?.objectSoqlFilters,
     };

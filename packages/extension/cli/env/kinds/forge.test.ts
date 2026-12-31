@@ -1017,6 +1017,11 @@ describe('what a forge dry run counted, as the plan reads it', () => {
       'the last clone of these records between the two orgs, started 2026-12-29 18:22 UTC, ' +
         'left copies still in the org, which are there twice then: Account (1)',
     ]);
+    const mayHold = [{ objectApiName: 'Contact', count: 3 }];
+    const lost = { startedAt: '2026-12-29T18:22:31.000Z', objects: [], mayHold };
+    expect(forgeDryRunCount(dry({ earlierCopies: lost })).createNotes).toEqual([
+      expect.stringContaining('got no answer for Contact (3) it sent'),
+    ]);
   });
 
   it('refuses a dry run that never came to count, one that counts nothing, and says what a real run would meet', () => {

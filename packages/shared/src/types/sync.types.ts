@@ -2533,6 +2533,8 @@ export interface SyncEarlierCopies {
   run?: { runId: string; configName: string; startedAt: ISODateString; realtime?: true };
   /** Of what that run created, per object asked about, the records still in the target. */
   objects: Array<{ objectApiName: ApiName; count: number }>;
+  /** Of those objects, the records that run sent no answer came for: see `EarlierCopies.mayHold`. */
+  mayHold?: Array<{ objectApiName: ApiName; count: number }>;
   /**
    * Why the target could not be asked which are still there: the counts are
    * then what the run created less what its removals took.

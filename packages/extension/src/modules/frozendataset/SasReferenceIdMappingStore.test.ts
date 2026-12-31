@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
 import { inItsOwnRun } from '../../core/engine/runStop.js';
 import { SWEEP_MADE_PER_OBJECT } from '../forge/ForgeRemovalPlanStore.js';
+import { FROZEN_EARLIER_LOAD_OPEN, earlierLoadOpenBefore } from './earlierLoadOpen.js';
 import { loadRecordsLeft } from './loadRecords.js';
 import { callsOutIn } from '../sync/callsOut.js';
 import { InsideRepoPathError, SasPathGuard, findRepoRoot } from './SasPathGuard.js';
@@ -2128,6 +2129,32 @@ describe('SasReferenceIdMappingStore', () => {
           calls: { first: KILLED.toISOString(), last: ACCOUNT_CREATED.at },
         },
       ]);
+    });
+
+    it('keeps the Bulk API job of a load that ended without its answer, which the next load is refused for', async () => {
+      const dir = makeTmpDir();
+      const store = storeOf(dir);
+      const journal = store.journal(KILLED);
+      await journal.sending('Account', 1);
+      journal.created('Account', [['Account-000002', ACCOUNT]]);
+      await journal.sending('Contact', 900);
+      await journal.sending('Contact', 900, '750000000000001AAA');
+      // Its state could not be read: the load went on, ended, and was written.
+      await store.persist(new Map([['Account-000002', ACCOUNT]]), {
+        created: [{ objectApiName: 'Account', referenceIds: ['Account-000002'] }],
+        startedAt: KILLED,
+        earlier: { settled: [] },
+      });
+      await journal.close();
+      expect(fs.readdirSync(dir).filter((name) => name.endsWith('.ndjson'))).toEqual([]);
+
+      const [open] = await storeOf(dir).stoppedCalls();
+      expect(open).toMatchObject({
+        call: { objectApiName: 'Contact', rows: 900, job: '750000000000001AAA' },
+        namesRecords: true,
+      });
+      const refused = await earlierLoadOpenBefore(() => storeOf(dir), 'TGT');
+      expect(refused).toMatchObject({ code: FROZEN_EARLIER_LOAD_OPEN });
     });
 
     it('keeps the call of a load taken back whole when a later load that keeps those before it is written', async () => {

@@ -76,6 +76,29 @@ describe('earlierClonesOf', () => {
     );
   });
 
+  it('says the rows of a call or of a job the last clone got no answer for, those cloned again alone', async () => {
+    const OTHER = '001000000000007AAA';
+    const lost = {
+      idRemapCount: 0,
+      idRemapTable: {},
+      idRemapCreated: [],
+      mayHaveBeenWritten: [{ objectApiName: 'Account', sourceIds: [ACCOUNT, OTHER] }],
+    };
+    const { run, query } = clone([entry(lost)]);
+
+    // The account asked for again was in it, and nothing was said.
+    expect(await earlierClonesOf(rows, run)).toEqual({
+      startedAt: '2026-12-01T10:00:00.000Z',
+      objects: [],
+      mayHold: [{ objectApiName: 'Account', count: 1 }],
+      asked: true,
+    });
+    expect(query).not.toHaveBeenCalled();
+    // A removal that went through that clone looked for them.
+    const undo = { removedAt: '2026-12-02T10:00:00.000Z' } as ForgeExecutionResult['undo'];
+    expect(await earlierClonesOf(rows, clone([entry({ ...lost, undo })]).run)).toBeUndefined();
+  });
+
   it('looks at no clone between other orgs, nor at what a removal took', async () => {
     const { run, query } = clone([
       entry({ sourceOrgId: 'other' }),

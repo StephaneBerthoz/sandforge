@@ -3418,6 +3418,7 @@
       "runAgain": "Die letzte Synchronisierung zwischen diesen Orgs am {{date}} hat Datensätze angelegt, die noch im Ziel sind: {{objects}}. „Erneut ausführen“ fügt jeden Datensatz erneut ein: Löschen Sie zuerst die Datensätze jenes Laufs, damit keine zweite Kopie entsteht.",
       "quickSyncSession": "Die letzte Echtzeit-Sitzung zwischen diesen Orgs, gestartet am {{date}}, hat Datensätze angelegt, die noch im Ziel sind: {{objects}}. Schnell-Sync fügt jeden Datensatz erneut ein: Löschen Sie zuerst die Datensätze jener Sitzung unter „Frühere Sitzungen“ auf dem Tab Echtzeit, damit keine zweite Kopie entsteht.",
       "runAgainSession": "Die letzte Echtzeit-Sitzung zwischen diesen Orgs, gestartet am {{date}}, hat Datensätze angelegt, die noch im Ziel sind: {{objects}}. „Erneut ausführen“ fügt jeden Datensatz erneut ein: Löschen Sie zuerst die Datensätze jener Sitzung unter „Frühere Sitzungen“ auf dem Tab Echtzeit, damit keine zweite Kopie entsteht.",
+      "mayHold": "Der letzte Lauf zwischen diesen Orgs, gestartet {{date}}, hat Datensätze gesendet, zu denen keine Antwort kam, und das Ziel enthält sie möglicherweise: {{objects}}. Dieser fügt sie erneut ein: Löschen Sie zuerst die Datensätze jenes Laufs, mit aktiviertem „Zuerst aufräumen“, damit keine zweite Kopie entsteht.",
       "unread": "Gezählt nach dem, was dieser Lauf aufbewahrt hat: Die Ziel-Org konnte nicht gefragt werden ({{reason}})."
     },
     "noCustomMapping": "Keine eigene Zuordnung: Felder mit demselben API-Namen werden kopiert.",
@@ -11500,8 +11501,10 @@
       "autopilot": "Der letzte Autopilot-Lauf zwischen diesen beiden Orgs, gestartet {{date}}, hat Datensätze erstellt, die noch in {{target}} sind: {{objects}}. Dieser Plan fügt sie erneut ein, jeder ist dann doppelt vorhanden.",
       "autopilotUnread": "Was ein früherer Autopilot-Lauf erstellt hat, konnte in {{path}} nicht gelesen werden ({{reason}}): Ob einer diese Datensätze bereits kopiert hat, ist nicht bekannt. Wenn ja, fügt dieser Plan sie erneut ein, und jeder ist dann doppelt vorhanden.",
       "clone": "Der letzte Klon dieser Datensätze zwischen diesen beiden Orgs, gestartet {{date}}, hat Datensätze erstellt, die noch in {{target}} sind: {{objects}}. Ein Lauf fügt sie erneut ein, jeder ist dann doppelt vorhanden.",
+      "mayHold": "Der letzte Lauf zwischen diesen beiden Orgs, gestartet {{date}}, hat Datensätze gesendet, zu denen keine Antwort kam, und {{target}} enthält sie möglicherweise: {{objects}}. Dieser fügt sie erneut ein.",
       "unread": "Gezählt nach dem, was dieser Lauf aufbewahrt hat: {{target}} konnte nicht gefragt werden, welche noch vorhanden sind ({{reason}}).",
       "deleteFirst": "Um keine zweite Kopie zu hinterlassen, entfernen Sie zuerst diesen Lauf im Verlauf: Das löscht die Datensätze, die er erstellt hat.",
+      "sweepFirst": "Um keine zweite Kopie zu hinterlassen, löschen Sie zuerst die Datensätze dieses Laufs im Verlauf, mit aktiviertem „Zuerst aufräumen“: Das Aufräumen sucht die ohne Antwort gebliebenen.",
       "deleteFirstFromTerminal": "Um keine zweite Kopie zu hinterlassen, löschen Sie zuerst die Datensätze dieses Laufs in einem Terminal:",
       "deleteFirstInOrg": "Um keine zweite Kopie zu hinterlassen, löschen Sie diese Datensätze zuerst in {{target}} selbst."
     },

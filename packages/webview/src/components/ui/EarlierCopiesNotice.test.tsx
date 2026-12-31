@@ -22,6 +22,18 @@ describe('EarlierCopiesNotice', () => {
     expect(said).toContain('remove that run from the history first');
   });
 
+  it('says what the last run sent no answer came for, alone where it left nothing else', () => {
+    const lost = { ...copies, objects: [], mayHold: [{ objectApiName: 'Case', count: 2100 }] };
+    render(<EarlierCopiesNotice copies={lost} run="clone" target="DEV" testId="copies" />);
+
+    const said = screen.getByTestId('copies').textContent;
+    expect(said).toContain(
+      'sent records it got no answer for, and DEV may hold them: Case (2,100)',
+    );
+    expect(said).toContain('with “Sweep first” ticked');
+    expect(said).not.toContain('still in DEV');
+  });
+
   it('sends an Autopilot run that has no line to the org itself, never to a history it is not in', () => {
     render(<EarlierCopiesNotice copies={copies} run="autopilot" target="PROD" testId="copies" />);
 

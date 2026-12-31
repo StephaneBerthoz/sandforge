@@ -26,21 +26,29 @@ export const EarlierCopiesNotice: React.FC<EarlierCopiesNoticeProps> = ({
   testId,
 }) => {
   const { t } = useTranslation();
-  const words = {
+  const { objects, mayHold = [] } = copies;
+  const words = (of: EarlierCopies['objects']) => ({
     date: formatStoredDate(copies.startedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'),
     target,
     objects: listWords(
-      copies.objects.map(({ objectApiName, count }) => `${objectApiName} (${formatNumber(count)})`),
+      of.map(({ objectApiName, count }) => `${objectApiName} (${formatNumber(count)})`),
       (key) => t(key),
     ),
-  };
+  });
   return (
     <div className="flex flex-col gap-0.5 text-xs" data-testid={testId}>
-      <p className="text-status-warning">
-        {run === 'autopilot'
-          ? t('runResults.earlierCopies.autopilot', words)
-          : t('runResults.earlierCopies.clone', words)}
-      </p>
+      {objects.length > 0 && (
+        <p className="text-status-warning">
+          {run === 'autopilot'
+            ? t('runResults.earlierCopies.autopilot', words(objects))
+            : t('runResults.earlierCopies.clone', words(objects))}
+        </p>
+      )}
+      {mayHold.length > 0 && (
+        <p className="text-status-warning">
+          {t('runResults.earlierCopies.mayHold', words(mayHold))}
+        </p>
+      )}
       {copies.unread !== undefined && (
         <p className="text-text-secondary">
           {t('runResults.earlierCopies.unread', { target, reason: copies.unread })}
@@ -50,7 +58,9 @@ export const EarlierCopiesNotice: React.FC<EarlierCopiesNoticeProps> = ({
         <p className="text-text-secondary">
           {run === 'autopilot'
             ? t('runResults.earlierCopies.deleteFirstInOrg', { target })
-            : t('runResults.earlierCopies.deleteFirst')}
+            : mayHold.length > 0
+              ? t('runResults.earlierCopies.sweepFirst')
+              : t('runResults.earlierCopies.deleteFirst')}
         </p>
       ) : (
         <p className="text-text-secondary">

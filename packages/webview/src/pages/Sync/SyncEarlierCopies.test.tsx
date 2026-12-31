@@ -62,6 +62,24 @@ describe('SyncEarlierCopiesNotice', () => {
     mockPostMessage.mockClear();
   });
 
+  it('says what the last run sent no answer came for, though it left nothing else', () => {
+    render(
+      <SyncEarlierCopiesNotice
+        sourceOrgId="org-src"
+        targetOrgId="org-tgt"
+        objects={['Contact']}
+        context="quickSync"
+        testId="notice"
+      />,
+    );
+    answer({ ...LAST_RUN, objects: [], mayHold: [{ objectApiName: 'Contact', count: 2100 }] });
+
+    const said = screen.getByTestId('notice').textContent;
+    expect(said).toContain('sent records it got no answer for');
+    expect(said).toContain('Contact (2,100)');
+    expect(said).not.toContain('created records still in the target');
+  });
+
   it('asks again once the run beside it is deleted, and says no more of copies that are gone', () => {
     const notice = (deletedAt?: string) => (
       <SyncEarlierCopiesNotice

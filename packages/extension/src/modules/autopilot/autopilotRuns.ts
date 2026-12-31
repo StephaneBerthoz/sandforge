@@ -29,7 +29,8 @@ import type { PrintedRow } from '../../core/common/rowPrints.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { sameAuditOrg } from '../audit/auditOrgKeys.js';
 import { sentWhileKept } from '../forge/updatesSent.js';
-import { leftOfRun } from '../sync/syncEarlierCopies.js';
+import { unansweredRowsOf } from '../sync/inFlightCall.js';
+import { leftOfRun, unansweredOfRun } from '../sync/syncEarlierCopies.js';
 import {
   AUTOPILOT_RUN,
   nodeSyncRunCreations,
@@ -209,7 +210,7 @@ function runsBetween(
         isOne(run.targetOrganizationId ?? run.targetOrgId, pair.target, pair.registered?.target),
     )
     .map((run) => {
-      const takeBack = pair.takeBack(run.runId);
+      const takeBack = pair.takeBack(run.runId, unansweredRowsOf(run).length > 0);
       return { run, startedAt: run.startedAt, ...(takeBack !== undefined ? { takeBack } : {}) };
     });
 }
@@ -225,8 +226,12 @@ export interface AutopilotPair {
    * said of it: the target holds none of its records.
    */
   registered?: { source?: string; target?: string };
-  /** The line that deletes what a run of the store created; none where the command refuses to. */
-  takeBack: (runId: string) => string | undefined;
+  /**
+   * The line that deletes what a run of the store created, none where the
+   * command refuses to. With `sweeps`, for a run that sent records no answer
+   * came for, the one that lists them too: its removal alone names none.
+   */
+  takeBack: (runId: string, sweeps: boolean) => string | undefined;
 }
 
 /** What a run about to write is told of those before it; empty when there is nothing to say. */
@@ -272,6 +277,7 @@ export async function earlierAutopilotCopies(
     ({ run }) => leftOfRun(run, written),
     (objectApiName) => asked.has(objectApiName),
     countInTarget,
+    ({ run }) => unansweredOfRun(run, written),
   );
   const earlierRunsUnread = unreadOf(unread);
   return {

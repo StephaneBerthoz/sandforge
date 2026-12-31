@@ -1,4 +1,6 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 
 vi.mock('./sfSession.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sfSession.js')>();
@@ -470,6 +472,13 @@ describe('sandforge-autopilot --checkpoint-first', () => {
   });
 
   it('keeps the checkpoint of a run whose only calls lost their answer: the target may hold their records', async () => {
+    // The run it keeps would have the next test's asked about a second copy.
+    onTestFinished(() =>
+      rmSync(join(process.env['SANDFORGE_JOURNAL_DIR']!, 'autopilot-runs'), {
+        recursive: true,
+        force: true,
+      }),
+    );
     const events: string[] = [];
     orgs(events, undefined, 'answerLost');
     checkpointsOf(events);

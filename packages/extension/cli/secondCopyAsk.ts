@@ -50,9 +50,20 @@ export interface SecondCopyRun extends SecondCopyArgs {
 /**
  * The line that shows what deletes the records of a run kept in `file`: a
  * clone's journal, or an Autopilot run's file, which is a Sync run's.
+ *
+ * @param sweeps - Whether the run sent records no answer came for: its file
+ *   names none of them, and the list of its sweep shows them with the rest.
  */
-export function takeBackLine(tool: 'clone' | 'sync', file: string, target: string): string {
-  return `${commandOf(tool)} --remove ${typedWord(file)} --target ${typedWord(target)} --preview`;
+export function takeBackLine(
+  tool: 'clone' | 'sync',
+  file: string,
+  target: string,
+  sweeps = false,
+): string {
+  return (
+    `${commandOf(tool)} --remove ${typedWord(file)} --target ${typedWord(target)} ` +
+    (sweeps ? '--sweep-list' : '--preview')
+  );
 }
 
 const dated = (iso: string): string =>
@@ -60,14 +71,41 @@ const dated = (iso: string): string =>
     ? iso
     : `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
-const objectsOf = ({ objects }: Pick<EarlierCopies, 'objects'>): string =>
+const counted = (objects: EarlierCopies['objects']): string =>
   objects.map(({ objectApiName, count }) => `${objectApiName} (${count})`).join(', ');
 
+/** What the earlier run left in `org`, for certain and perhaps: `and` between the two. */
+function leftIn(org: string, { objects, mayHold = [] }: EarlierLeft): string {
+  return [
+    ...(objects.length > 0 ? [`created some still in ${org}: ${counted(objects)}`] : []),
+    ...(mayHold.length > 0
+      ? [`got no answer for ${counted(mayHold)} it sent, which ${org} may hold`]
+      : []),
+  ].join(', and ');
+}
+
+/** What this module says of an earlier run's records. */
+type EarlierLeft = Pick<EarlierCopies, 'objects' | 'mayHold'>;
+
 /** The same, as a plan of an environment notes it of a clone it runs beside an earlier one. */
-export function secondCopyNote(copies: Pick<EarlierCopies, 'startedAt' | 'objects'>): string {
+export function secondCopyNote({
+  startedAt,
+  objects,
+  mayHold = [],
+}: EarlierLeft & Pick<EarlierCopies, 'startedAt'>): string {
   return (
-    `the last clone of these records between the two orgs, started ${dated(copies.startedAt)}, ` +
-    `left copies still in the org, which are there twice then: ${objectsOf(copies)}`
+    `the last clone of these records between the two orgs, started ${dated(startedAt)}, ` +
+    [
+      ...(objects.length > 0
+        ? [`left copies still in the org, which are there twice then: ${counted(objects)}`]
+        : []),
+      ...(mayHold.length > 0
+        ? [
+            `got no answer for ${counted(mayHold)} it sent: the org may hold them, and has them ` +
+              'twice then',
+          ]
+        : []),
+    ].join('; ')
   );
 }
 
@@ -75,7 +113,7 @@ export function secondCopyNote(copies: Pick<EarlierCopies, 'startedAt' | 'object
 function foundWords(copies: EarlierCopies, { name, source, target }: SecondCopyRun): string {
   return (
     `The last ${name} from ${source} to ${target} that wrote these records, started ` +
-    `${dated(copies.startedAt)}, created some still in ${target}: ${objectsOf(copies)}. ` +
+    `${dated(copies.startedAt)}, ${leftIn(target, copies)}. ` +
     `This one inserts them again.` +
     (copies.unread === undefined
       ? ''
@@ -84,9 +122,13 @@ function foundWords(copies: EarlierCopies, { name, source, target }: SecondCopyR
 }
 
 /** The way that leaves no second copy. */
-const deletedFirst = ({ takeBack }: EarlierCopies): string =>
+const deletedFirst = ({ takeBack, mayHold }: EarlierCopies): string =>
   `Delete that run's records first to leave no second copy${
     takeBack === undefined ? '' : `: ${takeBack}`
+  }${
+    takeBack !== undefined && mayHold
+      ? ' lists them, and --sweep in place of --sweep-list deletes them'
+      : ''
   }`;
 
 /**

@@ -45,27 +45,39 @@ export function earlierCopiesQuestionLines(
       ]
     : [];
   if (!earlierCopies) return unreadRuns;
-  const { startedAt, objects, takeBack, unread } = earlierCopies;
+  const { startedAt, objects, mayHold = [], takeBack, unread } = earlierCopies;
   const at = new Date(startedAt);
   const started = Number.isNaN(at.getTime()) ? startedAt : saidAt(at);
-  const left = objects
-    .map(({ objectApiName, count }) => `${objectApiName} (${figure(count)})`)
-    .join(', ');
-  const lines = [
-    module === 'autopilot'
-      ? vscode.l10n.t(
-          'The last Autopilot run between these two orgs, started {0}, created records that are still in {1}: {2}. This one inserts them again, and each is then there twice.',
-          started,
-          org,
-          left,
-        )
-      : vscode.l10n.t(
-          'The last clone of these records between these two orgs, started {0}, created records that are still in {1}: {2}. This one inserts them again, and each is then there twice.',
-          started,
-          org,
-          left,
-        ),
-  ];
+  const counted = (of: typeof objects): string =>
+    of.map(({ objectApiName, count }) => `${objectApiName} (${figure(count)})`).join(', ');
+  const lines: string[] = [];
+  if (objects.length > 0) {
+    lines.push(
+      module === 'autopilot'
+        ? vscode.l10n.t(
+            'The last Autopilot run between these two orgs, started {0}, created records that are still in {1}: {2}. This one inserts them again, and each is then there twice.',
+            started,
+            org,
+            counted(objects),
+          )
+        : vscode.l10n.t(
+            'The last clone of these records between these two orgs, started {0}, created records that are still in {1}: {2}. This one inserts them again, and each is then there twice.',
+            started,
+            org,
+            counted(objects),
+          ),
+    );
+  }
+  if (mayHold.length > 0) {
+    lines.push(
+      vscode.l10n.t(
+        'The last run between these two orgs, started {0}, sent records it got no answer for, and {1} may hold them: {2}. This one inserts them again.',
+        started,
+        org,
+        counted(mayHold),
+      ),
+    );
+  }
   if (unread !== undefined) {
     lines.push(
       vscode.l10n.t(
@@ -88,6 +100,12 @@ export function earlierCopiesQuestionLines(
       vscode.l10n.t(
         'To leave no second copy, cancel, then delete those records in {0} itself.',
         org,
+      ),
+    );
+  } else if (mayHold.length > 0) {
+    lines.push(
+      vscode.l10n.t(
+        'To leave no second copy, cancel, then delete the records of that run from Results or the history, with “Sweep first” ticked, which looks for those no answer came for.',
       ),
     );
   } else {

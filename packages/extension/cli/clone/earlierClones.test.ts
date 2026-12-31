@@ -4,6 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ForgeGraph } from '@sandforge/shared';
 import type { PagedReads } from '../../src/core/common/soqlQueryHelper.js';
+import {
+  journalRemovalPlan,
+  removalsPath,
+  runKey,
+} from '../../src/modules/forge/cloneRunRemovals.js';
 import { nodeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
 import { clonesBetween, SecondClone, type CloneAsked, type ClonePair } from './earlierClones.js';
 
@@ -34,7 +39,8 @@ async function keep(
     sourceId,
     target = TARGET,
     answered,
-  }: Partial<Record<'source' | 'sourceId' | 'target' | 'answered', string>> = {},
+    lost,
+  }: Partial<Record<'source' | 'sourceId' | 'target' | 'answered' | 'lost', string>> = {},
 ): Promise<void> {
   const journals = nodeRunJournal(dir);
   await journals.begin(id, target, new Date(startedAt), {
@@ -44,7 +50,13 @@ async function keep(
     fingerprint: 'a'.repeat(64),
   });
   const store = journals.open(id);
-  store.setMapping('created', ACCOUNT, COPY, 'Account');
+  // A Bulk API job of it the clone never read back, or the account it created.
+  if (lost !== undefined) {
+    const at = new Date(startedAt);
+    store.beginPart(at);
+    const rows = [{ sourceId: lost, fingerprint: 'f' }];
+    store.jobOpened(store.sent('Account', ['Name'], rows, at), '750000000000001AAA');
+  } else store.setMapping('created', ACCOUNT, COPY, 'Account');
   store.close();
 }
 
@@ -143,6 +155,53 @@ describe('SecondClone', () => {
     expect(again.json()).toMatchObject({
       earlierCopies: { objects: [{ objectApiName: 'Account', count: 1 }], asked: true },
     });
+  });
+
+  it('refuses the clone of a record the last one sent in a job it never read back, and lists it by its sweep', async () => {
+    await keep('before', '2026-12-01T10:00:00.000Z', { lost: ACCOUNT });
+    const target = holding(1);
+    const again = second(target.reads);
+
+    // Nothing was said of it: the journal names no record of that account.
+    expect(await again.look(boundary)).toEqual([]);
+    const [refusal] = await again.refusals([], never);
+
+    expect(refusal?.code).toBe('SECOND_COPY_UNCONFIRMED');
+    expect(refusal?.message).toContain(
+      'got no answer for Account (1) it sent, which TGT may hold. This one inserts them again.',
+    );
+    expect(refusal?.message).toContain(
+      '--target TGT --sweep-list lists them, and --sweep in place',
+    );
+    expect(again.json()).toMatchObject({
+      earlierCopies: { objects: [], mayHold: [{ objectApiName: 'Account', count: 1 }] },
+    });
+    expect(target.query).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of such a job of other records, nor once a removal went through that clone', async () => {
+    await keep('before', '2026-12-01T10:00:00.000Z', { lost: '001000000000005AAA' });
+    const other = second(holding(1).reads);
+    await other.look(boundary);
+    expect(await other.refusals([], never)).toEqual([]);
+
+    await keep('removed', '2026-12-02T10:00:00.000Z', { lost: ACCOUNT });
+    const path = join(dir, 'forge-runs', 'removed.ndjson');
+    const journal = await nodeRunJournal(dir, { readOnly: true }).readAt(path, 'all');
+    if (!journal) throw new Error('the journal does not read');
+    writeFileSync(
+      removalsPath(path),
+      JSON.stringify({
+        tool: 'sandforge-clone',
+        version: 1,
+        run: runKey(journalRemovalPlan(journal)),
+        removalStamps: {},
+        removalSpans: [],
+      }),
+    );
+    const again = second(holding(1).reads);
+    await again.look(boundary);
+    expect(await again.refusals([], never)).toEqual([]);
   });
 
   it('refuses under --yes, which answers the question of the clone and not this one', async () => {

@@ -2743,6 +2743,13 @@ describe('sandforge-clone target automation', () => {
     });
 
     it('keeps it when the only calls of the run lost their answer: the target may hold their records', async () => {
+      // The run it keeps would have the next test's asked about a second copy.
+      onTestFinished(() =>
+        rmSync(join(process.env['SANDFORGE_JOURNAL_DIR']!, 'forge-runs'), {
+          recursive: true,
+          force: true,
+        }),
+      );
       const events: string[] = [];
       const target = fakeOrg({ noFlows: true });
       const base = target.conn as unknown as { sobject: (name: string) => object };

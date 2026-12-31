@@ -3418,6 +3418,7 @@
       "runAgain": "La dernière synchronisation entre ces orgs, le {{date}}, a créé des enregistrements toujours dans la cible : {{objects}}. « Relancer » insère de nouveau chaque enregistrement : supprimez d'abord ce que cette exécution a créé pour ne laisser aucune seconde copie.",
       "quickSyncSession": "La dernière session Temps réel entre ces orgs, lancée le {{date}}, a créé des enregistrements toujours dans la cible : {{objects}}. « Sync rapide » insère de nouveau chaque enregistrement : supprimez d'abord ce que cette session a créé, sous « Sessions précédentes » dans l'onglet Temps réel, pour ne laisser aucune seconde copie.",
       "runAgainSession": "La dernière session Temps réel entre ces orgs, lancée le {{date}}, a créé des enregistrements toujours dans la cible : {{objects}}. « Relancer » insère de nouveau chaque enregistrement : supprimez d'abord ce que cette session a créé, sous « Sessions précédentes » dans l'onglet Temps réel, pour ne laisser aucune seconde copie.",
+      "mayHold": "La dernière exécution entre ces orgs, démarrée le {{date}}, a envoyé des enregistrements restés sans réponse, et la cible les détient peut-être : {{objects}}. Celle-ci les insère de nouveau : supprimez d'abord les enregistrements de cette exécution, « Balayer d'abord » coché, pour ne laisser aucune seconde copie.",
       "unread": "Compté d'après ce que cette exécution a conservé : l'org cible n'a pas pu être interrogée ({{reason}})."
     },
     "noCustomMapping": "Aucun mapping personnalisé : les champs de même nom d'API sont copiés.",
@@ -11500,8 +11501,10 @@
       "autopilot": "La dernière exécution Autopilot entre ces deux orgs, démarrée le {{date}}, a créé des enregistrements encore présents dans {{target}} : {{objects}}. Ce plan les insère à nouveau : chacun y sera alors en double.",
       "autopilotUnread": "Impossible de lire ce qu'une exécution Autopilot précédente a créé, dans {{path}} ({{reason}}) : on ne sait pas si l'une d'elles a déjà copié ces enregistrements. Si c'est le cas, ce plan les insère à nouveau : chacun y sera alors en double.",
       "clone": "Le dernier clonage de ces enregistrements entre ces deux orgs, démarré le {{date}}, a créé des enregistrements encore présents dans {{target}} : {{objects}}. Une exécution les insère à nouveau : chacun y sera alors en double.",
+      "mayHold": "La dernière exécution entre ces deux orgs, démarrée le {{date}}, a envoyé des enregistrements restés sans réponse, et {{target}} les détient peut-être : {{objects}}. Celle-ci les insère à nouveau.",
       "unread": "Compté d'après ce que cette exécution a conservé : impossible de demander à {{target}} lesquels y sont encore ({{reason}}).",
       "deleteFirst": "Pour ne pas laisser de seconde copie, supprimez d'abord, depuis l'historique, les enregistrements que cette exécution a créés.",
+      "sweepFirst": "Pour ne pas laisser de seconde copie, supprimez d'abord les enregistrements de cette exécution depuis l'historique, « Balayer d'abord » coché : le balayage cherche ceux restés sans réponse.",
       "deleteFirstFromTerminal": "Pour ne pas laisser de seconde copie, supprimez d'abord les enregistrements de cette exécution, depuis un terminal :",
       "deleteFirstInOrg": "Pour ne pas laisser de seconde copie, supprimez d'abord ces enregistrements dans {{target}}, depuis l'org elle-même."
     },

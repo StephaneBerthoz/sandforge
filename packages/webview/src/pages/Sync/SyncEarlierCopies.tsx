@@ -73,26 +73,35 @@ export const SyncEarlierCopiesNotice: React.FC<SyncEarlierCopiesNoticeProps> = (
       </p>
     ) : null;
   }
-  if (copies.objects.length === 0 || !copies.run) return null;
-  const words = {
-    date: formatStoredDate(copies.run.startedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'),
+  const { run, objects: left, mayHold = [] } = copies;
+  if (!run || left.length + mayHold.length === 0) return null;
+  const wordsOf = (of: SyncEarlierCopies['objects']) => ({
+    date: formatStoredDate(run.startedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'),
     objects: listWords(
-      copies.objects.map(({ objectApiName, count }) => `${objectApiName} (${formatNumber(count)})`),
+      of.map(({ objectApiName, count }) => `${objectApiName} (${formatNumber(count)})`),
       (key) => t(key),
     ),
-  };
+  });
+  const words = wordsOf(left);
   return (
     <div className="flex flex-col gap-0.5" data-testid={testId}>
-      <p className="text-xs text-status-warning">
-        {/* A session of the Real-Time tab is removed on that tab, never from the history. */}
-        {copies.run.realtime
-          ? context === 'quickSync'
-            ? t('sync.earlierCopies.quickSyncSession', words)
-            : t('sync.earlierCopies.runAgainSession', words)
-          : context === 'quickSync'
-            ? t('sync.earlierCopies.quickSync', words)
-            : t('sync.earlierCopies.runAgain', words)}
-      </p>
+      {left.length > 0 && (
+        <p className="text-xs text-status-warning">
+          {/* A session of the Real-Time tab is removed on that tab, never from the history. */}
+          {run.realtime
+            ? context === 'quickSync'
+              ? t('sync.earlierCopies.quickSyncSession', words)
+              : t('sync.earlierCopies.runAgainSession', words)
+            : context === 'quickSync'
+              ? t('sync.earlierCopies.quickSync', words)
+              : t('sync.earlierCopies.runAgain', words)}
+        </p>
+      )}
+      {mayHold.length > 0 && (
+        <p className="text-xs text-status-warning">
+          {t('sync.earlierCopies.mayHold', wordsOf(mayHold))}
+        </p>
+      )}
       {copies.unread !== undefined && (
         <p className="text-[11px] text-text-secondary">
           {t('sync.earlierCopies.unread', { reason: copies.unread })}

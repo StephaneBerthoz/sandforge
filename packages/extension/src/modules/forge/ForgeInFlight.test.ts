@@ -10,6 +10,7 @@ import {
   inFlightLines,
   inFlightTargetOf,
   openCallsOf,
+  rowsUnansweredIn,
   rowsSentIn,
   reconcileInFlight,
   rowFingerprint,
@@ -1484,6 +1485,9 @@ describe('the calls a journal names no answer of', () => {
     ]);
     expect(openCallsOf(memoryRunFile(journalOf([1], [2, 3], { answered: true })))).toEqual([]);
     expect(openCallsOf(memoryRunFile(HEAD))).toEqual([]);
+    expect(rowsUnansweredIn(memoryRunFile(journalOf([1], [2, 3])))).toEqual([
+      { objectApiName: 'Contact', sourceIds: [source(2), source(3)] },
+    ]);
   });
 
   it('leaves out a row named since, and a call every row of which is', () => {

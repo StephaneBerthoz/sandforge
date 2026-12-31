@@ -6,6 +6,7 @@ import {
   secondCopyArgsOf,
   secondCopyHelp,
   secondCopyLines,
+  secondCopyNote,
   secondCopyStop,
   takeBackLine,
 } from './secondCopyAsk.js';
@@ -104,11 +105,40 @@ describe('secondCopyLines', () => {
   });
 });
 
+describe('an earlier run that sent records no answer came for', () => {
+  const lost = { ...COPIES, mayHold: [{ objectApiName: 'Case', count: 2100 }] };
+
+  it('is said with what it created, or alone', async () => {
+    const said = async (copies: EarlierCopies) =>
+      (await secondCopyStop(copies, CLONE, { json: true }))?.message;
+
+    expect(await said(lost)).toContain(
+      'created some still in DEV: Account (1), Contact (2), and got no answer for Case (2100) it ' +
+        'sent, which DEV may hold. This one inserts them again. ',
+    );
+    expect(await said({ ...lost, objects: [] })).toContain(
+      'started 2026-12-29 18:22 UTC, got no answer for Case (2100) it sent, which DEV may hold.',
+    );
+  });
+
+  it('is noted so in the plan of an environment', () => {
+    expect(secondCopyNote(COPIES)).toBe(
+      'the last clone of these records between the two orgs, started 2026-12-29 18:22 UTC, left ' +
+        'copies still in the org, which are there twice then: Account (1), Contact (2)',
+    );
+    expect(secondCopyNote({ ...lost, objects: [] })).toContain(
+      'got no answer for Case (2100) it sent: the org may hold them, and has them twice then',
+    );
+  });
+});
+
 describe('takeBackLine', () => {
   it('previews the removal of a run from its file', () => {
     expect(takeBackLine('sync', '/runs/a.ndjson', 'DEV')).toContain(
       '--remove /runs/a.ndjson --target DEV --preview',
     );
+    // Its file names no record of a call no answer came for: its sweep lists them.
+    expect(takeBackLine('sync', '/runs/a.ndjson', 'DEV', true)).toMatch(/ --sweep-list$/);
   });
 });
 

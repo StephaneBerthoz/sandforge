@@ -94,12 +94,18 @@ export async function* clonesBetween(
     if (!read) continue;
     const plan = journalRemovalPlan(read);
     const removals = readEarlierRemovals(await textOf(removalsPath(path)), runKey(plan));
+    // A removal that went through it looked for them, and said what it left,
+    // but for a job the org was still writing.
+    const earlier = 'refusal' in removals ? undefined : removals.earlier;
+    const lookedFor = earlier !== undefined && (earlier.jobsUnderway ?? []).length === 0;
+    const unanswered = lookedFor ? [] : journals.rowsUnansweredAt(path);
     yield {
       startedAt,
-      takeBack: takeBackLine('clone', path, pair.target),
+      takeBack: takeBackLine('clone', path, pair.target, unanswered.length > 0),
+      unanswered,
       left: forgeRemovalPlanLeft({
         objects: plan,
-        removalLeft: 'refusal' in removals ? undefined : removals.earlier?.removalLeft,
+        removalLeft: earlier?.removalLeft,
       }),
       table: read.remap.table,
       filters: read.resume?.startedWith?.config.objectSoqlFilters,

@@ -1366,6 +1366,29 @@ export function openCallsOf(
   file: RunFile,
   named: ReadonlySet<string> = new Set(),
 ): OpenInsertCall[] {
+  return openRowsOf(file, named).map(({ call, job, sourceIds }) => ({
+    objectApiName: call.objectApiName,
+    rows: sourceIds.length,
+    at: new Date(call.at).toISOString(),
+    ...(job !== undefined ? { job } : {}),
+  }));
+}
+
+/** The rows of those calls no record is named of, by object: what a clone of the same rows makes again. */
+export function rowsUnansweredIn(
+  file: RunFile,
+): Array<{ objectApiName: string; sourceIds: string[] }> {
+  return openRowsOf(file).map(({ call, sourceIds }) => ({
+    objectApiName: call.objectApiName,
+    sourceIds,
+  }));
+}
+
+/** Each call the journal names no answer of, with those of its rows no record is named of; none but has some. */
+function openRowsOf(
+  file: RunFile,
+  named: ReadonlySet<string> = new Set(),
+): Array<{ call: SentCall; job?: string; sourceIds: string[] }> {
   const open = unansweredCalls(file);
   if (open.size === 0) return [];
   const unnamed = new Set(
@@ -1377,17 +1400,10 @@ export function openCallsOf(
   }
   for (const sourceId of named) unnamed.delete(sourceId);
   return [...open.values()].flatMap(({ call, job }) => {
-    const rows = call.rows.filter((row) => unnamed.has(row.sourceId)).length;
-    return rows > 0
-      ? [
-          {
-            objectApiName: call.objectApiName,
-            rows,
-            at: new Date(call.at).toISOString(),
-            ...(job !== undefined ? { job } : {}),
-          },
-        ]
-      : [];
+    const sourceIds = call.rows
+      .map((row) => row.sourceId)
+      .filter((sourceId) => unnamed.has(sourceId));
+    return sourceIds.length > 0 ? [{ call, sourceIds, ...(job !== undefined ? { job } : {}) }] : [];
   });
 }
 

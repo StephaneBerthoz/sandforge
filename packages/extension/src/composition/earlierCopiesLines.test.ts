@@ -37,6 +37,19 @@ describe('earlierCopiesQuestionLines', () => {
     ]);
   });
 
+  it('says what the last run sent no answer came for, and sends to the sweep that looks for it', () => {
+    const lost = { ...earlierCopies, mayHold: [{ objectApiName: 'Case', count: 2100 }] };
+    const sent =
+      'The last run between these two orgs, started 2026-12-01, sent records it got no answer for, and DEV may hold them: Case (2,100). This one inserts them again.';
+
+    expect(
+      earlierCopiesQuestionLines({ org: 'DEV', earlierCopies: { ...lost, objects: [] } }, saidAt),
+    ).toEqual([sent, expect.stringContaining('with “Sweep first” ticked')]);
+    const both = earlierCopiesQuestionLines({ org: 'DEV', earlierCopies: lost }, saidAt);
+    expect(both).toHaveLength(3);
+    expect(both[1]).toBe(sent);
+  });
+
   it('gives an Autopilot run the line that deletes them, and says when the target could not be asked', () => {
     const lines = earlierCopiesQuestionLines(
       {

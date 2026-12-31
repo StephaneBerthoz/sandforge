@@ -11,6 +11,7 @@
 import { sanitizeSoqlObjectName, type EarlierCopies } from '@sandforge/shared';
 import { withArchivedActivities } from '../../modules/dataops/archivedActivities.js';
 import { idLists, isRecordId } from '../../modules/dataops/RecordRemoval.js';
+import type { UnansweredRows } from '../../modules/forge/handWorkOfCalls.js';
 import { extractErrorMessage } from './extractErrorMessage.js';
 import type { PagedReads } from './soqlQueryHelper.js';
 
@@ -34,17 +35,30 @@ export type CountInTarget = (objectApiName: string, ids: readonly string[]) => P
 export interface StillThere<Run> {
   run: Run;
   objects: Array<{ objectApiName: string; count: number }>;
+  /** Per object, the records it sent no answer came for: `EarlierCopies.mayHold`. */
+  mayHold?: Array<{ objectApiName: string; count: number }>;
   unread?: string;
+}
+
+/** Rows no answer came for, each object once, in the order it first comes. */
+function mayHoldOf(rows: readonly UnansweredRows[]): NonNullable<EarlierCopies['mayHold']> {
+  const counts = new Map<string, number>();
+  for (const { objectApiName, rows: sent } of rows) {
+    if (sent > 0) counts.set(objectApiName, (counts.get(objectApiName) ?? 0) + sent);
+  }
+  return [...counts].map(([objectApiName, count]) => ({ objectApiName, count }));
 }
 
 /**
  * The first of `runs` the target still holds records of, and how many. A run
  * whose every record was deleted there by hand is passed over: the one before
- * it may have left its own.
+ * it may have left its own. One that sent records no answer came for is not:
+ * the target may hold them, and cannot be asked for want of their ids.
  *
  * @param runs - The runs kept between the two orgs, newest first.
  * @param leftOf - What a run created of what is about to be written, less
  *   what its removals took, in the order to say it.
+ * @param unansweredOf - What a run sent of it no answer came for.
  * @returns The last run that left some, its objects empty when the target
  *   holds none of any run; nothing when no run left any.
  */
@@ -52,12 +66,18 @@ export async function lastStillThere<Run>(
   runs: Iterable<Run> | AsyncIterable<Run>,
   leftOf: (run: Run) => readonly CreatedLeft[] | Promise<readonly CreatedLeft[]>,
   countInTarget: CountInTarget,
+  unansweredOf: (run: Run) => readonly UnansweredRows[] = () => [],
 ): Promise<StillThere<Run> | undefined> {
   let last: StillThere<Run> | undefined;
   for await (const run of runs) {
     const left = (await leftOf(run)).filter(({ ids }) => ids.length > 0);
-    if (left.length === 0) continue;
-    const found: StillThere<Run> = { run, objects: [] };
+    const mayHold = mayHoldOf(unansweredOf(run));
+    if (left.length === 0 && mayHold.length === 0) continue;
+    const found: StillThere<Run> = {
+      run,
+      objects: [],
+      ...(mayHold.length > 0 ? { mayHold } : {}),
+    };
     const share = Math.max(200, Math.floor(EARLIER_COPIES_CHECKED / left.length));
     for (const { objectApiName, ids } of left) {
       const asked = ids.slice(0, share);
@@ -72,7 +92,7 @@ export async function lastStillThere<Run>(
       }
       if (count > 0) found.objects.push({ objectApiName, count });
     }
-    if (found.objects.length > 0) return found;
+    if (found.objects.length > 0 || mayHold.length > 0) return found;
     last ??= found;
   }
   return last;
@@ -100,7 +120,7 @@ export interface EarlierRun {
 
 /**
  * What a run about to write is told of the last run that wrote the same
- * records: nothing when none of them is in the target.
+ * records: nothing when none of them is in the target, nor may be.
  *
  * @param asked - Whether an object is one the run was asked to copy, and not
  *   one that comes with those.
@@ -110,14 +130,16 @@ export async function earlierCopiesFound<Run extends EarlierRun>(
   leftOf: (run: Run) => readonly CreatedLeft[] | Promise<readonly CreatedLeft[]>,
   asked: (objectApiName: string) => boolean,
   countInTarget: CountInTarget,
+  unansweredOf?: (run: Run) => readonly UnansweredRows[],
 ): Promise<EarlierCopies | undefined> {
-  const found = await lastStillThere(runs, leftOf, countInTarget);
-  if (!found || found.objects.length === 0) return undefined;
-  const { run, objects, unread } = found;
+  const found = await lastStillThere(runs, leftOf, countInTarget, unansweredOf);
+  if (!found || (found.objects.length === 0 && !found.mayHold)) return undefined;
+  const { run, objects, mayHold, unread } = found;
   return {
     startedAt: run.startedAt,
     objects,
-    asked: objects.some(({ objectApiName }) => asked(objectApiName)),
+    ...(mayHold ? { mayHold } : {}),
+    asked: [...objects, ...(mayHold ?? [])].some(({ objectApiName }) => asked(objectApiName)),
     ...(run.takeBack !== undefined ? { takeBack: run.takeBack } : {}),
     ...(unread !== undefined ? { unread } : {}),
   };

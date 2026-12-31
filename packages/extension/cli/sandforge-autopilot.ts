@@ -1620,7 +1620,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     {
       source: sourceOrgId,
       target: typedTarget.id,
-      takeBack: (runId) => takeBackLine('sync', runs.pathOf(runId), args.target),
+      takeBack: (runId, sweeps) => takeBackLine('sync', runs.pathOf(runId), args.target, sweeps),
     },
     writePlan.objects.flatMap(({ objectApiName, rows }) => (rows > 0 ? [objectApiName] : [])),
     args.objects,

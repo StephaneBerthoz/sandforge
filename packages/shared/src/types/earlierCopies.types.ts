@@ -11,6 +11,13 @@ export interface EarlierCopies {
   /** Per object, how many of its records are still in the target, in the order the run writes them. */
   objects: Array<{ objectApiName: ApiName; count: number }>;
   /**
+   * Per object, how many of the records it sent no answer came for: those of a
+   * call that broke once it was out, or of a Bulk API job never read back. The
+   * target may hold them, under ids nothing keeps, and `objects` counts none.
+   * Absent when it left none so.
+   */
+  mayHold?: Array<{ objectApiName: ApiName; count: number }>;
+  /**
    * Whether records the run was asked to copy are among them, and not only
    * records that come with those — a product two opportunities name: asked
    * about before the first write when true, said when false.

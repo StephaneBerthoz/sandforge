@@ -18,6 +18,8 @@ import {
   type CountInTarget,
   type CreatedLeft,
 } from '../../core/common/earlierCopies.js';
+import type { UnansweredRows } from '../forge/handWorkOfCalls.js';
+import { unansweredRowsOf } from './inFlightCall.js';
 import { syncRemovalPlan, type SyncRunKept } from './SyncRunCreations.js';
 
 /** What {@link earlierCopiesOf} reads. */
@@ -41,12 +43,18 @@ export function leftOfRun(run: SyncRunKept, objects: ReadonlySet<string>): Creat
     .sort((a, b) => order.indexOf(a.objectApiName) - order.indexOf(b.objectApiName));
 }
 
+/** What `run` sent of `objects` no answer came for, its removal's sweep having settled none of it. */
+export function unansweredOfRun(run: SyncRunKept, objects: ReadonlySet<string>): UnansweredRows[] {
+  return unansweredRowsOf(run).filter(({ objectApiName }) => objects.has(objectApiName));
+}
+
 /**
  * What the last run kept between `sourceOrgId` and `targetOrgId` created of
  * `objects` that is still in the target, or that a run of the saved
  * configuration `configId` leaves as it is. What its removals took is not
  * counted, and the rest is asked of the target; when the target cannot be
- * asked, what the run kept less what its removals took is said, and why.
+ * asked, what the run kept less what its removals took is said, and why. What
+ * it sent no answer came for is said apart: the target may hold it.
  */
 export async function earlierCopiesOf(
   input: {
@@ -68,9 +76,10 @@ export async function earlierCopiesOf(
     ),
     (run) => leftOfRun(run, wanted),
     deps.countInTarget,
+    (run) => unansweredOfRun(run, wanted),
   );
   if (!found) return { leftAsIs: false, objects: [] };
-  const { run, objects, unread } = found;
+  const { run, objects, mayHold, unread } = found;
   return {
     leftAsIs: false,
     run: {
@@ -81,6 +90,7 @@ export async function earlierCopiesOf(
       ...(run.realtime ? { realtime: true as const } : {}),
     },
     objects,
+    ...(mayHold ? { mayHold } : {}),
     ...(unread !== undefined ? { unread } : {}),
   };
 }

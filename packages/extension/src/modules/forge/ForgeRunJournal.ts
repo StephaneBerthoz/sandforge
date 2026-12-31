@@ -61,6 +61,7 @@ import {
   callsInFlight,
   objectsInFlight,
   openCallsOf,
+  rowsUnansweredIn,
   type OpenInsertCall,
   reconcileInFlight,
   rowsSentIn,
@@ -1026,6 +1027,16 @@ export class ForgeRunJournal {
     const file = this.deps.openRunFile(filePath);
     try {
       return openCallsOf(file, named);
+    } finally {
+      file.close();
+    }
+  }
+
+  /** The rows of those calls no record is named of, by source id: see {@link rowsUnansweredIn}. */
+  rowsUnansweredAt(filePath: string): Array<{ objectApiName: string; sourceIds: string[] }> {
+    const file = this.deps.openRunFile(filePath);
+    try {
+      return rowsUnansweredIn(file);
     } finally {
       file.close();
     }

@@ -41,7 +41,7 @@ const start = (over: Partial<AutopilotRunStart> = {}): AutopilotRunStart => ({
 const pair = (over: { source?: string; target?: string } = {}) => ({
   source: '00D000000000001AAA',
   target: '00D000000000002AAA',
-  takeBack: (runId: string) => `delete ${runId}`,
+  takeBack: (runId: string, sweeps: boolean) => `${sweeps ? 'sweep' : 'delete'} ${runId}`,
   ...over,
 });
 const all = async (_object: string, ids: readonly string[]): Promise<number> => ids.length;
@@ -327,6 +327,28 @@ describe('earlierAutopilotCopies', () => {
       asked: true,
       takeBack: 'delete run-1',
     });
+  });
+
+  it('says what a run that ended sent in a call no answer came for, with the line that lists it', async () => {
+    const { runs } = store();
+    const keeper = new AutopilotRunKeeper(runs, start());
+    const lost = keeper.insert('Contact', contacts(2), async () => {
+      throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+    });
+    await expect(lost).rejects.toThrow('ECONNRESET');
+    await keeper.end({ status: 'failure' });
+
+    // Nothing was said of it, and the next run inserted those contacts again.
+    expect(await earlierAutopilotCopies(runs, pair(), ['Contact'], ['Contact'], all)).toEqual({
+      earlierCopies: {
+        startedAt: expect.any(String),
+        objects: [],
+        mayHold: [{ objectApiName: 'Contact', count: 2 }],
+        asked: true,
+        takeBack: 'sweep run-1',
+      },
+    });
+    expect(await earlierAutopilotCopies(runs, pair(), ['Account'], ['Account'], all)).toEqual({});
   });
 
   it('asks nothing of a parent alone, which comes with the records asked for', async () => {

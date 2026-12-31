@@ -79,12 +79,14 @@ export class AutopilotSecondRun {
   /**
    * The line that deletes what the run of `file` created, by the target's
    * alias; none in a production org, where the command refuses to delete.
+   *
+   * @param sweeps - Whether the run sent records no answer came for: its sweep lists them.
    */
-  private takeBackLine(file: string, targetOrgId: string): string | undefined {
+  private takeBackLine(file: string, targetOrgId: string, sweeps: boolean): string | undefined {
     const org = this.deps.orgManager.getOrg(targetOrgId);
     if (!isDevelopmentOrg(org)) return undefined;
     const name = org?.alias || org?.username || targetOrgId;
-    return `npx sandforge sync --remove ${quoted(file)} --target ${quoted(name)} --preview`;
+    return `npx sandforge sync --remove ${quoted(file)} --target ${quoted(name)} ${sweeps ? '--sweep-list' : '--preview'}`;
   }
 
   /** What the last run between the two orgs left of what this one writes, and what of the runs could not be read. */
@@ -100,7 +102,8 @@ export class AutopilotSecondRun {
           source: this.deps.orgManager.getOrg(pair.sourceOrgId)?.orgId,
           target: this.deps.orgManager.getOrg(pair.targetOrgId)?.orgId,
         },
-        takeBack: (runId) => this.takeBackLine(runs.pathOf(runId), pair.targetOrgId),
+        takeBack: (runId, sweeps) =>
+          this.takeBackLine(runs.pathOf(runId), pair.targetOrgId, sweeps),
       },
       writes.objects.flatMap(({ objectApiName, rows }) => (rows > 0 ? [objectApiName] : [])),
       writes.scan.scope.selected,
@@ -150,7 +153,9 @@ export class AutopilotSecondRun {
     this.ended.add(kept);
     const unkept = await kept.end(ending);
     if (unkept === undefined) {
-      return targetOrgId === undefined ? undefined : this.takeBackLine(kept.file, targetOrgId);
+      return targetOrgId === undefined
+        ? undefined
+        : this.takeBackLine(kept.file, targetOrgId, false);
     }
     this.deps.log(
       `[WARN] autopilot:execute: what the run created could not be kept in ${kept.file} (${unkept}): ` +
