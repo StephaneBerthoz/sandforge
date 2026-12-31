@@ -1374,14 +1374,19 @@ export function openCallsOf(
   }));
 }
 
-/** The rows of those calls no record is named of, by object: what a clone of the same rows makes again. */
+/**
+ * The rows of those calls no record is named of, by object: what a clone of
+ * the same rows makes again. Of the calls sent since `since` alone, when it is
+ * given: those of the last part of a run are not the part's before it.
+ */
 export function rowsUnansweredIn(
   file: RunFile,
+  since?: string,
 ): Array<{ objectApiName: string; sourceIds: string[] }> {
-  return openRowsOf(file).map(({ call, sourceIds }) => ({
-    objectApiName: call.objectApiName,
-    sourceIds,
-  }));
+  const from = since === undefined ? -Infinity : Date.parse(since);
+  return openRowsOf(file)
+    .filter(({ call }) => call.at >= from)
+    .map(({ call, sourceIds }) => ({ objectApiName: call.objectApiName, sourceIds }));
 }
 
 /** Each call the journal names no answer of, with those of its rows no record is named of; none but has some. */

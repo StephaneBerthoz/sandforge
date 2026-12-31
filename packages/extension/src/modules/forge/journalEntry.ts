@@ -63,15 +63,23 @@ function linkedToCreatedOf(
  * The history entry of the last part of a run a closed window stopped, from
  * its journal: what that part created and linked to, interrupted, set up as
  * the journal says — the part it resumed, when it resumed one, named. Of a
- * run of several parts, `everyPart` is its journal read whole.
+ * run of several parts, `everyPart` is its journal read whole. `unanswered`
+ * is the rows of the calls that part had out (`rowsUnansweredAt`): left
+ * unsaid, a clone of the same records asked nothing about them, and made a
+ * second copy of those the target had taken.
  */
 export function interruptedRunOf(
   read: ForgeRunJournalRead,
   graph: ForgeGraph,
   everyPart?: ForgeRunJournalRead,
+  unanswered: NonNullable<ForgeExecutionResult['mayHaveBeenWritten']> = [],
 ): ForgeExecutionResult {
   const createdIds = read.remap.createdByObject.flatMap(({ sourceIds }) => sourceIds);
   const mapped = Object.keys(read.remap.table).length;
+  const lost = new Map<string, string[]>();
+  for (const { objectApiName, sourceIds } of unanswered) {
+    lost.set(objectApiName, [...(lost.get(objectApiName) ?? []), ...sourceIds]);
+  }
   // What its jobs wrote that no row was matched to: the run's, to remove with the rest.
   const ofNoRow = (read.unattributed ?? []).map(({ objectApiName, ids }) => ({
     objectApiName,
@@ -157,6 +165,14 @@ export function interruptedRunOf(
     // where the entry of a run that ended has a card of its own for them.
     ...writtenByThePlatformOf(read),
     ...directRelations,
+    ...(lost.size > 0
+      ? {
+          mayHaveBeenWritten: [...lost].map(([objectApiName, sourceIds]) => ({
+            objectApiName,
+            sourceIds,
+          })),
+        }
+      : {}),
     journalId: read.journalId,
     journalPart: Math.max(0, read.parts - 1),
     ...(read.endBefore

@@ -3604,9 +3604,12 @@ export class ForgeHandler implements DomainHandler {
               keyMissing = reconciled.keyMissing;
               callsFound = callsLookedForNotices(reconciled, targetName, 'resume');
               // The rows found are the part's that sent them: its entry
-              // takes them in, and a removal of it takes them back.
-              if (resumed && tookSome(reconciled)) {
-                await this.withRowsFoundAfterStop(resumed, reconciled);
+              // takes them in, and a removal of it takes them back. Those
+              // the target does not hold are asked about no more.
+              const settled = resumed && withoutRowsSettled(resumed, reconciled);
+              if (settled && settled !== resumed) await this.keepEntry(settled);
+              if (settled && tookSome(reconciled)) {
+                await this.withRowsFoundAfterStop(settled, reconciled);
               }
             })
           : journal.begin(
@@ -6991,11 +6994,11 @@ export class ForgeHandler implements DomainHandler {
         if (named || journal.callsInFlight(read.journalId) > 0) {
           // A part that took the run up may link to what an earlier part
           // created: the journal read whole says which.
-          const everyPart =
-            read.parts > 1
-              ? await journal.readAt(journal.pathOf(read.journalId), 'all')
-              : undefined;
-          const entry = interruptedRunOf(read, startedWith.graph, everyPart);
+          const file = journal.pathOf(read.journalId);
+          const takenUp = read.parts > 1;
+          const everyPart = takenUp ? await journal.readAt(file, 'all') : undefined;
+          const lost = journal.rowsUnansweredAt(file, takenUp ? read.partStartedAt : undefined);
+          const entry = interruptedRunOf(read, startedWith.graph, everyPart, lost);
           const { sourceSalesforceOrgId, targetSalesforceOrgId } = read.resume ?? {};
           const { files, muteAutomation } = read.resume ?? {};
           this.addToHistory(

@@ -1649,6 +1649,76 @@ describe('a run taken up where it stopped', () => {
       });
     });
 
+    /** The entry of the run of the call, as the history keeps it now. */
+    const keptOf = ({ forgeId }: ForgeExecutionResult): ForgeExecutionResult | undefined =>
+      configStore
+        .get<ForgeExecutionResult[]>('forge:history')
+        ?.find((entry) => entry.forgeId === forgeId);
+
+    it('counts the contact as one it got no answer for, and asks about it before a clone of the same writes it again', async () => {
+      const entry = await closedDuringTheCall();
+      expect(entry).toMatchObject({
+        interrupted: true,
+        createdCount: 0,
+        mayHaveBeenWritten: [{ objectApiName: 'Contact', sourceIds: [CONTACT] }],
+      });
+      const questions: unknown[] = [];
+      deps.infraServices = {
+        productionGuard: new ProductionGuard({
+          requestRunConfirmation: async (question) => {
+            questions.push(question);
+            return false;
+          },
+        }),
+      } as unknown as HandlerDeps['infraServices'];
+      targetHolding([]);
+      const { handler } = windowRunning(async (_graph, _config, options) => {
+        await options?.beforeWrite?.({
+          objects: [{ objectApiName: 'Contact', rows: [{ Id: CONTACT, ...SENT }] }],
+          dryRun: false,
+        });
+        return DONE;
+      });
+
+      await send(handler, 'wv-again', 'forge:execute', {
+        graph: { ...GRAPH, nodes: [node('Contact', 0)], edges: [] },
+        config: CONFIG,
+      });
+
+      expect(questions).toEqual([
+        expect.objectContaining({
+          earlierCopies: expect.objectContaining({
+            mayHold: [{ objectApiName: 'Contact', count: 1 }],
+          }),
+        }),
+      ]);
+      expect(refusal('wv-again')).toMatchObject({ code: 'WRITE_DECLINED' });
+    });
+
+    it.each([
+      ['found in the target', [{ Id: NEW_CONTACT, ...SENT }], []],
+      ['not there', [], []],
+      [
+        'it could not tell from another like it',
+        [
+          { Id: NEW_CONTACT, ...SENT },
+          { Id: '003000000000902AAA', ...SENT },
+        ],
+        [{ objectApiName: 'Contact', sourceIds: [CONTACT] }],
+      ],
+    ])(
+      'keeps of the run it takes up the rows still without an answer: a contact %s',
+      async (_which, held, left) => {
+        const entry = await closedDuringTheCall();
+        targetHolding(held);
+        const { handler } = windowRunning(async () => DONE);
+
+        await send(handler, 'wv-resume', 'forge:resume-run', { forgeId: entry.forgeId });
+
+        expect(keptOf(entry)?.mayHaveBeenWritten).toEqual(left);
+      },
+    );
+
     it('takes the run up by what its entry names, where the disk refused the lines of the call and the target changed its record', async () => {
       const first = windowRunning(async (_graph, _config, options) => {
         const store = options?.stream?.store;

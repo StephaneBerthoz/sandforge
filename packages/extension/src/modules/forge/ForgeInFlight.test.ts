@@ -1490,6 +1490,20 @@ describe('the calls a journal names no answer of', () => {
     ]);
   });
 
+  it('names the rows of the calls sent since a time alone, asked for the last part of a run', () => {
+    const later = '2026-12-30T00:00:00.000Z';
+    const disk = memoryRunFile(journalOf([], [1]));
+    const store = ForgeRunStore.open(disk);
+    store.beginPart(new Date(later));
+    const row = { sourceId: source(2), fingerprint: rowFingerprint(contact(2), ['LastName'], KEY) };
+    store.sent('Contact', ['LastName'], [row], new Date(later));
+    store.flush();
+
+    const of = (...rows: number[]) => ({ objectApiName: 'Contact', sourceIds: rows.map(source) });
+    expect(rowsUnansweredIn(disk)).toEqual([of(1), of(2)]);
+    expect(rowsUnansweredIn(disk, later)).toEqual([of(2)]);
+  });
+
   it('leaves out a row named since, and a call every row of which is', () => {
     const disk = memoryRunFile(journalOf([], [1, 2]));
     const store = ForgeRunStore.open(disk);

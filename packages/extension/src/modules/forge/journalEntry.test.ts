@@ -106,6 +106,23 @@ describe('interruptedRunOf', () => {
     expect(interruptedRunOf(journalRead(0), GRAPH)).not.toHaveProperty('unattributed');
   });
 
+  it('counts, by object, the rows of the calls no answer came for, and says nothing of none', () => {
+    const [first, second, other] = [caseOf(1), caseOf(2), '003SRC000000001AAA'];
+    const entry = interruptedRunOf(journalRead(0), GRAPH, undefined, [
+      { objectApiName: 'Case', sourceIds: [first] },
+      { objectApiName: 'Contact', sourceIds: [other] },
+      { objectApiName: 'Case', sourceIds: [second] },
+    ]);
+
+    expect(entry.mayHaveBeenWritten).toEqual([
+      { objectApiName: 'Case', sourceIds: [first, second] },
+      { objectApiName: 'Contact', sourceIds: [other] },
+    ]);
+    expect(interruptedRunOf(journalRead(0), GRAPH, undefined, [])).not.toHaveProperty(
+      'mayHaveBeenWritten',
+    );
+  });
+
   it('names the run it retried, which the removal of either reads the other by', () => {
     const entry = interruptedRunOf({ ...journalRead(0), retryOf: 'forge-before' }, GRAPH);
 

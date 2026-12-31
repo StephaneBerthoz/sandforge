@@ -1033,10 +1033,13 @@ export class ForgeRunJournal {
   }
 
   /** The rows of those calls no record is named of, by source id: see {@link rowsUnansweredIn}. */
-  rowsUnansweredAt(filePath: string): Array<{ objectApiName: string; sourceIds: string[] }> {
+  rowsUnansweredAt(
+    filePath: string,
+    since?: string,
+  ): Array<{ objectApiName: string; sourceIds: string[] }> {
     const file = this.deps.openRunFile(filePath);
     try {
-      return rowsUnansweredIn(file);
+      return rowsUnansweredIn(file, since);
     } finally {
       file.close();
     }
