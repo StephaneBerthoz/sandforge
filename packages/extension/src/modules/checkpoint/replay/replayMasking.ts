@@ -56,7 +56,7 @@ import { personalFieldsWithKeys } from '../../forge/uniquePersonalFields.js';
  */
 const NOT_DETECTED_TYPES: ReadonlySet<string> = new Set(['id', 'reference', 'boolean', 'time']);
 
-/** A field of the other org's describe that the records replayed hold, with the digits it takes where it holds numbers. */
+/** A field of the other org's describe, with the digits it takes where it holds numbers. */
 export interface ReplayMaskedField extends NumberRoom {
   name: string;
   type: string;
@@ -111,14 +111,42 @@ export type ReplayText = Pick<PIIFieldInfo, 'name' | 'type' | 'length'>;
 /**
  * What a replay masks of an object: see the module's comment.
  *
+ * All the fields of the object say what it is one of: a tenant whose birthdate
+ * no record holds is a person all the same, and its `Name` a name.
+ *
  * @param objectApiName - The object.
- * @param fields - The other org's fields its records hold.
+ * @param fields - The other org's fields of the object, each of them.
  * @param classified - The fields the org's classification designates as
  *   personal, by API name in lower case; empty when it was not read.
  * @param mode - The mode the replay masks in.
  * @param detector - The personal data detector.
+ * @param held - The fields the records replayed hold, the only ones masked and
+ *   named; absent, every one.
  */
 export function replayMaskingOf(
+  objectApiName: string,
+  fields: readonly ReplayMaskedField[],
+  classified: ReadonlyMap<string, OrgFieldClassification>,
+  mode: RunAnonymizationMode,
+  detector: PIIDetector,
+  held?: ReadonlySet<string>,
+): ReplayMasking {
+  const plan = maskingOfAll(objectApiName, fields, classified, mode, detector);
+  if (held === undefined) return plan;
+  const isHeld = (name: string): boolean => held.has(name);
+  return {
+    fields: plan.fields.filter(({ name }) => isHeld(name)),
+    classified: plan.classified.filter(isHeld),
+    redacted: plan.redacted.filter(isHeld),
+    optOuts: plan.optOuts.filter(isHeld),
+    ofPeople: plan.ofPeople && isHeld('Name'),
+    texts: plan.texts.filter(({ name }) => isHeld(name)),
+    keys: plan.keys.filter(({ name }) => isHeld(name)),
+  };
+}
+
+/** What a replay masks of the fields of an object, whether its records hold them or not. */
+function maskingOfAll(
   objectApiName: string,
   fields: readonly ReplayMaskedField[],
   classified: ReadonlyMap<string, OrgFieldClassification>,

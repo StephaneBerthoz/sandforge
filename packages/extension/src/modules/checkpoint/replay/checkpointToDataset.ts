@@ -1508,28 +1508,27 @@ export async function checkpointToDataset(
     );
     const plan = replayMaskingOf(
       objectApiName,
-      describe.fields
-        .filter((field) => present.has(field.name))
-        .map((field) => {
-          const { length } = field;
-          return {
-            name: field.name,
-            type: field.type,
-            createable: field.createable,
-            ...(field.updateable !== undefined ? { updateable: field.updateable } : {}),
-            ...(length !== undefined ? { length } : {}),
-            // Held unique, a masked field takes a pseudonym per value (`replayMasking.ts`).
-            ...(field.unique === true ? { unique: true } : {}),
-            ...(field.externalId === true ? { externalId: true } : {}),
-            nillable: field.nillable,
-            ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
-            ...(field.label ? { label: field.label } : {}),
-            ...numberRoomOf(field),
-          };
-        }),
+      describe.fields.map((field) => {
+        const { length } = field;
+        return {
+          name: field.name,
+          type: field.type,
+          createable: field.createable,
+          ...(field.updateable !== undefined ? { updateable: field.updateable } : {}),
+          ...(length !== undefined ? { length } : {}),
+          // Held unique, a masked field takes a pseudonym per value (`replayMasking.ts`).
+          ...(field.unique === true ? { unique: true } : {}),
+          ...(field.externalId === true ? { externalId: true } : {}),
+          nillable: field.nillable,
+          ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
+          ...(field.label ? { label: field.label } : {}),
+          ...numberRoomOf(field),
+        };
+      }),
       classifications?.get(objectApiName)?.fields ?? new Map(),
       mode,
       detector,
+      present,
     );
     const asRedacted = new Set(plan.redacted);
     for (const field of plan.fields) {

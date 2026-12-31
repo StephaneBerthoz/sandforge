@@ -156,4 +156,20 @@ describe.each(ENGINES)('someone who is a record of an admin, read by $engine', (
     expect(said('Case', 4, 'Subject')).toBe('Harbour Bridge delayed');
     expect(said('Case', 5, 'Subject')).toBe('Octavia called');
   });
+
+  it('is replaced on their own record too where no record fills the field that says its object is of people', async () => {
+    const records = (): Record<string, CompanyRow[]> => {
+      const all = described.records();
+      return {
+        ...all,
+        Tenant__c: all['Tenant__c']!.map((row) => ({ ...row, Birthdate__c: null })),
+      };
+    };
+    const written = await run(new Org({ ...described, records }), Object.keys(FIELDS));
+    const name = String(written.get(id('Tenant__c', 1))?.['Name']);
+    expect(name).not.toMatch(/Ottoline|Fairweather/);
+    const about = String(written.get(id('Case', 3))?.['Subject']);
+    expect(about).toMatch(/^(?!.*(?:Ottoline|Fairweather)).+, bail$/);
+    expect(about).toBe(`${name}, bail`);
+  });
 });

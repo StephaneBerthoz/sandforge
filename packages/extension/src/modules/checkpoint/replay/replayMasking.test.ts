@@ -130,6 +130,44 @@ describe('what a replay masks of an object', () => {
     ]);
   });
 
+  it('reads what an object is of in all of its fields, and masks those its records hold alone', () => {
+    const fields = [
+      field('Name', 'string', { length: 80 }),
+      field('Birthdate__c', 'date'),
+      field('Notes__c', 'textarea', { length: 32_000 }),
+      field('Code__c', 'string', { length: 20, externalId: true }),
+      field('Label__c', 'string', { length: 20 }),
+      field('Has_Disability__c', 'boolean'),
+      field('Email_Opt_Out__c', 'boolean'),
+    ];
+    const planOf = (mode: 'standard' | 'everything', ...held: string[]) =>
+      replayMaskingOf(
+        'Tenant__c',
+        fields,
+        new Map([
+          ['birthdate__c', { complianceGroups: ['GDPR'], classification: 'PII' }],
+          ['email_opt_out__c', { complianceGroups: ['GDPR'], classification: 'PII' }],
+        ]),
+        mode,
+        new PIIDetector(),
+        new Set(held),
+      );
+
+    // No tenant has a birthdate: the object is one of people all the same.
+    const plan = planOf('everything', 'Name', 'Label__c');
+    expect(plan.fields).toEqual([
+      { name: 'Name', type: 'string', length: 80, namePart: 'wholeName' },
+    ]);
+    expect(plan.ofPeople).toBe(true);
+    expect(names(plan.texts)).toEqual(['Label__c']);
+    expect([plan.classified, plan.redacted, plan.keys, plan.optOuts]).toEqual([[], [], [], []]);
+    expect(planOf('everything', 'Birthdate__c').ofPeople).toBe(false);
+    expect(planOf('standard', 'Name')).toMatchObject({ fields: [], redacted: [] });
+    expect(planOf('everything', ...fields.map(({ name }) => name)).optOuts).toEqual([
+      'Email_Opt_Out__c',
+    ]);
+  });
+
   it('takes in the mode everything the Name of an object whose own fields say its records are people, and says so', () => {
     const planOf = (object: string, mode: 'standard' | 'everything', name = {}) =>
       replayMaskingOf(
