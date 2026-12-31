@@ -17,11 +17,14 @@
  *   digits of a mobile's number are read, never "PC portable 0123456789".
  *
  * Three groups of three, "912 345 678", are a SIREN or an amount as often:
- * they are read after such a word alone.
+ * they are read after such a word alone. So are eight and nine digits in a row,
+ * "Tel: 612345679", which a long text is read for as one of one line is
+ * ({@link phonesSaidIn}).
  */
 
 import { apiNameWords } from '../../core/precheck/PIIDetector.js';
 import { CODE_REACH, NUMBER_WORD, TO_THE_CODE, namesACode } from './codeWords.js';
+import { labelledIn } from './namedNumbers.js';
 import { EXTENSION_TAKEN, besideItsCurrency } from './textRedaction.js';
 
 /** A phone number of a text, its extension with it. */
@@ -144,20 +147,41 @@ function isCompanyNumber(written: string, before: string): boolean {
 
 /** The words that say phone, and nothing else. */
 const PHONE_WORDS =
-  't[eé]ls?|tlf|tfno|t[eé]l[eé]phones?|phones?|telefon|telefonnummer|telefoon|telefoonnummer|tel[eé]fonos?|telefones?|telefoni|' +
-  'rufnummer|mobil|mobilnummer|handynummer|m[oó]vil|telem[oó]vel|celular|cellulare|gsm|fax|whatsapp';
+  't[eé]ls?|tlfn?|telf|tfno|ph|t[eé]l[eé]phones?|phones?|telefon|telefonnummer|telefoon|telefoonnummer|tel[eé]fonos?|telefones?|telefoni|' +
+  'rufnummer|festnetz|festnetznummer|mobil|mobilnummer|mobiltelefon|mobilfunk|handynummer|m[oó]vil(?:es)?|telem[oó]vel|' +
+  'celular(?:es)?|cellulare|gsm|fax|telefax|t[eé]l[eé]copie|whatsapp|telefonu|kom[oó]rka|телефон|тел|моб|' +
+  '(?:携帯)?電話(?:番号)?|携帯(?:番号)?|ファックス|手机(?:号码?)?|电话(?:号码?)?|(?:휴대)?전화(?:번호)?|휴대폰';
 
 /** Those that say a thing sold as well, or something else: a mobile, a "portable", a cell. */
 const SOLD_WORDS = 'mobiles?|mob|cell|cel|portables?|handy';
 
 /** What may stand between such a word and its number: "Tel. portable :", "Phone number is". */
-const BETWEEN = String.raw`(?:[\s.:(-]*(?:${NUMBER_WORD}|${PHONE_WORDS}|${SOLD_WORDS}|fixe|pro|perso|home|work|office|is)(?!\p{L}))`;
+const BETWEEN = String.raw`(?:[\s.:\uff1a(-]*(?:${NUMBER_WORD}|${PHONE_WORDS}|${SOLD_WORDS}|fixe|pro|perso|home|work|office|is)(?!\p{L}))`;
 
-/** A word that says phone and what stands between it and its number. */
-const PHONE_WORD = new RegExp(
-  String.raw`(?<![\p{L}\p{N}_])(?:${PHONE_WORDS}|${SOLD_WORDS})(?![\p{L}_])${BETWEEN}{0,2}[\s.:=#\u2013-]*`,
+/** An extension run into its number, "212-555-0147ext33". */
+const GLUED_EXTENSION = String.raw`(?:x|ext\.?|extension|poste) ?\d{1,6}(?![\p{L}\p{N}])`;
+
+/** A number such an extension says to be a phone's, in any groups; "x" alone, a quantity's as often, after ten digits or a `+`. */
+const WITH_ITS_EXTENSION = new RegExp(
+  String.raw`(?<![\p{L}\p{N}+_#])(?:\+ ?)?\(?\d(?:[ ./()-]{0,2}\d){7,12}(?=${GLUED_EXTENSION})`,
   'giu',
 );
+const SAYS_AN_EXTENSION = /^(?:ext|poste)/i;
+
+/** Letters written with no space between two words. */
+const RUN_ON = String.raw`\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Hang}ー`;
+
+/** A word that says phone and what stands between it and its number: signs, quotation marks and the marks of a page among them. */
+const PHONE_WORD = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_](?![${RUN_ON}]))(?:${PHONE_WORDS}|${SOLD_WORDS})(?!(?![${RUN_ON}])[\p{L}_])${BETWEEN}{0,2}` +
+    String.raw`(?:は|[\s|.:\uff1a=#*>"'\u2013-])*`,
+  'giu',
+);
+
+/** A label, "Mobile: ": of a thing sold, none. */
+const A_LABEL = /[:\uff1a=][^\p{L}\p{N}]*$/u;
+/** A mobile's digits after one, where fewer say one: Australia and Poland, Denmark, Norway and Singapore. */
+const MOBILE_AFTER_A_LABEL = /^(?:[4-9]\d{8}|[2-9]\d{7})$/;
 
 /** Whether a word among them is a thing's too, and which one only a zero follows. */
 const SOLD = new RegExp(String.raw`(?<!\p{L})(?:${SOLD_WORDS})(?!\p{L})`, 'iu');
@@ -170,9 +194,15 @@ const MOBILE_AFTER_ZERO = /^0(?:0|1[5-7]|[4-7])/;
 const MOBILE_WITHOUT_ZERO = /^(?:[2-9]\d{2}[2-9]\d{6}|[6-9]\d{8,9}|[1-9]\d9\d{8})$/;
 
 /** A number just after such a word: its digits in a row, or in groups split by a sign or two. */
-const RUN_TOGETHER = /\d{8,15}(?![\p{L}\p{N}_]|[.,-]\d)/uy;
-const IN_GROUPS =
-  /\(?\d{1,5}\)?(?: ?[/\u2013-] ?|[ .]{1,2})\d{2,8}(?:[ ./\u2013-]{1,2}\d{2,8}){0,5}(?![\p{L}\p{N}_]|[ ./,\u2013-]\d)/uy;
+const RUN_TOGETHER = new RegExp(
+  String.raw`\d{8,15}(?=${GLUED_EXTENSION}|(?!(?![${RUN_ON}])[\p{L}\p{N}_]|[.,-]\d))`,
+  'iuy',
+);
+const IN_GROUPS = new RegExp(
+  String.raw`\(?\d{1,5}\)?(?: ?[/\u2013-] ?|[ .]{1,2})\d{2,8}(?:[ ./\u2013-]{1,2}\d{2,8}){0,5}` +
+    String.raw`(?=${GLUED_EXTENSION}|(?!(?![${RUN_ON}])[\p{L}\p{N}_]|[ ./,\u2013-]\d))`,
+  'iuy',
+);
 
 /** What is no phone's even there: a date, a reference that starts with its year, a social security number. */
 const NO_PHONE =
@@ -280,7 +310,9 @@ function numberAt(text: string, at: number, word: string): NationalPhone | undef
     if (SOLD.test(word)) {
       const mobile =
         (digits.length > 8 && MOBILE_AFTER_ZERO.test(digits)) ||
-        (!AFTER_A_ZERO.test(word) && MOBILE_WITHOUT_ZERO.test(digits));
+        (!AFTER_A_ZERO.test(word) &&
+          (MOBILE_WITHOUT_ZERO.test(digits) ||
+            (A_LABEL.test(word) && MOBILE_AFTER_A_LABEL.test(digits))));
       if (!mobile) return undefined;
     }
     return { start: at, end, digits };
@@ -291,6 +323,7 @@ function numberAt(text: string, at: number, word: string): NationalPhone | undef
 /** The numbers a word that says phone is written before. */
 function phonesAfterWords(text: string): NationalPhone[] {
   const numbers: NationalPhone[] = [];
+  if (!/\d{2}/.test(text)) return numbers;
   for (const word of text.matchAll(PHONE_WORD)) {
     let number = numberAt(text, word.index + word[0].length, word[0]);
     while (number !== undefined) {
@@ -302,6 +335,47 @@ function phonesAfterWords(text: string): NationalPhone[] {
     }
   }
   return numbers;
+}
+
+/** A number with the extension after it. */
+function withItsExtension(text: string, number: NationalPhone): NationalPhone {
+  const extension = EXTENSION_TAKEN.exec(text.slice(number.end, number.end + 20))?.[0] ?? '';
+  return { ...number, end: number.end + extension.length };
+}
+
+/**
+ * The phone numbers a text says to be such, by the word before them, in a
+ * sentence, as a label or in the name of a key, or by the extension run into
+ * them: whatever their layout, in a long text as in one of one line.
+ *
+ * @param text - Its spaces and hyphens written as such (`withPlainSeparators`).
+ * @param before - What stands before it: the label, or the cell, that names a
+ *   number it starts with.
+ */
+export function phonesSaidIn(text: string, before: () => string = () => ''): NationalPhone[] {
+  if (!/\d(?:[^\n\d]{0,3}\d){7}/.test(text)) return [];
+  const ahead = before();
+  const numbers = phonesAfterWords(ahead + text)
+    .filter(({ start }) => start >= ahead.length)
+    .map(({ start, end, digits }) => ({
+      start: start - ahead.length,
+      end: end - ahead.length,
+      digits,
+    }));
+  for (const { said, from, at } of labelledIn(text)) {
+    const number = phonesAfterWords(said).find(({ start }) => start === from);
+    if (number) numbers.push({ ...number, start: at, end: at + number.end - from });
+  }
+  for (const { 0: written, index } of text.matchAll(WITH_ITS_EXTENSION)) {
+    const digits = written.replace(/\D/g, '');
+    const end = index + written.length;
+    const isSaid = SAYS_AN_EXTENSION.test(text.slice(end, end + 5));
+    if (!isSaid && digits.length < 10 && !written.startsWith('+')) continue;
+    if (NO_PHONE.test(written) || ROUND.test(written)) continue;
+    if (namesACode(text.slice(Math.max(0, index - CODE_REACH), index))) continue;
+    numbers.push({ start: index, end, digits });
+  }
+  return numbers.map((number) => withItsExtension(text, number));
 }
 
 /**
@@ -317,7 +391,7 @@ export function nationalPhonesIn(text: string, field?: string): NationalPhone[] 
     field !== undefined && !/\p{L}/u.test(text.slice(0, at))
       ? apiNameWords(field).join(' ')
       : text.slice(Math.max(0, at - CODE_REACH), at);
-  const numbers: NationalPhone[] = phonesAfterWords(text);
+  const numbers: NationalPhone[] = phonesSaidIn(text);
   let lastEnd = -1;
   for (const run of text.matchAll(PAIRS)) {
     const french = frenchPhones(text, run, lastEnd, saidBefore);
@@ -343,8 +417,7 @@ export function nationalPhonesIn(text: string, field?: string): NationalPhone[] 
   const apart: NationalPhone[] = [];
   for (const number of numbers) {
     if (number.start < (apart.at(-1)?.end ?? 0)) continue;
-    const extension = EXTENSION_TAKEN.exec(text.slice(number.end, number.end + 20))?.[0] ?? '';
-    apart.push({ ...number, end: number.end + extension.length });
+    apart.push(withItsExtension(text, number));
   }
   return apart;
 }

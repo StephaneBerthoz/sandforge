@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nationalPhonesIn } from './nationalPhones.js';
+import { nationalPhonesIn, phonesSaidIn } from './nationalPhones.js';
 
 /** The numbers found in a text, as the text writes them. */
 const found = (text: string, field?: string): string[] =>
@@ -300,5 +300,51 @@ describe('a phone number written without its country code', () => {
     'https://shop.example/tel/0612345678',
   ])('leaves %s', (text) => {
     expect(found(text)).toEqual([]);
+  });
+});
+
+describe('phonesSaidIn', () => {
+  /** The digits of each, and what stands there. */
+  const said = (text: string, before?: string): string[] =>
+    phonesSaidIn(text, before === undefined ? undefined : () => before).map(
+      ({ start, end, digits }) => `${digits} ${text.slice(start, end)}`,
+    );
+
+  it('finds a number after a word that says phone, in a sentence, a label or a key', () => {
+    for (const text of [
+      'Tel: 612345679',
+      'tel\n612345679',
+      'Phone number is 612345679, she says',
+      'Mobile: 612345679',
+      '"phone":"612345679"',
+      'home_phone=612345679',
+      '\u643a\u5e2f\u96fb\u8a71\uff1a612345679',
+    ]) {
+      expect(said(text), text).toEqual(['612345679 612345679']);
+    }
+    expect(said('612345679', 'Tel\n')).toEqual(['612345679 612345679']);
+    expect(said('612345679', 'Order ')).toEqual([]);
+  });
+
+  it('reads eight or nine digits after a label of a mobile, and none after the thing sold', () => {
+    expect(said('Mobile: 412345678')).toEqual(['412345678 412345678']);
+    expect(said('Mob: 61234567')).toEqual(['61234567 61234567']);
+    expect(said('Mobile 61234567')).toEqual([]);
+    expect(said('PC portable: 61234567')).toEqual([]);
+  });
+
+  it('finds a number its extension is run into, and leaves a quantity', () => {
+    expect(said('212-555-0147ext33')).toEqual(['2125550147 212-555-0147ext33']);
+    expect(said('+44 20 7946 0958x12')).toEqual(['442079460958 +44 20 7946 0958x12']);
+    expect(said('12345678x12')).toEqual([]);
+    expect(said('Order 212-555-0147ext33')).toEqual([]);
+  });
+
+  it('takes a time in proportion to the text', () => {
+    for (const text of ['tel ', 'tel: 1', '12 ', '1-', '(1)', '0612345678x', 'tel number is ']) {
+      const start = performance.now();
+      phonesSaidIn(`${text.repeat(131_072 / text.length)}12345678`);
+      expect(performance.now() - start, text).toBeLessThan(2_000);
+    }
   });
 });

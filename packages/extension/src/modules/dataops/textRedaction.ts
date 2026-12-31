@@ -83,6 +83,7 @@ import { machineAddressesIn, madeUpMachineAddress } from './machineAddresses.js'
 import { partsOfAMessage, type PartOfAMessage } from './mimeBodies.js';
 import { namedNumbersIn } from './namedNumbers.js';
 import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
+import { phonesSaidIn } from './nationalPhones.js';
 import {
   loginsIn,
   mayHoldALogin,
@@ -1093,6 +1094,11 @@ function numberReplacement(
   // "Commande 7004512345": a code's, but for the ten or eleven digits after
   // one zero that a phone is dialled by at home, "pour toute commande 0612345678".
   if (!written && namesACode(before) && !/^0[1-9]\d{8,9}$/.test(digits)) return undefined;
+  return madeUpPhone(digits, digest);
+}
+
+/** The number kept for fiction the run gives one the record does not hold, by its digits, however it is written. */
+function madeUpPhone(digits: string, digest: (input: string) => string): string {
   const pick = parseInt(digest(`redact:phone:${digits}`).slice(0, 8), 16) % 10_000;
   return `${FICTION_PHONE_PREFIX}${String(pick).padStart(4, '0')}`;
 }
@@ -1446,7 +1452,14 @@ export function provenNumbersLeftIn(text: string): Array<ProvenNumber['kind']> {
   const digest = (): string => '0'.repeat(64);
   const left = partsOfAMessage(text)
     .filter(({ isAFile }) => !isAFile)
-    .flatMap(({ written, reading }) => linesReadIn(reading?.text ?? written, true))
+    .flatMap(({ written, reading }) => {
+      const said = reading?.text ?? written;
+      return [
+        ...linesReadIn(said, true),
+        // What an element's name says of its number, "<ssn>219456789</ssn>".
+        ...(said.includes('</') ? [withElementsNamed(said, withLineEnds(said))] : []),
+      ];
+    })
     .flatMap((lines) => {
       const read = asLookedUp(lines);
       const proven = provenNumbersIn(read).filter(
@@ -1818,6 +1831,10 @@ function changesIn(
     const token = isNamedAnIban(text, start) ? REDACTION_TOKENS.iban : REDACTION_TOKENS.card;
     add(start, end - start, 4, named ? REDACTION_TOKENS.account : token);
   }
+  for (const { start, end, digits } of known.encoded ? phonesSaidIn(text, known.before) : []) {
+    const isElse = [...held, ...machines].some((each) => each.start < end && each.end > start);
+    if (!isElse && !inLink(start)) add(start, end - start, 4, madeUpPhone(digits, digest));
+  }
   for (const { start, starts, end, key } of held) {
     const phone = known.phones.get(key);
     if (phone) found.push({ start, end, rank: 4, replacement: phone.replacement, starts });
@@ -2175,6 +2192,26 @@ function changesOverTags(
   return found.filter(
     (change) => !isANumber(change) || isANumberOverTags(line, change, proven, known, inItsParts),
   );
+}
+
+/**
+ * A text read by {@link withLineEnds} with the name of each element no page
+ * has in its place, a label before what it holds: "<ssn>219456789</ssn>".
+ * Read for the numbers a word names alone: no name is looked for in a tag.
+ *
+ * @param text - The text, its tags as they are.
+ * @param lines - The same, through {@link withLineEnds}.
+ */
+export function withElementsNamed(text: string, lines: string): string {
+  if (!text.includes('</')) return lines;
+  let labelled = '';
+  for (const { index, found } of tagsOf(text, true)) {
+    const name = nameOfAnElement(found);
+    if (name === undefined) continue;
+    const at = index + found.indexOf(name);
+    labelled += `${lines.slice(labelled.length, at)}${name}:`;
+  }
+  return labelled + lines.slice(labelled.length);
 }
 
 /**

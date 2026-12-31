@@ -1388,6 +1388,13 @@ mask:
     stays, `NIF B12345678`, and so does a year or a day after the word,
     `Passport 2027`. The number of any other country's
     document, or one that no such word names, is not read: `ref 12AB34567`
+  - a phone number becomes one of the range kept for fiction after a word that
+    says phone, whatever its layout, eight or nine digits run together among
+    them, which stay beside any other word: `Tel: 612345679`,
+    `Tlf. 612345679`, `"mobilePhone":"612345679"`, `Tel 06/12/34/56/78`; after
+    `Mobile`, `Cell`, `Portable` or `Handy`, a thing sold as well, the digits a
+    mobile number has alone. One its extension is run into needs no word,
+    `212-555-0147ext33`
   - a bank account becomes `[IBAN]` or `[ACCOUNT NUMBER]`, whole: an IBAN in
     lower case, with dashes or dots, in any groups or run into its word,
     `iban fr1420041010050500013m02606`, `IBAN: FR14-2004-1010-0505-0001-3M02-606`,

@@ -99,6 +99,7 @@ import {
   saysAWordOf,
   startPast,
   redactText,
+  withElementsNamed,
   withItsEnd,
   withLineEnds,
   withTagsLeftOut,
@@ -346,6 +347,7 @@ function lookedFor(values: readonly KnownValue[]): KnownValue[] {
  * @param field - The API name of the text's field, where the caller gives it.
  * @param run - The names of the run's other records, each written as found.
  * @param addresses - What the record holds in the fields the run empties, its web addresses among it.
+ * @param labelled - The text as it is read for the numbers a word names (`withElementsNamed`).
  */
 function provenSpans(
   text: string,
@@ -354,6 +356,7 @@ function provenSpans(
   field: string | undefined,
   run: NamesAround | undefined,
   addresses: readonly KnownValue[],
+  labelled: string,
 ): Span[] {
   const spans: Span[] = [];
   const links = linksOf(text);
@@ -403,7 +406,7 @@ function provenSpans(
   spans.push(...joined);
   const nirs = nirsWithTheirKey(text);
   for (const [start, end] of nirs) add(start, end - start, REDACTION_TOKENS.ssn);
-  const named = [...bankAccountsIn(text), ...namedNumbersIn(text)];
+  const named = [...bankAccountsIn(labelled), ...namedNumbersIn(labelled)];
   for (const { start, end, kind } of named) add(start, end - start, REDACTION_TOKENS[kind]);
   /** What no other number is read in. */
   const apart = named.map(({ start, end }): [number, number] => [start, end]);
@@ -426,7 +429,7 @@ function provenSpans(
   }
   const held = heldPhonesIn(text, phones);
   const cards = cardNumbersIn(text, [...apart, ...nirs, ...held.map(ownDigitsOf)]);
-  for (const { start, end, digits } of nationalPhonesIn(text, field)) {
+  for (const { start, end, digits } of nationalPhonesIn(labelled, field)) {
     if (!inLink(start)) spans.push({ start, end, digits });
   }
   for (const { start, end } of numbersApartFrom(text, { held, ibans: apart, cards })) {
@@ -634,16 +637,19 @@ export function redactShortText(text: string, options: ShortTextOptions): string
     addressOf: addressOf ?? ((_address: string, drawn: string) => drawn),
   };
   let numbers: KnownValue[] | undefined;
-  const changesIn = (said: string): Change[] =>
+  const changesIn = (said: string): Change[] => {
     // Read with its spaces and hyphens written as such, one character for one:
     // a card or an IBAN pasted with no-break spaces stayed in clear.
-    provenSpans(
-      withLineEnds(asLookedUp(said)),
+    const plain = asLookedUp(said);
+    const lines = withLineEnds(plain);
+    return provenSpans(
+      lines,
       known,
       beside,
       options.field,
       names,
       options.addresses ?? [],
+      withElementsNamed(plain, lines),
     ).map(({ start, end, token, digits, addresses }): Change => {
       if (addresses) {
         const written = addresses.map((address) => addressWritten(address, own, digest));
@@ -658,6 +664,7 @@ export function redactShortText(text: string, options: ShortTextOptions): string
       const replacement = token ?? redactText(read, { known: values, digest, addressOf });
       return { start, end, replacement };
     });
+  };
   const changesOf = (said: string): readonly Change[] => {
     const changes = changesIn(said);
     // What it holds once the words it cuts in two are read whole.

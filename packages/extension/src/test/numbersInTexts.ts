@@ -85,6 +85,28 @@ export const TEXTS_THAT_GO: Readonly<Record<string, readonly TextThatGoes[]>> = 
     // Written as no other number is: no word need say it.
     goes('Il cliente RSSMRA85M01H501Z chiama', 'Il cliente [ID NUMBER] chiama'),
   ],
+  'a phone of eight or nine digits in a row after its word': [
+    goes('Tel: 612345679', 'Tel: {phone}'),
+    goes('Tlf. 612345679 (m\u00f3vil)', 'Tlf. {phone} (m\u00f3vil)'),
+    goes('Tel: 501234567, fax 501234568', 'Tel: {phone}, fax {phone}'),
+    goes('Tel 612345679 / 612345680', 'Tel {phone} / {phone}'),
+    goes('**Phone:** 61234567', '**Phone:** {phone}'),
+    goes('Mobile: 412345678', 'Mobile: {phone}'),
+    goes('Tel\n612345679', 'Tel\n{phone}'),
+    goes(
+      '{"mobilePhone":"612345679","qty":612345679}',
+      '{"mobilePhone":"{phone}","qty":612345679}',
+    ),
+    goes('customer_phone=612345679', 'customer_phone={phone}'),
+    goes('<phone>612345679</phone>', '<phone>{phone}</phone>'),
+    goes('<b>Tel</b> 612345679', '<b>Tel</b> {phone}'),
+    goes('Tel 06/12/34/56/78', 'Tel {phone}'),
+    goes(
+      '\u304a\u96fb\u8a71\u756a\u53f7\u306f0612345678\u3067\u3059',
+      '\u304a\u96fb\u8a71\u756a\u53f7\u306f{phone}\u3067\u3059',
+    ),
+    goes('Call 212-555-0147ext33 today', 'Call {phone} today'),
+  ],
   'a bank account however it is typed': [
     goes('RIB : 20041 01005 0500013M026 06', 'RIB : [ACCOUNT NUMBER]'),
     goes('RIB : 20041010050500013M02606', 'RIB : [ACCOUNT NUMBER]'),
@@ -143,6 +165,14 @@ export const TEXTS_LEFT: Readonly<Record<string, readonly string[]>> = {
     'Test run 12345678 of the pan ABCDE1234F',
     'ID card printer 1234567, passport scanner SN12345678',
     'Serial X1234567L, part RSSMRA85M01',
+  ],
+  'beside a phone of eight or nine digits': [
+    'Tel: 2027-12-31, phone model 612345679, phone_id=612345679',
+    'T\u00e9l\u00e9phone 25000000 unit\u00e9s, telefon 12345678 EUR',
+    'Mobile 61234567, PC portable 612345679, cell 12345678 of the grid',
+    'Tel. case 00123456, phone order 612345679',
+    'Pack 12345678x12, part 612345679x2',
+    'Order 612345679, invoice 61234567, ref 501234567',
   ],
   'beside a bank account': [
     'Part GC5060KW2B77810X4, serial FR14-2004-1010',
