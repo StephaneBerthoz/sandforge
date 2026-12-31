@@ -137,4 +137,37 @@ describe('a passport, a licence and a national number', () => {
       'Passport__c',
     ]);
   });
+
+  it("are read by a label that says a driver's license, however it is typed", () => {
+    const labelled = (labels: string[]): string[] =>
+      new PIIDetector()
+        .detectPII(
+          'Contact',
+          labels.map((label, i) => ({ apiName: `Field_${i}__c`, label, type: 'string' })),
+        )
+        .piiFields.map(({ fieldApiName }) => labels[Number(/\d+/.exec(fieldApiName)![0])]);
+    const theirs = [
+      'Driver License',
+      "Driver's License",
+      'Driver’s Licence Number',
+      'Drivers License',
+      "Drivers' License #",
+      "Driver's License # & State",
+      "State Driver's License",
+    ];
+    expect(labelled(theirs)).toEqual(theirs);
+    expect(
+      labelled([
+        "Driver's License State",
+        "Driver's License Class",
+        'Drivers License Expiration Date',
+        "Driver's Licence Verified",
+        "Driver's Name of the Truck",
+        'Drivers Licensed',
+        'Number of Drivers',
+        'Screwdriver License',
+        'Software License',
+      ]),
+    ).toEqual([]);
+  });
 });

@@ -947,7 +947,8 @@ function buildNamePatterns(): NamePattern[] {
       paper: true,
     },
     {
-      regex: /\b(?:driver.?|driving[\s_]?)licen/i,
+      // "Driver's License", "Drivers' License", and not the drivers licensed.
+      regex: /\b(?:driver(?:['’]?s['’]?)?.?|driving[\s_]?)licen(?!sed\b)/i,
       classification: 'PII',
       confidence: 0.95,
       label: 'driver_license',
