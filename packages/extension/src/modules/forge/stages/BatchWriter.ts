@@ -115,7 +115,7 @@ import {
   type FlagsNotKept,
   type LeftToThePlatform,
 } from '../../../core/common/platformRecords.js';
-import { FeedPostsOfTheRun } from '../../../core/common/feedPostsOfTheRun.js';
+import { FeedPostsOfTheRun, tellOfIn } from '../../../core/common/feedPostsOfTheRun.js';
 import { asThePlatformLeft } from '../../../core/common/fillWhereLeft.js';
 import { HeldThen } from '../../../core/common/heldThen.js';
 import type { OwnRecords } from '../../../core/common/ownRecords.js';
@@ -1396,9 +1396,16 @@ export class BatchWriter {
   /** What the run this one retries wrote, each source id with its record in the target. */
   private wroteBefore: Iterable<readonly [string, string]> = [];
 
-  /** Go on from what the run this one retries wrote: a feed sent now tells of its emails too. */
-  goOnFrom(writtenBefore: Iterable<readonly [string, string]>): void {
+  /** The org the run reads, asked what the posts of a feed tell of. */
+  private sourceOrgId: string | undefined;
+
+  /**
+   * Go on from what the run this one retries wrote: a feed sent now tells of
+   * its emails too, by what the posts of `sourceOrgId` do.
+   */
+  goOnFrom(writtenBefore: Iterable<readonly [string, string]>, sourceOrgId: string): void {
     this.wroteBefore = writtenBefore;
+    this.sourceOrgId = sourceOrgId;
   }
 
   /** What an object's line says of what the run sent again and of the relations it linked. */
@@ -3724,7 +3731,13 @@ export class BatchWriter {
           (id) => before.has(id.slice(0, 15)) || remapper.createdTarget(id),
         );
       }
-      return { held: await this.feedPosts.held(target, objectApiName, records), untied };
+      const { sourceOrgId } = this;
+      const held = await this.feedPosts.held(target, objectApiName, records, {
+        rows: input.cleanedRecords.map(({ source }) => source),
+        copyOf: (sourceId) => remapper.get(sourceId),
+        ...tellOfIn(sourceOrgId === undefined ? undefined : (soql) => query(sourceOrgId, soql)),
+      });
+      return { held, untied };
     }
     return { held: new Map(), untied };
   }

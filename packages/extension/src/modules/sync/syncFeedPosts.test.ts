@@ -28,6 +28,15 @@ const holding = (...FeedItem: FakeRow[]) =>
   vi.fn(async (soql: string) =>
     selectRows({ FeedItem, EmailMessage: [{ Id: EMAIL_COPY, ParentId: CASE_COPY }] }, soql),
   );
+/** The source, whose post tells of its email. */
+const source = async (soql: string) =>
+  selectRows(
+    {
+      FeedItem: [{ Id: POST, Type: 'EmailMessageEvent', ParentId: CASE }],
+      EmailMessage: [{ Id: EMAIL, ParentId: CASE }],
+    },
+    soql,
+  );
 const there = (id = POST_THERE): FakeRow => ({
   Id: id,
   Type: 'EmailMessageEvent',
@@ -54,6 +63,7 @@ describe('linkFeedPosts', () => {
       prepared: preparedOf(emailPost(), words),
       links: run,
       query: holding(there()),
+      querySource: source,
     });
 
     // Its lookup is left as read: the write names the copy itself.
@@ -65,6 +75,25 @@ describe('linkFeedPosts', () => {
       notes: [
         '1 post of a feed written by the platform with the record or the email they tell of: ' +
           'linked to its own and not sent',
+      ],
+    });
+  });
+
+  it('sends the post, and says so, where it cannot ask the source which email it tells of', async () => {
+    const { prepared, linked, said } = await linkFeedPosts({
+      config: { operation: 'insert' },
+      prepared: preparedOf(emailPost()),
+      links: links(),
+      query: holding(there()),
+    });
+
+    expect(prepared.records).toHaveLength(1);
+    expect(linked.size).toBe(0);
+    expect(said).toEqual({
+      linked: 0,
+      notes: [
+        '1 went as read, with the comments left on them, and may stand beside the posts ' +
+          'Salesforce wrote: which email, comment, activity or article each tells of could not be told',
       ],
     });
   });
@@ -97,6 +126,7 @@ describe('linkFeedPosts', () => {
       prepared: preparedOf(emailPost()),
       links: run,
       query: holding(there()),
+      querySource: source,
     });
 
     expect([...linked]).toEqual([[POST, POST_THERE]]);

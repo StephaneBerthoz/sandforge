@@ -245,6 +245,11 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             </span>
           </span>
         )}
+        {(objResult.postsNotTied ?? 0) > 0 && (
+          <span className="text-xs text-status-warning" data-testid="clone-object-posts-untied">
+            {t('seed.clone.results.postsNotTied', { count: objResult.postsNotTied })}
+          </span>
+        )}
         {objResult.rolesRefused && (
           <span className="text-xs text-status-warning" data-testid="clone-object-roles-refused">
             {t('seed.clone.results.rolesRefused', { records: objResult.rolesRefused.records })}{' '}

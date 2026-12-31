@@ -140,7 +140,7 @@ import {
 } from '../../core/common/emailRelations.js';
 import { EMAIL_TASK_FIELD, isTiedTo, relationsOfEmails } from '../../core/common/emailTasks.js';
 import { EmailTaskLinks, type EmailTasksLinked } from '../../core/common/emailTaskLinks.js';
-import { FeedPostsOfTheRun } from '../../core/common/feedPostsOfTheRun.js';
+import { FeedPostsOfTheRun, tellOfIn } from '../../core/common/feedPostsOfTheRun.js';
 import {
   ACTIVITY_OF_RELATION,
   ACCOUNT,
@@ -2856,7 +2856,11 @@ export class SeedCloneHandler implements DomainHandler {
                   ? await prices.standardBookAmong(sourceRecords)
                   : objectApiName === FEED_ITEM
                     ? bySourceId(
-                        await feedPosts.held(readTarget, objectApiName, writeRecords),
+                        await feedPosts.held(readTarget, objectApiName, writeRecords, {
+                          rows: sourceRecords,
+                          copyOf: (sourceId) => globalIdMap.get(sourceId),
+                          ...tellOfIn((soql) => queryAll(sourceConn, soql)),
+                        }),
                         sourceRecords,
                       )
                     : await relationsTheTargetHolds(
@@ -3019,6 +3023,9 @@ export class SeedCloneHandler implements DomainHandler {
           ...(rolesRefused ? { rolesRefused } : {}),
           ...(objectApiName === FEED_ITEM && feedPosts.notLookedUp
             ? { postsNotLookedUp: feedPosts.notLookedUp }
+            : {}),
+          ...(objectApiName === FEED_ITEM && feedPosts.notTied > 0
+            ? { postsNotTied: feedPosts.notTied }
             : {}),
           ...(linkedWithout.length > 0 ? { linkedWithout } : {}),
           ...(relationsSaid ? { directRelations: relationsSaid } : {}),

@@ -921,6 +921,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
     const [post, there] = [fakeId('0D5', 1), fakeId('0D5', 901)];
     const [record, copy] = [fakeId('500', 1), fakeId('500', 901)];
     const row = { Id: post, Type: 'CreateRecordEvent', ParentId: record };
+    const ofAnEmail = { ...row, Type: 'EmailMessageEvent' };
     const saidOf = async (
       over: Partial<Parameters<typeof linkFeedPosts>[0]>,
     ): Promise<string[]> => {
@@ -928,23 +929,35 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       links.noteWritten(record, copy);
       const { said } = await linkFeedPosts({
         config: { operation: 'insert' },
-        prepared: { records: [row], sourceIds: [post], sources: [row], unsettled: [] },
+        prepared: preparedOf(row),
         links,
         ...over,
       });
       return emailRelationNotes(said);
     };
+    const preparedOf = (sent: Record<string, unknown>) => ({
+      records: [sent],
+      sourceIds: [post],
+      sources: [sent],
+      unsettled: [],
+    });
 
     expect(
       wordsOf(
         ...(await saidOf({ query: async () => [{ ...row, Id: there, ParentId: copy }] })),
         ...(await saidOf({ simulated: true })),
         ...(await saidOf({ query: () => Promise.reject(new Error('QUERY_TIMEOUT: too slow')) })),
+        ...(await saidOf({
+          prepared: preparedOf(ofAnEmail),
+          query: async (soql) =>
+            / FROM FeedItem /.test(soql) ? [{ ...ofAnEmail, Id: there, ParentId: copy }] : [],
+        })),
       ),
     ).toEqual([
       { key: 'syncNotes.feedPostsLinked', params: { count: 1 } },
       { key: 'syncNotes.feedPostsMaybe', params: { count: 1 } },
       { key: 'syncNotes.feedPostsUnread', params: { count: 1, why: 'QUERY_TIMEOUT: too slow' } },
+      { key: 'syncNotes.feedPostsUntied', params: { count: 1 } },
     ]);
   });
 

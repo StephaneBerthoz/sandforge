@@ -420,6 +420,11 @@ const SENTENCES: readonly Wording[] = [
       'looked up, so {{count}} went as read and may stand beside them: {{why}}',
   ),
   wording(
+    'syncNotes.feedPostsUntied',
+    '{{count}} went as read, with the comments left on them, and may stand beside the posts ' +
+      'Salesforce wrote: which email, comment, activity or article each tells of could not be told',
+  ),
+  wording(
     'syncNotes.emailRelationsNoMatch',
     '{{count}} email relation[|s] tied to nobody: no match was found in the target for the ' +
       "contact, lead or user named, and the platform writes [it|them], from the email's addresses",

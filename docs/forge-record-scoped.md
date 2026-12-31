@@ -1225,11 +1225,21 @@ beside those held each entry twice, once with the source's date and once at
 the hour of the run.
 
 So whatever copies `FeedItem` — a clone, Autopilot, a Sync, Seed's copy from
-another org, the load of a frozen dataset — writes the feed after those
-records, looks up the posts Salesforce wrote under the same records, and links
-each post of the source to one of them, one for one. It does not send it, and
-the comments people left on it hang from there. Any other post is sent, and so
-is a creation someone wrote words in.
+another org, the load of a frozen dataset, the replay of a checkpoint — writes
+the feed after those records, looks up the posts Salesforce wrote under the same
+records, and links each post of the source to the one that tells of the same
+record: the post of an email to the post of the copy of that email. It does not
+send it, and the comments people left on it hang from there. Any other post is
+sent, and so are a creation someone wrote words in and the post of an email the
+run did not write.
+
+No column of a feed item is known to name the email it tells of, so both orgs
+are read for it: the posts under the record, and its emails, comments,
+activities or articles. Salesforce writes each post as it takes the record, in
+the same second or the next: a post is told by its date and, among those of one
+moment, by its order, where there are as many posts as records. In whatever
+order the run wrote its emails, one refused at first and sent again last, each
+comment stays with its email.
 
 - They are counted as linked and as written by the platform with the record or
   the email they tell of, not as records the run created. A removal deletes
@@ -1240,6 +1250,15 @@ is a creation someone wrote words in.
   posts are sent, as before.
 - Where the target will not say which posts it holds, the source's are sent as
   read, and the run says how many may stand beside Salesforce's, and why.
+- Where a post, or a record, of one moment is missing from either org, nothing
+  says which of the others tells of what. None of them is linked: each goes as
+  read, with the comments left on it, never under a post chosen by its rank, and
+  the run says how many went so and may stand beside Salesforce's.
+- A frozen dataset keeps, on each of these posts, the record it tells of
+  (`tellsOf`), as its dates and its ids are not kept. One extracted before
+  1.96.0 does not say it: its load links a post only where one email, one
+  comment, one activity or one article stands under the record with one post of
+  its kind, and sends the others as read. Extract it again for the rest.
 - A dry run or a simulation writes nothing, so nothing is posted: it counts
   them as to be written, and says up to how many of them a run links instead.
 - Where the source does not hold a post Salesforce writes for a record of the

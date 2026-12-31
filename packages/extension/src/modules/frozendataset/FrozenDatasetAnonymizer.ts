@@ -7,7 +7,8 @@
  *   2. `RecordTypeId` is replaced by the RecordType **Name** via rt-map,
  *      and the record keeps its record type's namespace and DeveloperName
  *      (`recordTypeDeveloperName`), which resolution back to an ID at load
- *      time goes by — see the RecordTypeIdResolver extension point;
+ *      time goes by — see the RecordTypeIdResolver extension point; a post
+ *      Salesforce wrote to a feed keeps which record it tells of (`tellsOf`);
  *   3. in-scope lookup values (source IDs of extracted records) are
  *      replaced by the target record's `referenceId`;
  *   4. every other field goes through its rules-file generator, default
@@ -55,6 +56,7 @@ import { halvesOfEach, type HalvesOfRow } from '../dataops/personNameParts.js';
 import { isNumberOfASender, NumbersOfPeople } from '../dataops/numbersOfPeople.js';
 import { nameOfTheirRecord } from '../dataops/senderNames.js';
 import { DatasetNames } from './datasetPeople.js';
+import { PostsOfTheDataset } from './datasetPosts.js';
 import { qualifiedRecordTypeName } from '../../core/metadata/recordTypeNames.js';
 import {
   PERSONAL_BASES,
@@ -132,9 +134,11 @@ export class FrozenDatasetAnonymizer {
     // sourceId → referenceId across ALL objects (link rewriting needs the
     // full map before any per-record pass).
     const refBySourceId = new Map<string, string>();
-    for (const objectData of extracted.objects) {
-      for (const record of objectData.records) {
+    const posts = new PostsOfTheDataset();
+    for (const { objectApiName, records } of extracted.objects) {
+      for (const record of records) {
         refBySourceId.set(record.sourceId, record.referenceId);
+        posts.add(objectApiName, record.sourceId, record.referenceId, record.fields);
       }
     }
 
@@ -235,6 +239,7 @@ export class FrozenDatasetAnonymizer {
                 ),
               }
             : {}),
+          ...posts.of(record.sourceId),
         };
       });
       objects.push({ objectApiName: objectData.objectApiName, records });

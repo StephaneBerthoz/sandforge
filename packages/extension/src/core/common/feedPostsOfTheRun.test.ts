@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
-import { FeedPostsOfTheRun, feedPostReads } from './feedPostsOfTheRun.js';
+import { FeedPostsOfTheRun, feedPostReads, tellOfIn, type FeedRead } from './feedPostsOfTheRun.js';
 import type { SoqlQuery } from './platformRecords.js';
 import { ReadCutShortError } from './soqlQueryHelper.js';
 
@@ -33,6 +33,28 @@ const row = (type: string, parent = CASE, more: Record<string, unknown> = {}) =>
   ParentId: parent,
   ...more,
 });
+/** The rows of a source whose posts tell of these records, by row, each copied as the record of the target beside it. */
+const readOf = (
+  ...told: Array<readonly [source: string, target?: unknown] | undefined>
+): FeedRead => {
+  const tellOf = new Map<string, string>();
+  const copies = new Map<string, string>();
+  const rows = told.map((pair, at) => {
+    const id = `0D5SRC${String(at + 1).padStart(9, '0')}AAA`;
+    if (pair) {
+      tellOf.set(id, pair[0]);
+      if (pair[1] !== undefined) copies.set(pair[0], String(pair[1]));
+    }
+    return { Id: id, ParentId: '500SRC000000001AAA' };
+  });
+  return { rows, tellOf: async () => tellOf, copyOf: (id) => copies.get(id) };
+};
+/** The rows of a source that says of no post what it tells of. */
+const NOTHING_TOLD: FeedRead = { rows: [], copyOf: () => undefined };
+const UNTIED =
+  ' went as read, with the comments left on them, and may stand beside the posts Salesforce ' +
+  'wrote: which email, comment, activity or article each tells of could not be told';
+
 /** A run that wrote these emails. */
 const runOf = (...emails: FakeRow[]): FeedPostsOfTheRun => {
   const posts = new FeedPostsOfTheRun();
@@ -41,7 +63,7 @@ const runOf = (...emails: FakeRow[]): FeedPostsOfTheRun => {
 };
 
 describe('FeedPostsOfTheRun', () => {
-  it('links the creation of a record and each of its emails to the posts the target holds, in their order', async () => {
+  it('links the creation of a record, and each post of an email to that of the copy of the email', async () => {
     made = 0;
     const emails = [email(1), email(2), email(3)];
     const FeedItem = [
@@ -50,18 +72,30 @@ describe('FeedPostsOfTheRun', () => {
     ];
     const query = over({ FeedItem: [...FeedItem].reverse(), EmailMessage: emails });
 
-    const held = await runOf(...emails).held(query, 'FeedItem', [
-      row('EmailMessageEvent', CASE, { Body: 'The words of the email' }),
-      row('TextPost'),
-      row('CreateRecordEvent'),
-      row('EmailMessageEvent'),
-      row('EmailMessageEvent'),
-    ]);
+    // Written in another order than the source's: its first email went last.
+    const held = await runOf(...emails).held(
+      query,
+      'FeedItem',
+      [
+        row('EmailMessageEvent', CASE, { Body: 'The words of the email' }),
+        row('TextPost'),
+        row('CreateRecordEvent'),
+        row('EmailMessageEvent'),
+        row('EmailMessageEvent'),
+      ],
+      readOf(
+        ['mail-1', emails[2].Id],
+        undefined,
+        undefined,
+        ['mail-2', emails[0].Id],
+        ['mail-3', emails[1].Id],
+      ),
+    );
 
     expect([...held]).toEqual([
-      [0, FeedItem[1].Id],
-      [3, FeedItem[2].Id],
-      [4, FeedItem[3].Id],
+      [0, FeedItem[3].Id],
+      [3, FeedItem[1].Id],
+      [4, FeedItem[2].Id],
       [2, FeedItem[0].Id],
     ]);
   });
@@ -70,54 +104,157 @@ describe('FeedPostsOfTheRun', () => {
     const query = over({});
     const posts = runOf();
 
-    expect((await posts.held(query, 'FeedItem', [row('CreateRecordEvent', ACCOUNT)])).size).toBe(0);
-    expect((await posts.held(query, 'FeedComment', [row('CreateRecordEvent')])).size).toBe(0);
-    expect(posts.unread('FeedItem')).toBeUndefined();
-    expect(query).toHaveBeenCalledTimes(1);
+    const rows = [row('CreateRecordEvent', ACCOUNT), row('EmailMessageEvent')];
+    expect((await posts.held(query, 'FeedItem', rows, NOTHING_TOLD)).size).toBe(0);
+    expect((await posts.held(query, 'FeedComment', rows, NOTHING_TOLD)).size).toBe(0);
+    expect(posts.said()).toEqual([]);
+    expect(query).toHaveBeenCalledTimes(2);
   });
 
   it('sends a creation someone wrote words in', async () => {
     const query = over({ FeedItem: [post('CreateRecordEvent', CASE)] });
 
-    const held = await runOf().held(query, 'FeedItem', [
-      row('CreateRecordEvent', CASE, { Body: 'Opened after the call' }),
-    ]);
+    const held = await runOf().held(
+      query,
+      'FeedItem',
+      [row('CreateRecordEvent', CASE, { Body: 'Opened after the call' })],
+      NOTHING_TOLD,
+    );
 
     expect(held.size).toBe(0);
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('links no more posts of emails under a case than the run wrote there, the last ones', async () => {
+  it('links the post of an email of the run alone, and sends that of one it did not copy', async () => {
     made = 0;
     const [before, own] = [post('EmailMessageEvent', CASE), post('EmailMessageEvent', CASE)];
     const query = over({
       FeedItem: [before, own, post('EmailMessageEvent', OTHER)],
       EmailMessage: [email(1), email(2), email(3, OTHER)],
     });
+    const posts = runOf(email(2));
 
-    const held = await runOf(email(2)).held(query, 'FeedItem', [
-      row('EmailMessageEvent'),
-      row('EmailMessageEvent'),
-      row('EmailMessageEvent', OTHER),
-    ]);
+    const held = await posts.held(
+      query,
+      'FeedItem',
+      [row('EmailMessageEvent'), row('EmailMessageEvent'), row('EmailMessageEvent', OTHER)],
+      readOf(['refused'], ['copied', email(2).Id], ['of-another-case']),
+    );
+
+    // Salesforce wrote nothing for an email that never went in: nothing to say.
+    expect([...held]).toEqual([[1, own.Id]]);
+    expect(posts.said()).toEqual([]);
+  });
+
+  it('sends the posts it cannot tell the email of, and says how many may stand beside one', async () => {
+    made = 0;
+    const emails = [email(1), email(2)];
+    const query = over({
+      FeedItem: emails.map(() => post('EmailMessageEvent', CASE)),
+      EmailMessage: emails,
+    });
+    const posts = runOf(...emails);
+    const rows = [row('EmailMessageEvent'), row('EmailMessageEvent')];
+
+    expect((await posts.held(query, 'FeedItem', rows, readOf(undefined, undefined))).size).toBe(0);
+
+    expect(posts.notTied).toBe(2);
+    expect(posts.notLookedUp).toBeUndefined();
+    expect(posts.said()).toEqual([`2${UNTIED}`]);
+    expect(posts.note('FeedItem')).toBe(`, 2${UNTIED}`);
+    expect(posts.note('Task')).toBe('');
+  });
+
+  it('counts no post beside those of emails the run did not write, or that another row stands for', async () => {
+    made = 0;
+    const [theirs, own] = [post('EmailMessageEvent', CASE), post('EmailMessageEvent', CASE)];
+    const query = over({ FeedItem: [theirs, own], EmailMessage: [email(1), email(2)] });
+    const posts = runOf(email(2));
+
+    const held = await posts.held(
+      query,
+      'FeedItem',
+      [row('EmailMessageEvent'), row('EmailMessageEvent')],
+      readOf(['copied', email(2).Id], undefined),
+    );
 
     expect([...held]).toEqual([[0, own.Id]]);
+    expect(posts.notTied).toBe(0);
+  });
+
+  it('ties nothing where the target holds a post more, or less, than emails of one time', async () => {
+    made = 0;
+    const emails = [email(1), email(2)];
+    const query = over({ FeedItem: [post('EmailMessageEvent', CASE)], EmailMessage: emails });
+    const posts = runOf(...emails);
+
+    const held = await posts.held(
+      query,
+      'FeedItem',
+      [row('EmailMessageEvent')],
+      readOf(['mail-1', emails[0].Id]),
+    );
+
+    expect(held.size).toBe(0);
+    expect(posts.notTied).toBe(1);
+  });
+
+  it('sends the posts as read when the source will not say what they tell of', async () => {
+    made = 0;
+    const query = over({
+      FeedItem: [post('EmailMessageEvent', CASE)],
+      EmailMessage: [email(1)],
+    });
+    const posts = runOf(email(1));
+    const refuse = (error: Error): FeedRead => ({
+      ...readOf(['mail-1', email(1).Id]),
+      tellOf: async () => {
+        throw error;
+      },
+    });
+    const rows = [row('EmailMessageEvent')];
+
+    expect((await posts.held(query, 'FeedItem', rows, refuse(new Error('no')))).size).toBe(0);
+    expect(posts.said()).toEqual([`1${UNTIED}`]);
+    await expect(
+      posts.held(query, 'FeedItem', rows, refuse(new ReadCutShortError('FeedItem', 10))),
+    ).rejects.toBeInstanceOf(ReadCutShortError);
+  });
+
+  it('asks the source, by the records its posts are under there', async () => {
+    const source = over({
+      FeedItem: [post('EmailMessageEvent', OTHER)],
+      EmailMessage: [email(8, OTHER)],
+    });
+    const { tellOf } = tellOfIn(source);
+
+    expect(await tellOf?.('EmailMessageEvent', [OTHER])).toEqual(
+      new Map([[expect.stringMatching(/^0D5TGT\d{9}AAA$/), email(8).Id]]),
+    );
+    expect(tellOfIn(undefined)).toEqual({});
   });
 
   it('takes a row for the post of its own id, where the target is a sandbox of the source', async () => {
     made = 0;
     const [before, mine, added] = [1, 2, 3].map(() => post('EmailMessageEvent', CASE));
-    const query = over({ FeedItem: [before, mine, added], EmailMessage: [email(1), email(2)] });
+    const query = over({
+      FeedItem: [before, mine, added],
+      EmailMessage: [email(1), email(2), email(3)],
+    });
 
-    // The first email was there and is written over, the second one is new.
-    const held = await runOf(email(1), email(2)).held(query, 'FeedItem', [
-      row('EmailMessageEvent', CASE, { Id: '0D5SRC000000009AAA' }),
-      row('EmailMessageEvent', CASE, { Id: String(mine.Id).slice(0, 15) }),
-    ]);
+    const held = await runOf(email(1), email(2), email(3)).held(
+      query,
+      'FeedItem',
+      [
+        row('EmailMessageEvent', CASE, { Id: '0D5SRC000000009AAA' }),
+        row('EmailMessageEvent', CASE, { Id: String(mine.Id).slice(0, 15) }),
+      ],
+      readOf(['mail-3', email(3).Id], ['mail-2', email(2).Id]),
+    );
 
     expect([...held]).toEqual([
-      [0, added.Id],
       [1, mine.Id],
+      [0, added.Id],
     ]);
   });
 
@@ -127,28 +264,50 @@ describe('FeedPostsOfTheRun', () => {
     const posts = runOf(email(1), email(2));
     posts.wrote('FeedItem', String(FeedItem[2].Id));
     const query = over({ FeedItem, EmailMessage: [email(1), email(2)] });
-    const page = [row('EmailMessageEvent')];
+    const page = async (told: readonly [string, unknown]) =>
+      (await posts.held(query, 'FeedItem', [row('EmailMessageEvent')], readOf(told))).get(0);
 
-    const first = await posts.held(query, 'FeedItem', page);
-    const second = await posts.held(query, 'FeedItem', page);
-    const third = await posts.held(query, 'FeedItem', page);
+    expect(await page(['mail-1', email(1).Id])).toBe(FeedItem[0].Id);
+    expect(await page(['mail-2', email(2).Id])).toBe(FeedItem[1].Id);
+    expect(await page(['mail-1', email(1).Id])).toBeUndefined();
+    expect(posts.notTied).toBe(0);
+  });
 
-    expect([first, second, third].map((held) => held.get(0))).toEqual([
-      FeedItem[0].Id,
-      FeedItem[1].Id,
-      undefined,
-    ]);
+  it('tells the posts left by those the run it goes on from linked', async () => {
+    made = 0;
+    const FeedItem = [1, 2].map(() => post('EmailMessageEvent', CASE));
+    const before = new Set([email(1).Id, email(2).Id, FeedItem[0].Id]);
+    const posts = new FeedPostsOfTheRun((id) => before.has(id));
+    const { tellOf, copyOf } = readOf(['mail-1', email(1).Id], ['mail-2', email(2).Id]);
+    const [linked, left] = ['0D5SRC000000001AAA', '0D5SRC000000002AAA'];
+
+    const held = await posts.held(
+      over({ FeedItem, EmailMessage: [email(1), email(2)] }),
+      'FeedItem',
+      [row('EmailMessageEvent')],
+      {
+        rows: [{ Id: left, ParentId: '500SRC000000001AAA' }],
+        tellOf,
+        copyOf: (id) => (id === linked ? String(FeedItem[0].Id) : copyOf(id)),
+      },
+    );
+
+    expect([...held]).toEqual([[0, FeedItem[1].Id]]);
   });
 
   it('knows the records of a run by what that run says of an id', async () => {
     const own = post('EmailMessageEvent', CASE);
     const posts = new FeedPostsOfTheRun((id) => id === email(1).Id);
 
-    const held = await posts.held(over({ FeedItem: [own], EmailMessage: [email(1)] }), 'FeedItem', [
-      row('EmailMessageEvent'),
-    ]);
+    const held = await posts.held(
+      over({ FeedItem: [own], EmailMessage: [email(1)] }),
+      'FeedItem',
+      [row('EmailMessageEvent')],
+      readOf(undefined),
+    );
 
-    expect(held.get(0)).toBe(own.Id);
+    expect(held.size).toBe(0);
+    expect(posts.notTied).toBe(1);
   });
 
   it('links the posts of the comments, the activities and the articles of the run', async () => {
@@ -158,11 +317,13 @@ describe('FeedPostsOfTheRun', () => {
       post('ActivityEvent', CASE),
       post('AttachArticleEvent', CASE),
     ];
+    // As its post, to the second: nothing else tells a task's from an event's.
+    const at = (nth: number) => ({ CreatedDate: FeedItem[nth].CreatedDate });
     const written: Record<string, FakeRow[]> = {
-      CaseComment: [{ Id: '00aTGT000000001AAA', ParentId: CASE }],
-      Task: [{ Id: '00TTGT000000001AAA', WhatId: CASE }],
-      Event: [{ Id: '00UTGT000000001AAA', WhatId: CASE }],
-      CaseArticle: [{ Id: 'ka0TGT000000001AAA', CaseId: CASE }],
+      CaseComment: [{ Id: '00aTGT000000001AAA', ParentId: CASE, ...at(0) }],
+      Task: [{ Id: '00TTGT000000001AAA', WhatId: CASE, ...at(2) }],
+      Event: [{ Id: '00UTGT000000001AAA', WhatId: CASE, ...at(1) }],
+      CaseArticle: [{ Id: 'ka0TGT000000001AAA', CaseId: CASE, ...at(3) }],
     };
     const posts = new FeedPostsOfTheRun();
     for (const [object, [{ Id: id }]] of Object.entries(written)) posts.wrote(object, String(id));
@@ -171,9 +332,20 @@ describe('FeedPostsOfTheRun', () => {
       over({ FeedItem, ...written }),
       'FeedItem',
       FeedItem.map(({ Type: type }) => row(String(type))),
+      readOf(
+        ['comment', written['CaseComment'][0].Id],
+        ['task', written['Task'][0].Id],
+        ['event', written['Event'][0].Id],
+        ['article', written['CaseArticle'][0].Id],
+      ),
     );
 
-    expect([...held.values()].sort()).toEqual(FeedItem.map(({ Id: id }) => id).sort());
+    expect([...held].sort(([a], [b]) => a - b)).toEqual([
+      [0, FeedItem[0].Id],
+      [1, FeedItem[2].Id],
+      [2, FeedItem[1].Id],
+      [3, FeedItem[3].Id],
+    ]);
   });
 
   it('sends the rows as read, and says so, when the target will not say what it posted', async () => {
@@ -182,18 +354,19 @@ describe('FeedPostsOfTheRun', () => {
       throw new Error('FeedItem requires a filter by Id');
     });
 
-    const held = await posts.held(query, 'FeedItem', [
-      row('EmailMessageEvent'),
-      row('CreateRecordEvent'),
-      row('TextPost'),
-    ]);
+    const held = await posts.held(
+      query,
+      'FeedItem',
+      [row('EmailMessageEvent'), row('CreateRecordEvent'), row('TextPost')],
+      readOf(['mail-1', email(1).Id], undefined, undefined),
+    );
 
     expect(held.size).toBe(0);
-    expect(posts.unread('FeedItem')).toBe(
+    expect(posts.said()).toEqual([
       'the posts Salesforce wrote in the target for the records created and the emails were not ' +
         'looked up, so 2 went as read and may stand beside them: FeedItem requires a filter by Id',
-    );
-    expect(posts.unread('Task')).toBeUndefined();
+    ]);
+    expect(posts.notTied).toBe(0);
   });
 
   it('says of a simulation how many rows Salesforce may write itself', () => {
@@ -217,7 +390,7 @@ describe('FeedPostsOfTheRun', () => {
     });
 
     await expect(
-      runOf().held(query, 'FeedItem', [row('CreateRecordEvent')]),
+      runOf().held(query, 'FeedItem', [row('CreateRecordEvent')], NOTHING_TOLD),
     ).rejects.toBeInstanceOf(ReadCutShortError);
   });
 
@@ -230,7 +403,12 @@ describe('FeedPostsOfTheRun', () => {
       EmailMessage: emails,
     });
 
-    const held = await runOf(...emails).held(query, 'FeedItem', rows);
+    const held = await runOf(...emails).held(
+      query,
+      'FeedItem',
+      rows,
+      readOf(...emails.map(({ Id: id }, n) => [`mail-${n}`, id] as const)),
+    );
 
     expect(held.size).toBe(201);
     expect(query).toHaveBeenCalledTimes(4);

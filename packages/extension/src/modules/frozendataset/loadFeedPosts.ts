@@ -13,10 +13,14 @@ import {
   writtenWithWords,
   type SoqlQuery,
 } from '../../core/common/platformRecords.js';
+import { postsToldIn } from './datasetPosts.js';
 import type { LoadRecord } from './loadDirectRelations.js';
+import type { FrozenDataset } from './types.js';
 
 /** What {@link linkFeedPostsOfTheLoad} is asked. */
 export interface FeedPostsOfTheLoad {
+  /** What is loaded, whose posts say which record each tells of. */
+  readonly dataset: Pick<FrozenDataset, 'objects'>;
   readonly posts: readonly LoadRecord[];
   /** The record of the target of each of the dataset, by its reference: given the post of each one linked. */
   readonly mapping: Map<string, string>;
@@ -32,7 +36,8 @@ export interface FeedPostsOfTheLoad {
  * or with an email of it, to the one it wrote: it is not sent. One it did not
  * write is inserted as any other.
  *
- * @returns What the object's line says of them; nothing when none was linked.
+ * @returns What the object's line says of them; nothing when none was linked,
+ *   nor sent beside one the platform may have written.
  */
 export async function linkFeedPostsOfTheLoad(
   load: FeedPostsOfTheLoad,
@@ -47,6 +52,11 @@ export async function linkFeedPostsOfTheLoad(
     load.query,
     FEED_ITEM,
     toSend.map(({ fields }) => ({ ...fields, [parent]: mapping.get(String(fields[parent])) })),
+    {
+      rows: toSend.map(({ referenceId, fields }) => ({ ...fields, Id: referenceId })),
+      tellOf: async () => postsToldIn(load.dataset),
+      copyOf: (referenceId) => mapping.get(referenceId),
+    },
   );
   for (const [index, id] of held) {
     const { referenceId, fields } = toSend[index];
@@ -54,8 +64,11 @@ export async function linkFeedPostsOfTheLoad(
     reused.add(referenceId);
     withTheirRecord.set(referenceId, String(fields[parent]));
   }
-  const unread = feed.unread(FEED_ITEM);
-  if (held.size === 0) return unread;
-  const linked = `${held.size} written by the platform with ${writtenWithWords(FEED_ITEM)}`;
-  return unread === undefined ? linked : `${linked}, ${unread}`;
+  const said = [
+    ...(held.size > 0
+      ? [`${held.size} written by the platform with ${writtenWithWords(FEED_ITEM)}`]
+      : []),
+    ...feed.said(),
+  ];
+  return said.length > 0 ? said.join(', ') : undefined;
 }

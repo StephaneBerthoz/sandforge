@@ -246,6 +246,59 @@ describe('FrozenDatasetAnonymizer', () => {
     expect(new NonReidentificationControl().run(extracted, frozen, rules).passed).toBe(true);
   });
 
+  it('keeps which email each post of a case tells of, and neither its date nor its id', () => {
+    const extracted = makeExtracted();
+    const caseId = to18('500A000000kkkkK');
+    const row = (objectApiName: string, n: number, prefix: string, more: object) => {
+      const sourceId = to18(`${prefix}A0000000000${n}`);
+      return {
+        referenceId: `${objectApiName}-00000${n}`,
+        sourceId,
+        fields: { Id: sourceId, ParentId: caseId, ...more },
+      };
+    };
+    extracted.objects.push(
+      {
+        objectApiName: 'Case',
+        records: [{ referenceId: 'Case-000001', sourceId: caseId, fields: { Id: caseId } }],
+      },
+      {
+        objectApiName: 'EmailMessage',
+        records: [
+          row('EmailMessage', 1, '02s', { CreatedDate: '2026-05-04T10:00:00.000+0000' }),
+          row('EmailMessage', 2, '02s', { CreatedDate: '2026-05-04T08:00:00.000+0000' }),
+        ],
+      },
+      {
+        objectApiName: 'FeedItem',
+        records: [
+          row('FeedItem', 1, '0D5', {
+            Type: 'EmailMessageEvent',
+            CreatedDate: '2026-05-04T08:00:01.000+0000',
+          }),
+          row('FeedItem', 2, '0D5', {
+            Type: 'EmailMessageEvent',
+            CreatedDate: '2026-05-05T08:00:00.000+0000',
+          }),
+          row('FeedItem', 3, '0D5', { Type: 'TextPost', Body: 'Called her back' }),
+        ],
+      },
+    );
+
+    const frozen = anonymizer.anonymize({
+      extracted,
+      rules,
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+
+    const posts = frozen.objects.find((o) => o.objectApiName === 'FeedItem')?.records ?? [];
+    // The second one's email is not in the extraction: said, and not left out.
+    expect(posts.map(({ tellsOf }) => tellsOf)).toEqual(['EmailMessage-000002', null, undefined]);
+    expect(posts[0].fields).toMatchObject({ ParentId: 'Case-000001', CreatedDate: '' });
+    expect(new NonReidentificationControl().run(extracted, frozen, rules).passed).toBe(true);
+  });
+
   it('dead-ID sweep empties out-of-scope lookups (18-char checksum discriminant)', () => {
     const frozen = anonymizer.anonymize({
       extracted: makeExtracted(),

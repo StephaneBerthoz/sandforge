@@ -679,6 +679,7 @@ describe('sandforge-autopilot — the run summary', () => {
           refusals: [],
           withWhatTheyTellOf: 4,
           postsNotLookedUp: { records: 2, why: 'QUERY_TIMEOUT: too slow' },
+          postsNotTied: 3,
         },
       },
     });
@@ -689,6 +690,8 @@ describe('sandforge-autopilot — the run summary', () => {
         'email it tells of: linked to it, not sent',
       '      the posts Salesforce wrote in the target for the records created and the emails were ' +
         'not looked up, so 2 went as read and may stand beside them: QUERY_TIMEOUT: too slow',
+      '      3 went as read, with the comments left on them, and may stand beside the posts ' +
+        'Salesforce wrote: which email, comment, activity or article each tells of could not be told',
     ]);
   });
 

@@ -13,24 +13,42 @@
  * task of an email is, and never sent, with the comments people left on it
  * hung from there. Found in the target rather than supposed, as Salesforce
  * posts the creation of a case and not that of an account: one it wrote none
- * for goes as any post does. And one for one: of the posts under a record, no
- * more are linked to than the run wrote emails, comments or activities there.
+ * for goes as any post does.
+ *
+ * And by what it tells of, not by its place: the post read of an email stands
+ * for the one Salesforce wrote for the copy of that email. A run does not write
+ * its emails in the order the source did — one refused for its address goes
+ * again after the others, one not at all —, and taken in their order the posts
+ * hung what people answered on an email under the post of the next one. Where
+ * either org leaves which email a post tells of unsaid (`whatPostsTellOf.ts`),
+ * the post is sent as read, its comments with it, and the run says so.
  *
  * The feed goes after the records it tells of (`emailWriteEdges`), whose posts
  * are there by then.
  */
 
 import type { FeedPostsNotLookedUp } from '@sandforge/shared';
+import { logger } from '../../logger.js';
 import { extractErrorMessage } from './extractErrorMessage.js';
 import {
   FEED_ITEM,
-  POSTED_UNDER,
   RECORD_CREATED_POST,
   writtenWithWords,
   type SoqlQuery,
 } from './platformRecords.js';
 import { ReadCutShortError } from './soqlQueryHelper.js';
-import { sanitizeSoqlValue } from './soqlValidator.js';
+import {
+  OBJECTS_TOLD_OF,
+  keyOfRecord,
+  postsUnder,
+  readsUnder,
+  tellsOfARecordUnder,
+  tiedPosts,
+  toldOfUnder,
+  whatPostsTellOf,
+  type MayBeToldOf,
+  type PostMade,
+} from './whatPostsTellOf.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
@@ -40,19 +58,8 @@ const PARENT = RECORD_CREATED_POST.parent;
 /** The column that says what a post tells of. */
 const TYPE = RECORD_CREATED_POST.field;
 
-/** Ids per `IN` list when the target is asked about them. */
-const PARENTS_PER_STATEMENT = 200;
-
 /** The objects whose records of the run count here: a post, and what makes Salesforce add one. */
-const TOLD_OF_IN_A_FEED: ReadonlySet<string> = new Set([
-  FEED_ITEM,
-  ...Object.values(POSTED_UNDER).flatMap((causes) =>
-    causes.map(({ objectApiName }) => objectApiName),
-  ),
-]);
-
-/** The part of an id both of its forms share. */
-const keyOf = (id: string): string => id.slice(0, 15);
+const TOLD_OF_IN_A_FEED: ReadonlySet<string> = new Set([FEED_ITEM, ...OBJECTS_TOLD_OF]);
 
 /** Whether a post holds words of its own, which the one Salesforce wrote would not say. */
 const saysSomething = ({ Body: body }: Row): boolean =>
@@ -68,7 +75,7 @@ function postOf(row: Row): string | undefined {
   if (typeof row[PARENT] !== 'string' || row[PARENT] === '') return undefined;
   const type = row[TYPE];
   if (typeof type !== 'string') return undefined;
-  if (Object.hasOwn(POSTED_UNDER, type)) return type;
+  if (tellsOfARecordUnder(type)) return type;
   return type === RECORD_CREATED_POST.value && !saysSomething(row) ? type : undefined;
 }
 
@@ -89,7 +96,7 @@ function candidatesOf(records: readonly Row[]): Map<string, Candidate[]> {
     const candidate = {
       index,
       parent: String(row[PARENT]),
-      ...(typeof id === 'string' ? { own: keyOf(id) } : {}),
+      ...(typeof id === 'string' ? { own: keyOfRecord(id) } : {}),
     };
     const others = byType.get(type);
     if (others) others.push(candidate);
@@ -112,11 +119,35 @@ export function feedPostsMaybe(records: readonly Row[]): number {
 export function feedPostReads(records: readonly Row[]): number {
   let reads = 0;
   for (const [type, rows] of candidatesOf(records)) {
-    const lists = Math.ceil(parentsOf(rows).length / PARENTS_PER_STATEMENT);
-    const causes = Object.hasOwn(POSTED_UNDER, type) ? POSTED_UNDER[type].length : 0;
-    reads += lists * (1 + causes);
+    reads += readsUnder(type, parentsOf(rows).length);
   }
   return reads;
+}
+
+/** The feed a run copies, where it reads it. */
+export interface FeedRead {
+  /** Each row as its source holds it, by the place of the row sent: its id and that of the record it is under. */
+  readonly rows: readonly Row[];
+  /**
+   * The record each post of `type` under these records of the source tells of,
+   * by the post's id. Left out by a run that cannot ask the source, which then
+   * says of no post what it tells of.
+   */
+  readonly tellOf?: (
+    type: string,
+    parents: readonly string[],
+  ) => Promise<ReadonlyMap<string, string>>;
+  /**
+   * The record of the target that is the copy of this one of the source, once
+   * the run has one: of an email, and of a post when {@link FeedPostsOfTheRun}
+   * is told of the run's records by `isACopy`.
+   */
+  readonly copyOf: (sourceId: string) => string | undefined;
+}
+
+/** {@link FeedRead.tellOf} of a source asked by `query`; none of a run that cannot ask it. */
+export function tellOfIn(query: SoqlQuery | undefined): Pick<FeedRead, 'tellOf'> {
+  return query ? { tellOf: (type, parents) => whatPostsTellOf(query, type, parents) } : {};
 }
 
 /** One for a run, shared by the pages and the calls it writes its feed in. */
@@ -127,6 +158,8 @@ export class FeedPostsOfTheRun {
   private readonly written = new Set<string>();
   /** The rows sent as read as the target's posts could not be looked up, and why. */
   private asRead: FeedPostsNotLookedUp | undefined;
+  /** The rows sent as read as what each tells of could not be told, where Salesforce wrote such posts. */
+  private untied = 0;
   /** The rows of a simulation that may stand for a post of Salesforce's. */
   private maybe = 0;
 
@@ -139,38 +172,45 @@ export class FeedPostsOfTheRun {
 
   /** Keep in mind a record the run wrote, when it is a post or one Salesforce adds a post for. */
   wrote(objectApiName: string, targetId: string): void {
-    if (TOLD_OF_IN_A_FEED.has(objectApiName)) this.written.add(keyOf(targetId));
+    if (TOLD_OF_IN_A_FEED.has(objectApiName)) this.written.add(keyOfRecord(targetId));
   }
 
   /**
    * The posts Salesforce wrote in the target that rows of `records` stand for,
    * by the index of each. None for an object that is no feed. When they cannot
-   * be looked up, none either: each row goes as read, which {@link unread} says.
+   * be looked up, none either: each row goes as read, which {@link said} tells,
+   * and so does one that stands for one of them, but which cannot be told.
    *
    * @param records - The rows as they would be sent, their parent's id the
    *   target's. One that has an `Id` the target holds there stands for that post,
    *   as in a sandbox made of the source.
+   * @param read - The same rows in the source, and what its posts tell of.
    */
   async held(
     query: SoqlQuery,
     objectApiName: string,
     records: readonly Row[],
+    read: FeedRead,
   ): Promise<Map<number, string>> {
     const held = new Map<number, string>();
     if (objectApiName !== FEED_ITEM) return held;
     for (const [type, rows] of candidatesOf(records)) {
       try {
-        const { mine, free } = await this.postsLeft(query, type, rows);
-        for (const { index, parent, own } of rows) {
-          const post = mine.get(own ?? '') ?? free.get(keyOf(parent))?.shift();
-          if (post === undefined) continue;
-          this.taken.add(keyOf(post));
-          held.set(index, post);
+        const there = new Map<string, PostMade[]>();
+        for (const [parent, posts] of await postsUnder(query, type, parentsOf(rows))) {
+          const added = posts.filter(({ id }) => !this.ofTheRun(id));
+          if (added.length > 0) there.set(parent, added);
         }
+        const left = this.ofTheirOwnId(rows, there, held);
+        const more = tellsOfARecordUnder(type)
+          ? await this.byWhatTheyTellOf(query, type, left, there, read)
+          : this.ofTheirCreation(left, there);
+        for (const [index, post] of more) held.set(index, post);
       } catch (err: unknown) {
         if (err instanceof ReadCutShortError) throw err;
         this.asRead = {
-          records: (this.asRead?.records ?? 0) + rows.length,
+          records:
+            (this.asRead?.records ?? 0) + rows.filter(({ index }) => !held.has(index)).length,
           why: this.asRead?.why ?? extractErrorMessage(err),
         };
       }
@@ -186,16 +226,17 @@ export class FeedPostsOfTheRun {
   /** What the line of an object says of its rows: those a simulation could not tell, those sent as read. */
   note(objectApiName: string): string {
     if (objectApiName !== FEED_ITEM) return '';
-    const unread = this.unread(objectApiName);
-    return (
-      (this.maybe > 0 ? `, ${feedPostsMaybeWords(this.maybe)}` : '') + (unread ? `, ${unread}` : '')
-    );
+    return [...(this.maybe > 0 ? [feedPostsMaybeWords(this.maybe)] : []), ...this.said()]
+      .map((words) => `, ${words}`)
+      .join('');
   }
 
-  /** What is said of the rows sent as read as the target's posts could not be looked up; none otherwise. */
-  unread(objectApiName: string): string | undefined {
-    if (objectApiName !== FEED_ITEM || !this.asRead) return undefined;
-    return feedPostsUnreadWords(this.asRead.records, this.asRead.why);
+  /** What is said of the rows sent as read that may stand beside a post of Salesforce's: a sentence a reason. */
+  said(): string[] {
+    return [
+      ...(this.asRead ? [feedPostsUnreadWords(this.asRead.records, this.asRead.why)] : []),
+      ...(this.untied > 0 ? [feedPostsUntiedWords(this.untied)] : []),
+    ];
   }
 
   /** The rows sent as read as the target's posts could not be looked up, and why; undefined of none. */
@@ -203,111 +244,177 @@ export class FeedPostsOfTheRun {
     return this.asRead;
   }
 
+  /** The rows sent as read as what each tells of could not be told, where Salesforce wrote such posts. */
+  get notTied(): number {
+    return this.untied;
+  }
+
   /** Whether the run wrote the record of this id in the target. */
   private ofTheRun(targetId: string): boolean {
-    return this.written.has(keyOf(targetId)) || this.isACopy?.(targetId) === true;
+    return this.written.has(keyOfRecord(targetId)) || this.isACopy?.(targetId) === true;
+  }
+
+  /** The rows left once each whose own post the target holds, among `there`, stands for it, in `held`. */
+  private ofTheirOwnId(
+    rows: readonly Candidate[],
+    there: ReadonlyMap<string, readonly PostMade[]>,
+    held: Map<number, string>,
+  ): Candidate[] {
+    const byKey = new Map(
+      [...there.values()].flatMap((posts) => posts.map(({ id }) => [keyOfRecord(id), id] as const)),
+    );
+    return rows.filter(({ index, own }) => {
+      const post = own === undefined ? undefined : byKey.get(own);
+      if (post === undefined) return true;
+      this.taken.add(keyOfRecord(post));
+      held.set(index, post);
+      return false;
+    });
+  }
+
+  /** The post of the creation of the record each row is under, one a record: the last one there. */
+  private ofTheirCreation(
+    rows: readonly Candidate[],
+    there: ReadonlyMap<string, readonly PostMade[]>,
+  ): Map<number, string> {
+    const linked = new Map<number, string>();
+    for (const { index, parent } of rows) {
+      const posts = [...(there.get(keyOfRecord(parent)) ?? [])].sort(
+        (a, b) => order(String(a.at), String(b.at)) || order(a.id, b.id),
+      );
+      const last = posts.at(-1);
+      if (last === undefined || posts.some(({ id }) => this.taken.has(keyOfRecord(id)))) continue;
+      this.taken.add(keyOfRecord(last.id));
+      linked.set(index, last.id);
+    }
+    return linked;
   }
 
   /**
-   * The posts of `type` under the records `rows` are under: those of the ids
-   * the rows have themselves, by that id, and those Salesforce added with the
-   * run's records, by the record they are under, the first added first, those
-   * already stood for left out. The last ones there: a case the target held has
-   * those of its own emails before.
+   * The post each row stands for by what it tells of: that of the target on the
+   * copy of the email, the comment, the activity or the article the row tells
+   * of in the source. A row whose record the run copied none of goes as any
+   * post does, Salesforce having written nothing for it. So does one that
+   * cannot be told, counted where Salesforce wrote a post under the same record
+   * that no other row stands for ({@link notTied}).
+   *
+   * @param there - The posts of `type` the target holds that the run did not
+   *   write, by the record each is under.
    */
-  private async postsLeft(
+  private async byWhatTheyTellOf(
     query: SoqlQuery,
     type: string,
     rows: readonly Candidate[],
-  ): Promise<{ mine: Map<string, string>; free: Map<string, string[]> }> {
-    const parents = parentsOf(rows);
-    const own = new Set(rows.map((row) => row.own));
-    const mine = new Map<string, string>();
-    const mineUnder = new Map<string, number>();
-    const read = await rowsUnder(
-      query,
-      parents,
-      `SELECT Id, CreatedDate, ${PARENT} FROM ${FEED_ITEM} WHERE ${TYPE} = '${type}' AND ${PARENT}`,
+    there: ReadonlyMap<string, readonly PostMade[]>,
+    { rows: sources, tellOf, copyOf }: FeedRead,
+  ): Promise<Map<number, string>> {
+    const linked = new Map<number, string>();
+    if (!rows.some(({ parent }) => there.has(keyOfRecord(parent)))) return linked;
+    const toldOf = await toldOfUnder(query, type, parentsOf(rows));
+    const pairs = [...(await this.toldInTheSource(type, rows, sources, tellOf))];
+    const told = new Map(pairs.map(([post, record]) => [keyOfRecord(post), record]));
+    /** The records of the target whose post the run has linked already, on an earlier page or in the run it goes on from. */
+    const linkedBefore = new Set(
+      pairs.flatMap(([post, record]) => {
+        const [own, copy] = [copyOf(post), copyOf(record)];
+        return own !== undefined && copy !== undefined && this.ofTheRun(own)
+          ? [keyOfRecord(copy)]
+          : [];
+      }),
     );
-    const under = new Map<string, Array<{ id: string; at: string }>>();
-    for (const { Id: id, CreatedDate: at, [PARENT]: parent } of read) {
-      if (typeof id !== 'string' || this.ofTheRun(id)) continue;
-      const of = keyOf(String(parent));
-      if (own.has(keyOf(id))) {
-        mine.set(keyOf(id), id);
-        mineUnder.set(of, (mineUnder.get(of) ?? 0) + 1);
-        continue;
+    /** The post of each record of the target, by the record's key; and the record of each post. */
+    const postOf = new Map<string, string>();
+    const recordOf = new Map<string, string>();
+    for (const [parent, added] of there) {
+      for (const [post, record] of tiedAmong(added, toldOf.get(parent) ?? [], linkedBefore)) {
+        postOf.set(keyOfRecord(record), post);
+        recordOf.set(keyOfRecord(post), record);
       }
-      const post = { id, at: String(at) };
-      const others = under.get(of);
-      if (others) others.push(post);
-      else under.set(of, [post]);
     }
-    if (under.size === 0) return { mine, free: new Map() };
-    const most = await this.causesUnder(query, type, parents);
-    const left = new Map<string, string[]>();
-    for (const [parent, posts] of under) {
-      const count = (most?.get(parent) ?? (most ? 0 : 1)) - (mineUnder.get(parent) ?? 0);
-      if (count <= 0) continue;
-      posts.sort((a, b) => order(a.at, b.at) || order(a.id, b.id));
-      left.set(
-        parent,
-        posts
-          .slice(-count)
-          .map(({ id }) => id)
-          .filter((id) => !this.taken.has(keyOf(id))),
+    /** The records of the target a post of the source is known to tell of. */
+    const awaited = new Set(
+      pairs.flatMap(([, source]) => {
+        const copy = copyOf(source);
+        return copy === undefined ? [] : [keyOfRecord(copy)];
+      }),
+    );
+    /** Whether Salesforce wrote this post with a record of the run, and no row is known to stand for it. */
+    const alone = ({ id }: PostMade): boolean => {
+      const record = recordOf.get(keyOfRecord(id));
+      return (
+        !this.taken.has(keyOfRecord(id)) &&
+        (record === undefined || (this.ofTheRun(record) && !awaited.has(keyOfRecord(record))))
       );
+    };
+    for (const { index, parent } of rows) {
+      const { Id: id } = sources[index] ?? {};
+      const source = typeof id === 'string' ? told.get(keyOfRecord(id)) : undefined;
+      const copy = source === undefined ? undefined : copyOf(source);
+      if (source !== undefined && copy === undefined) continue;
+      const post = copy === undefined ? undefined : postOf.get(keyOfRecord(copy));
+      if (post !== undefined && !this.taken.has(keyOfRecord(post))) {
+        this.taken.add(keyOfRecord(post));
+        linked.set(index, post);
+      } else if (there.get(keyOfRecord(parent))?.some(alone)) {
+        this.untied++;
+      }
     }
-    return { mine, free: left };
+    return linked;
   }
 
-  /**
-   * How many of the records Salesforce posts as `type` the run wrote under each
-   * of `parents`; none of a post of the parent's own creation, which is one.
-   */
-  private async causesUnder(
-    query: SoqlQuery,
+  /** What the posts of the source tell of, by the post's key; of none when the source will not say. */
+  private async toldInTheSource(
     type: string,
-    parents: readonly string[],
-  ): Promise<Map<string, number> | undefined> {
-    if (!Object.hasOwn(POSTED_UNDER, type)) return undefined;
-    const causes = new Map<string, number>();
-    for (const { objectApiName, parent } of POSTED_UNDER[type]) {
-      const read = await rowsUnder(
-        query,
-        parents,
-        `SELECT Id, ${parent} FROM ${objectApiName} WHERE ${parent}`,
+    rows: readonly Candidate[],
+    sources: readonly Row[],
+    tellOf: FeedRead['tellOf'],
+  ): Promise<ReadonlyMap<string, string>> {
+    const parents = rows.flatMap(({ index }) => {
+      const parent = sources[index]?.[PARENT];
+      return typeof parent === 'string' && parent !== '' ? [parent] : [];
+    });
+    try {
+      return (await tellOf?.(type, [...new Set(parents)])) ?? new Map();
+    } catch (err: unknown) {
+      if (err instanceof ReadCutShortError) throw err;
+      logger.warn(
+        `[feed] what the ${type} posts of the source tell of could not be read, so they go as ` +
+          `read: ${extractErrorMessage(err)}`,
       );
-      for (const { Id: id, [parent]: of } of read) {
-        if (typeof id !== 'string' || !this.ofTheRun(id)) continue;
-        const key = keyOf(String(of));
-        causes.set(key, (causes.get(key) ?? 0) + 1);
-      }
+      return new Map();
     }
-    return causes;
   }
+}
+
+/**
+ * What the posts Salesforce `added` under a record tell of, among `records`:
+ * without those whose post is linked already, and so no longer among them,
+ * where that tells of more.
+ */
+function tiedAmong(
+  added: readonly PostMade[],
+  records: readonly MayBeToldOf[],
+  linkedBefore: ReadonlySet<string>,
+): Map<string, string> {
+  const tied = tiedPosts(added, records);
+  const others = records.filter(({ id }) => !linkedBefore.has(keyOfRecord(id)));
+  if (tied.size === added.length || others.length === records.length) return tied;
+  const more = tiedPosts(added, others);
+  return more.size > tied.size ? more : tied;
 }
 
 /** Which of two texts comes first. */
 const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The rows of `select`, which ends on the lookup held to `ids`, a list at a time. */
-async function rowsUnder(query: SoqlQuery, ids: readonly string[], select: string): Promise<Row[]> {
-  const rows: Row[] = [];
-  for (let at = 0; at < ids.length; at += PARENTS_PER_STATEMENT) {
-    const list = ids
-      .slice(at, at + PARENTS_PER_STATEMENT)
-      .map((id) => `'${sanitizeSoqlValue(id)}'`)
-      .join(', ');
-    for (const row of await query(`${select} IN (${list})`)) rows.push(row);
-  }
-  return rows;
-}
-
 /** What a run says of `records` entries of a feed sent as read, the target's posts not looked up. */
 export const feedPostsUnreadWords = (records: number, why: string): string =>
   'the posts Salesforce wrote in the target for the records created and the emails were not ' +
   `looked up, so ${records} went as read and may stand beside them: ${why}`;
+
+/** What a run says of `records` entries of a feed sent as read, what each tells of not told. */
+export const feedPostsUntiedWords = (records: number): string =>
+  `${records} went as read, with the comments left on them, and may stand beside the posts ` +
+  'Salesforce wrote: which email, comment, activity or article each tells of could not be told';
 
 /** What a simulation says of `rows` entries of a feed that Salesforce may write itself. */
 export const feedPostsMaybeWords = (rows: number): string =>

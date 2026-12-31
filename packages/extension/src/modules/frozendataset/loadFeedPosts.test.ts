@@ -12,13 +12,27 @@ const post = (n: number, type: string, more: Record<string, unknown> = {}) => ({
 });
 
 /** A load that wrote a case and its email, over a target that holds `FeedItem`. */
-function load(posts: ReturnType<typeof post>[], FeedItem: FakeRow[], reused = new Set<string>()) {
+function load(
+  posts: ReturnType<typeof post>[],
+  FeedItem: FakeRow[],
+  reused = new Set<string>(),
+  emails = ['EmailMessage-1'],
+) {
   const mapping = new Map([
     ['Case-1', CASE],
     ['EmailMessage-1', EMAIL],
   ]);
   const withTheirRecord = new Map<string, string>();
   const said = linkFeedPostsOfTheLoad({
+    dataset: {
+      objects: [
+        { objectApiName: 'FeedItem', records: posts },
+        {
+          objectApiName: 'EmailMessage',
+          records: emails.map((referenceId) => ({ referenceId, fields: { ParentId: 'Case-1' } })),
+        },
+      ],
+    },
     posts,
     mapping,
     reused,
@@ -47,6 +61,17 @@ describe('linkFeedPostsOfTheLoad', () => {
     expect([...reused]).toEqual(['FeedItem-1']);
     expect([...withTheirRecord]).toEqual([['FeedItem-1', 'Case-1']]);
     expect(mapping.has('FeedItem-2')).toBe(false);
+  });
+
+  it('sends a post of a dataset that does not say which of two emails it tells of, and says so', async () => {
+    const two = ['EmailMessage-1', 'EmailMessage-2'];
+    const { said, reused } = load([post(1, 'EmailMessageEvent')], [there], new Set(), two);
+
+    expect(await said).toBe(
+      '1 went as read, with the comments left on them, and may stand beside the posts ' +
+        'Salesforce wrote: which email, comment, activity or article each tells of could not be told',
+    );
+    expect(reused.size).toBe(0);
   });
 
   it('says nothing where the platform wrote none, or where an earlier load has the post', async () => {

@@ -3,6 +3,7 @@ import type {
   ForgeContactPointsReport,
   ForgeCreatedRecords,
   ForgeDecisionApplied,
+  ForgeExecutionError,
   ForgeGap,
   ForgeRecordTypeMapping,
   ForgeFieldExclusionUnmatched,
@@ -1835,7 +1836,7 @@ export interface ExecutionErrorSample {
 }
 
 /** Aggregated error report for a single object that failed during execution. */
-export interface ExecutionObjectError {
+export interface ExecutionObjectError extends Pick<ForgeExecutionError, 'notSent' | 'code'> {
   /** API name of the object. */
   objectApiName: string;
   /** Stage where the failure happened — 'query' (read source), 'insert', 'scope'. */
@@ -1877,9 +1878,6 @@ export interface ExecutionObjectError {
   refusedEarlier?: RowsLost;
   /** The parents it could not bring along, by object: see `ForgeExecutionError.parentsNotCopied`. */
   parentsNotCopied?: ForgeParentsNotCopied[];
-  /** Of the failed, the rows no call carried to the target, and why: see `ForgeExecutionError`. */
-  notSent?: number;
-  code?: string;
 }
 
 /**
@@ -6200,7 +6198,7 @@ export class ForgeExecutor {
     };
     state.notWritten.brought.readById = state.askedForRowsThatNeedThem;
     state.batchWriter.directRelations.goOnFrom(options?.retried);
-    state.batchWriter.goOnFrom(config.writtenBefore);
+    state.batchWriter.goOnFrom(config.writtenBefore, state.sourceOrgId);
     state.emailTasks.goOnFrom({
       store,
       retried: options?.retried,
@@ -20287,8 +20285,7 @@ export class ForgeExecutor {
       const nodeSuccess = writeResult.successCount;
       const nodeUpdated = writeResult.updatedCount;
       const nodeLinked = writeResult.linkedExistingCount;
-      const nodeFailure = writeResult.failureCount;
-      const { neverSent } = writeResult;
+      const { failureCount: nodeFailure, neverSent } = writeResult;
       const nodeUnidentified = writeResult.unidentifiedExistingCount;
 
       if (page) {

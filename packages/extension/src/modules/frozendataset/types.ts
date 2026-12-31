@@ -178,6 +178,14 @@ export interface FrozenRecord {
    * kept, whose label is then all there is.
    */
   recordTypeDeveloperName?: string;
+  /**
+   * Of a post Salesforce wrote to a feed, which email, comment, activity or
+   * article of the dataset it tells of, by its `referenceId`: what the load
+   * links it by to the one Salesforce writes for the copy. `null` when the org
+   * did not let it be told, or for one left out. Absent from any other record,
+   * and from a dataset extracted before it was kept.
+   */
+  tellsOf?: string | null;
 }
 
 /** Pseudonymized records for one object. */

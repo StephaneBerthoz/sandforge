@@ -27,6 +27,7 @@ import {
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
 import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
 import { loadRecordsLeft } from './loadRecords.js';
+import { PostsOfTheDataset } from './datasetPosts.js';
 import type { FrozenLoadProgressEvent } from './loadTypes.js';
 import type { FrozenDataset } from './types.js';
 
@@ -50,9 +51,18 @@ const refsOf = (source: Record<string, FakeRow[]>): Map<string, string> =>
     ),
   );
 
-/** The rows of a source as a dataset carries them: its lookups by reference, no empty value. */
+/**
+ * The rows of a source as a dataset carries them: its lookups by reference, no
+ * empty value, and which record each post of its feed tells of.
+ */
 function datasetOf(source: Record<string, FakeRow[]>): FrozenDataset {
   const refs = refsOf(source);
+  const posts = new PostsOfTheDataset();
+  for (const [objectApiName, rows] of Object.entries(source)) {
+    for (const row of rows) {
+      posts.add(objectApiName, String(row.Id), refs.get(String(row.Id)) as string, row);
+    }
+  }
   return {
     datasetVersion: '1.0.0',
     objects: Object.entries(source).map(([objectApiName, rows]) => ({
@@ -64,6 +74,7 @@ function datasetOf(source: Record<string, FakeRow[]>): FrozenDataset {
             .filter(([, value]) => value !== null)
             .map(([field, value]) => [field, refs.get(String(value)) ?? value]),
         ),
+        ...posts.of(String(Id)),
       })),
     })),
     recordTypes: {},

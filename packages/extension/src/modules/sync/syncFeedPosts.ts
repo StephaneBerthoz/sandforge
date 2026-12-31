@@ -12,12 +12,13 @@ import type { SyncObjectConfig } from '@sandforge/shared';
 import {
   FeedPostsOfTheRun,
   feedPostsMaybe,
-  feedPostsUnreadWords,
+  tellOfIn,
 } from '../../core/common/feedPostsOfTheRun.js';
 import {
   FEED_ITEM,
   RECORD_CREATED_POST,
   writtenWithWords,
+  type SoqlQuery,
 } from '../../core/common/platformRecords.js';
 import { withoutTaken } from './directRelations.js';
 import type { SyncRunLinks } from './syncRowPreparation.js';
@@ -71,9 +72,11 @@ export async function linkFeedPosts<P extends PreparedRows>(input: {
   prepared: P;
   links: Pick<SyncRunLinks, 'targetOf' | 'noteWritten' | 'isACopy'>;
   query?: (soql: string) => Promise<readonly unknown[]>;
+  /** The source, asked what its posts tell of. */
+  querySource?: (soql: string) => Promise<readonly unknown[]>;
   simulated?: boolean;
 }): Promise<{ prepared: P; linked: Map<string, string>; said?: FeedPostsSaid }> {
-  const { config, prepared, links, query, simulated } = input;
+  const { config, prepared, links, query, querySource, simulated } = input;
   const { parent } = RECORD_CREATED_POST;
   const linked = new Map<string, string>();
   const rows = prepared.records.map((record, at): Record<string, unknown> => {
@@ -94,11 +97,11 @@ export async function linkFeedPosts<P extends PreparedRows>(input: {
   }
   if (!query || rows.length === 0) return { prepared, linked };
   const feed = new FeedPostsOfTheRun((id) => links.isACopy(id));
-  const held = await feed.held(
-    async (soql) => (await query(soql)) as Array<Record<string, unknown>>,
-    FEED_ITEM,
-    rows,
-  );
+  const held = await feed.held(rowsOf(query), FEED_ITEM, rows, {
+    rows: prepared.sources.map((source, at) => ({ ...source, Id: prepared.sourceIds[at] })),
+    copyOf: (sourceId) => links.targetOf(sourceId),
+    ...tellOfIn(querySource && rowsOf(querySource)),
+  });
   const byItsId = config.operation === 'upsert';
   const taken = new Set<number>();
   for (const [at, id] of held) {
@@ -109,10 +112,9 @@ export async function linkFeedPosts<P extends PreparedRows>(input: {
     links.noteWritten(sourceId, id);
     linked.set(sourceId, id);
   }
-  const unread = feed.notLookedUp;
   const notes = [
     ...(linked.size > 0 ? [linkedNote(linked.size)] : []),
-    ...(unread ? [unreadNote(feedPostsUnreadWords(unread.records, unread.why))] : []),
+    ...feed.said().map(asASentence),
   ];
   return {
     prepared: withoutTaken(prepared, taken),
@@ -122,4 +124,10 @@ export async function linkFeedPosts<P extends PreparedRows>(input: {
 }
 
 /** The words of a line, as a sentence of its own. */
-const unreadNote = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+const asASentence = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+
+/** An org asked by `query`, its answer as rows. */
+const rowsOf =
+  (query: (soql: string) => Promise<readonly unknown[]>): SoqlQuery =>
+  async (soql) =>
+    (await query(soql)) as Array<Record<string, unknown>>;

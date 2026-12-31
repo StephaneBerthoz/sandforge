@@ -168,7 +168,10 @@ import {
 import { describedLookups, type DescribedLookup } from '../src/core/metadata/describedLookups.js';
 import { FORGE_QUERY_MAX_RECORDS, queryAllPages } from '../src/modules/forge/queryAllPages.js';
 import { leftToThePlatformNote, linkedWithoutNote } from '../src/core/common/platformRecords.js';
-import { feedPostsUnreadWords } from '../src/core/common/feedPostsOfTheRun.js';
+import {
+  feedPostsUnreadWords,
+  feedPostsUntiedWords,
+} from '../src/core/common/feedPostsOfTheRun.js';
 import { directRelationsLines } from '../src/core/common/directRelations.js';
 import { fieldsLeftOutNote } from '../src/core/common/refusedFields.js';
 import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
@@ -2757,6 +2760,9 @@ export function outcomeLines(
     if (outcome.postsNotLookedUp !== undefined) {
       const { records, why } = outcome.postsNotLookedUp;
       lines.push(`      ${feedPostsUnreadWords(records, why)}`);
+    }
+    if (outcome.postsNotTied !== undefined) {
+      lines.push(`      ${feedPostsUntiedWords(outcome.postsNotTied)}`);
     }
     // Nor the relations the platform makes of contacts with their accounts:
     // linked to, and given what they lacked.

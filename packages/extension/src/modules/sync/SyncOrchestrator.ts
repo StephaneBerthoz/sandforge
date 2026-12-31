@@ -7539,7 +7539,11 @@ export class SyncOrchestrator {
     run: RunContext,
     leftOut: RowsLeftToThePlatform,
   ): Promise<{ prepared: PreparedObject; linked: Map<string, string>; said?: LinkedSaid }> {
-    const { describeTargetFields, queryTargetRows: query } = this.deps;
+    const {
+      describeTargetFields,
+      queryTargetRows: query,
+      querySourceRows: querySource,
+    } = this.deps;
     if (writesFeedPosts(config)) {
       return linkFeedPosts({
         config,
@@ -7548,6 +7552,7 @@ export class SyncOrchestrator {
         // A simulation keeps the emails it would send.
         simulated: run.emailsAsSent !== undefined,
         ...(query ? { query } : {}),
+        ...(querySource ? { querySource } : {}),
       });
     }
     const target =

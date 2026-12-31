@@ -108,6 +108,11 @@ const PARTS: readonly Wording[] = [
       'looked up, so {{number}} went as read and may stand beside them: {{why}}',
   ),
   wording(
+    'monitor.liveOps.part.feedPostsUntied',
+    '{{number}} went as read, with the comments left on them, and may stand beside the posts ' +
+      'Salesforce wrote: which email, comment, activity or article each tells of could not be told',
+  ),
+  wording(
     'monitor.liveOps.part.outsideTheSample',
     '{{number}} of them outside the sample, with an account the run wrote',
   ),

@@ -3323,6 +3323,7 @@ export class FrozenDatasetLoader {
       }
       if (objectApiName === FEED_ITEM) {
         flagsNotKept = await linkFeedPostsOfTheLoad({
+          dataset: options.dataset,
           posts: aligned,
           mapping,
           reused,

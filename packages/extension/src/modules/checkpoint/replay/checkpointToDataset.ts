@@ -65,6 +65,7 @@ import {
   type OrgCheckpoint,
 } from '@sandforge/shared';
 import {
+  FEED_ITEM,
   accountKindOf,
   isPersonAccountRow,
   leftOutForAccountKind,
@@ -96,6 +97,7 @@ import { numberRoomOf } from '../../forge/describeBounds.js';
 import { isNotFound } from '../../forge/ForgeMetadataDiff.js';
 import { ContactPointNeutralizer } from '../../forge/stages/ContactPointNeutralizer.js';
 import { inactiveOwnersAnswer } from '../../forge/stages/TargetHolds.js';
+import { PostsOfTheDataset } from '../../frozendataset/datasetPosts.js';
 import type { KeyAsHeld } from '../../frozendataset/keyedLookup.js';
 import type {
   TargetFieldDescribe,
@@ -1096,6 +1098,10 @@ export async function checkpointToDataset(
     return { ref, given };
   };
 
+  /** What each post of a feed tells of: asked of the checkpoint only when it holds a feed. */
+  const posts = replayed.some(({ objectApiName }) => objectApiName === FEED_ITEM)
+    ? new PostsOfTheDataset()
+    : undefined;
   const drafts: Draft[] = [];
   for (const object of replayed) {
     const objectApiName = object.objectApiName;
@@ -1114,14 +1120,16 @@ export async function checkpointToDataset(
 
     for await (const record of recordsOf(input, objectApiName)) {
       const key = keyOf(record.Id);
+      const referenceId = replayReferenceIdOf(objectApiName, record.Id);
+      posts?.add(objectApiName, record.Id, referenceId, record);
       if (target.sameIds.has(key)) {
-        linkedById.set(replayReferenceIdOf(objectApiName, record.Id), eighteen(record.Id));
+        linkedById.set(referenceId, eighteen(record.Id));
         continue;
       }
       const draft: Draft = {
         objectApiName,
         key,
-        referenceId: replayReferenceIdOf(objectApiName, record.Id),
+        referenceId,
         fields: {},
         pointsAt: new Map(),
         sourceId: eighteen(record.Id),
@@ -1368,6 +1376,7 @@ export async function checkpointToDataset(
       ...(draft.recordTypeDeveloperName !== undefined
         ? { recordTypeDeveloperName: draft.recordTypeDeveloperName }
         : {}),
+      ...posts?.of(draft.sourceId),
     });
     records.set(draft.objectApiName, list);
   }

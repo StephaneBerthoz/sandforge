@@ -112,6 +112,12 @@ export interface CloneObjectResult {
    */
   postsNotLookedUp?: FeedPostsNotLookedUp;
   /**
+   * The posts of a feed sent as read, their comments with them, beside ones the
+   * platform added, as which email, comment, activity or article each tells of
+   * could not be told. Absent when there were none.
+   */
+  postsNotTied?: number;
+  /**
    * Of those contact roles, the ones the target refused the source's fields
    * of, linked all the same and left as the platform wrote them, and its
    * words for the first. Absent when it refused none.

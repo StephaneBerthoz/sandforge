@@ -1211,6 +1211,15 @@ const PARTS: readonly Said[] = [
     ['succeeded', 'failed', 'feedPostsUnread'],
   ],
   [
+    FEED_POSTS,
+    '`${records} went as read, with the comments left on them, and may stand beside the posts ` +',
+    'Completed FeedItem: 4 succeeded, 2 written by the platform with the record or the email they ' +
+      'tell of, 0 failed, 3 went as read, with the comments left on them, and may stand beside ' +
+      'the posts Salesforce wrote: which email, comment, activity or article each tells of could ' +
+      'not be told',
+    ['succeeded', 'withWhatTheyTellOf', 'failed', 'feedPostsUntied'],
+  ],
+  [
     PLATFORM_NOTES,
     'of them outside the sample, with an account the run wrote',
     written(

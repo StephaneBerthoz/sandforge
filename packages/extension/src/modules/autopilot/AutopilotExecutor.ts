@@ -163,7 +163,8 @@ import {
   type SoqlQuery,
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
-import { FeedPostsOfTheRun } from '../../core/common/feedPostsOfTheRun.js';
+import { FeedPostsOfTheRun, tellOfIn } from '../../core/common/feedPostsOfTheRun.js';
+import { OBJECTS_TOLD_OF } from '../../core/common/whatPostsTellOf.js';
 import { isHeldByAKey, recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
 import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
 import {
@@ -481,6 +482,8 @@ export interface ObjectOutcome {
   withWhatTheyTellOf?: number;
   /** The posts sent as read, the platform's not having been looked up. Absent when none. */
   postsNotLookedUp?: FeedPostsNotLookedUp;
+  /** The posts sent as read, as which email or record each tells of could not be told. Absent when none. */
+  postsNotTied?: number;
   /**
    * The records the run created without a record type into a target whose
    * object has one besides Master — on Master in the source, or with a field
@@ -2259,6 +2262,9 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           ...(objectApiName === FEED_ITEM && this.feedPosts.notLookedUp
             ? { postsNotLookedUp: this.feedPosts.notLookedUp }
             : {}),
+          ...(objectApiName === FEED_ITEM && this.feedPosts.notTied > 0
+            ? { postsNotTied: this.feedPosts.notTied }
+            : {}),
           ...(objResult.cutSinceFit > 0 ? { cutSinceFit: objResult.cutSinceFit } : {}),
           ...(objResult.threw !== undefined ? { threw: objResult.threw } : {}),
           ...(objResult.sentAgainForALock.rows > 0
@@ -3399,6 +3405,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     }
 
     const whom = rows.map((record) => record[TIED_TO]);
+    // The post read of each entry of a feed, on the record of the source: see below.
+    const posts = new Map(
+      objectApiName === FEED_ITEM ? rows.map((record) => [record['Id'], { ...record }]) : [],
+    );
     const remap = this.deps.remapper.remapRecords(rows, edges, objectApiName);
     // The remap empties a lookup at a record the run did not write.
     rows.forEach((record, index) => {
@@ -3549,7 +3559,14 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     // So is the post it added to a feed as it took a record of the run or an
     // email: see `FeedPostsOfTheRun`.
     if (objectApiName === FEED_ITEM && queryTarget) {
-      const held = await this.feedPosts.held(queryTarget, objectApiName, payload);
+      const held = await this.feedPosts.held(queryTarget, objectApiName, payload, {
+        rows: payload.map((record) => posts.get(record['Id']) ?? record),
+        copyOf: (sourceId) =>
+          OBJECTS_TOLD_OF.map((name) =>
+            this.deps.remapper.getTargetId(name as ApiName, sourceId),
+          ).find((id) => id !== undefined),
+        ...tellOfIn(this.deps.querySource),
+      });
       for (const [index, id] of held) {
         const sourceId = payload[index]['Id'];
         if (typeof sourceId === 'string') mappings.push([sourceId, id]);

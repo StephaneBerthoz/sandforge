@@ -592,6 +592,14 @@ describe('CloneResultsPanel', () => {
     const text = screen.getByTestId('clone-object-posts-unread').textContent;
     expect(text).toMatch(/^2 /);
     expect(text).toContain('QUERY_TIMEOUT: too slow');
+    expect(screen.queryByTestId('clone-object-posts-untied')).toBeNull();
+
+    rerender(<CloneResultsPanel result={feed({ postsNotTied: 2 })} onDone={vi.fn()} />);
+    expect(screen.getByTestId('clone-object-posts-untied').textContent).toBe(
+      '2 posts of the feed went as read, with the comments left on them, and may stand beside ' +
+        'those the platform wrote: which email, comment, activity or article each tells of could ' +
+        'not be told.',
+    );
   });
 
   it('shows no linked count for a clone the target held nothing of', () => {
