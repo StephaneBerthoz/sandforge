@@ -3369,6 +3369,7 @@
       "heldKey_other": "{{object}}.{{field}} contient des données personnelles sur {{formatted}} enregistrements, écrit tel quel : c'est un ID externe de la cible ou un champ qu'elle tient unique, sur lequel une écriture peut apparier.",
       "heldMatchedBefore_one": "{{object}}.{{field}} contient des données personnelles sur {{formatted}} enregistrement, écrit tel quel : une exécution précédente de cette configuration appariait sur lui. Une nouvelle configuration qui apparie sur un autre champ le remplace.",
       "heldMatchedBefore_other": "{{object}}.{{field}} contient des données personnelles sur {{formatted}} enregistrements, écrit tel quel : une exécution précédente de cette configuration appariait sur lui. Une nouvelle configuration qui apparie sur un autre champ le remplace.",
+      "textsCut": "Textes coupés à la longueur de leur champ, sans leur fin, avec le nombre d'enregistrements de chacun : {{fields}}. Une org refuse un texte plus long, et une adresse ou un numéro inventé peut être plus long que celui qu'il remplace.",
       "externalIds": "ID externes anonymisés avec les autres : {{fields}}. Une écriture ultérieure qui apparie sur l'un d'eux ne retrouve aucun enregistrement par la valeur de la source.",
       "optOuts": "Cases qui disent ce qu'une personne a choisi (opposition, refus ou consentement), écrites telles que lues : {{fields}}. Si elles étaient décochées, la copie dirait qu'elle a choisi autre chose.",
       "namesAgain": "La prochaine exécution relit les mêmes enregistrements, une fois, pour écrire leurs textes avec les noms de {{objects}} : ce qui a empêché de les lire est peut-être passager.",
@@ -4629,6 +4630,7 @@
         "replacedDone": "La personne a été retirée de ces textes : {{fields}}.",
         "wrote_one": "Pour cela, un texte de {{formatted}} autre enregistrement a été remplacé.",
         "wrote_other": "Pour cela, un texte de {{formatted}} autres enregistrements a été remplacé.",
+        "cut": "Coupés à la longueur de leur champ, sans leur fin, car l'org refuse un texte plus long : {{fields}}.",
         "left": {
           "readOnly": "Laissés tels quels, car vous n'avez pas le droit de les modifier : {{fields}}. Donnez à l'utilisateur connecté l'accès en modification à ces champs, puis examinez de nouveau, ou modifiez-les dans Salesforce.",
           "sentEmail": "Laissés tels quels, car Salesforce ne laisse personne modifier un e-mail envoyé ou reçu : {{fields}}. Seule la suppression de ces e-mails en retire la personne.",
@@ -4810,6 +4812,7 @@
       "otherEmail_other": "L'org a refusé {{field}} tel que le modèle le masque sur {{formatted}} enregistrements, qui contiennent maintenant une autre adresse qui n'atteint personne.",
       "pointEmptied_one": "L'org a refusé chaque valeur essayée dans {{field}} sur {{formatted}} enregistrement : le champ y est vide, et le reste de l'enregistrement est masqué.",
       "pointEmptied_other": "L'org a refusé chaque valeur essayée dans {{field}} sur {{formatted}} enregistrements : le champ y est vide, et le reste de chaque enregistrement est masqué.",
+      "textsCut": "Textes coupés à la longueur de leur champ, sans leur fin, avec le nombre d'enregistrements de chacun : {{fields}}. Une org refuse un texte plus long, et une adresse ou un numéro inventé peut être plus long que celui qu'il remplace.",
       "leftSince_one": "{{formatted}} enregistrement {{object}} de la sauvegarde avait quitté l'org, ou le filtre de l'exécution, quand elle a lu ce qu'elle devait masquer : il n'a pas été masqué.",
       "leftSince_other": "{{formatted}} enregistrements {{object}} de la sauvegarde avaient quitté l'org, ou le filtre de l'exécution, quand elle a lu ce qu'elle devait masquer : ils n'ont pas été masqués.",
       "changedSince_one": "{{formatted}} enregistrement {{object}} avait changé depuis que la sauvegarde l'a lu : les dernières valeurs qu'il contenait sont gardées avec la sauvegarde, et une restauration rend celles-là.",
@@ -10414,6 +10417,7 @@
       "clearedWithoutARule": "Vidés — champs pour lesquels le fichier de règles n'a aucune règle, avec le nombre de valeurs de chacun : {{fields}}. Pour en avoir un dans le jeu de données, donnez-lui une règle qui le pseudonymise, puis extrayez à nouveau.",
       "clearedMore_one": "{{fields}} et {{formatted}} autre champ, que le manifeste nomme",
       "clearedMore_other": "{{fields}} et {{formatted}} autres champs, que le manifeste nomme",
+      "textsCut": "Coupés à la longueur de leur champ, sans leur fin, avec le nombre de textes de chacun : {{fields}}. Une adresse ou un numéro inventé peut être plus long que celui qu'il remplace, et une org refuse un texte plus long que son champ.",
       "archivedLeftOut": "Laissés de côté — les tâches et événements que la source a archivés : {{objects}}. Pour les prendre, mettez archivedActivities à true dans la configuration avancée, puis extrayez à nouveau.",
       "archivedTaken": "Pris avec les autres — les tâches et événements que la source a archivés : {{objects}}",
       "archivedUncounted": "non comptés par la source"
@@ -11628,6 +11632,12 @@
       "line_one": "{{object}}.{{field}} : données personnelles sur {{formatted}} enregistrement",
       "line_other": "{{object}}.{{field}} : données personnelles sur {{formatted}} enregistrements",
       "why": "Un ID externe, ou un champ que l'une des deux orgs tient unique, est une clé par laquelle une écriture retrouve des enregistrements : il garde la valeur de la source. Pour en faire remplacer un, classez-le comme personnel dans l'org source (Setup, Compliance Categorization), puis relancez."
+    },
+    "textsCut": {
+      "title": "Textes coupés à la longueur de leur champ",
+      "line_one": "{{object}}.{{field}} : {{formatted}} texte",
+      "line_other": "{{object}}.{{field}} : {{formatted}} textes",
+      "why": "Une org refuse un texte plus long que son champ, et une adresse ou un numéro inventé peut être plus long que celui qu'il remplace : la fin de ces textes n'est pas écrite."
     },
     "personObjects_one": "Remplacé comme le nom d'une personne : {{fields}}. L'objet a un prénom, un nom de famille, une date de naissance, un e-mail ou un téléphone personnel ; ses enregistrements sont donc traités comme des personnes. Un numéro saisi dans ce champ est remplacé aussi.",
     "personObjects_other": "Remplacés comme des noms de personnes : {{fields}}. Chaque objet a un prénom, un nom de famille, une date de naissance, un e-mail ou un téléphone personnel ; ses enregistrements sont donc traités comme des personnes. Un numéro saisi dans ces champs est remplacé aussi.",
@@ -14767,6 +14777,7 @@
         "redacted": "Texte libre caviardé sur place, ses e-mails, numéros de téléphone et identifiants remplacés : {{fields}}.",
         "shortTexts": "Textes d'une ligne lus pour les données personnelles qu'ils contiennent, remplacées sur place : {{fields}}.",
         "heldInKeys": "Écrits tels quels alors que des données personnelles y ont été trouvées, avec le nombre d'enregistrements de chacun : {{fields}}. Un ID externe, ou un champ que {{target}} tient unique, est une clé par laquelle une écriture retrouve des enregistrements. Pour en faire masquer un, classez-le comme personnel (Setup, Compliance Categorization) dans l'org du point de contrôle avant sa prise, ou dans {{target}} quand le point de contrôle ne garde aucune classification.",
+        "textsCut": "Coupés à la longueur que prend leur champ dans {{target}}, sans leur fin, avec le nombre d'enregistrements de chacun : {{fields}}. Une adresse ou un numéro inventé peut être plus long que celui qu'il remplace.",
         "hiddenNamesCheckpoint": "Noms de personnes que le point de contrôle ne contient pas, cachés à l'utilisateur avec lequel il a été pris : {{fields}}. Un texte peut encore les contenir. Donnez à cet utilisateur l'accès en lecture à ces champs (sécurité au niveau du champ) et créez de nouveau le point de contrôle pour qu'ils soient recherchés dans les textes.",
         "optOuts": "Cases qui disent ce qu'une personne a choisi (opposition, refus ou consentement), rejouées telles que le point de contrôle les contient : {{fields}}. Décochées, l'enregistrement dirait qu'elle a choisi autre chose.",
         "hiddenNamesTarget": "Noms de personnes que {{target}} vous cache : {{fields}}. Ils ne sont pas écrits, et un texte peut encore les contenir. Obtenez l'accès en lecture et en modification à ces champs (sécurité au niveau du champ) pour qu'ils soient masqués, et recherchés dans les textes.",

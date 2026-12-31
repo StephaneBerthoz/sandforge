@@ -55,6 +55,7 @@ import { numberAsTyped } from '../dataops/madeUpNumbers.js';
 import { halvesOfEach, type HalvesOfRow } from '../dataops/personNameParts.js';
 import { isNumberOfASender, NumbersOfPeople } from '../dataops/numbersOfPeople.js';
 import { nameOfTheirRecord } from '../dataops/senderNames.js';
+import type { TextsCutShort } from '../dataops/textsCut.js';
 import { DatasetNames } from './datasetPeople.js';
 import { PostsOfTheDataset } from './datasetPosts.js';
 import { qualifiedRecordTypeName } from '../../core/metadata/recordTypeNames.js';
@@ -97,6 +98,8 @@ export interface AnonymizeOptions {
    * text is left as long as redact made it.
    */
   schema?: ReadonlyMap<string, readonly RuleSchemaField[]>;
+  /** What counts the texts cut to that length, for the manifest to name. */
+  textsCut?: TextsCutShort;
 }
 
 /**
@@ -207,6 +210,7 @@ export class FrozenDatasetAnonymizer {
       const rows = objectData.records.map((record) => record.fields);
       const beside = fieldsBesideInRecords(objectApiName, rows);
       const halvesOfRow = halvesOfEach(objectApiName, rows);
+      const lostItsEnd = options.textsCut?.of(objectApiName);
       const records: FrozenRecord[] = objectData.records.map((record) => {
         const fields = this.anonymizeRecordFields(
           objectData.objectApiName,
@@ -222,6 +226,7 @@ export class FrozenDatasetAnonymizer {
           beside,
           halvesOfRow,
           numbers,
+          lostItsEnd,
         );
         // Its record type by name, beside the label: two of the object
         // under one label — a package's and the org's own — left a load
@@ -288,6 +293,7 @@ export class FrozenDatasetAnonymizer {
    * @param beside - What the fields of the object's records say together.
    * @param halvesOfRow - The first and the last name a record of the object holds.
    * @param numbers - What the people of the dataset are given for their numbers.
+   * @param lostItsEnd - Told of a text cut to the length of its field.
    */
   private anonymizeRecordFields(
     objectApiName: string,
@@ -303,6 +309,7 @@ export class FrozenDatasetAnonymizer {
     beside: FieldsBeside,
     halvesOfRow: HalvesOfRow,
     numbers: NumbersOfPeople,
+    lostItsEnd?: (field: string) => void,
   ): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     /** The free texts under `redact`, which go once the record's other fields are written. */
@@ -370,6 +377,7 @@ export class FrozenDatasetAnonymizer {
         out[field] = withinLength(
           withRecordIdsReplaced(value, RECORD_ID_TOKEN),
           lengths.get(field),
+          { everyForm: true, lostItsEnd: lostItsEnd && (() => lostItsEnd(field)) },
         );
         out[field] = own(field, sourceFields[field], out[field]);
       }

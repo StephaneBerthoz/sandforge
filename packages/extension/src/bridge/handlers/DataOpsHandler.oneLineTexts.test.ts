@@ -97,7 +97,7 @@ describe('DataOpsHandler — the texts of one line of a masking of everything re
 
   function connect(
     rows: Rows,
-    facts: Record<string, { externalId?: boolean }> = {},
+    facts: Record<string, { externalId?: boolean; length?: number }> = {},
     encrypted: readonly string[] = [],
     classified: readonly string[] = [],
   ): void {
@@ -245,6 +245,22 @@ describe('DataOpsHandler — the texts of one line of a masking of everything re
     await mask('EmailMessage');
     const { Subject, TextBody } = orgs.EmailMessage.rows[0];
     expect(String(TextBody).replace('Bonjour ', '')).toBe(String(Subject).replace('Rappeler ', ''));
+  });
+
+  it('names the texts it cut to the length of their field, with the records the org took', async () => {
+    const TextBody = 'Ask jo@corp.test, second floor';
+    connect(rowsOf({ EmailMessage: { TextBody } }), { TextBody: { length: 40 } });
+
+    const masked = await mask('EmailMessage');
+
+    expect(orgs.EmailMessage.rows[0].TextBody).toMatch(/^Ask [^\s@]+@example\.invalid,$/);
+    expect(masked).toMatchObject({ objects: [{ textsCut: { TextBody: 1 } }] });
+    expect(masked.message).toContain(
+      ' Cut to the length of their field, their end left out: EmailMessage.TextBody (1 record(s)). ',
+    );
+    // One that fits is not named.
+    connect(rowsOf({ EmailMessage: { TextBody } }), { TextBody: { length: 255 } });
+    expect(JSON.stringify(await mask('EmailMessage'))).not.toMatch(/textsCut|their end left out/);
   });
 
   it('writes none of the codes a text of one line holds over', async () => {

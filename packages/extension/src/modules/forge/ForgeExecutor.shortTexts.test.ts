@@ -363,6 +363,35 @@ describe('a clone in the mode everything', () => {
     );
   });
 
+  it('names the texts it cut to the length of their field, under their source names, and none that fitted', async () => {
+    const fields = [...FIELDS, field('Description', { type: 'textarea', length: 60 })];
+    const personal = ['LastName', 'Description'];
+    const graph: ForgeGraph = {
+      ...GRAPH,
+      nodes: [{ ...NODE, piiFields: personal, anonymizeFields: personal }],
+    };
+    const row = SOURCE[0]!;
+    const rows = [
+      {
+        ...row,
+        Order_Number__c: 'a@b.test c@d.test',
+        Description: 'Wrote from jo@corp.test, then al@corp.test. Refund of 45 EUR.',
+      },
+      { ...row, Id: canonicalRecordId('003S00000000002')!, Description: 'Paid 45 EUR.' },
+    ];
+    const inTarget = fields.map((each) =>
+      each.name === 'Order_Number__c' ? { ...each, name: 'Order_No__c' } : each,
+    );
+    const map = { Order_Number__c: 'Order_No__c' };
+
+    const { sent, summary } = await runOf(graph, 'everything', inTarget, { fields, rows, map });
+
+    expect(String(sent[0]?.Description)).toMatch(/^Wrote from [^\s@]+@example\.invalid, then$/);
+    expect(summary.textsCut).toEqual({ Contact: { Description: 1, Order_Number__c: 1 } });
+    expect(JSON.stringify(summary.textsCut)).not.toMatch(/corp|refund/i);
+    expect((await runOf(GRAPH, 'everything')).summary).not.toHaveProperty('textsCut');
+  });
+
   it('leaves a short text as read in the mode standard', async () => {
     const [row] = await run('standard');
 

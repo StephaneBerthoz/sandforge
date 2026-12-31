@@ -39,6 +39,7 @@ import { copyFlagRead, followsItsEvent } from './invitedCopies.js';
 import type { HistoryTarget } from './maskingHistory.js';
 import { keepsItsFields, masksDraftsAlone } from './neverChanged.js';
 import { isFilledValue } from './personalDataFields.js';
+import { TextsCutOfRecords } from './textsCut.js';
 import {
   idLists,
   inPool,
@@ -172,6 +173,13 @@ export class ErasedTexts {
   private readonly counted = new Counted();
   /** What it did of those it was to replace. */
   private readonly done = new Counted();
+  /**
+   * Of those, the texts that lost their end to the length of their field. What
+   * the review says has none: what is made up for the person is not known yet.
+   */
+  private readonly wereCut = new Counted();
+  /** Of the records being written, which of their texts were cut. */
+  private readonly cutOf = new TextsCutOfRecords();
   private readonly unread = new Map<string, SubjectTexts['unread'][number]>();
   /** The records that hang from the person's it wrote for their texts, per object. */
   private readonly wrote = new Map<string, { done: number; failed: number }>();
@@ -229,10 +237,10 @@ export class ErasedTexts {
         ? [{ ...text, records: text.records - over, why: 'notReached' as const }]
         : [];
     });
-    const said = this.saying({
-      replaced: ran.replaced,
-      left: [...left, ...ran.left, ...notReached],
-    });
+    const said = this.saying(
+      { replaced: ran.replaced, left: [...left, ...ran.left, ...notReached] },
+      this.wereCut,
+    );
     const wrote = { done: 0, failed: 0 };
     for (const { done, failed } of this.wrote.values()) {
       wrote.done += done;
@@ -260,10 +268,21 @@ export class ErasedTexts {
     };
   }
 
-  private saying(texts: Pick<SubjectTexts, 'replaced' | 'left'>): SubjectTexts | undefined {
+  /** @param cut - Of those replaced, the texts cut to the length of their field. */
+  private saying(
+    texts: Pick<SubjectTexts, 'replaced' | 'left'>,
+    cut?: Counted,
+  ): SubjectTexts | undefined {
     const unread = [...this.unread.values()];
     if (texts.replaced.length + texts.left.length + unread.length === 0) return undefined;
-    return { ...texts, asked: this.replaces, unread, writes: this.writes() };
+    const short = cut?.said().replaced ?? [];
+    return {
+      ...texts,
+      ...(short.length > 0 ? { cut: short } : {}),
+      asked: this.replaces,
+      unread,
+      writes: this.writes(),
+    };
   }
 
   /** The records that hang from the person's whose texts name them, per object. */
@@ -552,12 +571,15 @@ export class ErasedTexts {
     hangs: boolean,
   ): Row | undefined {
     const row: Row = {};
+    const id = String(record.Id);
+    this.cutOf.reading(id);
     for (const field of fields) {
       const value = record[field.name];
       if (typeof value !== 'string' || whyKept(object, field, record)) continue;
       const isAPoint = POINTS.has(field.type.toLowerCase());
       if (isAPoint && !people.holds(value)) continue;
-      const { text } = people.outOf(value, readFrom(object, field, record, hangs));
+      const { text, cut } = people.outOf(value, readFrom(object, field, record, hangs));
+      if (cut) this.cutOf.note(id, field.name);
       // An address emptied leaves a token no address field takes.
       if (text !== value) row[field.name] = isAPoint && text.startsWith('[') ? null : text;
     }
@@ -606,6 +628,7 @@ export class ErasedTexts {
       for (const field of own.fields) {
         if (field.name in row) this.done.add(object, field, 1, why);
       }
+      this.noteCut(object, own.fields, row, why === undefined);
     };
     const settled = new Set<unknown>();
     const update: OrgSession['update'] = async (objectApiName, rows, condition) => {
@@ -644,6 +667,18 @@ export class ErasedTexts {
     };
   }
 
+  /** Count the texts cut of a record the org has answered for, those of one it saved alone. */
+  private noteCut(
+    object: Pick<DescribedObject, 'name' | 'label'>,
+    fields: readonly DescribedField[],
+    row: Row,
+    saved: boolean,
+  ): void {
+    const cut = this.cutOf.answered(String(row.Id));
+    if (!saved) return;
+    for (const field of fields) if (cut.includes(field.name)) this.wereCut.add(object, field, 1);
+  }
+
   /** `conn`, the texts of each record it saves counted as replaced, and those of one refused as left. */
   private savedBy(
     conn: Pick<OrgSession, 'update'>,
@@ -657,6 +692,7 @@ export class ErasedTexts {
         this.done.add(object, field, saved);
         this.done.add(object, field, at.length - saved, 'refused');
       }
+      rows.forEach((row, index) => this.noteCut(object, fields, row, isSaved(index)));
     };
     return {
       update: async (objectApiName, rows, condition) => {

@@ -39,6 +39,8 @@ export interface FrozenCoverageNotesProps {
   valuesNotKept?: readonly FrozenValuesNotKept[];
   /** Per field the rules file has no rule for, the values the dataset holds empty for it. */
   clearedWithoutARule?: readonly FrozenValuesNotKept[];
+  /** Per field, the texts cut to the length it takes once redacted. */
+  textsCut?: readonly FrozenValuesNotKept[];
   /** First and last names of people, as `Object.Field`, the source's user does not see. */
   hiddenNames?: readonly string[];
   /** People and companies its records point at whose name it did not read, by object. */
@@ -68,6 +70,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
   requiredLeftEmpty = [],
   valuesNotKept = [],
   clearedWithoutARule = [],
+  textsCut = [],
   hiddenNames = [],
   peopleNotRead = [],
   archivedActivities = [],
@@ -106,6 +109,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
     requiredLeftEmpty.length === 0 &&
     valuesNotKept.length === 0 &&
     clearedWithoutARule.length === 0 &&
+    textsCut.length === 0 &&
     hiddenNames.length === 0 &&
     peopleNotRead.length === 0 &&
     archivedLeftOut === '' &&
@@ -218,6 +222,11 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
       {clearedWithoutARule.length > 0 && (
         <li className="text-[11px] text-status-warning" data-testid={`${testId}-cleared`}>
           {t('frozen.coverage.clearedWithoutARule', { fields: clearedFields })}
+        </li>
+      )}
+      {textsCut.length > 0 && (
+        <li className="text-[11px] text-status-warning" data-testid={`${testId}-cut`}>
+          {t('frozen.coverage.textsCut', { fields: fieldsCounted(textsCut) })}
         </li>
       )}
       {notGiven.length > 0 && (

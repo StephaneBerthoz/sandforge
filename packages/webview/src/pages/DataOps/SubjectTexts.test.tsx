@@ -85,6 +85,17 @@ describe('SubjectTextsResult', () => {
       'The texts of these records, which stay in the org, still say who the person is: Task, Subject (2 records).',
     );
     expect(screen.queryByTestId('texts-wrote')).toBeNull();
+    expect(screen.queryByTestId('texts-cut')).toBeNull();
+  });
+
+  it('names the texts cut to the length of their field, their end left out', () => {
+    const replaced = [text('Subject', 2), text('Description')];
+    render(
+      <SubjectTextsResult texts={texts({ replaced, cut: [text('Subject', 2)] })} testId="texts" />,
+    );
+    expect(screen.getByTestId('texts-cut').textContent).toBe(
+      'Cut to the length of their field, their end left out, as the org refuses a longer text: Task, Subject (2 records).',
+    );
   });
 });
 

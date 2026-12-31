@@ -17,9 +17,10 @@
  * accounts looked for 27 of them there and could never conclude.
  */
 
-import type { ForgeFieldsAnonymized, HeldInKeys } from '@sandforge/shared';
+import type { ForgeFieldsAnonymized, HeldInKeys, TextsCut } from '@sandforge/shared';
 
 import { KeysHolding } from '../dataops/keysHolding.js';
+import { TextsCutShort } from '../dataops/textsCut.js';
 import type { FieldInfo } from './ForgeExecutor.js';
 import type { RecordTypeValues } from './stages/RecordTypePicklists.js';
 import type { GivenInEmptied } from './stages/requiredPicklists.js';
@@ -79,6 +80,8 @@ export interface AnonymizedSaid {
   shortTexts?: ForgeFieldsAnonymized[];
   /** In that mode, the keys it wrote as read that hold personal data (`keysHolding.ts`). */
   heldInKeys?: HeldInKeys;
+  /** The texts that lost their end, cut to the length their field takes (`textsCut.ts`). */
+  textsCut?: TextsCut;
 }
 
 /** What a run anonymized as it wrote, kept as its rows are written. */
@@ -88,6 +91,8 @@ export class AnonymizedAsWritten {
   private readonly missing = new Map<string, Set<string>>();
   /** The keys it leaves as read, and those that hold personal data. */
   readonly keys = new KeysHolding();
+  /** The texts it cut to the length their field takes. */
+  readonly cut = new TextsCutShort();
 
   /**
    * Note what one page of an object's rows had anonymized.
@@ -147,8 +152,8 @@ export class AnonymizedAsWritten {
   /**
    * What the run's result says of it: `anonymizedAsWritten` always, each
    * object with the fields the target does not show (`notInTarget`),
-   * `shortTexts` when it read some, and `heldInKeys` when keys it left as
-   * read hold personal data.
+   * `shortTexts` when it read some, `heldInKeys` when keys it left as read
+   * hold personal data, and `textsCut` when texts lost their end.
    */
   report(): AnonymizedSaid & Required<Pick<AnonymizedSaid, 'anonymizedAsWritten'>> {
     const shortTexts = listed(this.texts);
@@ -165,6 +170,7 @@ export class AnonymizedAsWritten {
       }),
       ...(shortTexts.length > 0 ? { shortTexts } : {}),
       ...this.keys.report(),
+      ...this.cut.report(),
     };
   }
 }

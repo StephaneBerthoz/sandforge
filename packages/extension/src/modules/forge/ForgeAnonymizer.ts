@@ -279,6 +279,8 @@ export interface ForgeAnonymizeRequest {
   texts?: readonly PIIFieldInfo[];
   /** Keys written as read, read for the personal data they hold (`keyTextsOf`). */
   keys?: KeysToRead;
+  /** Told of each text cut to the length `fields` or `texts` gives it, by its field. */
+  lostItsEnd?: (field: string) => void;
   /** The names of the run's other records a row's texts are read for (`NamesOfTheRun`). */
   names?: (row: number) => NamesAround | undefined;
   /**
@@ -892,7 +894,7 @@ export class ForgeAnonymizer {
     const short = (request.texts ?? []).filter(
       (field) => !texts.includes(field.name) && typeof original[field.name] === 'string',
     );
-    const { keys } = request;
+    const { keys, lostItsEnd } = request;
     if (texts.length === 0 && short.length === 0 && keys === undefined) return;
     // The words typed in a phone field, "Bureau", are any words in a text.
     const worded = request.fields.filter(({ name, type }) => {
@@ -936,10 +938,11 @@ export class ForgeAnonymizer {
               length,
               addressOf,
               machines: request.everything === true,
+              lostItsEnd: lostItsEnd && (() => lostItsEnd(name)),
             })
           : held;
     }
-    redactShortTexts(short, original, written, { values, names, digest, addressOf });
+    redactShortTexts(short, original, written, { values, names, digest, addressOf, lostItsEnd });
     if (keys) readKeys(keys, original, { values, names, digest, addressOf });
   }
 

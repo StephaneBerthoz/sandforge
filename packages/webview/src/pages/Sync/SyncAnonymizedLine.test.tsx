@@ -118,6 +118,14 @@ describe('SyncAnonymizedLine', () => {
     }
   });
 
+  it('names the texts it cut to the length of their field, with their records', () => {
+    const textsCut = { Case: { Subject: 1200 }, Lead: { Company: 1 } };
+    render(<SyncAnonymizedLine report={{ ...REPORT, textsCut }} testId="line" />);
+    expect(screen.getByTestId('line').textContent).toContain(
+      'Texts cut to the length of their field, their end left out, with how many records of each: Case.Subject (1,200), Lead.Company (1).',
+    );
+  });
+
   it('says what the history of the records it wrote over keeps of the fields it replaced', async () => {
     const left = { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 12 };
     render(<SyncAnonymizedLine report={{ ...REPORT, historyLeft: [left] }} testId="line" />);

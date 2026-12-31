@@ -1422,6 +1422,12 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       createdDuringIds?: string[];
       createdByRunUser?: number;
       /**
+       * Per field, the records masked whose text was cut to the length the field
+       * takes, its end left out: a made-up address or number can be longer than
+       * the one it replaces. Absent when none was.
+       */
+      textsCut?: Record<string, number>;
+      /**
        * The phone and email fields the org refused as the template writes
        * them, and, of the records masked all the same, how many hold a number
        * or an address kept for fiction there instead, and how many nothing.

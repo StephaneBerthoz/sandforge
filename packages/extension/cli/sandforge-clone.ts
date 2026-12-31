@@ -238,6 +238,7 @@ import {
 } from '../src/modules/forge/ForgeAnonymizer.js';
 import { shortTextsSummaryLines } from '../src/modules/forge/anonymizedAsWritten.js';
 import { heldInKeysLines, withHeldInKeys } from '../src/modules/dataops/keysHolding.js';
+import { textsCutLines } from '../src/modules/dataops/textsCut.js';
 import { namesInTextsLines } from '../src/modules/dataops/namesInTexts.js';
 import { whySkippedRowsIgnored } from '../src/modules/forge/stages/RunDecisions.js';
 import type {
@@ -2009,6 +2010,7 @@ export function summaryLines(
     ...keysAsReadSummaryLines(summary.keysAsRead, dryRun),
     ...shortTextsSummaryLines(summary.shortTexts, dryRun),
     ...heldInKeysLines(summary.heldInKeys, dryRun, '--exclude Object.Field'),
+    ...textsCutLines(summary.textsCut, dryRun),
     ...namesInTextsLines(summary.namesInTexts, dryRun, '--verify --values'),
     // Counted as the run sent them; discovery's describes and counts before
     // it are not among them.
@@ -2651,6 +2653,7 @@ export function jsonResult(
     // In the mode everything, per object the short texts it read: what --values reads too.
     ...(summary.shortTexts ? { shortTexts: summary.shortTexts } : {}),
     ...(summary.heldInKeys ? { heldInKeys: summary.heldInKeys } : {}),
+    ...(summary.textsCut ? { textsCut: summary.textsCut } : {}),
     // And the names of its other records it read every text for, as counts.
     ...(summary.namesInTexts ? { namesInTexts: summary.namesInTexts } : {}),
     // Whose the records went in as (--owners): kept, or given to the user the

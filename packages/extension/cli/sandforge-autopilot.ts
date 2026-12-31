@@ -302,6 +302,7 @@ import {
 import type { AutopilotOneLineTexts, AutopilotPlanValidationRules } from '@sandforge/shared';
 import { plannedOneLineTexts } from '../src/modules/autopilot/oneLineTexts.js';
 import { heldInKeysLines } from '../src/modules/dataops/keysHolding.js';
+import { textsCutLines } from '../src/modules/dataops/textsCut.js';
 import { peopleByTheirFieldsLine } from '../src/modules/dataops/personObjects.js';
 import { encryptedLeftOutLines } from './clone/fieldsLeftEmpty.js';
 import { shortTextsSummaryLines } from '../src/modules/forge/anonymizedAsWritten.js';
@@ -2130,6 +2131,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   // The texts of one line it read, and the names it read them for, as a clone says them.
   for (const line of shortTextsSummaryLines(result.shortTexts, false)) log(line);
   for (const line of heldInKeysLines(result.heldInKeys, false)) log(line);
+  for (const line of textsCutLines(result.textsCut, false)) log(line);
   for (const line of encryptedLeftOutLines(result.encryptedFieldsLeftOut)) log(line);
   for (const line of namesInTextsLines(result.namesInTexts, false)) log(line);
   for (const line of outcomeLines(result, validationRules)) log(line);

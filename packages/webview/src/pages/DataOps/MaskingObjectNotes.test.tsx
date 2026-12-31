@@ -33,6 +33,21 @@ describe('MaskingObjectNotes', () => {
     ]);
   });
 
+  it('names the texts cut to the length of their field, with their records', () => {
+    const answer = {
+      objects: [
+        { objectApiName: 'Case', textsCut: { Subject: 1240, Notes__c: 2 } },
+        { objectApiName: 'Lead' },
+      ],
+    };
+
+    render(<MaskingObjectNotes said={readMaskingObjectNotes(answer)} />);
+
+    expect(screen.getByTestId('anonymize-object-notes').textContent).toBe(
+      'Texts cut to the length of their field, their end left out, with how many records of each: Case.Subject (1,240), Case.Notes__c (2). An org refuses a longer text, and a made-up address or number can be longer than the one it replaces.',
+    );
+  });
+
   it('counts the records no one may change, and says what is left to do of them', () => {
     const answer = {
       objects: [{ objectApiName: 'EmailMessage', total: 1, notMasked: 2, neverChanged: 2 }],

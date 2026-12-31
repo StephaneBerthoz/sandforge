@@ -12,6 +12,7 @@ import type {
 } from '@sandforge/shared';
 import { copiesProductionData, guardTierOf, isCurrencyCode } from '@sandforge/shared';
 import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
+import { textsCutNamed } from '../../utils/textsCutNamed';
 import { orgsToPick } from '../../utils/orgFormatters';
 import { storageCountedWords } from '../../utils/storageCounted';
 import { frozenErrorWords, type FrozenErrorPayload } from '../Frozen/frozenErrorWords';
@@ -337,6 +338,14 @@ function maskingLines(
     lines.push({
       id: 'held-in-keys',
       text: t('checkpoint.replay.plan.heldInKeys', { fields: keys.join(', '), target }),
+      warn: true,
+    });
+  }
+  const cut = textsCutNamed(masked.textsCut);
+  if (cut !== '') {
+    lines.push({
+      id: 'texts-cut',
+      text: t('checkpoint.replay.plan.textsCut', { fields: cut, target }),
       warn: true,
     });
   }

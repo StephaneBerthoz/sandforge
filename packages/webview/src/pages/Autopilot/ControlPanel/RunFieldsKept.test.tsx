@@ -28,6 +28,13 @@ describe('<RunFieldsKept>', () => {
     expect(screen.queryByTestId('held-in-keys')).toBeNull();
   });
 
+  it('names the texts cut to the length of their field', () => {
+    render(<RunFieldsKept textsCut={{ Case: { Subject: 1 } }} />);
+
+    expect(textOf('texts-cut-fields')).toBe('Case.Subject: 1 text');
+    expect(screen.queryByTestId('held-in-keys')).toBeNull();
+  });
+
   it('says why the org would not tell, in its words', () => {
     render(
       <RunFieldsKept

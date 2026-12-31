@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TextsCutShort } from '../dataops/textsCut.js';
 import { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
 import { FrozenDatasetAnonymizer } from './FrozenDatasetAnonymizer.js';
 import { NonReidentificationControl } from './NonReidentificationControl.js';
@@ -1069,18 +1070,21 @@ describe('FrozenDatasetAnonymizer — free text under redact', () => {
     // writes is longer, and the target refused the case as too long.
     const source = extracted();
     source.objects[0].records[0].fields.Subject = `Call back ${'x'.repeat(20)} jo@ab.fr`;
+    const textsCut = new TextsCutShort();
     const anonymize = (schema?: ReadonlyMap<string, RuleSchemaField[]>) =>
       anonymizer.anonymize({
         extracted: source,
         rules: redacting,
         pseudonymizer,
         datasetVersion: '1.0.0',
+        textsCut,
         ...(schema !== undefined ? { schema } : {}),
       });
     const bySchema = (length: number) =>
       new Map([['Case', [{ name: 'Subject', type: 'string', length }]]]);
 
     const unbounded = anonymize().objects[0].records[0].fields;
+    expect(textsCut.report()).toEqual({});
     const bounded = anonymize(bySchema(40));
     const fields = bounded.objects[0].records[0].fields;
 
@@ -1088,6 +1092,7 @@ describe('FrozenDatasetAnonymizer — free text under redact', () => {
     // What is left of an address cut in two would be no address at all, and
     // one the control takes for a real one.
     expect(fields.Subject).toBe(`Call back ${'x'.repeat(20)}`);
+    expect(textsCut.report()).toEqual({ textsCut: { Case: { Subject: 1 } } });
     expect(new NonReidentificationControl().run(source, bounded, redacting).passed).toBe(true);
     // A cut between two words keeps the first whole.
     expect(anonymize(bySchema(30)).objects[0].records[0].fields.Subject).toBe(

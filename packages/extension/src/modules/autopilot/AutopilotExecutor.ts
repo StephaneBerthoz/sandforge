@@ -25,6 +25,7 @@ import type {
   ForgeFieldsAnonymized,
   ForgeFieldsLeftOut,
   HeldInKeys,
+  TextsCut,
   ForgePicklistValuesChanged,
   FrozenSmallerCalls,
   NamesInTexts,
@@ -711,6 +712,8 @@ export interface ExecutionResult {
   shortTexts?: ForgeFieldsAnonymized[];
   /** And the keys it wrote as read that hold personal data. Absent when none did. */
   heldInKeys?: HeldInKeys;
+  /** And those it cut to the length their field takes. Absent when it cut none. */
+  textsCut?: TextsCut;
   /**
    * The encrypted fields its user reads masked, left out of every record
    * rather than copied as masks. Absent when it left none.

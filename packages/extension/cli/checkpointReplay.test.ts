@@ -632,6 +632,7 @@ describe('sandforge checkpoint replay --dry-run', () => {
           fields: [],
           shortTexts: ['Contact.Badge__c', 'Task.Subject'],
           heldInKeys: { Contact: { Legacy_Id__c: 2 } },
+          textsCut: { Task: { Subject: 1 } },
         },
       },
     } as unknown as Parameters<typeof replayMaskingLines>[0]);
@@ -641,6 +642,9 @@ describe('sandforge checkpoint replay --dry-run', () => {
         'line: Contact.Badge__c, Task.Subject',
     );
     expect(lines.at(-1)).toMatch(
+      /^text cut to the length of its field, its end left out: Task\.Subject \(1 record\(s\)\): /,
+    );
+    expect(lines.at(-2)).toMatch(
       /^written as read though personal data was found in it: Contact\.Legacy_Id__c \(2 record\(s\)\): an External ID, or a field DEV2 holds unique, /,
     );
   });

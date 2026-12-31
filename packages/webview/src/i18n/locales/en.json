@@ -3369,6 +3369,7 @@
       "heldKey_other": "{{object}}.{{field}} holds personal data on {{formatted}} records, written as read: it is an External ID of the target or a field it holds unique, which a write may match on.",
       "heldMatchedBefore_one": "{{object}}.{{field}} holds personal data on {{formatted}} record, written as read: an earlier run of this configuration matched on it. A new configuration that matches on another field replaces it.",
       "heldMatchedBefore_other": "{{object}}.{{field}} holds personal data on {{formatted}} records, written as read: an earlier run of this configuration matched on it. A new configuration that matches on another field replaces it.",
+      "textsCut": "Texts cut to the length of their field, their end left out, with how many records of each: {{fields}}. An org refuses a longer text, and a made-up address or number can be longer than the one it replaces.",
       "externalIds": "External IDs anonymized with the others: {{fields}}. A later write that matches on one of them finds no record by the source's value.",
       "optOuts": "Checkboxes that say what a person chose (an opt-out, a refusal or a consent), written as read: {{fields}}. Unticked, the copy would say they chose otherwise.",
       "namesAgain": "The next run reads the same records again, once, to write their texts with the names of {{objects}}: what kept them from being read may pass.",
@@ -4629,6 +4630,7 @@
         "replacedDone": "The person was taken out of these texts: {{fields}}.",
         "wrote_one": "{{formatted}} other record had a text written over for it.",
         "wrote_other": "{{formatted}} other records had a text written over for it.",
+        "cut": "Cut to the length of their field, their end left out, as the org refuses a longer text: {{fields}}.",
         "left": {
           "readOnly": "Left as they are, since you may not edit them: {{fields}}. Give the connected user Edit access to these fields, then review again, or edit them in Salesforce.",
           "sentEmail": "Left as they are, since Salesforce lets no one change an email sent or received: {{fields}}. Only deleting those emails takes the person out of them.",
@@ -4810,6 +4812,7 @@
       "otherEmail_other": "The org refused {{field}} as the template masks it on {{formatted}} records, which now hold another address that reaches nobody.",
       "pointEmptied_one": "The org refused every value tried in {{field}} on {{formatted}} record: the field is empty there, and the rest of the record is masked.",
       "pointEmptied_other": "The org refused every value tried in {{field}} on {{formatted}} records: the field is empty there, and the rest of each record is masked.",
+      "textsCut": "Texts cut to the length of their field, their end left out, with how many records of each: {{fields}}. An org refuses a longer text, and a made-up address or number can be longer than the one it replaces.",
       "leftSince_one": "{{formatted}} {{object}} record of the backup had left the org, or the run's filter, when the run read what to mask: it was not masked.",
       "leftSince_other": "{{formatted}} {{object}} records of the backup had left the org, or the run's filter, when the run read what to mask: they were not masked.",
       "changedSince_one": "{{formatted}} {{object}} record had changed since the backup read it: the values it held last are kept with the backup, and a restore gives those back.",
@@ -10414,6 +10417,7 @@
       "clearedWithoutARule": "Emptied — fields the rules file has no rule for, with how many values each: {{fields}}. To have one in the dataset, give it a rule that pseudonymizes it, then extract again.",
       "clearedMore_one": "{{fields}} and {{formatted}} other field, which the manifest names",
       "clearedMore_other": "{{fields}} and {{formatted}} other fields, which the manifest names",
+      "textsCut": "Cut to the length of their field, their end left out, with how many texts of each: {{fields}}. A made-up address or number can be longer than the one it replaces, and an org refuses a text longer than its field.",
       "archivedLeftOut": "Left out — tasks and events the source archived: {{objects}}. To take them, set archivedActivities to true in the advanced configuration, then extract again.",
       "archivedTaken": "Taken with the others — tasks and events the source archived: {{objects}}",
       "archivedUncounted": "not counted by the source"
@@ -11628,6 +11632,12 @@
       "line_one": "{{object}}.{{field}}: personal data on {{formatted}} record",
       "line_other": "{{object}}.{{field}}: personal data on {{formatted}} records",
       "why": "An External ID, or a field either org holds unique, is a key a write finds records by: it keeps the value of the source. To have one replaced, classify it as personal in the source org (Setup, Compliance Categorization) and run again."
+    },
+    "textsCut": {
+      "title": "Texts cut to the length of their field",
+      "line_one": "{{object}}.{{field}}: {{formatted}} text",
+      "line_other": "{{object}}.{{field}}: {{formatted}} texts",
+      "why": "An org refuses a text longer than its field, and a made-up address or number can be longer than the one it replaces: what stood at the end of these texts is left out."
     },
     "personObjects_one": "Replaced as a person's name: {{fields}}. The object has a first or last name, a birthdate or a personal email or phone, so its records are treated as people. A number typed there is replaced too.",
     "personObjects_other": "Replaced as people's names: {{fields}}. Each object has a first or last name, a birthdate or a personal email or phone, so its records are treated as people. A number typed there is replaced too.",
@@ -14767,6 +14777,7 @@
         "redacted": "Free text redacted where it stands, its emails, phone numbers and identifiers replaced: {{fields}}.",
         "shortTexts": "Texts of one line read for the personal data they hold, which is replaced where it stands: {{fields}}.",
         "heldInKeys": "Written as read though personal data was found in them, with how many records of each: {{fields}}. An External ID, or a field {{target}} holds unique, is a key a write finds records by. To have one masked, classify it as personal (Setup, Compliance Categorization) in the checkpoint’s org before its take, or in {{target}} when the checkpoint keeps no classification.",
+        "textsCut": "Cut to the length their field takes in {{target}}, their end left out, with how many records of each: {{fields}}. A made-up address or number can be longer than the one it replaces.",
         "hiddenNamesCheckpoint": "Names of people the checkpoint does not hold, hidden from the user it was taken as: {{fields}}. A text may still say them. Give that user Read access to them (field-level security) and take the checkpoint again to have them looked for in the texts.",
         "optOuts": "Checkboxes that say what a person chose (an opt-out, a refusal or a consent), replayed as the checkpoint holds them: {{fields}}. Unticked, the record would say they chose otherwise.",
         "hiddenNamesTarget": "Names of people {{target}} hides from you: {{fields}}. They are not written, and a text may still say them. Get Read and Edit access to them (field-level security) to have them masked, and looked for in the texts.",

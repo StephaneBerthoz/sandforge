@@ -323,6 +323,26 @@ describe('sandforge-clone, the keys --upsert matches by', () => {
     );
   });
 
+  it('names the texts it cut to the length of their field once an address of them was made longer, in its summary and under --json', async () => {
+    withOrgs([{ name: 'LastName' }, { name: 'Desk__c', length: 40 }], {
+      LastName: 'Quenneville',
+      Desk__c: 'Write to jo@corp.test, second floor',
+    });
+
+    expect(await run('--anonymize-everything', '--json')).toBeUndefined();
+    const { result } = JSON.parse(stdout) as {
+      result?: { textsCut?: Record<string, Record<string, number>> };
+    };
+    expect(result?.textsCut).toEqual({ Contact: { Desk__c: 1 } });
+
+    printed.length = 0;
+    expect(await run('--anonymize-everything')).toBeUndefined();
+    expect(printed.join('\n')).toContain(
+      'text cut to the length of its field, its end left out: Contact.Desk__c (1 record(s)): an ' +
+        'org refuses a longer one',
+    );
+  });
+
   it('makes up the numbers of a person a Number field holds in the mode everything, names them, and leaves those that count or cost', async () => {
     const fields = [...PERSONAL_NUMBERS, ...LOOK_ALIKES, ...COMPUTED_NUMBERS];
     withOrgs([{ name: 'LastName' }, ...fields.map((field) => ({ ...field }))], {

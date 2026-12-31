@@ -3369,6 +3369,7 @@
       "heldKey_other": "{{object}}.{{field}} contém dados pessoais em {{formatted}} registros e é gravado como foi lido: é um ID externo do destino ou um campo que ele mantém único, pelo qual uma gravação pode corresponder.",
       "heldMatchedBefore_one": "{{object}}.{{field}} contém dados pessoais em {{formatted}} registro e é gravado como foi lido: uma execução anterior desta configuração correspondia por ele. Uma nova configuração que corresponda por outro campo os substitui.",
       "heldMatchedBefore_other": "{{object}}.{{field}} contém dados pessoais em {{formatted}} registros e é gravado como foi lido: uma execução anterior desta configuração correspondia por ele. Uma nova configuração que corresponda por outro campo os substitui.",
+      "textsCut": "Textos cortados no tamanho do campo, sem o final, com o número de registros de cada um: {{fields}}. Uma org recusa um texto maior, e um endereço ou número inventado pode ser maior que o substituído.",
       "externalIds": "IDs externos anonimizados com os demais: {{fields}}. Uma gravação posterior que corresponda por um deles não encontra nenhum registro com o valor da origem.",
       "optOuts": "Caixas de seleção que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), gravadas como lidas: {{fields}}. Desmarcadas, a cópia diria que ela escolheu outra coisa.",
       "namesAgain": "A próxima execução lê os mesmos registros de novo, uma vez, para gravar seus textos com os nomes de {{objects}}: o que impediu a leitura pode passar.",
@@ -4629,6 +4630,7 @@
         "replacedDone": "A pessoa foi retirada destes textos: {{fields}}.",
         "wrote_one": "Para isso, um texto de mais {{formatted}} registro foi sobrescrito.",
         "wrote_other": "Para isso, textos de mais {{formatted}} registros foram sobrescritos.",
+        "cut": "Cortados no tamanho do campo, sem o final, pois a org recusa um texto maior: {{fields}}.",
         "left": {
           "readOnly": "Deixados como estão, pois você não tem permissão para editá-los: {{fields}}. Dê ao usuário conectado acesso de edição a esses campos e revise de novo, ou edite-os no Salesforce.",
           "sentEmail": "Deixados como estão, pois o Salesforce não deixa ninguém alterar um e-mail enviado ou recebido: {{fields}}. Só excluir esses e-mails retira a pessoa deles.",
@@ -4810,6 +4812,7 @@
       "otherEmail_other": "A org recusou {{field}} como o modelo o mascara em {{formatted}} registros, que agora contêm outro endereço que não chega a ninguém.",
       "pointEmptied_one": "A org recusou todos os valores tentados em {{field}} em {{formatted}} registro: o campo está vazio ali, e o restante do registro está mascarado.",
       "pointEmptied_other": "A org recusou todos os valores tentados em {{field}} em {{formatted}} registros: o campo está vazio ali, e o restante de cada registro está mascarado.",
+      "textsCut": "Textos cortados no tamanho do campo, sem o final, com o número de registros de cada um: {{fields}}. Uma org recusa um texto maior, e um endereço ou número inventado pode ser maior que o substituído.",
       "leftSince_one": "{{formatted}} registro de {{object}} do backup já não estava na org, ou no filtro da execução, quando ela leu o que mascarar: não foi mascarado.",
       "leftSince_other": "{{formatted}} registros de {{object}} do backup já não estavam na org, ou no filtro da execução, quando ela leu o que mascarar: não foram mascarados.",
       "changedSince_one": "{{formatted}} registro de {{object}} tinha mudado desde que o backup o leu: os últimos valores que ele continha ficam guardados com o backup, e uma restauração devolve esses.",
@@ -10414,6 +10417,7 @@
       "clearedWithoutARule": "Esvaziados — campos para os quais o arquivo de regras não tem nenhuma regra, com o número de valores de cada um: {{fields}}. Para ter um deles no dataset, dê a ele uma regra que o pseudonimize e extraia de novo.",
       "clearedMore_one": "{{fields}} e mais {{formatted}} campo, que o manifesto nomeia",
       "clearedMore_other": "{{fields}} e mais {{formatted}} campos, que o manifesto nomeia",
+      "textsCut": "Cortados no tamanho do campo, sem o final, com o número de textos de cada um: {{fields}}. Um endereço ou número inventado pode ser maior que o substituído, e uma org recusa um texto maior que o campo.",
       "archivedLeftOut": "Deixados de fora — tarefas e eventos que a origem arquivou: {{objects}}. Para incluí-los, defina archivedActivities como true na configuração avançada e extraia de novo.",
       "archivedTaken": "Incluídos com os demais — tarefas e eventos que a origem arquivou: {{objects}}",
       "archivedUncounted": "não contados pela origem"
@@ -11628,6 +11632,12 @@
       "line_one": "{{object}}.{{field}}: dados pessoais em {{formatted}} registro",
       "line_other": "{{object}}.{{field}}: dados pessoais em {{formatted}} registros",
       "why": "Um ID externo, ou um campo que uma das duas orgs mantém único, é uma chave pela qual uma gravação encontra registros: ele mantém o valor da origem. Para que seja substituído, classifique-o como pessoal na org de origem (Setup, Compliance Categorization) e execute de novo."
+    },
+    "textsCut": {
+      "title": "Textos cortados no tamanho do campo",
+      "line_one": "{{object}}.{{field}}: {{formatted}} texto",
+      "line_other": "{{object}}.{{field}}: {{formatted}} textos",
+      "why": "Uma org recusa um texto maior que o campo, e um endereço ou número inventado pode ser maior que o substituído: o final destes textos não é gravado."
     },
     "personObjects_one": "Substituído como o nome de uma pessoa: {{fields}}. O objeto tem um nome, um sobrenome, uma data de nascimento ou um e-mail ou telefone pessoal, por isso seus registros são tratados como pessoas. Um número digitado ali também é substituído.",
     "personObjects_other": "Substituídos como nomes de pessoas: {{fields}}. Cada objeto tem um nome, um sobrenome, uma data de nascimento ou um e-mail ou telefone pessoal, por isso seus registros são tratados como pessoas. Um número digitado ali também é substituído.",
@@ -14767,6 +14777,7 @@
         "redacted": "Texto livre censurado no próprio lugar, com seus e-mails, telefones e identificadores substituídos: {{fields}}.",
         "shortTexts": "Textos de uma linha lidos em busca dos dados pessoais que contêm, que são substituídos onde estão: {{fields}}.",
         "heldInKeys": "Gravados como foram lidos, embora dados pessoais tenham sido encontrados neles, com o número de registros de cada um: {{fields}}. Um ID externo, ou um campo que {{target}} mantém único, é uma chave pela qual uma gravação encontra registros. Para que seja mascarado, classifique-o como pessoal (Setup, Compliance Categorization) na org do ponto de verificação antes de criá-lo, ou em {{target}} quando o ponto de verificação não guarda nenhuma classificação.",
+        "textsCut": "Cortados no tamanho que o campo aceita em {{target}}, sem o final, com o número de registros de cada um: {{fields}}. Um endereço ou número inventado pode ser maior que o substituído.",
         "hiddenNamesCheckpoint": "Nomes de pessoas que o ponto de verificação não contém, ocultos para o usuário com que ele foi criado: {{fields}}. Um texto ainda pode contê-los. Dê a esse usuário acesso de leitura a eles (segurança em nível de campo) e crie o ponto de verificação de novo para que sejam procurados nos textos.",
         "optOuts": "Caixas de seleção que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), reproduzidas como o ponto de verificação as contém: {{fields}}. Desmarcadas, o registro diria que ela escolheu outra coisa.",
         "hiddenNamesTarget": "Nomes de pessoas que {{target}} oculta de você: {{fields}}. Eles não são gravados, e um texto ainda pode contê-los. Obtenha acesso de leitura e edição a eles (segurança em nível de campo) para que sejam mascarados e procurados nos textos.",

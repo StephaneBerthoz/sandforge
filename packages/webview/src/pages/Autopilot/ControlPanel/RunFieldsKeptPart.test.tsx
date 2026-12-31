@@ -20,6 +20,10 @@ describe('<RunFieldsKeptPart>', () => {
     expect((await screen.findByTestId('held-in-keys-fields')).textContent).toBe(
       'Case.Ticket_Key__c: personal data on 2 records',
     );
+    rerender(<RunFieldsKeptPart textsCut={{ Case: { Subject: 2 } }} />);
+    expect((await screen.findByTestId('texts-cut-fields')).textContent).toBe(
+      'Case.Subject: 2 texts',
+    );
     expect(fetched).toHaveBeenCalledOnce();
   });
 });

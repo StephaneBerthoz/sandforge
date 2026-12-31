@@ -209,8 +209,15 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
       unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
     };
     const heldInKeys = { Case: { Ticket_Key__c: 2 } };
+    const textsCut = { Case: { Subject: 4 } };
     const encryptedFieldsLeftOut = [{ objectApiName: 'Contact', fields: ['Locker__c'] }];
-    const handed = executor({ shortTexts, heldInKeys, namesInTexts, encryptedFieldsLeftOut });
+    const handed = executor({
+      shortTexts,
+      heldInKeys,
+      textsCut,
+      namesInTexts,
+      encryptedFieldsLeftOut,
+    });
 
     await planned('every_personal_field');
     await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
@@ -223,6 +230,7 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
     expect(posted('autopilot:completed')[0]).toMatchObject({
       shortTexts,
       heldInKeys,
+      textsCut,
       namesInTexts,
       encryptedFieldsLeftOut,
     });

@@ -82,6 +82,7 @@ import {
 } from '../src/core/precheck/unreadClassification.js';
 import { formatMB, storageCountedWords } from '../src/modules/forge/ForgeRunGate.js';
 import { heldInReplayKeysLines } from '../src/modules/dataops/keysHolding.js';
+import { textsCutLines } from '../src/modules/dataops/textsCut.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import {
   acceptedInTheResource,
@@ -751,6 +752,7 @@ export function replayMaskingLines(
     );
   }
   lines.push(...heldInReplayKeysLines(masked.heldInKeys, info.target.name));
+  lines.push(...textsCutLines(masked.textsCut, false));
   if ((masked.unmaskedFreeText ?? []).length > 0) {
     lines.push(
       `not masked, free text the masking does not read: ${someOf(masked.unmaskedFreeText ?? [])}`,

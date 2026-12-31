@@ -1449,10 +1449,26 @@ mask:
   -- under the automatic template, no record of the run --, a street
   written out in the text, what a picture or a PDF shows, base64 that no header
   of a message announces, and the body of a message in a charset SandForge
-  cannot read. A text grows when an address or a number is
-  replaced by a longer one, and a field shorter than the text then refuses
-  the record, with what the org said. For a field that is personal as a
+  cannot read. For a field that is personal as a
   whole, pick Fake, Hash or Nullify
+
+  A text grows when an address or a number is replaced by a longer one, and an
+  org refuses a record one of whose texts is longer than its field. So a text
+  that no longer fits is cut to the length of its field -- the source's in a
+  clone, the target's in a Sync and a replay --, at a word, never inside an
+  address or a token a run wrote; a masking or an erasure in place never cuts a
+  text shorter than it was read. What stood at its end is lost: since 1.96.0
+  each run names the texts that lost theirs, by field, with how many records:
+  in its results, in the message of a masking, and in the `--json` of a
+  command, as `result.textsCut` of a clone and of an Autopilot run,
+  `anonymization.textsCut` of a Sync, `replay.masked.textsCut` of a replay and
+  `coverage.textsCut` in the manifest of a frozen dataset. A dry run of a clone
+  or of a Sync counts them before anything is written; the review of an erasure
+  does not, what it writes for the person being made up as it runs. In a run
+  that anonymizes everything and in a frozen dataset, the cut leaves no half of
+  an entity, `&eacute;`, nor of a tag, `<img alt="a > b">`, and closes again
+  the elements the text had open there, `</p></td></tr></table>`; elsewhere a
+  text of one long word may still end on part of an entity
 
 - **Short texts, in a copy.** A Forge clone in the mode `everything` and a
   Sync run that anonymizes read, besides,
@@ -1573,7 +1589,8 @@ mask:
   computes, and a field you took out of a clone's selection. Of these, what a
   write finds records by is named, with how many records, when it holds
   something the run would replace elsewhere: `result.heldInKeys` of a clone
-  and of an Autopilot run, `anonymization.heldInKeys` of a Sync.
+  and of an Autopilot run, `anonymization.heldInKeys` of a Sync. A key is
+  never cut either.
   In a clone and in a Sync, every text is read too for the first and last
   names together of the people of the run's other records, by their first name
   or by another the record holds, the one they prefer, use or bear by law, and for the

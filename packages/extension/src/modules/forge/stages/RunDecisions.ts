@@ -254,7 +254,14 @@ export class RunDecisions {
   /** The gaps the user chose to leave as they are, by id. */
   readonly ignoredGaps: ReadonlySet<string>;
 
-  constructor(decisions: ForgeRunDecisions | undefined) {
+  /**
+   * @param everything - The run is in the mode `everything`: a text it cuts
+   *   ends on no half entity and no half tag, as those it redacts.
+   */
+  constructor(
+    decisions: ForgeRunDecisions | undefined,
+    private readonly everything = false,
+  ) {
     for (const mapping of decisions?.picklistValueMappings ?? []) {
       const list = this.picklists.get(mapping.object) ?? [];
       list.push(mapping);
@@ -455,7 +462,7 @@ export class RunDecisions {
       const length = lengths.get(field);
       if (typeof value !== 'string' || length === undefined || length <= 0) continue;
       if (value.length <= length) continue;
-      payload[field] = withinLength(value, length);
+      payload[field] = withinLength(value, length, { everyForm: this.everything });
       tally.add({ kind: 'truncate', objectApiName, field });
     }
   }

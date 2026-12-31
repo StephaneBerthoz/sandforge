@@ -3,6 +3,8 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { AnonymizationEngine } from './AnonymizationEngine.js';
+import { ErasedPeople } from './erasedPeople.js';
+import { TextsCutShort } from './textsCut.js';
 import { ForgeAnonymizer } from '../forge/ForgeAnonymizer.js';
 import { DeterministicPseudonymizer } from '../frozendataset/DeterministicPseudonymizer.js';
 import { FrozenDatasetAnonymizer } from '../frozendataset/FrozenDatasetAnonymizer.js';
@@ -10,8 +12,8 @@ import { parsePseudonymRules } from '../frozendataset/rulesFile.js';
 import { anonymizeSyncRow } from '../sync/syncAnonymization.js';
 
 /**
- * One rule for a redacted text that outgrew its field, played by the four
- * modules that redact: Forge, DataOps, Sync and Frozen.
+ * One rule for a redacted text that outgrew its field, played by the modules
+ * that redact: Forge, DataOps, its erasure, Sync and Frozen.
  *
  * A short address becomes `redacted-…@example.invalid`, an account number
  * `[ACCOUNT NUMBER]`: a text the org held at its limit came out longer, and
@@ -50,10 +52,17 @@ function japanese(offset: number): string {
   return /[\uD800-\uDBFF]$/.test(text) ? `${text.slice(0, -1)}あ` : text;
 }
 
-/** What one module writes for the text: held to the field's length, or with no length given. */
-type Redactor = (text: string, length: number | undefined) => string;
+/**
+ * What one module writes for the text: held to the field's length, or with no
+ * length given. `lostItsEnd` is told of a text it cut.
+ */
+type Redactor = (
+  text: string,
+  length: number | undefined,
+  lostItsEnd?: (field: string) => void,
+) => string;
 
-const forge: Redactor = (text, length) => {
+const forge: Redactor = (text, length, lostItsEnd) => {
   const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
     objectApiName: 'Contact',
     records: [{ [FIELD]: text }],
@@ -61,31 +70,40 @@ const forge: Redactor = (text, length) => {
     fields: [{ name: FIELD, type: 'textarea', ...(length !== undefined ? { length } : {}) }],
     methods: {},
     everything: true,
+    lostItsEnd,
   });
   return String(row[FIELD]);
 };
 
-const dataOps: Redactor = (text, length) => {
-  const [row] = new AnonymizationEngine(undefined, 'k'.repeat(64)).anonymize(
+const dataOps: Redactor = (text, length, lostItsEnd) => {
+  const engine = new AnonymizationEngine(undefined, 'k'.repeat(64), true);
+  const [row] = engine.anonymize(
     [{ Id: '003000000000001AAA', [FIELD]: text }],
     [{ objectApiName: 'Contact', fieldApiName: FIELD, method: 'redact', config: {} }],
     length !== undefined ? new Map([[FIELD, length]]) : undefined,
   );
+  for (const field of engine.cut.answered('003000000000001AAA')) lostItsEnd?.(field);
   return String(row[FIELD]);
 };
 
-const sync: Redactor = (text, length) => {
+const sync: Redactor = (text, length, lostItsEnd) => {
   const row: Record<string, unknown> = { [FIELD]: text };
   anonymizeSyncRow(
     row,
     [{ name: FIELD, treatment: 'redact', ...(length !== undefined ? { length } : {}) }],
     new DeterministicPseudonymizer('sync-salt'),
     (input) => createHmac('sha256', 'sync-salt').update(`redact|${input}`).digest('hex'),
+    [],
+    undefined,
+    undefined,
+    undefined,
+    lostItsEnd,
   );
   return String(row[FIELD]);
 };
 
-const frozen: Redactor = (text, length) => {
+const frozen: Redactor = (text, length, lostItsEnd) => {
+  const textsCut = new TextsCutShort();
   const dataset = new FrozenDatasetAnonymizer().anonymize({
     extracted: {
       asOf: '2026-12-01T00:00:00Z',
@@ -111,11 +129,34 @@ const frozen: Redactor = (text, length) => {
     }),
     pseudonymizer: new DeterministicPseudonymizer('frozen-salt'),
     datasetVersion: '1.0.0',
+    textsCut,
     ...(length !== undefined
       ? { schema: new Map([['Contact', [{ name: FIELD, type: 'textarea', length }]]]) }
       : {}),
   });
+  for (const field of Object.keys(textsCut.report().textsCut?.Contact ?? {})) lostItsEnd?.(field);
   return String(dataset.objects[0].records[0].fields[FIELD]);
+};
+
+/** What an erasure writes over the text of a record that hangs from theirs. */
+const erasure: Redactor = (text, length, lostItsEnd) => {
+  const people = new ErasedPeople(
+    [
+      {
+        record: { Id: '003000000000001AAA', LastName: 'Quenneville' },
+        masked: { Id: '003000000000001AAA', LastName: 'Erased' },
+        rules: [{ objectApiName: 'Contact', fieldApiName: 'LastName', method: 'fake', config: {} }],
+      },
+    ],
+    'erasure-key',
+  );
+  const { text: written, cut } = people.outOf(text, {
+    objectApiName: 'Task',
+    field: { name: FIELD, type: 'textarea', ...(length !== undefined ? { length } : {}) },
+    hangs: true,
+  });
+  if (cut) lostItsEnd?.(FIELD);
+  return written;
 };
 
 /** An address redact writes, with the punctuation a sentence puts after it. */
@@ -126,6 +167,7 @@ describe.each([
   ['DataOps', dataOps],
   ['Sync', sync],
   ['Frozen', frozen],
+  ['an erasure', erasure],
 ] as const)('a redacted text in %s', (_module, redact) => {
   it('holds to its field’s length, cut at a word: no address cut in two, no token cut short', () => {
     // Offsets move the cut over every place a word or a token can stand.
@@ -177,6 +219,35 @@ describe.each([
       }
     },
   );
+
+  it('tells of the text that lost its end, and of none that fits', () => {
+    const contacts = Array.from({ length: 12 }, (_, i) => `u${i}@a.fr`).join('; ');
+    const text = `Contacts: ${contacts}. Total due 45 EUR, call back on Monday`;
+    const cut: string[] = [];
+
+    const held = redact(text, LENGTH, (field) => cut.push(field));
+    expect(held.length).toBeLessThanOrEqual(LENGTH);
+    expect(held).not.toContain('Monday');
+    expect(cut).toEqual([FIELD]);
+
+    const whole = redact(text, 2_000, (field) => cut.push(field));
+    expect(whole).toContain('call back on Monday');
+    expect(cut).toEqual([FIELD]);
+  });
+
+  it('ends a page it cuts on no half entity and no half tag, and closes what it opened', () => {
+    // Accented letters written by their name, and no space: cut at a character.
+    const words = Array.from({ length: 7 }, (_, i) => `u${i}@a.fr;&eacute;t&eacute;`).join('');
+    for (let offset = 0; offset < 24; offset++) {
+      const text = `<div><p>${'w'.repeat(offset)}${words}<b title="x > y">fin</b></p></div>`;
+      const held = redact(text, LENGTH + (offset % 7));
+
+      expect(held.length, `offset ${offset}`).toBeLessThanOrEqual(LENGTH + (offset % 7));
+      expect(held, `offset ${offset}`).toMatch(/^<div><p>.*<\/p><\/div>$/);
+      expect(held.replace(/&eacute;/g, ''), `offset ${offset}`).not.toContain('&');
+      expect(held.replace(/<\/?(?:div|p|b)>|<b title="x > y">/g, '')).not.toMatch(/[<>]/);
+    }
+  });
 
   it('leaves a text that fits its field as redact made it', () => {
     const text = 'Write to m1@b.fr, acct 1234567.';

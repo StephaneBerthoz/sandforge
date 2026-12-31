@@ -16,9 +16,14 @@ const LoadedRunFieldsKept = lazyPart(() =>
   })),
 );
 
-/** The keys a run left as read and the encrypted fields it left out; nothing, and nothing fetched, without any. */
+/**
+ * The keys a run left as read, the texts it cut and the encrypted fields it
+ * left out; nothing, and nothing fetched, without any.
+ */
 export const RunFieldsKeptPart: React.FC<RunFieldsKeptProps> = (props) =>
-  props.heldInKeys === undefined && (props.encryptedLeftOut?.length ?? 0) === 0 ? null : (
+  props.heldInKeys === undefined &&
+  props.textsCut === undefined &&
+  (props.encryptedLeftOut?.length ?? 0) === 0 ? null : (
     <PartBoundary>
       <PartSuspense fallback={null}>
         <LoadedRunFieldsKept {...props} />

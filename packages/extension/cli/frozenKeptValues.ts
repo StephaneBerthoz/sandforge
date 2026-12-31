@@ -2,7 +2,7 @@
  * What the command line says of the values a frozen dataset kept without a
  * rule: the real addresses and numbers one frozen by an earlier version still
  * holds, or may hold in a file that could not be read, and those an extraction emptied instead,
- * of these fields and of the others. Fields and counts: no value.
+ * of these fields and of the others, or cut. Fields and counts: no value.
  */
 
 import {
@@ -71,5 +71,16 @@ export function clearedWithoutARuleLines(
         : '') +
       '. To have one in the dataset, give it a rule that pseudonymizes it (rules --draft ' +
       'proposes one for each), then extract again',
+  ];
+}
+
+/** Of an extraction: the texts it cut to the length of their field, and why. */
+export function textsCutInADatasetLines(cut: readonly FrozenValuesNotKept[] | undefined): string[] {
+  if (cut === undefined || cut.length === 0) return [];
+  return [
+    'text cut to the length of its field, its end left out: ' +
+      cut.map(({ field, values }) => `${field} (${values})`).join(', ') +
+      ': a made-up address or number can be longer than the one it replaces, and a load refuses ' +
+      'a text longer than its field. The manifest counts them (coverage.textsCut)',
   ];
 }

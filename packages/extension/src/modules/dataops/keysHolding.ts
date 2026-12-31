@@ -34,7 +34,7 @@ export interface KeysToRead {
 export function readKeys(
   { texts, holds }: KeysToRead,
   record: Readonly<Record<string, unknown>>,
-  known: Parameters<typeof redactShortTexts>[3],
+  known: Omit<Parameters<typeof redactShortTexts>[3], 'lostItsEnd'>,
 ): void {
   const redacted: Record<string, unknown> = {};
   redactShortTexts(texts, record, redacted, known);

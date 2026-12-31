@@ -355,6 +355,7 @@ import {
   tooHeavyToRead,
 } from '../../modules/dataops/countRefusal.js';
 import { holdsNothingToMask, type LeftBeforeReads } from '../../modules/dataops/leftBefore.js';
+import { noteTextsCut, textsCutSentence } from '../../modules/dataops/textsCut.js';
 import { LateRecords } from '../../modules/dataops/lateRecords.js';
 import {
   MaskedContactPoints,
@@ -6928,6 +6929,7 @@ export class DataOpsHandler implements DomainHandler {
               if (again && typeof id === 'string' && RECORD_ID.test(id)) refusedIds.push(id);
               refusals.add(safeObj, r.errors);
             });
+            noteTextsCut(tally, engine.cut, batch, answers);
             const halves = refusedIds.filter((id) => texts.holdsTextsAlone(id));
             await changes?.mayHold(batch, answers, halves);
             noteTextsAlone(tally, halves);
@@ -7319,6 +7321,7 @@ export class DataOpsHandler implements DomainHandler {
         createdByRunUserSentence(tallies, gated.muteWay, replies.voice) +
         copiesSentence(tallies) +
         contactPointsSentence(tallies) +
+        textsCutSentence(tallies) +
         maskedValuesSentence(tallies) +
         stillHoldSentence(tallies) +
         (copies ? leftNotKeptSentence(copies.snapshotId, leftNotKept) : '') +

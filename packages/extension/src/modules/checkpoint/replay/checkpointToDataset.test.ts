@@ -1488,6 +1488,7 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
     const spec = partialCopy();
     Object.assign(spec.objects[1]!.rows[0]!, {
       Badge__c: 'Badge of Ottoline Quenneville',
+      Desk__c: 'To jo@corp.test, second floor',
       Legacy_Id__c: 'Ottoline Quenneville-12',
       Crm_Key__c: 'C-0001',
     });
@@ -1511,6 +1512,7 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
       targetWithContactFields().withObject('Contact', [
         ...describedFields({ personAccounts: true, multiCurrency: true }).Contact,
         key('Badge__c', {}),
+        key('Desk__c', {}),
         key('Legacy_Id__c', { externalId: true }),
         key('Crm_Key__c', { unique: true }),
       ]);
@@ -1527,8 +1529,15 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
     // A key the other org finds records by goes as read, and is named when it says who.
     expect(contact.Legacy_Id__c).toBe('Ottoline Quenneville-12');
     expect(contact.Crm_Key__c).toBe('C-0001');
-    expect(summary.masked.shortTexts).toEqual(['Contact.Badge__c', 'Task.Subject']);
+    expect(summary.masked.shortTexts).toEqual([
+      'Contact.Badge__c',
+      'Contact.Desk__c',
+      'Task.Subject',
+    ]);
     expect(summary.masked.heldInKeys).toEqual({ Contact: { Legacy_Id__c: 1 } });
+    // Made longer than its field by a made-up address, one lost its end, and is named.
+    expect(contact.Desk__c).toMatch(/^To [^\s@]+@example\.invalid,$/);
+    expect(summary.masked.textsCut).toEqual({ Contact: { Desk__c: 1 } });
 
     // The mode standard reads none of them, as it did.
     const standard = await replayed('standard');

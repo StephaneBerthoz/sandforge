@@ -394,6 +394,7 @@ describe('what a replay says beside its plan', () => {
             personObjects: ['Patient__c'],
             shortTexts: ['Contact.Badge_Note__c', 'Task.Subject'],
             heldInKeys: { Contact: { Legacy_Id__c: 1200 } },
+            textsCut: { Task: { Subject: 3 } },
             classified: ['Contact.Badge__c'],
             classification: {
               checkpoint: ['Contact'],
@@ -434,6 +435,9 @@ describe('what a replay says beside its plan', () => {
       text: 'Written as read though personal data was found in them, with how many records of each: Contact.Legacy_Id__c (1,200). An External ID, or a field QA holds unique, is a key a write finds records by. To have one masked, classify it as personal (Setup, Compliance Categorization) in the checkpoint’s org before its take, or in QA when the checkpoint keeps no classification.',
       warn: true,
     });
+    expect(said['texts-cut'].text).toBe(
+      'Cut to the length their field takes in QA, their end left out, with how many records of each: Task.Subject (3). A made-up address or number can be longer than the one it replaces.',
+    );
     expect(said['classification-kept'].text).toBe(
       'The org’s classification of Contact: as the take kept it.',
     );

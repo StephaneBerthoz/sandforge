@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   clearedWithoutARuleLines,
+  textsCutInADatasetLines,
   contactPointsKeptLines,
   contactPointsUnreadLines,
   valuesNotKeptLines,
@@ -87,5 +88,25 @@ describe('clearedWithoutARuleLines', () => {
   it('says nothing when the rules file has one for every field emptied', () => {
     expect(clearedWithoutARuleLines([])).toEqual([]);
     expect(clearedWithoutARuleLines(undefined)).toEqual([]);
+  });
+});
+
+describe('textsCutInADatasetLines', () => {
+  it('names each field with how many texts lost their end, and why', () => {
+    expect(
+      textsCutInADatasetLines([
+        { field: 'Case.Subject', values: 3 },
+        { field: 'Lead.Company', values: 1 },
+      ]),
+    ).toEqual([
+      'text cut to the length of its field, its end left out: Case.Subject (3), Lead.Company (1): ' +
+        'a made-up address or number can be longer than the one it replaces, and a load refuses a ' +
+        'text longer than its field. The manifest counts them (coverage.textsCut)',
+    ]);
+  });
+
+  it('says nothing when none was cut', () => {
+    expect(textsCutInADatasetLines([])).toEqual([]);
+    expect(textsCutInADatasetLines(undefined)).toEqual([]);
   });
 });

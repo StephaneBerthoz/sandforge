@@ -441,6 +441,7 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
     expect(first['Origin']).toBe('Jane Doe');
     expect(String(first['Short_Note__c'])).not.toContain('Jane Doe');
     expect(String(first['Short_Note__c']).length).toBeLessThanOrEqual(24);
+    expect(ran.result.textsCut).toEqual({ Case: { Short_Note__c: 1 } });
     // A long text is replaced whole, as before.
     expect(first['Description']).toBe('[REDACTED]');
   });

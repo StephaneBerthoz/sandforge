@@ -3227,6 +3227,13 @@ export interface ForgeFieldsAnonymized {
 export type HeldInKeys = Record<string, Record<string, number>>;
 
 /**
+ * By object, then by field under its source name, the records whose text was
+ * cut to the length its field takes once it was read for personal data: a
+ * made-up address or number can be longer than the one it replaces.
+ */
+export type TextsCut = Record<string, Record<string, number>>;
+
+/**
  * The names a run in the mode `everything` read its texts for, besides those
  * of each record: the full names of its people, and the companies a record is
  * tied to. Counts and API names, never a name.
@@ -4844,6 +4851,11 @@ export interface ForgeExecutionResult {
    * data. Absent when none did, and from runs recorded before it was kept.
    */
   heldInKeys?: HeldInKeys;
+  /**
+   * The texts the run cut to the length their field takes, their end left out,
+   * with how many records of each. Absent when it cut none.
+   */
+  textsCut?: TextsCut;
   /**
    * The names of its other records the mode `everything` read its texts for.
    * Absent when it held none, and from runs recorded before it was kept,

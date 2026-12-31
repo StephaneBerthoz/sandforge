@@ -63,6 +63,8 @@ export interface TextErased {
   text: string;
   /** Whether it still holds a word that is one of their names, which may be another: "Rose", a company. */
   unsure: boolean;
+  /** Whether it lost its end to the length of its field. */
+  cut: boolean;
 }
 
 /** A value of theirs, and whether it is a part of an address. */
@@ -269,7 +271,9 @@ export class ErasedPeople {
       encoded: true,
       // As read, a text fits its field.
       ...(field.length ? { length: Math.max(field.length, text.length) } : {}),
+      lostItsEnd: () => void (cut = true),
     };
+    let cut = false;
     const type = field.type.toLowerCase();
     const written = readsAsOneLine({ objectApiName, fieldApiName: field.name, takes: { type } })
       ? redactShortText(undated, {
@@ -278,7 +282,7 @@ export class ErasedPeople {
           field: field.name,
         })
       : redactText(undated, { ...options, known, machines: true });
-    return { text: written, unsure: this.words?.test(folded(written)) === true };
+    return { text: written, unsure: this.words?.test(folded(written)) === true, cut };
   }
 }
 

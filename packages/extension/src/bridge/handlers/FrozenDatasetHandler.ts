@@ -256,6 +256,7 @@ import { queryAll, type PagedReads } from '../../core/common/soqlQueryHelper.js'
 import { throttle } from '../../core/common/throttle.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
 import { clearedCoverage } from '../../modules/frozendataset/clearedWithoutARule.js';
+import { TextsCutShort, textsCutCoverage } from '../../modules/dataops/textsCut.js';
 import { controlRefusalOf } from '../../modules/frozendataset/controlRefusal.js';
 import { peopleOfADataset } from '../../modules/frozendataset/datasetPeople.js';
 import { loadWriters, type LoadWriters } from '../../modules/frozendataset/loadWriters.js';
@@ -3479,12 +3480,14 @@ export class FrozenDatasetHandler implements DomainHandler {
               schema,
               this.deps.infraServices?.piiDetector ?? new PIIDetector(),
             );
+            const textsCut = new TextsCutShort();
             const frozen = new FrozenDatasetAnonymizer().anonymize({
               extracted,
               rules: effective,
               pseudonymizer,
               datasetVersion,
               schema,
+              textsCut,
             });
             const report = new NonReidentificationControl().run(extracted, frozen, effective, {
               author,
@@ -3498,6 +3501,7 @@ export class FrozenDatasetHandler implements DomainHandler {
               keptUnruled: {
                 ...unruledCoverage(extracted, effective),
                 ...clearedCoverage(extracted, frozen, effective, schema),
+                ...textsCutCoverage(textsCut),
               },
               proposedCleared: proposedKeepsHeld(extracted, effective),
             };
@@ -3583,7 +3587,8 @@ export class FrozenDatasetHandler implements DomainHandler {
           ...(requiredLeftEmpty.length > 0 ? { requiredLeftEmpty } : {}),
           // What went in clear text with no rule saying so, the platform's own
           // words, what those fields held that is no such word, emptied, and
-          // the fields emptied for want of a rule.
+          // the fields emptied for want of a rule. And the texts cut to the
+          // length of their field.
           ...keptUnruled,
           // What a draft proposed keeping that no one approved: cleared, said
           // rather than left for the dataset's empty amounts to tell.

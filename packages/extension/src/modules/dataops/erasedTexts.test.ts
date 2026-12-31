@@ -361,6 +361,36 @@ describe('ErasedTexts, on the records that hang from the person', () => {
     expect(outcome?.wrote).toEqual({ done: 3, failed: 0 });
   });
 
+  it('names the texts it cut to the length of their field once written, but one the org refused', async () => {
+    const Description = 'Write to rkessler@web.example, not to the front desk';
+    const objects = hanging({
+      Case: {
+        ...caseObject,
+        fields: caseObject.fields.map((field) =>
+          field.name === 'Description' ? { ...field, length: Description.length } : field,
+        ),
+        rows: [{ Id: HANGING, ContactId: CONTACT, Description }],
+      },
+    });
+
+    const org = textsOrg(objects);
+    const { planned, outcome } = await erase(org, { targets: [every[0]] });
+    expect(org.rowsOf('Case')[0].Description).toMatch(/^Write to [^\s@]+@\S+\.invalid, not$/);
+    expect(outcome?.cut).toMatchObject([
+      { objectApiName: 'Case', fieldApiName: 'Description', records: 1 },
+    ]);
+    // What is made up for the person, and its length, is not known before.
+    expect(planned).not.toHaveProperty('cut');
+
+    const refusing = textsOrg(objects, {
+      refuses: (object) => (object === 'Case' ? 'Closed for the week-end.' : undefined),
+    });
+    expect((await erase(refusing, { targets: [every[0]] })).outcome).not.toHaveProperty('cut');
+    // One that fits is not named.
+    const whole = await erase(textsOrg(hanging()), { targets: [every[0]] });
+    expect(whole.outcome).not.toHaveProperty('cut');
+  });
+
   it('names an email sent, which no one may change, and writes over a draft', async () => {
     const org = textsOrg(
       hanging({

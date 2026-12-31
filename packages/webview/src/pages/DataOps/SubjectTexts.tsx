@@ -35,13 +35,18 @@ function named(texts: readonly SubjectTextField[], t: Translate): string {
     .join('; ');
 }
 
-/** What is left in the texts, and what was not read of them. */
+/** What is cut of the texts, what is left in them, and what was not read of them. */
 const Left: React.FC<{ texts: SubjectTexts; testId: string }> = ({ texts, testId }) => {
   const { t } = useTranslation();
   const many = texts.unread.filter(({ why }) => why === 'many');
   const refused = texts.unread.filter(({ why }) => why === 'refused');
   return (
     <>
+      {(texts.cut?.length ?? 0) > 0 && (
+        <p className="text-status-warning" data-testid={`${testId}-cut`}>
+          {t('dataops.dsr.texts.cut', { fields: named(texts.cut ?? [], t) })}
+        </p>
+      )}
       {(Object.keys(LEFT) as SubjectTextLeft[]).map((why) => {
         const some = texts.left.filter((text) => text.why === why);
         return some.length === 0 ? null : (

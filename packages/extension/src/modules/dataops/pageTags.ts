@@ -58,6 +58,9 @@ function markupOf(text: string, [withComments, without]: Markup): PageTag[] {
 /** The comments and the tags of a text, in order. */
 export const markupIn = (text: string): PageTag[] => markupOf(text, MARKUP);
 
+/** The same, with what Word and a page declare. */
+export const everyMarkupIn = (text: string): PageTag[] => markupOf(text, EVERY_MARKUP);
+
 /** Whether a tag is a comment, a declaration or an instruction: no page shows it, whatever it says. */
 export const isAComment = (tag: string): boolean => tag.startsWith('<!') || tag.startsWith('<?');
 

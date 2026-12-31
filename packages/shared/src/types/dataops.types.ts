@@ -653,6 +653,13 @@ export interface SubjectTexts {
   /** Those that still say something of them, and why. */
   left: Array<SubjectTextField & { why: SubjectTextLeft }>;
   /**
+   * Of a run, among those it wrote, the texts cut to the length their field
+   * takes, their end left out: what is written can be longer than what it
+   * replaces. Absent when none was, and before a run, which has not made up yet
+   * what it writes.
+   */
+  cut?: SubjectTextField[];
+  /**
    * The objects whose texts were not all read. `many`: more records hang from
    * the person's than are read. `refused`: the org's own reason beside it.
    */

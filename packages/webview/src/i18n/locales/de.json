@@ -3369,6 +3369,7 @@
       "heldKey_other": "{{object}}.{{field}} enthält auf {{formatted}} Datensätzen personenbezogene Daten und wird wie gelesen geschrieben: Es ist eine externe ID des Ziels oder ein Feld, das es eindeutig hält, über das ein Schreibvorgang abgleichen kann.",
       "heldMatchedBefore_one": "{{object}}.{{field}} enthält auf {{formatted}} Datensatz personenbezogene Daten und wird wie gelesen geschrieben: Ein früherer Lauf dieser Konfiguration hat darüber abgeglichen. Eine neue Konfiguration, die über ein anderes Feld abgleicht, ersetzt sie.",
       "heldMatchedBefore_other": "{{object}}.{{field}} enthält auf {{formatted}} Datensätzen personenbezogene Daten und wird wie gelesen geschrieben: Ein früherer Lauf dieser Konfiguration hat darüber abgeglichen. Eine neue Konfiguration, die über ein anderes Feld abgleicht, ersetzt sie.",
+      "textsCut": "Auf die Feldlänge gekürzte Texte, ohne ihr Ende, jeweils mit der Anzahl der Datensätze: {{fields}}. Eine Org lehnt einen längeren Text ab, und eine erfundene Adresse oder Nummer kann länger sein als die ersetzte.",
       "externalIds": "Mit den anderen anonymisierte externe IDs: {{fields}}. Ein späterer Schreibvorgang, der über eine von ihnen abgleicht, findet mit dem Wert der Quelle keinen Datensatz.",
       "optOuts": "Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), wie gelesen geschrieben: {{fields}}. Wären sie deaktiviert, würde die Kopie eine andere Entscheidung angeben.",
       "namesAgain": "Der nächste Lauf liest dieselben Datensätze noch einmal, um ihre Texte mit den Namen aus {{objects}} zu schreiben: Der Grund, aus dem sie nicht gelesen wurden, kann vorübergehen.",
@@ -4629,6 +4630,7 @@
         "replacedDone": "Die Person wurde aus diesen Texten entfernt: {{fields}}.",
         "wrote_one": "Dafür wurde ein Text in {{formatted}} weiteren Datensatz überschrieben.",
         "wrote_other": "Dafür wurden Texte in {{formatted}} weiteren Datensätzen überschrieben.",
+        "cut": "Auf die Feldlänge gekürzt, ohne ihr Ende, da die Org einen längeren Text ablehnt: {{fields}}.",
         "left": {
           "readOnly": "Unverändert gelassen, da Sie sie nicht bearbeiten dürfen: {{fields}}. Geben Sie dem verbundenen Benutzer Bearbeitungszugriff auf diese Felder und prüfen Sie erneut, oder ändern Sie sie in Salesforce.",
           "sentEmail": "Unverändert gelassen, da Salesforce niemanden eine gesendete oder empfangene E-Mail ändern lässt: {{fields}}. Nur das Löschen dieser E-Mails entfernt die Person daraus.",
@@ -4810,6 +4812,7 @@
       "otherEmail_other": "Die Org hat {{field}}, wie die Vorlage es maskiert, bei {{formatted}} Datensätzen abgelehnt; sie enthalten dort jetzt eine andere Adresse, die niemanden erreicht.",
       "pointEmptied_one": "Die Org hat jeden in {{field}} versuchten Wert bei {{formatted}} Datensatz abgelehnt: Das Feld ist dort leer, der Rest des Datensatzes ist maskiert.",
       "pointEmptied_other": "Die Org hat jeden in {{field}} versuchten Wert bei {{formatted}} Datensätzen abgelehnt: Das Feld ist dort leer, der Rest jedes Datensatzes ist maskiert.",
+      "textsCut": "Auf die Feldlänge gekürzte Texte, ohne ihr Ende, jeweils mit der Anzahl der Datensätze: {{fields}}. Eine Org lehnt einen längeren Text ab, und eine erfundene Adresse oder Nummer kann länger sein als die ersetzte.",
       "leftSince_one": "{{formatted}} Datensatz ({{object}}) der Sicherung war nicht mehr in der Org oder nicht mehr im Filter des Laufs, als der Lauf las, was zu maskieren ist: Er wurde nicht maskiert.",
       "leftSince_other": "{{formatted}} Datensätze ({{object}}) der Sicherung waren nicht mehr in der Org oder nicht mehr im Filter des Laufs, als der Lauf las, was zu maskieren ist: Sie wurden nicht maskiert.",
       "changedSince_one": "{{formatted}} Datensatz ({{object}}) hatte sich geändert, seit die Sicherung ihn gelesen hat: Seine letzten Werte bleiben bei der Sicherung, und eine Wiederherstellung schreibt diese zurück.",
@@ -10414,6 +10417,7 @@
       "clearedWithoutARule": "Geleert — Felder, für die die Regeldatei keine Regel hat, jeweils mit der Anzahl der Werte: {{fields}}. Um eines davon im Dataset zu haben, geben Sie ihm eine Regel, die es pseudonymisiert, und extrahieren Sie erneut.",
       "clearedMore_one": "{{fields}} und {{formatted}} weiteres Feld, das das Manifest nennt",
       "clearedMore_other": "{{fields}} und {{formatted}} weitere Felder, die das Manifest nennt",
+      "textsCut": "Auf die Feldlänge gekürzt, ohne ihr Ende, jeweils mit der Anzahl der Texte: {{fields}}. Eine erfundene Adresse oder Nummer kann länger sein als die ersetzte, und eine Org lehnt einen Text ab, der länger als sein Feld ist.",
       "archivedLeftOut": "Ausgelassen — Aufgaben und Ereignisse, die die Quelle archiviert hat: {{objects}}. Um sie aufzunehmen, setzen Sie archivedActivities in der erweiterten Konfiguration auf true und extrahieren Sie erneut.",
       "archivedTaken": "Mit den anderen aufgenommen — Aufgaben und Ereignisse, die die Quelle archiviert hat: {{objects}}",
       "archivedUncounted": "von der Quelle nicht gezählt"
@@ -11628,6 +11632,12 @@
       "line_one": "{{object}}.{{field}}: personenbezogene Daten auf {{formatted}} Datensatz",
       "line_other": "{{object}}.{{field}}: personenbezogene Daten auf {{formatted}} Datensätzen",
       "why": "Eine externe ID oder ein Feld, das eine der beiden Orgs eindeutig hält, ist ein Schlüssel, über den ein Schreibvorgang Datensätze findet: Es behält den Wert der Quelle. Damit es ersetzt wird, klassifizieren Sie es in der Quellorg als personenbezogen (Setup, Compliance Categorization) und starten Sie erneut."
+    },
+    "textsCut": {
+      "title": "Auf die Feldlänge gekürzte Texte",
+      "line_one": "{{object}}.{{field}}: {{formatted}} Text",
+      "line_other": "{{object}}.{{field}}: {{formatted}} Texte",
+      "why": "Eine Org lehnt einen Text ab, der länger als sein Feld ist, und eine erfundene Adresse oder Nummer kann länger sein als die ersetzte: Was am Ende dieser Texte stand, fehlt."
     },
     "personObjects_one": "Als Name einer Person ersetzt: {{fields}}. Das Objekt hat einen Vor- oder Nachnamen, ein Geburtsdatum oder eine private E-Mail-Adresse oder Telefonnummer; seine Datensätze werden daher als Personen behandelt. Eine dort eingegebene Nummer wird ebenfalls ersetzt.",
     "personObjects_other": "Als Namen von Personen ersetzt: {{fields}}. Jedes Objekt hat einen Vor- oder Nachnamen, ein Geburtsdatum oder eine private E-Mail-Adresse oder Telefonnummer; seine Datensätze werden daher als Personen behandelt. Eine dort eingegebene Nummer wird ebenfalls ersetzt.",
@@ -14767,6 +14777,7 @@
         "redacted": "Freitext an Ort und Stelle geschwärzt, seine E-Mails, Telefonnummern und Kennungen ersetzt: {{fields}}.",
         "shortTexts": "Einzeilige Texte, die auf personenbezogene Daten gelesen werden, welche an Ort und Stelle ersetzt werden: {{fields}}.",
         "heldInKeys": "Unverändert geschrieben, obwohl personenbezogene Daten darin gefunden wurden, jeweils mit der Anzahl der Datensätze: {{fields}}. Eine externe ID oder ein Feld, das {{target}} eindeutig hält, ist ein Schlüssel, über den ein Schreibvorgang Datensätze findet. Damit es maskiert wird, klassifizieren Sie es als personenbezogen (Setup, Compliance Categorization): in der Org des Prüfpunkts vor dessen Aufnahme oder in {{target}}, wenn der Prüfpunkt keine Klassifizierung enthält.",
+        "textsCut": "Auf die Länge gekürzt, die ihr Feld in {{target}} aufnimmt, ohne ihr Ende, jeweils mit der Anzahl der Datensätze: {{fields}}. Eine erfundene Adresse oder Nummer kann länger sein als die ersetzte.",
         "hiddenNamesCheckpoint": "Namen von Personen, die der Prüfpunkt nicht enthält, weil sie für den Benutzer, mit dem er erstellt wurde, verborgen sind: {{fields}}. Ein Text kann sie noch enthalten. Geben Sie diesem Benutzer Lesezugriff darauf (Sicherheit auf Feldebene) und erstellen Sie den Prüfpunkt erneut, damit in den Texten nach ihnen gesucht wird.",
         "optOuts": "Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), so wiedergegeben, wie der Prüfpunkt sie enthält: {{fields}}. Wären sie deaktiviert, gäbe der Datensatz eine andere Entscheidung an.",
         "hiddenNamesTarget": "Namen von Personen, die {{target}} vor Ihnen verbirgt: {{fields}}. Sie werden nicht geschrieben, und ein Text kann sie noch enthalten. Lassen Sie sich Lese- und Bearbeitungszugriff darauf geben (Sicherheit auf Feldebene), damit sie maskiert und in den Texten gesucht werden.",

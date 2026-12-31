@@ -33,6 +33,7 @@ import { withNameParts } from './personNameParts.js';
 import { numberAsTyped } from './madeUpNumbers.js';
 import { madeUpSender, nameOfTheirRecord } from './senderNames.js';
 import { redactShortText } from './shortTextRedaction.js';
+import { TextsCutOfRecords } from './textsCut.js';
 import { isNumberOfASender, NumbersOfPeople } from './numbersOfPeople.js';
 import { isContactPointValue, redactText } from './textRedaction.js';
 import type { KnownValue, NamesAround } from './textRedaction.js';
@@ -418,12 +419,16 @@ export class AnonymizationEngine {
     redacted: readonly RuleOnItsField[],
     { rules, lengths, around }: MaskedBy,
   ): void {
+    const recordId = String(record['Id'] ?? '');
+    this.cut.reading(recordId);
     const known = knownValuesOf(record, copy, rules, this.everything);
     const emptied = emptiedLinksOf(record, copy, rules);
     for (const rule of redacted) {
       const read = record[rule.fieldApiName];
       const length = lengths?.get(rule.fieldApiName);
-      const written = this.applyRedact(read, rule, known, length, around, emptied);
+      const written = this.applyRedact(read, rule, known, length, around, emptied, () =>
+        this.cut.note(recordId, rule.fieldApiName),
+      );
       // Two texts apart by a name or a number alone are one once it is redacted.
       copy[rule.fieldApiName] = rule.takes?.unique
         ? this.apartFor(rule).of(rule, read, written, this.everything, !this.ahead)
@@ -498,6 +503,9 @@ export class AnonymizationEngine {
       madeUpSender(record[beside], this.registryFor(rule).addresses)
     );
   }
+
+  /** The texts it cut to the length of their field, of the records whose update is not answered. */
+  readonly cut = new TextsCutOfRecords();
 
   /** What the people the run masked were given for their numbers. */
   private readonly numbers = new NumbersOfPeople();
@@ -801,6 +809,7 @@ export class AnonymizationEngine {
    *   among them; absent, its own is read from `known`.
    * @param emptied - The web addresses the run empties on the record, looked
    *   for in its texts of one line.
+   * @param lostItsEnd - Told when it is cut to that length.
    */
   private applyRedact(
     value: unknown,
@@ -809,6 +818,7 @@ export class AnonymizationEngine {
     length?: number,
     names?: NamesAround,
     emptied: readonly KnownValue[] = [],
+    lostItsEnd?: () => void,
   ): unknown {
     if (typeof value !== 'string') return value;
     const options = {
@@ -821,6 +831,7 @@ export class AnonymizationEngine {
       addressOf: (address: string, drawn: string) =>
         this.registryFor(rule).addresses.of(address, drawn),
       length: length !== undefined && length > 0 ? Math.max(length, value.length) : undefined,
+      lostItsEnd,
     };
     // A text of one line holds codes more often than sentences: read by the
     // shapes a long one is, an order number became a phone number.

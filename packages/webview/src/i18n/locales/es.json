@@ -3369,6 +3369,7 @@
       "heldKey_other": "{{object}}.{{field}} contiene datos personales en {{formatted}} registros y se escribe tal como se leyó: es un ID externo del destino o un campo que mantiene único, por el que una escritura puede emparejar.",
       "heldMatchedBefore_one": "{{object}}.{{field}} contiene datos personales en {{formatted}} registro y se escribe tal como se leyó: una ejecución anterior de esta configuración emparejaba por él. Una configuración nueva que empareje por otro campo los sustituye.",
       "heldMatchedBefore_other": "{{object}}.{{field}} contiene datos personales en {{formatted}} registros y se escribe tal como se leyó: una ejecución anterior de esta configuración emparejaba por él. Una configuración nueva que empareje por otro campo los sustituye.",
+      "textsCut": "Textos cortados a la longitud de su campo, sin su final, con el número de registros de cada uno: {{fields}}. Una org rechaza un texto más largo, y una dirección o un número inventado puede ser más largo que el que sustituye.",
       "externalIds": "ID externos anonimizados con los demás: {{fields}}. Una escritura posterior que empareje por uno de ellos no encuentra ningún registro con el valor del origen.",
       "optOuts": "Casillas que dicen lo que una persona eligió (exclusión, negativa o consentimiento), escritas tal como se leyeron: {{fields}}. Desmarcadas, la copia diría que eligió otra cosa.",
       "namesAgain": "La próxima ejecución vuelve a leer los mismos registros, una vez, para escribir sus textos con los nombres de {{objects}}: lo que impidió leerlos puede ser pasajero.",
@@ -4629,6 +4630,7 @@
         "replacedDone": "La persona se quitó de estos textos: {{fields}}.",
         "wrote_one": "Para ello se sobrescribió un texto de {{formatted}} registro más.",
         "wrote_other": "Para ello se sobrescribieron textos de {{formatted}} registros más.",
+        "cut": "Cortados a la longitud de su campo, sin su final, porque la org rechaza un texto más largo: {{fields}}.",
         "left": {
           "readOnly": "Se dejan como están, porque no tiene permiso para editarlos: {{fields}}. Dé al usuario conectado acceso de edición a estos campos y revise de nuevo, o edítelos en Salesforce.",
           "sentEmail": "Se dejan como están, porque Salesforce no permite a nadie modificar un correo enviado o recibido: {{fields}}. Solo eliminar esos correos quita a la persona de ellos.",
@@ -4810,6 +4812,7 @@
       "otherEmail_other": "La org rechazó {{field}} tal como lo enmascara la plantilla en {{formatted}} registros, que ahora contienen otra dirección que no llega a nadie.",
       "pointEmptied_one": "La org rechazó todos los valores probados en {{field}} en {{formatted}} registro: el campo queda vacío y el resto del registro está enmascarado.",
       "pointEmptied_other": "La org rechazó todos los valores probados en {{field}} en {{formatted}} registros: el campo queda vacío y el resto de cada registro está enmascarado.",
+      "textsCut": "Textos cortados a la longitud de su campo, sin su final, con el número de registros de cada uno: {{fields}}. Una org rechaza un texto más largo, y una dirección o un número inventado puede ser más largo que el que sustituye.",
       "leftSince_one": "{{formatted}} registro de {{object}} del respaldo ya no estaba en la org, o en el filtro de la ejecución, cuando esta leyó qué enmascarar: no se enmascaró.",
       "leftSince_other": "{{formatted}} registros de {{object}} del respaldo ya no estaban en la org, o en el filtro de la ejecución, cuando esta leyó qué enmascarar: no se enmascararon.",
       "changedSince_one": "{{formatted}} registro de {{object}} había cambiado desde que el respaldo lo leyó: los últimos valores que contenía se conservan con el respaldo, y una restauración devuelve esos.",
@@ -10414,6 +10417,7 @@
       "clearedWithoutARule": "Vaciados — campos para los que el archivo de reglas no tiene ninguna regla, con el número de valores de cada uno: {{fields}}. Para tener uno en el dataset, dele una regla que lo seudonimice y extraiga de nuevo.",
       "clearedMore_one": "{{fields}} y {{formatted}} campo más, que el manifiesto nombra",
       "clearedMore_other": "{{fields}} y {{formatted}} campos más, que el manifiesto nombra",
+      "textsCut": "Cortados a la longitud de su campo, sin su final, con el número de textos de cada uno: {{fields}}. Una dirección o un número inventado puede ser más largo que el que sustituye, y una org rechaza un texto más largo que su campo.",
       "archivedLeftOut": "Excluidos — tareas y eventos que el origen archivó: {{objects}}. Para incluirlos, ponga archivedActivities en true en la configuración avanzada y extraiga de nuevo.",
       "archivedTaken": "Incluidos con los demás — tareas y eventos que el origen archivó: {{objects}}",
       "archivedUncounted": "no contados por el origen"
@@ -11628,6 +11632,12 @@
       "line_one": "{{object}}.{{field}}: datos personales en {{formatted}} registro",
       "line_other": "{{object}}.{{field}}: datos personales en {{formatted}} registros",
       "why": "Un ID externo, o un campo que una de las dos orgs mantiene único, es una clave por la que una escritura encuentra registros: conserva el valor del origen. Para que se sustituya, clasifíquelo como personal en la org de origen (Setup, Compliance Categorization) y ejecute de nuevo."
+    },
+    "textsCut": {
+      "title": "Textos cortados a la longitud de su campo",
+      "line_one": "{{object}}.{{field}}: {{formatted}} texto",
+      "line_other": "{{object}}.{{field}}: {{formatted}} textos",
+      "why": "Una org rechaza un texto más largo que su campo, y una dirección o un número inventado puede ser más largo que el que sustituye: el final de estos textos no se escribe."
     },
     "personObjects_one": "Se reemplaza como el nombre de una persona: {{fields}}. El objeto tiene un nombre de pila, un apellido, una fecha de nacimiento o un correo electrónico o teléfono personal, por lo que sus registros se tratan como personas. Un número escrito ahí también se reemplaza.",
     "personObjects_other": "Se reemplazan como nombres de personas: {{fields}}. Cada objeto tiene un nombre de pila, un apellido, una fecha de nacimiento o un correo electrónico o teléfono personal, por lo que sus registros se tratan como personas. Un número escrito ahí también se reemplaza.",
@@ -14767,6 +14777,7 @@
         "redacted": "Texto libre redactado donde está, con sus correos, teléfonos e identificadores reemplazados: {{fields}}.",
         "shortTexts": "Textos de una línea leídos en busca de los datos personales que contienen, que se reemplazan donde están: {{fields}}.",
         "heldInKeys": "Escritos tal cual aunque se encontraron datos personales en ellos, con el número de registros de cada uno: {{fields}}. Un ID externo, o un campo que {{target}} mantiene único, es una clave por la que una escritura encuentra registros. Para que se enmascare, clasifíquelo como personal (Setup, Compliance Categorization) en la org del punto de control antes de tomarlo, o en {{target}} si el punto de control no guarda ninguna clasificación.",
+        "textsCut": "Cortados a la longitud que admite su campo en {{target}}, sin su final, con el número de registros de cada uno: {{fields}}. Una dirección o un número inventado puede ser más largo que el que sustituye.",
         "hiddenNamesCheckpoint": "Nombres de personas que el punto de control no contiene, ocultos para el usuario con el que se tomó: {{fields}}. Un texto aún puede contenerlos. Dé a ese usuario acceso de lectura a ellos (seguridad a nivel de campo) y vuelva a tomar el punto de control para que se busquen en los textos.",
         "optOuts": "Casillas que dicen lo que una persona eligió (exclusión, negativa o consentimiento), reproducidas tal como las contiene el punto de control: {{fields}}. Desmarcadas, el registro diría que eligió otra cosa.",
         "hiddenNamesTarget": "Nombres de personas que {{target}} le oculta: {{fields}}. No se escriben, y un texto aún puede contenerlos. Obtenga acceso de lectura y edición a ellos (seguridad a nivel de campo) para que se enmascaren y se busquen en los textos.",

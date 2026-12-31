@@ -5689,6 +5689,7 @@ export class ForgeExecutor {
       ...(keys.length > 0
         ? { keys: state.anonymizedAsWritten.keys.of(objectApiName, keys, rename) }
         : {}),
+      lostItsEnd: state.anonymizedAsWritten.cut.of(objectApiName, rename),
       ...(names ? { names } : {}),
       choiceOf: requiredChoicesOf(write, fieldInfos, sources),
     });

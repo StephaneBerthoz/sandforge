@@ -631,6 +631,14 @@ describe('ControlPanel', () => {
       );
     });
 
+    it('names the texts the run cut to the length of their field', async () => {
+      mockStoreState.executionStatus = 'completed';
+      render(<ControlPanel runStatus="success" textsCut={{ Case: { Subject: 2 } }} />);
+      expect((await screen.findByTestId('texts-cut-fields')).textContent).toBe(
+        'Case.Subject: 2 texts',
+      );
+    });
+
     it('names the encrypted fields the run left out rather than copy their masks', async () => {
       mockStoreState.executionStatus = 'completed';
       render(

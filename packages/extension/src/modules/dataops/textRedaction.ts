@@ -73,6 +73,13 @@ import { mayBeACivility } from './civilities.js';
 import { CODE_REACH, namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { asBareNumbers, isOfADrawing } from './dataInText.js';
+import {
+  closingAt,
+  entitiesIn,
+  saysSomething,
+  showsSomething,
+  startOfATagOver,
+} from './cutPage.js';
 import { disguisedAddressesIn, mayHoldADisguised } from './disguisedAddresses.js';
 import { addressCutAtTheEnd, emailsIn } from './emailsInText.js';
 import { encodedRead, inALink, SPACE_IN_A_LINK } from './encodedText.js';
@@ -95,6 +102,7 @@ import {
   type OwnTogether,
 } from './namesRunTogether.js';
 import {
+  everyMarkupIn,
   isAComment,
   isWithinALine,
   markupIn,
@@ -356,6 +364,8 @@ export interface RedactionOptions {
    * where every form is read (`addressCutAtTheEnd`).
    */
   readWithin?: number | undefined;
+  /** Told when the text lost its end to {@link length}: see {@link withinLength}. */
+  lostItsEnd?: (() => void) | undefined;
 }
 
 /**
@@ -2698,7 +2708,10 @@ export function redactText(text: string, options: RedactionOptions): string {
   if (parts.length > 1) all.sort((a, b) => a.start - b.start);
   if (known.encoded) all = withItsEnd(text, all, known, options);
   const redacted = changed(text, all);
-  const held = withinLength(redacted, options.length);
+  const held = withinLength(redacted, options.length, {
+    everyForm: known.encoded,
+    lostItsEnd: options.lostItsEnd,
+  });
   return held === text ? text : held;
 }
 
@@ -2745,14 +2758,20 @@ export function namesReadIn(text: string, names: NamesAround, encoded = false): 
 /** An encoded word of an email's headers, which its first half alone says nothing by. */
 const ENCODED_WORD = /=\?[^\s?]+\?[bq]\?[^\s?]*\?=/gi;
 
+/** Where a cut never falls: see {@link wholesOf}. */
+interface Wholes {
+  wholes: Array<[number, number]>;
+  tags: PageTag[];
+}
+
 /**
  * Where the addresses, the encoded words, the tokens and the tags of a text
  * stand, start and end: a cut never falls within one.
+ *
+ * @param everyForm - Whether it never falls within an entity either, nor
+ *   within what Word and a page declare between brackets.
  */
-function wholesOf(text: string): {
-  wholes: Array<[number, number]>;
-  tags: Array<[number, number]>;
-} {
+function wholesOf(text: string, everyForm: boolean): Wholes {
   const spans = (pattern: RegExp): Array<[number, number]> =>
     [...matchesOf(pattern, text)].map(({ index, found }) => [index, index + found.length]);
   const tokens: Array<[number, number]> = [];
@@ -2761,12 +2780,18 @@ function wholesOf(text: string): {
       tokens.push([at, at + token.length]);
     }
   }
-  const tags = markupIn(text).map(({ index, found }): [number, number] => [
-    index,
-    index + found.length,
-  ]);
+  const tags = everyForm ? everyMarkupIn(text) : markupIn(text);
   const encoded = text.includes('=?') ? spans(ENCODED_WORD) : [];
-  return { wholes: [...spans(EMAIL_IN_TEXT), ...encoded, ...tokens, ...tags], tags };
+  return {
+    wholes: [
+      ...spans(EMAIL_IN_TEXT),
+      ...encoded,
+      ...tokens,
+      ...(everyForm ? entitiesIn(text) : []),
+      ...tags.map(({ index, found }): [number, number] => [index, index + found.length]),
+    ],
+    tags,
+  };
 }
 
 /**
@@ -2775,6 +2800,14 @@ function wholesOf(text: string): {
  * sentence in Japanese — is cut at a character: cut at a word, it was emptied.
  */
 const WORD_REACH = 40;
+
+/** How a text is held to its field's length. */
+interface HeldToItsLength {
+  /** Whether every form a text writes is read, as {@link RedactionOptions.encoded} says. */
+  everyForm?: boolean | undefined;
+  /** Told when what the cut left out said something. */
+  lostItsEnd?: (() => void) | undefined;
+}
 
 /** Whether a cut there falls between the two halves of a character written in two code units. */
 function splitsPair(text: string, at: number): boolean {
@@ -2803,26 +2836,60 @@ function splitsPair(text: string, at: number): boolean {
  * at a character instead, out of any address, token or tag, and never between
  * the two halves of an emoji. The spaces it would end on go.
  *
+ * Where every form is read, no entity is cut in two either, nor a tag with a
+ * bracket in its attributes, and what the text opened before the cut and
+ * closed after it is closed again (`cutPage.ts`), within the length.
+ *
  * @param length - The most characters the field takes; undefined or zero, no bound.
  * @returns The text itself when it fits.
  */
-export function withinLength(text: string, length: number | undefined): string {
+export function withinLength(
+  text: string,
+  length: number | undefined,
+  { everyForm = false, lostItsEnd }: HeldToItsLength = {},
+): string {
   if (length === undefined || !(length > 0) || text.length <= length) return text;
-  const { wholes, tags } = wholesOf(text);
+  const wholes = wholesOf(text, everyForm);
+  let end = endWithin(text, length, wholes, everyForm);
+  let closing = everyForm ? closingAt(wholes.tags, end) : '';
+  // Room is made for what closes it: cut shorter, it may have more to close.
+  for (let bound = length, tries = 0; closing !== '' && end + closing.length > length; tries++) {
+    bound = Math.min(bound - 1, length - closing.length);
+    if (bound <= 0 || tries === CLOSING_TRIES) {
+      end = endWithin(text, length, wholes, everyForm);
+      closing = '';
+    } else {
+      end = endWithin(text, bound, wholes, everyForm);
+      closing = closingAt(wholes.tags, end);
+    }
+  }
+  if (saysSomething(text.slice(end))) lostItsEnd?.();
+  return `${text.slice(0, end).trimEnd()}${closing}`;
+}
+
+/** How many times a cut is made shorter for what closes the text to fit. */
+const CLOSING_TRIES = 8;
+
+/** Where a text is cut to a length: see {@link withinLength}. */
+function endWithin(
+  text: string,
+  length: number,
+  { wholes, tags }: Wholes,
+  everyForm: boolean,
+): number {
+  const edges = new Set(tags.flatMap(({ index, found }) => [index, index + found.length]));
   const isSpace = (at: number): boolean => /\s/.test(text.charAt(at));
   /** Whether a cut there splits no word: a space or a tag's edge on either side. */
   const endsWord = (at: number): boolean =>
-    at === 0 ||
-    isSpace(at) ||
-    isSpace(at - 1) ||
-    tags.some(([start, end]) => start === at || end === at);
+    at === 0 || isSpace(at) || isSpace(at - 1) || edges.has(at);
   /** Where a cut falls once out of every address, token and tag it would split. */
   const outOfWholes = (at: number): number => {
     let end = at;
     for (;;) {
       const within = wholes.find(([start, stop]) => start < end && end < stop);
-      if (within === undefined) return end;
-      end = within[0];
+      const start = within?.[0] ?? (everyForm ? startOfATagOver(text, end) : undefined);
+      if (start === undefined) return end;
+      end = start;
     }
   };
   let atWord = length;
@@ -2831,15 +2898,14 @@ export function withinLength(text: string, length: number | undefined): string {
     if (endsWord(atWord)) break;
     while (!endsWord(atWord)) atWord--;
   }
-  let end = atWord;
-  if (atWord < length - WORD_REACH || text.slice(0, atWord).trim() === '') {
-    let atCharacter = length;
-    for (;;) {
-      atCharacter = outOfWholes(atCharacter);
-      if (!splitsPair(text, atCharacter)) break;
-      atCharacter--;
-    }
-    end = Math.max(atWord, atCharacter);
+  const kept = text.slice(0, atWord);
+  const isLeftEmpty = everyForm ? !showsSomething(kept) : kept.trim() === '';
+  if (atWord >= length - WORD_REACH && !isLeftEmpty) return atWord;
+  let atCharacter = length;
+  for (;;) {
+    atCharacter = outOfWholes(atCharacter);
+    if (!splitsPair(text, atCharacter)) break;
+    atCharacter--;
   }
-  return text.slice(0, end).trimEnd();
+  return Math.max(atWord, atCharacter);
 }

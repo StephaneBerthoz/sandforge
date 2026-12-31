@@ -1222,6 +1222,83 @@ describe('withinLength, a text with no space near its bound', () => {
   });
 });
 
+describe('a text that outgrows its field, where every form is read', () => {
+  /** What a text of that length is cut to, and whether it is said to have lost its end. */
+  const cut = (text: string, length: number): { held: string; lost: number } => {
+    let lost = 0;
+    const held = withinLength(text, length, { everyForm: true, lostItsEnd: () => lost++ });
+    expect(held.length).toBeLessThanOrEqual(length);
+    return { held, lost };
+  };
+
+  it('ends on no half entity', () => {
+    const text = `${'&eacute;'.repeat(20)}`;
+    for (let length = 41; length < text.length; length++) {
+      expect(cut(text, length).held).toMatch(/^(?:&eacute;)+$/);
+    }
+    // As 1.95.0 wrote it, where a run did not ask for everything.
+    expect(withinLength(text, 43)).toBe(`${'&eacute;'.repeat(5)}&ea`);
+  });
+
+  it('ends on no half tag, one with a bracket in an attribute and those Word writes among them', () => {
+    const tags = [
+      '<img alt="a > b" src="x.png">',
+      '<![if !supportLists]>',
+      '<?xml:namespace prefix="o"/>',
+    ];
+    for (const tag of tags) {
+      const text = `${'x'.repeat(60)}${tag}${'y'.repeat(60)}`;
+      for (let length = 61; length < 60 + tag.length; length++) {
+        expect(cut(text, length).held).toBe('x'.repeat(60));
+      }
+    }
+  });
+
+  it('closes again what the cut left open, within the length', () => {
+    const text = `<table><tr><td><p>${'word '.repeat(30)}</p></td></tr></table>`;
+    for (let length = 60; length < text.length; length++) {
+      const { held, lost } = cut(text, length);
+      expect(held).toMatch(/^<table><tr><td><p>(?:word )*word<\/p><\/td><\/tr><\/table>$/);
+      // The space before the last tag is all that went from the longest.
+      expect(lost).toBe(held.match(/word/g)?.length === 30 ? 0 : 1);
+    }
+    // No room for what closes it: the text is kept.
+    expect(cut(text, 22).held).toBe('<table><tr><td><p>word');
+  });
+
+  it('keeps part of a word no space ends rather than the tags before it alone', () => {
+    const text = `<p>${'&eacute;'.repeat(8)}</p>`;
+    expect(cut(text, 24).held).toBe('<p>&eacute;&eacute;</p>');
+  });
+
+  it('is told of the text that lost its end, and of none that fits', () => {
+    const contacts = Array.from({ length: 12 }, (_, i) => `u${i}@a.example`).join('; ');
+    const text = `Contacts: ${contacts}. Total due 45 EUR, call back on Monday`;
+    let lost = 0;
+    const lostItsEnd = (): void => void lost++;
+
+    const held = redactText(text, { digest, machines: true, length: 200, lostItsEnd });
+    expect(held.length).toBeLessThanOrEqual(200);
+    expect(held).not.toContain('Monday');
+    expect(lost).toBe(1);
+
+    redactText(text, { digest, machines: true, length: 2_000, lostItsEnd });
+    redactText('Call back on Monday', { digest, machines: true, length: 19, lostItsEnd });
+    expect(lost).toBe(1);
+    // One cut where a run did not ask for everything is told as well.
+    redactText(text, { digest, length: 200, lostItsEnd });
+    expect(lost).toBe(2);
+  });
+
+  it('is cut in no more time than it takes to read', () => {
+    const text = `<p>${'<b>x</b>&eacute;'.repeat(9_000)}</p>`;
+    const spent = cpuTimer();
+    expect(cut(text, 131_072).held.length).toBeGreaterThan(131_000);
+    expect(cut(`${'<p '.repeat(50_000)}`, 131_072).held.length).toBeGreaterThan(0);
+    expect(spent()).toBeLessThan(2_000);
+  });
+});
+
 describe('knownValuesLeftIn', () => {
   const text =
     'Jean DUPONT wrote from Jean.Dupont@mail.test, call 06 12 34 56 78, ' +

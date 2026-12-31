@@ -125,6 +125,7 @@ import {
   clearedWithoutARuleLines,
   contactPointsKeptLines,
   contactPointsUnreadLines,
+  textsCutInADatasetLines,
   valuesNotKeptLines,
 } from './frozenKeptValues.js';
 import { limitMet } from './graphCutShort.js';
@@ -2171,6 +2172,7 @@ export function messageLines(
           keptWithoutARule?: string[];
           valuesNotKept?: FrozenValuesNotKept[];
           clearedWithoutARule?: FrozenValuesNotKept[];
+          textsCut?: FrozenValuesNotKept[];
           proposedKeepsCleared?: string[];
           encryptedNotKept?: string[];
           encryptedUnread?: string;
@@ -2241,6 +2243,7 @@ export function messageLines(
           : []),
         ...valuesNotKeptLines(m.coverage?.valuesNotKept),
         ...clearedWithoutARuleLines(m.coverage?.clearedWithoutARule),
+        ...textsCutInADatasetLines(m.coverage?.textsCut),
         // Proposed by a draft, kept by no one yet: the dataset holds them empty.
         ...((m.coverage?.proposedKeepsCleared ?? []).length > 0
           ? [

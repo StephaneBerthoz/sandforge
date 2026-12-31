@@ -228,6 +228,7 @@ describe('what a manifest says was left to the platform', () => {
       requiredLeftEmpty: ['BusinessHours.Name', 'OperatingHours.Name'],
       keptWithoutARule: ['BusinessHours.TimeZoneSidKey', 'OperatingHours.TimeZone'],
       clearedWithoutARule: [{ field: 'EmailMessage.ValidatedFromAddress', values: 5 }],
+      textsCut: [{ field: 'Case.Subject', values: 2 }],
       encryptedNotKept: ['Contact.SSN__c'],
       hiddenNames: ['Contact.FirstName'],
       archivedActivities: [{ objectApiName: 'Task', count: 12, taken: false }],

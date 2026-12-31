@@ -35,6 +35,7 @@ import type {
   ForgeFieldsAnonymized,
   ForgeFieldsLeftOut,
   HeldInKeys,
+  TextsCut,
   NamesInTexts,
 } from '../forge.types.js';
 import type { FrozenSmallerCalls } from '../frozen.types.js';
@@ -473,6 +474,11 @@ export interface AutopilotCompleted extends BaseMessage {
     shortTexts?: ForgeFieldsAnonymized[];
     /** And the keys it wrote as read that hold personal data. Absent when none did. */
     heldInKeys?: HeldInKeys;
+    /**
+     * Of the texts it read, those cut to the length their field takes, their
+     * end left out, with how many records of each. Absent when it cut none.
+     */
+    textsCut?: TextsCut;
     /**
      * The encrypted fields the source showed its user masked, left out of
      * every record rather than copied as masks. Absent when it left none.

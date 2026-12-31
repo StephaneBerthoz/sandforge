@@ -23,6 +23,7 @@ import {
   type SyncRunCreations,
 } from './SyncRunCreations.js';
 import { SYNC_KEY_ANONYMIZED } from './earlierKeys.js';
+import { syncAnonymizationLines } from './syncAnonymization.js';
 import { targetWriteFieldsOf } from './targetWriteFields.js';
 import { fingerprintOf } from '../frozendataset/FrozenSalt.js';
 
@@ -784,6 +785,44 @@ describe('SyncOrchestrator, what a run leaves as read is named', () => {
   it('names it among the fields of a key, and in what is said of that key', async () => {
     const result = await run(config({ operation: 'upsert', matchKey: ['Name', 'StageName'] }));
     expect(result.anonymization?.matchedAsRead).toEqual({ Opportunity: 'Name' });
+  });
+
+  it('names the texts it cuts to the length the target gives their field, in its dry run and once written, and none it leaves as read', async () => {
+    const NextStep = 'Call jo@corp.test, then send the contract';
+    source.Opportunity[0].NextStep = NextStep;
+    source.Opportunity[0].Name = NextStep;
+    const short = targetWriteFieldsOf({
+      name: 'Opportunity',
+      createable: true,
+      updateable: true,
+      fields: [
+        ID,
+        text('Name', { idLookup: true, length: 50 }),
+        text('NextStep', { length: 50 }),
+        text('StageName'),
+        KEY,
+      ],
+    });
+    const describeTargetFields = async (name: string) =>
+      name === 'Opportunity' ? short : TARGET[name];
+
+    const simulated = await new SyncOrchestrator(deps({ describeTargetFields })).simulate(byName);
+    const result = await run(byName, { describeTargetFields });
+
+    for (const { anonymization } of [simulated, result]) {
+      expect(anonymization?.textsCut).toEqual({ Opportunity: { NextStep: 1 } });
+    }
+    expect(target.rows('Opportunity')[0]?.NextStep).toMatch(
+      /^Call [^\s@]+@example\.invalid, then send the$/,
+    );
+    expect(syncAnonymizationLines(simulated.anonymization!)).toContainEqual(
+      expect.stringMatching(/^ {2}text that would be cut to .+: Opportunity\.NextStep \(1 /),
+    );
+    expect(syncAnonymizationLines(result.anonymization!)).toContainEqual(
+      expect.stringMatching(/^ {2}text cut to .+: Opportunity\.NextStep \(1 record\(s\)\): /),
+    );
+    // One that fits, as every other run's, says nothing of them.
+    expect((await run(byName)).anonymization).not.toHaveProperty('textsCut');
   });
 
   it('says before its first write what it leaves as read, whatever it holds, and nothing of a run that does not anonymize', async () => {

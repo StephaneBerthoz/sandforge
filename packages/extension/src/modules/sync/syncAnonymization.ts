@@ -85,6 +85,7 @@ import type {
   SyncSaltSource,
 } from '@sandforge/shared';
 import { halfOfAName } from '../../core/precheck/fieldsReadTogether.js';
+import { TextsCutShort, textsCutLines } from '../dataops/textsCut.js';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import {
@@ -810,6 +811,7 @@ function pseudonymIn(
  * @param own - What keeps apart the values of the fields the target holds unique.
  * @param keys - The short texts left as read (`SyncObjectAnonymization.keyTexts`),
  *   and what is told of each that holds something the others have replaced.
+ * @param lostItsEnd - Told of each text cut to the length its field takes.
  * @returns The values it changed.
  */
 export function anonymizeSyncRow(
@@ -821,6 +823,7 @@ export function anonymizeSyncRow(
   names?: NamesAround,
   own?: SyncValuesApart,
   keys?: { texts: readonly SyncAnonymizedField[]; holds: (field: string) => void },
+  lostItsEnd?: (field: string) => void,
 ): number {
   const byKey = new Map(fields.map((field) => [field.name.toLowerCase(), field]));
   // Read before a name is written over: a whole one is made of what its two halves were.
@@ -887,6 +890,7 @@ export function anonymizeSyncRow(
       length: field.length,
       names,
       machines: true,
+      lostItsEnd: lostItsEnd && (() => lostItsEnd(field.name)),
     });
     row[key] = now;
     if (now !== held) changed++;
@@ -897,6 +901,7 @@ export function anonymizeSyncRow(
     const field = short.get(key.toLowerCase()) ?? left.get(key.toLowerCase());
     const held = row[key];
     if (!field || typeof held !== 'string' || held === '') continue;
+    const isLeft = left.has(key.toLowerCase());
     const now = redactShortText(held, {
       known: knownToShort,
       addresses,
@@ -905,9 +910,10 @@ export function anonymizeSyncRow(
       length: field.length,
       field: field.name,
       names,
+      lostItsEnd: isLeft ? undefined : lostItsEnd && (() => lostItsEnd(field.name)),
     });
     if (now === held) continue;
-    if (left.has(key.toLowerCase())) {
+    if (isLeft) {
       keys?.holds(field.name);
       continue;
     }
@@ -948,6 +954,8 @@ export class SyncRunAnonymizer {
   private readonly given = new PicklistChangeTally();
   /** By object and field, the records whose text left as read holds personal data. */
   private readonly heldInKeys = new Map<string, Map<string, number>>();
+  /** The texts cut to the length the target's field takes. */
+  private readonly cut = new TextsCutShort();
   /** By object, the fields its selection chose that no row carries: see {@link noteLeftOut}. */
   private readonly leftOut = new Map<string, ReadonlySet<string>>();
 
@@ -1184,6 +1192,7 @@ export class SyncRunAnonymizer {
     const held = this.heldInKeys.get(objectApiName) ?? new Map<string, number>();
     this.heldInKeys.set(objectApiName, held);
     const holds = (field: string): void => void held.set(field, (held.get(field) ?? 0) + 1);
+    const lostItsEnd = this.cut.of(objectApiName);
     for (const [at, row] of rows.entries()) {
       this.values += anonymizeSyncRow(
         row,
@@ -1194,6 +1203,7 @@ export class SyncRunAnonymizer {
         names(at),
         { objectApiName, apart: this.apart, numbers: this.numbers },
         { texts: selected.keyTexts ?? [], holds },
+        lostItsEnd,
       );
     }
     return unsure;
@@ -1473,6 +1483,7 @@ export class SyncRunAnonymizer {
       ...(personObjects.length > 0 ? { personObjects: personObjects.sort() } : {}),
       ...(this.given.size > 0 ? { picklistValuesChanged: this.given.list() } : {}),
       ...(Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
+      ...this.cut.report(),
       ...(namesInTexts
         ? {
             namesInTexts: {
@@ -1554,6 +1565,8 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
     `  pseudonyms keyed by the salt ${report.saltFingerprint} (${SALT_SOURCE_WORDS[report.saltSource]})`,
   );
   lines.push(...keysAsReadLines(report).map((line) => `  ${line}`));
+  const isAhead = report.values === undefined;
+  lines.push(...textsCutLines(report.textsCut, isAhead).map((line) => `  ${line}`));
   for (const [object, fields] of Object.entries(report.externalIds ?? {})) {
     lines.push(
       `  ${fields.map((name) => `${object}.${name}`).join(', ')}: External ID(s) anonymized with ` +

@@ -91,6 +91,7 @@ import { PIIDetector } from '../../../core/precheck/PIIDetector.js';
 import type { OrgClassificationRead } from '../../../core/precheck/readOrgClassification.js';
 import { hiddenNamesAmong } from '../../dataops/hiddenNames.js';
 import { KeysHolding } from '../../dataops/keysHolding.js';
+import { TextsCutShort } from '../../dataops/textsCut.js';
 import type { FieldInfo } from '../../forge/ForgeExecutor.js';
 import { ForgeAnonymizer } from '../../forge/ForgeAnonymizer.js';
 import { numberRoomOf } from '../../forge/describeBounds.js';
@@ -1437,6 +1438,8 @@ export async function checkpointToDataset(
   /** The texts of one line it reads in the mode everything, and the keys that hold a person. */
   const shortTexts: string[] = [];
   const keysRead = new KeysHolding();
+  /** The texts it cuts to the length the other org's field takes. */
+  const cut = new TextsCutShort();
   /** What a record is linked by: the fields a link or the configuration names. */
   const identityKeys: Record<string, string[]> = {
     ...Object.fromEntries(
@@ -1549,6 +1552,7 @@ export async function checkpointToDataset(
       ...(redact.length > 0 ? { redact } : {}),
       ...(texts.length > 0 ? { texts } : {}),
       ...(keys.length > 0 ? { keys: keysRead.of(objectApiName, keys) } : {}),
+      lostItsEnd: cut.of(objectApiName),
       ...(names ? { names } : {}),
       // A picklist the other org requires takes the first value of its list.
       choiceOf: (_row, name) =>
@@ -1645,6 +1649,7 @@ export async function checkpointToDataset(
             ...(personObjects.length > 0 ? { personObjects: personObjects.sort() } : {}),
             ...(shortTexts.length > 0 ? { shortTexts: shortTexts.sort() } : {}),
             ...keysRead.report(),
+            ...cut.report(),
           }
         : {}),
     },

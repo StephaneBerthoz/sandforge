@@ -12,6 +12,7 @@ import type {
   ForgeFieldsAnonymized,
   ForgeFieldsLeftOut,
   HeldInKeys,
+  TextsCut,
   FrozenSmallerCalls,
   MutedAutomation,
   NamesInTexts,
@@ -98,6 +99,8 @@ export interface ControlPanelProps {
   namesInTexts?: NamesInTexts;
   /** The keys it wrote as read that hold personal data. */
   heldInKeys?: HeldInKeys;
+  /** The texts it cut to the length their field takes. */
+  textsCut?: TextsCut;
   /** The encrypted fields the source showed masked, left out of every record. */
   encryptedFieldsLeftOut?: readonly ForgeFieldsLeftOut[];
   /** Once the run ended, per object, the records it wrote that keep a lookup empty, and why. */
@@ -137,6 +140,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   shortTexts,
   namesInTexts,
   heldInKeys,
+  textsCut,
   encryptedFieldsLeftOut,
   lookupsNotFilled = [],
   statusesNotApplied = [],
@@ -560,6 +564,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       />
       <RunFieldsKeptPart
         {...(heldInKeys ? { heldInKeys } : {})}
+        {...(textsCut ? { textsCut } : {})}
         {...(encryptedFieldsLeftOut ? { encryptedLeftOut: encryptedFieldsLeftOut } : {})}
       />
 

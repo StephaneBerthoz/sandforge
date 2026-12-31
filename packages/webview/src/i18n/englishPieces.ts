@@ -126,6 +126,7 @@ export const ENGLISH_PIECES = {
     'recordTypeGiven',
     'sentAgainForALock',
     'smallerCalls',
+    'textsCut',
     'writtenWithoutFields',
   ],
   // What a run of Sync, or a simulation of one, wrote, matched and left out.

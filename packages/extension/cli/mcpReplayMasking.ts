@@ -13,6 +13,7 @@ import {
   acceptUnreadWords,
 } from '../src/core/precheck/unreadClassification.js';
 import { heldInReplayKeysLines } from '../src/modules/dataops/keysHolding.js';
+import { textsCutLines } from '../src/modules/dataops/textsCut.js';
 import { EVERYTHING_ADDS, replayMaskingWords } from './anonymizationWords.js';
 import { FAILED_EXIT } from './exitCodes.js';
 import {
@@ -114,9 +115,12 @@ const answerSchema = z.object({
   }),
 });
 
+/** Counts of records, by object and field. */
+const countsByFieldSchema = z.record(z.string(), z.record(z.string(), z.number()));
+
 const peopleOfEachSchema = z.array(z.object({ object: z.string(), people: z.number() }));
 
-/** What a replay left of its answer: the names of people it did not read, what they chose, and its keys. */
+/** What a replay left of its answer: the names of people it did not read, what they chose, its keys and the texts it cut. */
 const leftSchema = z.object({
   target: z.object({ alias: z.string() }).optional(),
   replay: z.object({
@@ -128,7 +132,8 @@ const leftSchema = z.object({
       peopleNamedByTarget: peopleOfEachSchema.optional(),
       optOuts: z.array(z.string()).optional(),
       personObjects: z.array(z.string()).optional(),
-      heldInKeys: z.record(z.string(), z.record(z.string(), z.number())).optional(),
+      heldInKeys: countsByFieldSchema.optional(),
+      textsCut: countsByFieldSchema.optional(),
     }),
   }),
 });
@@ -137,8 +142,8 @@ const leftSchema = z.object({
  * The names of people an answer says its replay did not read, a line for each
  * access that gives them back, whom the other org alone names, the checkboxes
  * it left because they say what a person chose, the objects whose `Name` it
- * replaces as a person's, and the keys it wrote as read that hold personal
- * data.
+ * replaces as a person's, the keys it wrote as read that hold personal data,
+ * and the texts it cut to the length of their field.
  */
 function leftOfAnswer(answer: unknown): string[] {
   const read = leftSchema.safeParse(answer);
@@ -151,6 +156,7 @@ function leftOfAnswer(answer: unknown): string[] {
       ...peopleNotReadByAReplayLines(replay.masked.peopleNotRead, org),
       ...peopleNamedByTheTargetLines(replay.masked.peopleNamedByTarget, org),
       ...heldInReplayKeysLines(replay.masked.heldInKeys, org),
+      ...textsCutLines(replay.masked.textsCut, false),
     ].map((line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}.`),
     ...choicesLeftSentences(replay.masked.optOuts ?? []),
     ...peopleSentences(replay.masked.personObjects ?? []),

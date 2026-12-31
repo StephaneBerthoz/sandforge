@@ -529,6 +529,10 @@ describe('forgeRunResult', () => {
     const heldInKeys = { Contact: { Legacy_Id__c: 2 } };
     expect(forgeRunResult(summary({ heldInKeys }), GRAPH, run).heldInKeys).toEqual(heldInKeys);
     expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('heldInKeys');
+    // And the texts it cut to the length of their field.
+    const textsCut = { Case: { Subject: 3 } };
+    expect(forgeRunResult(summary({ textsCut }), GRAPH, run).textsCut).toEqual(textsCut);
+    expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('textsCut');
   });
 
   it('keeps whose the records went in as, for the results and the history', () => {

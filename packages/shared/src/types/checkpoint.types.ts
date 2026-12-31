@@ -32,6 +32,7 @@ import type {
   ForgeEmailLimit,
   ForgeUndoObjectResult,
   HeldInKeys,
+  TextsCut,
 } from './forge.types.js';
 import type { ISODateString } from './common.types.js';
 import type { SyncRestoreObjectResult, SyncUndeleteObjectResult } from './sync.types.js';
@@ -865,6 +866,11 @@ export interface CheckpointReplaySummary {
      * when none does.
      */
     heldInKeys?: HeldInKeys;
+    /**
+     * The texts cut to the length their field takes in the other org, their
+     * end left out, with how many records of each. Absent when none is.
+     */
+    textsCut?: TextsCut;
   };
   contactPoints: 'neutralized' | 'kept';
   /** Archived tasks and events replayed, which the other org holds live. */

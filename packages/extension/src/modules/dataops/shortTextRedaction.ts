@@ -711,6 +711,9 @@ export function redactShortText(text: string, options: ShortTextOptions): string
     },
   });
   const redacted = changed(text, withItsEnd(text, reading?.back(changes) ?? changes, own, options));
-  const held = withinLength(redacted, options.length);
+  const held = withinLength(redacted, options.length, {
+    everyForm: true,
+    lostItsEnd: options.lostItsEnd,
+  });
   return held === text ? text : held;
 }

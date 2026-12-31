@@ -3462,6 +3462,17 @@ describe('ForgeResults', () => {
     expect(screen.queryByTestId('held-in-keys')).toBeNull();
   });
 
+  it('names the texts cut to the length of their field, and says nothing of a run that cut none', () => {
+    mockResult = Object.assign(makeMockResult(), { textsCut: { Case: { Subject: 3 } } });
+    const { unmount } = render(<ForgeResults />);
+    expect(screen.getByTestId('texts-cut-fields').textContent).toBe('Case.Subject: 3 texts');
+    unmount();
+
+    mockResult = makeMockResult();
+    render(<ForgeResults />);
+    expect(screen.queryByTestId('texts-cut')).toBeNull();
+  });
+
   it('says nothing of contact points for a run recorded before they were reported', () => {
     mockResult = makeMockResult();
     render(<ForgeResults />);

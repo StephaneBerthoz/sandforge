@@ -129,6 +129,12 @@ export interface ManifestCoverage {
    */
   clearedWithoutARule?: FrozenValuesNotKept[];
   /**
+   * The fields, as `Object.Field`, whose text was cut to the length they take
+   * once it was redacted, its end left out, with how many texts of each. Absent
+   * when none was, and from manifests written before it was recorded.
+   */
+  textsCut?: FrozenValuesNotKept[];
+  /**
    * The fields, as `Object.Field`, a draft of the rules proposed keeping and
    * no one approved, which records held a value in: cleared. Absent when none
    * is, and from manifests written before it was recorded.
@@ -296,6 +302,7 @@ export function validateManifest(manifest: FrozenManifest): void {
       (coverage.valuesNotKept !== undefined && !Array.isArray(coverage.valuesNotKept)) ||
       (coverage.clearedWithoutARule !== undefined &&
         !Array.isArray(coverage.clearedWithoutARule)) ||
+      (coverage.textsCut !== undefined && !Array.isArray(coverage.textsCut)) ||
       (coverage.proposedKeepsCleared !== undefined &&
         !Array.isArray(coverage.proposedKeepsCleared)) ||
       (coverage.encryptedNotKept !== undefined && !Array.isArray(coverage.encryptedNotKept)) ||
@@ -308,7 +315,7 @@ export function validateManifest(manifest: FrozenManifest): void {
         'filesLeftOut, a count of the roots it did not read, if any, and a list of what it left ' +
         'to the platform, of what its exclusions cost, of the required fields the rules leave ' +
         'empty, of the fields kept without a rule, of the values of theirs it did not keep, ' +
-        'of the fields emptied without one, ' +
+        'of the fields emptied without one, of the texts cut to their length, ' +
         'of the proposed keeps it cleared, of the encrypted fields not kept, of the names ' +
         'hidden from its user, of the people whose name it did not read, or of the archived ' +
         'activities, if it names any',

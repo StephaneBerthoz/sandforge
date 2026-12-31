@@ -41,6 +41,18 @@ describe('FrozenCoverageNotes', () => {
     );
   });
 
+  it('names the texts cut to the length of their field, with how many of each', () => {
+    render(
+      <FrozenCoverageNotes
+        textsCut={[{ field: 'Case.Subject', values: 1200 }]}
+        testId="coverage"
+      />,
+    );
+    expect(screen.getByTestId('coverage-cut').textContent).toBe(
+      'Cut to the length of their field, their end left out, with how many texts of each: Case.Subject (1,200). A made-up address or number can be longer than the one it replaces, and an org refuses a text longer than its field.',
+    );
+  });
+
   it('says nothing about a dataset that holds everything it reached', () => {
     const { container } = render(
       <FrozenCoverageNotes

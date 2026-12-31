@@ -2492,6 +2492,7 @@ export class AutopilotHandler implements DomainHandler {
         ...(result.cutSinceFit !== undefined ? { cutSinceFit: result.cutSinceFit } : {}),
         ...(result.shortTexts ? { shortTexts: result.shortTexts } : {}),
         ...(result.heldInKeys ? { heldInKeys: result.heldInKeys } : {}),
+        ...(result.textsCut ? { textsCut: result.textsCut } : {}),
         ...(result.encryptedFieldsLeftOut
           ? { encryptedFieldsLeftOut: result.encryptedFieldsLeftOut }
           : {}),

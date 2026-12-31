@@ -140,6 +140,18 @@ describe('the masking of checkpoint_replay', () => {
     ]);
   });
 
+  it('names the texts it cut to the length of their field', () => {
+    const answer = {
+      ...EVERYTHING,
+      replay: { masked: { fields: [], textsCut: { Task: { Subject: 2 } } } },
+    };
+    expect(replayMaskingLines({ dryRun: false, mask: true }, 0, answer).slice(1)).toEqual([
+      'Text cut to the length of its field, its end left out: Task.Subject (2 record(s)): an org ' +
+        'refuses a longer one, and a made-up address or number can be longer than the one it ' +
+        'replaces; --json counts them under textsCut.',
+    ]);
+  });
+
   it('says of one that masks nothing that it does not, before and after, and names the replay that would, once it did less than its dry run said', () => {
     const asIs = { choices: { mask: false } };
     const words =

@@ -44,6 +44,7 @@ describe('ErasedPeople', () => {
     expect(made.outOf('Robert Kessler wants a refund by June.', description())).toEqual({
       text: 'Ada Marlow wants a refund by June.',
       unsure: false,
+      cut: false,
     });
   });
 
@@ -111,7 +112,7 @@ describe('ErasedPeople', () => {
   it('is not sure of a word that is one of their names, and may be another', () => {
     const rose = people(robert({ FirstName: 'Rose', LastName: 'Kessler' }));
     const said = rose.outOf('Three dozen rose bushes.', description({ hangs: true }));
-    expect(said).toEqual({ text: 'Three dozen rose bushes.', unsure: true });
+    expect(said).toEqual({ text: 'Three dozen rose bushes.', unsure: true, cut: false });
   });
 
   it('holds a value typed alone that is theirs, and knows when nothing is theirs', () => {

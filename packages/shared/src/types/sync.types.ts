@@ -23,6 +23,7 @@ import type {
   ForgeUndoObjectResult,
   ForgeUndoStatus,
   HeldInKeys,
+  TextsCut,
   NamesInTexts,
   RunDeliverability,
   ForgePicklistValuesChanged,
@@ -223,6 +224,11 @@ export interface SyncAnonymizationReport {
    * replaces in every other text: a name, an email, a phone number.
    */
   heldInKeys?: HeldInKeys;
+  /**
+   * The texts cut to the length their field takes in the target, their end
+   * left out, with how many records of each. Absent when none was.
+   */
+  textsCut?: TextsCut;
   /**
    * Per object, the texts among `keysAsRead` left as read since earlier runs
    * of the configuration matched on them: it may go back to it and find

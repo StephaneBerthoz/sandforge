@@ -551,6 +551,12 @@ export interface FrozenManifestCoverage extends FrozenGraphCoverage {
    */
   clearedWithoutARule?: FrozenValuesNotKept[];
   /**
+   * The fields, as `Object.Field`, whose text was cut to the length they take
+   * once it was redacted, its end left out, with how many texts of each. Absent
+   * when none was, and from manifests written before it was recorded.
+   */
+  textsCut?: FrozenValuesNotKept[];
+  /**
    * The fields, as `Object.Field`, a draft of the rules proposed keeping and
    * no one approved, which records held a value in: cleared. Absent when none
    * is.

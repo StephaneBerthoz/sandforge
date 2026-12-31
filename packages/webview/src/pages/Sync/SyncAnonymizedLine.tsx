@@ -5,6 +5,7 @@ import { NamesInTextsLines } from '../../components/ui/NamesInTextsResult';
 import { ValuesLeftPart } from '../../components/ui/ValuesLeftPart';
 import { useSayRefusal } from '../../hooks/useRefusalText';
 import { formatNumber } from '../../utils/formatters';
+import { textsCutNamed } from '../../utils/textsCutNamed';
 import { PersonObjectsLine } from '../shared/PersonObjectsLine';
 import { PicklistChangeLine, picklistChangeKey } from '../shared/PicklistChangeLine';
 
@@ -24,7 +25,8 @@ export interface SyncAnonymizedLineProps {
  * objects, the values replaced, the objects that had no row to write, the
  * salt the pseudonyms are keyed by — said when it was drawn for the run
  * alone —, the fields written as read since a write finds records by them, one
- * that is personal or a text that holds personal data, the External IDs
+ * that is personal or a text that holds personal data, the texts cut to the
+ * length of their field, the External IDs
  * anonymized, which a later write may match on, the opt-outs written as read,
  * the objects whose Name it replaces as a person's,
  * the picklists the target requires that it emptied, with the value given there,
@@ -59,6 +61,8 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
     );
   const externalIds = namedIn(report.externalIds);
   const optOuts = namedIn(report.optOuts);
+  /** The texts cut to the length their field takes, each with its records. */
+  const textsCut = textsCutNamed(report.textsCut);
   /** Why each field left as read is: personal by its name, or by what its records hold. */
   const whyAsRead = (matched: boolean, object: string, field: string): string => {
     const count = report.heldInKeys?.[object]?.[field];
@@ -118,6 +122,9 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
           {line}
         </p>
       ))}
+      {textsCut !== '' && (
+        <p className="text-text-secondary">{t('sync.anonymize.textsCut', { fields: textsCut })}</p>
+      )}
       {externalIds.length > 0 && (
         <p className="text-text-secondary">
           {t('sync.anonymize.externalIds', { fields: externalIds.join(', ') })}

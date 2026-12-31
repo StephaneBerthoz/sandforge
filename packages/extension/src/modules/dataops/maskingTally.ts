@@ -23,9 +23,10 @@ import { inPartWords, maskedInPartOf, recordsInPart } from './maskedInPart.js';
 import type { ValueInstead } from './maskedValues.js';
 import type { ReadBackCount } from './maskingResume.js';
 import { isNeverChanged } from './neverChanged.js';
+import type { CutTally } from './textsCut.js';
 
 /** What a masking run did to one object, counted against the rows it held, and read back. */
-export interface MaskingTally extends ReadBackCount, ChangedMeanwhile {
+export interface MaskingTally extends ReadBackCount, ChangedMeanwhile, CutTally {
   objectApiName: string;
   /** Rows the object held when the run counted them, before it wrote anything. */
   total: number;
@@ -608,6 +609,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   mayBeMaskedIds?: string[];
   changedMeanwhile?: number;
   changedMeanwhileIds?: string[];
+  textsCut?: Record<string, number>;
 }> {
   return tallies.map((t) => ({
     objectApiName: t.objectApiName,
@@ -616,6 +618,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
     failed: t.refused,
     notMasked: notMasked(t),
     ...(heldNothing(t) > 0 ? { nothingToMask: heldNothing(t) } : {}),
+    ...(t.textsCut ? { textsCut: t.textsCut } : {}),
     ...(t.copies ? { copies: t.copies } : {}),
     ...(t.copiesLeft
       ? {

@@ -31,6 +31,7 @@ import type {
   AutopilotOneLineTexts,
   ForgeFieldsAnonymized,
   HeldInKeys,
+  TextsCut,
   NamesInTexts,
 } from '@sandforge/shared';
 
@@ -440,6 +441,7 @@ export class OneLineTexts {
     );
     if (texts.length + keys.length + senders.length === 0) return () => {};
     const keysRead = this.read.keys.of(objectApiName, keys);
+    const lostItsEnd = this.read.cut.of(objectApiName);
     const digest = (input: string): string =>
       createHmac('sha256', this.key).update(input).digest('hex');
     return () => {
@@ -466,7 +468,7 @@ export class OneLineTexts {
         // phone or an email was made unreachable by now, and the source's value
         // would put the real number back.
         const known = { values, names: around(at), digest, addressOf: this.run.addressOf };
-        redactShortTexts(texts, written, written, known);
+        redactShortTexts(texts, written, written, { ...known, lostItsEnd });
         readKeys(keysRead, written, known);
       });
     };
@@ -480,13 +482,15 @@ export class OneLineTexts {
   report(): {
     shortTexts?: ForgeFieldsAnonymized[];
     heldInKeys?: HeldInKeys;
+    textsCut?: TextsCut;
     namesInTexts?: NamesInTexts;
   } {
-    const { shortTexts, heldInKeys } = this.read.report();
+    const { shortTexts, heldInKeys, textsCut } = this.read.report();
     const { namesInTexts } = this.names.report();
     return {
       ...(shortTexts ? { shortTexts } : {}),
       ...(heldInKeys ? { heldInKeys } : {}),
+      ...(textsCut ? { textsCut } : {}),
       ...(namesInTexts ? { namesInTexts: { ...namesInTexts, requests: this.requests } } : {}),
     };
   }

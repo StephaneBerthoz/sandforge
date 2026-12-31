@@ -26,13 +26,17 @@ const DESCRIPTION =
   'Parcel of Astrid Lindqvist, taken by Grace Okafor. Astrid calls back; the road to Lindqvist Bay is closed.';
 
 /** A case about a contact of a company, handled by a user, whose texts say their names. */
-function org(refuses: readonly string[] = []) {
+function org(
+  refuses: readonly string[] = [],
+  subjectLength = 255,
+  subject = 'Devis Quorvath Reliures - presse',
+) {
   const rows: Record<string, Row[]> = {
     Case: [
       {
         Id: CASE,
         Origin: 'Phone',
-        Subject: 'Devis Quorvath Reliures - presse',
+        Subject: subject,
         Description: DESCRIPTION,
         ContactId: ASTRID,
         AccountId: COMPANY,
@@ -59,7 +63,7 @@ function org(refuses: readonly string[] = []) {
       fields: [
         { name: 'Id', type: 'id' },
         { name: 'Origin', type: 'picklist', nillable: true },
-        { name: 'Subject', type: 'string', nillable: true, length: 255 },
+        { name: 'Subject', type: 'string', nillable: true, length: subjectLength },
         { name: 'Description', type: 'textarea', nillable: true, length: 32_000 },
         {
           name: 'AccountId',
@@ -267,6 +271,16 @@ describe('FrozenDatasetHandler — the people a text names, whom the dataset doe
     const refused = await frozenFrom(org(['Account']), redacted);
     expect(refused.subject).toBe('Devis Quorvath Reliures - presse');
     expect(refused.coverage).toMatchObject({ peopleNotRead: [{ object: 'Account', people: 1 }] });
+  });
+
+  it('counts in the manifest the texts cut to the length of their field', async () => {
+    const redacted = { 'Case.Subject': { generator: 'redact' } };
+    const source = org([], 40, 'Call jo@corp.test, then ring back');
+    const { subject, coverage } = await frozenFrom(source, redacted);
+
+    expect(subject).toMatch(/^Call [^\s@]+@example\.invalid, then$/);
+    expect(coverage).toMatchObject({ textsCut: [{ field: 'Case.Subject', values: 1 }] });
+    expect((await frozenFrom(org(), redacted)).coverage).not.toHaveProperty('textsCut');
   });
 
   it('reads nobody for a dataset that keeps no text', async () => {

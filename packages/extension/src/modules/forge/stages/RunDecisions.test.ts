@@ -500,6 +500,24 @@ describe('RunDecisions.truncate', () => {
     expect(cut(subject.indexOf(' NUMBER]'))).toBe('Call redacted-0a1b2c3d@example.invalid or see');
   });
 
+  it('leaves no half entity and closes the tags it opened, in a run that anonymizes everything alone', () => {
+    const cut = (text: string, everything: boolean): unknown => {
+      const decisions = new RunDecisions(
+        { truncateFields: [{ object: 'Case', field: 'Notes__c' }] },
+        everything,
+      );
+      const row: Record<string, unknown> = { Notes__c: text };
+      decisions.truncate('Case', row, new Map([['Notes__c', 20]]), new DecisionTally());
+      return row.Notes__c;
+    };
+
+    const typed = '&eacute;'.repeat(8);
+    expect(cut(typed, true)).toBe('&eacute;&eacute;');
+    expect(cut(typed, false)).toBe('&eacute;&eacute;&eac');
+    expect(cut('<p>one two three four</p>', true)).toBe('<p>one two three</p>');
+    expect(cut('<p>one two three four</p>', false)).toBe('<p>one two three');
+  });
+
   it('cuts nothing when the target gives no length for the field', () => {
     const decisions = new RunDecisions({ truncateFields: [{ object: 'Case', field: 'Subject' }] });
     const row: Record<string, unknown> = { Subject: 'abcdefgh' };

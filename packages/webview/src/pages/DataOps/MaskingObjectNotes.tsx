@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../../utils/formatters';
+import { textsCutNamed } from '../../utils/textsCutNamed';
 import { maskedValueLines } from './maskedValueLines';
 import { neverChangedLines, notAllowedLines } from './neverChangedLines';
 import type { MaskingObjectNotesSaid } from './readMaskingObjectNotes';
@@ -8,8 +9,8 @@ import type { MaskingObjectNotesSaid } from './readMaskingObjectNotes';
 /**
  * The phones and emails the org refused as the template masks them: how many
  * records hold a number or an address of no one there instead, and how many
- * nothing; any other field whose value it did not take, and the method that
- * field takes; the emails no one may change, and the records the org refused
+ * nothing; the texts cut to the length of their field; any other field whose
+ * value it did not take, and the method that field takes; the emails no one may change, and the records the org refused
  * any change of. Then the copies of events it left to Salesforce, with those
  * that kept what they held, the records of the backup the run no longer found,
  * those changed since it read them, and the objects whose people it was refused, whose names may stay in the
@@ -42,6 +43,11 @@ export const MaskingObjectNotes: React.FC<{
     formatted: formatNumber(records),
     object,
   });
+  const cut = textsCutNamed(
+    Object.fromEntries(
+      said.objects.map(({ objectApiName, textsCut = {} }) => [objectApiName, textsCut]),
+    ),
+  );
   const leftSince = said.leftSince.map((of) => t('dataops.snapshot.leftSince', counted(of)));
   const changedSince = [
     ...said.changedSince.map((of) => t('dataops.snapshot.changedSince', counted(of))),
@@ -71,6 +77,7 @@ export const MaskingObjectNotes: React.FC<{
       : [];
   const lines = [
     ...contactPoints,
+    ...(cut === '' ? [] : [t('dataops.snapshot.textsCut', { fields: cut })]),
     ...maskedValueLines(t, said.objects, { resumable, valuesKept: said.valuesKept }),
     ...neverChangedLines(t, said.objects),
     ...notAllowedLines(t, said.objects),

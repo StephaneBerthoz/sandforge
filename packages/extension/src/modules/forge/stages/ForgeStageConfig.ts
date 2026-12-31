@@ -397,7 +397,7 @@ export function resolveStageConfig(options: ExecuteOptions | undefined): ForgeSt
             : {}),
         }
       : undefined,
-    decisions: new RunDecisions(options?.decisions),
+    decisions: new RunDecisions(options?.decisions, options?.anonymization?.everything === true),
     recordTypeDecisions: new Map<string, ForgeRecordTypeMapping>(),
   };
 }
