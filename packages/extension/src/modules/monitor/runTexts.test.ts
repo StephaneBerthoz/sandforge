@@ -63,9 +63,6 @@ const NOT_SAID: Readonly<Record<string, readonly string[]>> = {
     ' in full, as a delta run reads only what changed: "Run full next time" beside the ' +
       'configuration, or its mode set to full',
   ],
-  'said of a Sync or an Autopilot run, whose results name the field it emptied': [
-    'emptied by the anonymization',
-  ],
   "said of a Seed's preview, as the summary of what the platform writes": [
     'the relations of the users invited',
   ],

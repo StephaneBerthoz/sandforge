@@ -218,6 +218,7 @@ const PICKLISTS: readonly NoteWritten[] = [
       picked({ replacedBy: 'Cold', replacement: 'first', firstOf: 'record-type' }),
       picked({ replacedBy: 'Cold', replacement: 'decision' }),
       picked({ keptInTarget: true }),
+      picked({ reason: 'anonymized', values: [], replacedBy: 'Cold', replacement: 'first' }),
     ]),
     'picklistsChanged',
     'fieldOnRows',
@@ -244,6 +245,9 @@ const PICKLISTS: readonly NoteWritten[] = [
     'picklistValues',
     'picklistNotThere',
     'picklistKept',
+    'fieldOnRows',
+    'picklistAnonymized',
+    'picklistFirst',
   ),
 ];
 

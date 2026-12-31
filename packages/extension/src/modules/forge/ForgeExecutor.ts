@@ -225,7 +225,11 @@ import {
   type RecordTypeReadNote,
   type RecordTypeValues,
 } from './stages/RecordTypePicklists.js';
-import { requiredChoicesOf } from './stages/requiredPicklists.js';
+import {
+  changesOnceAnonymized,
+  requiredChoicesOf,
+  type GivenInEmptied,
+} from './stages/requiredPicklists.js';
 import {
   recordTypeGivenOfTally,
   withoutRecordTypeWhy,
@@ -19910,6 +19914,7 @@ export class ForgeExecutor {
       });
       const sources = cleanedRecords.map((c) => c.source);
       await state.names?.parentsOf(node.objectApiName, sources, fieldInfos);
+      const given: GivenInEmptied = new Map();
       recordsToInsert = this.anonymizeRows(
         state,
         node.objectApiName,
@@ -19917,7 +19922,7 @@ export class ForgeExecutor {
         sources,
         fieldInfos,
         config.fieldMappings[node.objectApiName] ?? {},
-        { upsert, targetFields, recordTypes: recordTypes?.byRecordType },
+        { upsert, targetFields, recordTypes: recordTypes?.byRecordType, given },
       );
 
       // The texts the user chose to cut, cut to the target's length: last, on
@@ -19952,11 +19957,13 @@ export class ForgeExecutor {
       sayHeldUnread(onProgress, node.objectApiName, notGiven.unread, 'without-values-given');
       // The picklist values this write does not send as read, said and counted the same way.
       const changed = new PicklistChangeTally();
-      for (const { picklistChanges = [] } of cleanedRecords) {
-        changed.add(node.objectApiName, picklistChanges);
-        config.decisions.countGiven(node.objectApiName, picklistChanges, state.decisionsApplied);
-        state.picklistChanges.add(node.objectApiName, picklistChanges);
-        page?.picklists.add(node.objectApiName, picklistChanges);
+      for (const [i, { cleaned, picklistChanges = [] }] of cleanedRecords.entries()) {
+        const sent = recordsToInsert[i];
+        const changes = changesOnceAnonymized(picklistChanges, cleaned, sent, given.get(i));
+        changed.add(node.objectApiName, changes);
+        config.decisions.countGiven(node.objectApiName, changes, state.decisionsApplied);
+        state.picklistChanges.add(node.objectApiName, changes);
+        page?.picklists.add(node.objectApiName, changes);
       }
       const picklists = picklistChangesNote(changed.list()) + notAsRead;
 

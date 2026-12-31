@@ -588,6 +588,51 @@ describe('what a result says of the records it did not send, as the panel is tol
       ],
       after: '',
     });
+    // Of a list the run emptied itself, no value read; and what the user chose, or the target keeps.
+    const outcomeOf = (over: Partial<ForgePicklistValuesChanged>): unknown =>
+      read(`(the run replaced in ${does}${change(over)})`);
+    const given = { replacedBy: 'High', replacement: 'first', firstOf: 'record-type' } as const;
+    expect(outcomeOf({ reason: 'anonymized', values: [], ...given })).toMatchObject({
+      words: [
+        {
+          params: {
+            changes: [
+              {
+                key: 'runNotes.autopilot.valueEmptied',
+                params: {
+                  field: 'Level__c',
+                  reason: [{ key: 'runResults.picklists.anonymized', params: {} }],
+                  outcome: [
+                    {
+                      key: 'runResults.picklists.replacedFirstOfItsType',
+                      params: { value: 'High' },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    expect(outcomeOf({ replacedBy: 'High', replacement: 'decision' })).toMatchObject({
+      words: [
+        {
+          params: {
+            changes: [
+              changed({ key: 'runResults.picklists.replacedDecision', params: { value: 'High' } }),
+            ],
+          },
+        },
+      ],
+    });
+    expect(outcomeOf({ keptInTarget: true })).toMatchObject({
+      words: [
+        {
+          params: { changes: [changed({ key: 'runResults.picklists.keptInTarget', params: {} })] },
+        },
+      ],
+    });
   });
 
   it.each([

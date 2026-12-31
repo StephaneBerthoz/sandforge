@@ -43,6 +43,15 @@ describe('LINE_NOTES', () => {
     });
   });
 
+  it('tells a picklist the anonymization emptied, and the value its rows were given', () => {
+    expect(
+      told(
+        'emptied by the anonymization, replaced by "Not said", the first value its record type ' +
+          'takes: the field is required and has no default there',
+      ),
+    ).toEqual({ notes: ['picklistAnonymized', 'picklistFirstOfItsType'] });
+  });
+
   it('tells one copy from several, and why no run invites anyone', () => {
     const copies = 'left out, and the run invites no user in the target';
     expect(told(`1 copy in an invitee's calendar ${copies}`)).toEqual({ notes: ['copiesNobody'] });

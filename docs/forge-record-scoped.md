@@ -444,6 +444,13 @@ same way, against the record type the mapping gives it, read once a run with
 the run's own; what it changes is listed under its object in
 `picklistValuesChanged`.
 
+A run that anonymizes empties a picked gender or country, and where the target
+requires the field the row takes a value of its list instead, the same for every
+record of its record type: `picklistValuesChanged` names it too, its `reason`
+`anonymized`, its `values` empty — what the records held is not said — and the
+value written as `replacedBy`. Of a field the anonymization writes over, a value
+the check had replaced or left out before is not listed: no row sent held it.
+
 The check can let through a value the target then refuses. A record type that
 was never given values of a field takes none of them, while the UI API answers
 the field's every value for it; the record type's metadata (Tooling API

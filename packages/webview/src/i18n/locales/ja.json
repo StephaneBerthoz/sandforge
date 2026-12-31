@@ -1080,6 +1080,7 @@
         "picklistNotForType": "レコードタイプ {{type}} では使用できない値",
         "picklistNotWith": "{{apiName}} の値とは組み合わせられない値",
         "picklistNotForControlling": "制御項目の値とは組み合わせられない値",
+        "picklistAnonymized": "匿名化で空になった項目",
         "picklistLeftOut": "除外",
         "picklistKept": "項目はターゲットの値のまま",
         "picklistDefault": "レコードタイプ {{type}} のデフォルト値 \"{{quotedValue}}\" に置き換え",
@@ -11573,7 +11574,8 @@
       "replaced": "(この実行は、ソースレコードの値のうちターゲットが受け付けないものを置き換えました: {{changes}})",
       "leftOutAndReplaced": "(この実行は、ソースレコードの値のうちターゲットが受け付けないものを書き込みませんでした: {{changes}}；次のものは置き換えました: {{replaced}})",
       "valueChanged": "{{field}}: {{text}} — {{reason}}、{{outcome}}",
-      "valueChangedNotShown": "{{field}}: メールアドレスまたは電話番号（ここには表示しません） — {{reason}}、{{outcome}}"
+      "valueChangedNotShown": "{{field}}: メールアドレスまたは電話番号（ここには表示しません） — {{reason}}、{{outcome}}",
+      "valueEmptied": "{{field}}: {{reason}}、{{outcome}}"
     }
   },
   "grappe": {

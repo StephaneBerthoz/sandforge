@@ -190,6 +190,17 @@ const options = (graph: ForgeGraph, more: Partial<ExecuteOptions> = {}): Execute
   ...more,
 });
 
+/** What the results say of the gender: no value read, the one written, and of what it is the first. */
+const GIVEN = {
+  objectApiName: 'Patient__c',
+  field: 'Gender__c',
+  reason: 'anonymized',
+  values: [],
+  recordType: 'Patient',
+  replacedBy: 'Female',
+  replacement: 'first',
+};
+
 describe('ForgeExecutor, a personal field the target requires', () => {
   it('is written with one date and one value of the list, the same for every record, and no record is refused', async () => {
     const { deps, inserted } = orgs();
@@ -211,7 +222,55 @@ describe('ForgeExecutor, a personal field the target requires', () => {
     ]);
   });
 
-  it('is written so on a parent copied from outside the graph', async () => {
+  it('is named in the results with the value its records were given, whatever they held, and on the line of its object', async () => {
+    for (const dryRun of [false, true]) {
+      const { deps } = orgs();
+      const graph = graphOf('Patient__c');
+      const said: string[] = [];
+
+      const summary = await new ForgeExecutor(deps).execute(
+        graph,
+        'src',
+        'tgt',
+        (event) => said.push(event.message ?? ''),
+        options(graph, { dryRun }),
+      );
+
+      expect(summary.picklistValuesChanged).toEqual([{ ...GIVEN, rows: 2 }]);
+      expect(said.filter((line) => line.includes('Gender__c'))).toEqual([
+        expect.stringContaining(
+          'picklist values not written as read: Gender__c on 2 rows: emptied by the ' +
+            'anonymization, replaced by "Female", the first value record type Patient allows',
+        ),
+      ]);
+    }
+  });
+
+  it('names none of the values read, of a record type or a list that takes none of them', async () => {
+    const { deps, inserted } = orgs();
+    deps.queryRecords.mockImplementation(async (org) =>
+      org === 'src' ? [{ ...ROWS['Patient__c'][0], Gender__c: 'Withheld' }] : [],
+    );
+    deps.recordTypePicklists.mockResolvedValue(
+      new Map([['Gender__c', { values: ['Female', 'Male'], defaultValue: 'Male' }]]),
+    );
+    const graph = graphOf('Patient__c');
+
+    const summary = await new ForgeExecutor(deps).execute(
+      graph,
+      'src',
+      'tgt',
+      () => undefined,
+      options(graph),
+    );
+
+    expect(inserted['Patient__c']).toEqual([expect.objectContaining({ Gender__c: 'Male' })]);
+    expect(summary.picklistValuesChanged).toEqual([
+      { ...GIVEN, rows: 1, replacedBy: 'Male', replacement: 'default' },
+    ]);
+  });
+
+  it('is written so on a parent copied from outside the graph, and named with it', async () => {
     const { deps, inserted } = orgs();
     const graph = graphOf('Visit__c');
 
@@ -228,6 +287,7 @@ describe('ForgeExecutor, a personal field the target requires', () => {
       expect.objectContaining({ Birthdate__c: '1970-01-01', Gender__c: 'Female' }),
     ]);
     expect(inserted['Visit__c']).toEqual([expect.objectContaining({ Patient__c: 'Patient__c-0' })]);
+    expect(summary.picklistValuesChanged).toEqual([{ ...GIVEN, rows: 1 }]);
   });
 
   it.each(['standard', 'everything'] as const)(

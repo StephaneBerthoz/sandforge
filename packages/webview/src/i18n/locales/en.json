@@ -1222,6 +1222,7 @@
         "picklistNotForType": "not allowed for record type {{type}}",
         "picklistNotWith": "not allowed with the value of {{apiName}}",
         "picklistNotForControlling": "not allowed with the value of its controlling field",
+        "picklistAnonymized": "emptied by the anonymization",
         "picklistLeftOut": "left out",
         "picklistKept": "the field left as the target holds it",
         "picklistDefault": "replaced by \"{{quotedValue}}\", the default of record type {{type}}",
@@ -12898,7 +12899,8 @@
       "replaced": "(of the source record, the run replaced what the target does not take: {{changes}})",
       "leftOutAndReplaced": "(of the source record, the run left out what the target does not take: {{changes}}; it replaced: {{replaced}})",
       "valueChanged": "{{field}}: {{text}} — {{reason}}, {{outcome}}",
-      "valueChangedNotShown": "{{field}}: an address or a phone number, not shown here — {{reason}}, {{outcome}}"
+      "valueChangedNotShown": "{{field}}: an address or a phone number, not shown here — {{reason}}, {{outcome}}",
+      "valueEmptied": "{{field}}: {{reason}}, {{outcome}}"
     }
   },
   "grappe": {

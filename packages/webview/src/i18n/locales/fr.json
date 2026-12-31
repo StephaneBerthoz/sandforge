@@ -1222,6 +1222,7 @@
         "picklistNotForType": "non permise pour le type d'enregistrement {{type}}",
         "picklistNotWith": "non permise avec la valeur de {{apiName}}",
         "picklistNotForControlling": "non permise avec la valeur de son champ de contrôle",
+        "picklistAnonymized": "vidée par l'anonymisation",
         "picklistLeftOut": "laissée de côté",
         "picklistKept": "le champ restant tel que la cible le contient",
         "picklistDefault": "remplacée par \"{{quotedValue}}\", la valeur par défaut du type d'enregistrement {{type}}",
@@ -12898,7 +12899,8 @@
       "replaced": "(de l'enregistrement source, l'exécution a remplacé ce que la cible n'accepte pas : {{changes}})",
       "leftOutAndReplaced": "(de l'enregistrement source, l'exécution a laissé de côté ce que la cible n'accepte pas : {{changes}} ; elle a remplacé : {{replaced}})",
       "valueChanged": "{{field}} : {{text}} — {{reason}}, {{outcome}}",
-      "valueChangedNotShown": "{{field}} : une adresse ou un numéro de téléphone, non affiché ici — {{reason}}, {{outcome}}"
+      "valueChangedNotShown": "{{field}} : une adresse ou un numéro de téléphone, non affiché ici — {{reason}}, {{outcome}}",
+      "valueEmptied": "{{field}} : {{reason}}, {{outcome}}"
     }
   },
   "grappe": {

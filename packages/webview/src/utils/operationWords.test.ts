@@ -146,12 +146,15 @@ describe('operationText', () => {
         'Completed Order__c: 3 succeeded, 0 failed, picklist values not written as read: Status__c ' +
           'on 1 row: "Old" not allowed for record type Retail, replaced by "New", the default of ' +
           'record type Retail',
+        'Completed Contact: 3 succeeded, 0 failed, picklist values not written as read: ' +
+          'Gender__c on 3 rows: emptied by the anonymization, replaced by "X", the first value of ' +
+          'its list: the field is required and has no default there',
         "Completed Event: 4 succeeded, 0 failed, 1 copy in an invitee's calendar left out: the " +
           'platform makes one for each user invited in the target',
       ])('says to its end, leaving no word of English, "%s"', (line) => {
         const said = operationText(i18n.t, line).replace(/--owners same|--owner-map/g, '');
         expect(said).not.toMatch(
-          /\b(of|the|them|held|naming|values|written|replaced|default|copy|platform|invited)\b/,
+          /\b(of|the|them|held|naming|values|written|replaced|emptied|default|copy|platform|invited)\b/,
         );
       });
 

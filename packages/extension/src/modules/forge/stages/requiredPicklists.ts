@@ -7,12 +7,17 @@
  * takes those of its list alone — and one drawn from the value read would say
  * something of it. Every row of a record type takes the same one instead: the
  * default its record type sets, or the first value it allows, as a value the
- * record type does not keep is replaced (`RecordTypePicklists.ts`).
+ * record type does not keep is replaced (`RecordTypePicklists.ts`). The run's
+ * results name each field so given, with the value and how many records.
  */
 
 import type { AnonymizedWrite } from '../anonymizedAsWritten.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
-import { recordTypeValuesOf, type RecordTypeValues } from './RecordTypePicklists.js';
+import {
+  recordTypeValuesOf,
+  type PicklistChange,
+  type RecordTypeValues,
+} from './RecordTypePicklists.js';
 
 /**
  * The value a row takes in a required picklist, or nothing where no list is
@@ -29,13 +34,48 @@ export type RequiredChoice = (
   written: Readonly<Record<string, unknown>>,
 ) => string | undefined;
 
-/** How a page of rows takes its required picklists: see {@link requiredChoices}. */
+/** What rows were given in the required picklists the anonymization emptied, by the place of each. */
+export type GivenInEmptied = Map<number, PicklistChange[]>;
+
+/**
+ * How a page of rows takes its required picklists: see {@link requiredChoices}.
+ * What each is given is kept in `write.given`, for the run's results.
+ */
 export function requiredChoicesOf(
-  write: Pick<AnonymizedWrite, 'targetFields' | 'shown' | 'recordTypes'>,
+  write: Pick<AnonymizedWrite, 'targetFields' | 'shown' | 'recordTypes' | 'given'>,
   inSource: readonly FieldInfo[],
   sources: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): RequiredChoice {
-  return requiredChoices(write.targetFields ?? write.shown ?? inSource, sources, write.recordTypes);
+  return requiredChoices(
+    write.targetFields ?? write.shown ?? inSource,
+    sources,
+    write.recordTypes,
+    write.given,
+  );
+}
+
+/**
+ * The picklists a row is not written with as they were read, once the run's
+ * anonymization wrote it: what was changed of those it left alone, and what it
+ * gave in those it emptied. A value the target does not take, replaced by the
+ * record type's default and then written over, was in no row the run sent.
+ *
+ * @param changes - What was changed of the row before it was anonymized.
+ * @param before - The row before it.
+ * @param sent - The row as it is sent.
+ * @param given - What it was given in the picklists emptied ({@link GivenInEmptied}).
+ */
+export function changesOnceAnonymized(
+  changes: readonly PicklistChange[],
+  before: Readonly<Record<string, unknown>>,
+  sent: Readonly<Record<string, unknown>>,
+  given: readonly PicklistChange[] = [],
+): PicklistChange[] {
+  const own = new Set(given.map(({ field }) => field));
+  return [
+    ...changes.filter(({ field }) => !own.has(field) && sent[field] === before[field]),
+    ...given,
+  ];
 }
 
 /**
@@ -46,11 +86,13 @@ export function requiredChoicesOf(
  * @param sources - Each row's record as the source holds it, for its record type.
  * @param recordTypes - What the record type of each row allows, by the
  *   source's `RecordTypeId`, when it was read.
+ * @param given - Filled with what each row is given, as it is asked.
  */
 export function requiredChoices(
   described: readonly FieldInfo[],
   sources: ReadonlyArray<Readonly<Record<string, unknown>>>,
   recordTypes?: ReadonlyMap<string, RecordTypeValues>,
+  given?: GivenInEmptied,
 ): RequiredChoice {
   const byName = new Map(described.map((field) => [field.name, field]));
   const choose = (
@@ -58,13 +100,14 @@ export function requiredChoices(
     name: string,
     written: Readonly<Record<string, unknown>>,
     dependents: ReadonlySet<string>,
-  ): string | undefined => {
+  ): PicklistChange | undefined => {
     const field = byName.get(name);
     if (!field) return undefined;
-    const allowed =
+    const typed =
       field.restrictedPicklist === true
-        ? recordTypeValuesOf(recordTypes, sources[row]?.['RecordTypeId'])?.picklists.get(name)
+        ? recordTypeValuesOf(recordTypes, sources[row]?.['RecordTypeId'])
         : undefined;
+    const allowed = typed?.picklists.get(name);
     const values = allowed?.values ?? field.picklistValues ?? [];
     const { controllerName } = field;
     let controlling = controllerName ? written[controllerName] : undefined;
@@ -76,7 +119,12 @@ export function requiredChoices(
       byName.get(controllerName)?.nillable === false &&
       !dependents.has(controllerName)
     ) {
-      controlling = choose(row, controllerName, written, new Set([...dependents, name]));
+      controlling = choose(
+        row,
+        controllerName,
+        written,
+        new Set([...dependents, name]),
+      )?.replacedBy;
     }
     const byControlling =
       typeof controlling === 'string' || typeof controlling === 'boolean'
@@ -84,7 +132,21 @@ export function requiredChoices(
         : undefined;
     const takes = byControlling ? values.filter((value) => byControlling.has(value)) : values;
     const byDefault = allowed?.defaultValue;
-    return typeof byDefault === 'string' && takes.includes(byDefault) ? byDefault : takes[0];
+    const isDefault = typeof byDefault === 'string' && takes.includes(byDefault);
+    const replacedBy = isDefault ? byDefault : takes[0];
+    if (replacedBy === undefined) return undefined;
+    return {
+      field: name,
+      reason: 'anonymized',
+      values: [],
+      replacedBy,
+      replacement: isDefault ? 'default' : 'first',
+      ...(allowed && typed ? { recordType: typed.recordType } : {}),
+    };
   };
-  return (row, field, written) => choose(row, field, written, new Set());
+  return (row, field, written) => {
+    const change = choose(row, field, written, new Set());
+    if (change && given) given.set(row, [...(given.get(row) ?? []), change]);
+    return change?.replacedBy;
+  };
 }

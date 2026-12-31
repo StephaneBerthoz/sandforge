@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { RecordTypePicklist } from '../../../core/metadata/recordTypePicklists.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
-import type { RecordTypeValues } from './RecordTypePicklists.js';
-import { requiredChoices } from './requiredPicklists.js';
+import type { PicklistChange, RecordTypeValues } from './RecordTypePicklists.js';
+import {
+  changesOnceAnonymized,
+  requiredChoices,
+  requiredChoicesOf,
+  type GivenInEmptied,
+} from './requiredPicklists.js';
 
 const picklist = (name: string, values: string[], over: Partial<FieldInfo> = {}): FieldInfo => ({
   name,
@@ -98,5 +103,97 @@ describe('requiredChoices', () => {
     );
 
     expect(choose(0, 'A__c', { A__c: null, B__c: null })).toBe('a');
+  });
+
+  it('keeps what each row was given, with what the value is the first or the default of, and no value read', () => {
+    const given: GivenInEmptied = new Map();
+    const choose = requiredChoicesOf(
+      {
+        targetFields: [
+          picklist('Gender__c', ['X', 'F', 'M']),
+          picklist('Country__c', ['CN', 'US'], { restrictedPicklist: false }),
+          picklist('None__c', []),
+        ],
+        recordTypes: recordTypes({
+          [PATIENT]: { Gender__c: { values: ['F', 'M'], defaultValue: null } },
+          [DOCTOR]: { Gender__c: { values: ['F', 'M'], defaultValue: 'M' } },
+        }),
+        given,
+      },
+      [],
+      [{ RecordTypeId: PATIENT, Gender__c: 'M' }, { RecordTypeId: DOCTOR }, {}],
+    );
+    for (const [row, field] of [
+      [0, 'Gender__c'],
+      [0, 'Country__c'],
+      [1, 'Gender__c'],
+      [2, 'None__c'],
+    ] as const) {
+      choose(row, field, { [field]: null });
+    }
+
+    const emptied = { reason: 'anonymized', values: [] };
+    expect([...given]).toEqual([
+      [
+        0,
+        [
+          {
+            ...emptied,
+            field: 'Gender__c',
+            replacedBy: 'F',
+            replacement: 'first',
+            recordType: PATIENT,
+          },
+          { ...emptied, field: 'Country__c', replacedBy: 'CN', replacement: 'first' },
+        ],
+      ],
+      [
+        1,
+        [
+          {
+            ...emptied,
+            field: 'Gender__c',
+            replacedBy: 'M',
+            replacement: 'default',
+            recordType: DOCTOR,
+          },
+        ],
+      ],
+    ]);
+  });
+});
+
+describe('changesOnceAnonymized', () => {
+  const change = (field: string, replacedBy?: string): PicklistChange => ({
+    field,
+    reason: 'record-type',
+    values: ['Old'],
+    ...(replacedBy === undefined ? {} : { replacedBy, replacement: 'default' as const }),
+  });
+  const gender: PicklistChange = {
+    field: 'Gender__c',
+    reason: 'anonymized',
+    values: [],
+    replacedBy: 'F',
+    replacement: 'first',
+  };
+
+  it('says of a field the value given last, the one before in no row sent', () => {
+    expect(
+      changesOnceAnonymized(
+        [change('Gender__c', 'F'), change('Origin__c', 'Web'), change('Status__c', 'New')],
+        { Gender__c: 'F', Origin__c: 'Web', Status__c: 'New' },
+        { Gender__c: 'F', Origin__c: null, Status__c: 'New' },
+        [gender],
+      ),
+    ).toEqual([change('Status__c', 'New'), gender]);
+  });
+
+  it('leaves what was changed of a row nothing anonymized, a value left out among it', () => {
+    const changes = [change('Status__c', 'New'), change('Kind__c')];
+
+    expect(changesOnceAnonymized(changes, { Status__c: 'New' }, { Status__c: 'New' })).toEqual(
+      changes,
+    );
   });
 });

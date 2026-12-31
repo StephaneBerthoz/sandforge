@@ -22,6 +22,7 @@ import type { ForgeFieldsAnonymized, HeldInKeys } from '@sandforge/shared';
 import { KeysHolding } from '../dataops/keysHolding.js';
 import type { FieldInfo } from './ForgeExecutor.js';
 import type { RecordTypeValues } from './stages/RecordTypePicklists.js';
+import type { GivenInEmptied } from './stages/requiredPicklists.js';
 import type { UpsertOfThePage } from './uniquePersonalFields.js';
 
 /** Add names to an object's set, none when there are none: no entry is empty. */
@@ -54,6 +55,8 @@ export interface AnonymizedWrite {
   shown?: readonly FieldInfo[];
   /** What the record type of each row allows of the target's picklists, when it was read. */
   recordTypes?: ReadonlyMap<string, RecordTypeValues>;
+  /** Filled with what each row is given in the required picklists emptied, for the results to name. */
+  given?: GivenInEmptied;
 }
 
 /** A row about to be written. */

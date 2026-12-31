@@ -1222,6 +1222,7 @@
         "picklistNotForType": "não permitido para o tipo de registro {{type}}",
         "picklistNotWith": "não permitido com o valor de {{apiName}}",
         "picklistNotForControlling": "não permitido com o valor do seu campo de controle",
+        "picklistAnonymized": "esvaziado pela anonimização",
         "picklistLeftOut": "deixado de fora",
         "picklistKept": "o campo fica como o destino o tem",
         "picklistDefault": "substituído por \"{{quotedValue}}\", o padrão do tipo de registro {{type}}",
@@ -12898,7 +12899,8 @@
       "replaced": "(do registro de origem, a execução substituiu o que o destino não aceita: {{changes}})",
       "leftOutAndReplaced": "(do registro de origem, a execução deixou de fora o que o destino não aceita: {{changes}}; substituiu: {{replaced}})",
       "valueChanged": "{{field}}: {{text}} — {{reason}}, {{outcome}}",
-      "valueChangedNotShown": "{{field}}: um endereço ou um número de telefone, não exibido aqui — {{reason}}, {{outcome}}"
+      "valueChangedNotShown": "{{field}}: um endereço ou um número de telefone, não exibido aqui — {{reason}}, {{outcome}}",
+      "valueEmptied": "{{field}}: {{reason}}, {{outcome}}"
     }
   },
   "grappe": {

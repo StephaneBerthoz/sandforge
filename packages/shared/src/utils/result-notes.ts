@@ -61,7 +61,13 @@ export const RESULT_LISTS: WordingLists = {
       'runNotes.autopilot.valueChanged',
       '{{field}}: {{text}} {{reason:valueReasons}}, {{outcome:valueOutcomes}}',
     ),
+    wording(
+      'runNotes.autopilot.valueEmptied',
+      '{{field}}: {{reason:valueEmptied}}, {{outcome:valueOutcomes}}',
+    ),
   ],
+  /** Of a field the run emptied itself, which says no value. */
+  valueEmptied: [wording('runResults.picklists.anonymized', 'emptied by the anonymization')],
   /** Why the target does not take a value, as the list of the values changed says it. */
   valueReasons: [
     wording('runResults.picklists.notInTarget', 'not a value of the field in the target'),
@@ -75,6 +81,11 @@ export const RESULT_LISTS: WordingLists = {
   /** What was written instead of it. */
   valueOutcomes: [
     wording('runResults.picklists.leftOut', 'left out'),
+    wording('runResults.picklists.keptInTarget', 'the field left as the target holds it'),
+    wording(
+      'runResults.picklists.replacedDecision',
+      'replaced by "{{value}}", the default you chose for the field',
+    ),
     wording(
       'runResults.picklists.replacedFirstOfList',
       'replaced by "{{value}}", the first value of its list: the field is required and has no ' +

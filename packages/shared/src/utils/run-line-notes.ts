@@ -181,6 +181,7 @@ const PICKLISTS: readonly Wording[] = [
       `an address or a phone number, not shown here, ${why}`,
     ),
   ]),
+  wording('monitor.liveOps.part.picklistAnonymized', 'emptied by the anonymization'),
   wording('monitor.liveOps.part.picklistLeftOut', 'left out'),
   wording('monitor.liveOps.part.picklistKept', 'the field left as the target holds it'),
   wording(

@@ -1222,6 +1222,7 @@
         "picklistNotForType": "für den Datensatztyp {{type}} nicht zulässig",
         "picklistNotWith": "mit dem Wert von {{apiName}} nicht zulässig",
         "picklistNotForControlling": "mit dem Wert des steuernden Felds nicht zulässig",
+        "picklistAnonymized": "durch die Anonymisierung geleert",
         "picklistLeftOut": "ausgelassen",
         "picklistKept": "das Feld bleibt, wie das Ziel es enthält",
         "picklistDefault": "ersetzt durch \"{{quotedValue}}\", den Standardwert des Datensatztyps {{type}}",
@@ -12898,7 +12899,8 @@
       "replaced": "(vom Quelldatensatz hat der Lauf ersetzt, was das Ziel nicht zulässt: {{changes}})",
       "leftOutAndReplaced": "(vom Quelldatensatz hat der Lauf weggelassen, was das Ziel nicht zulässt: {{changes}}; ersetzt hat er: {{replaced}})",
       "valueChanged": "{{field}}: {{text}} — {{reason}}, {{outcome}}",
-      "valueChangedNotShown": "{{field}}: eine Adresse oder eine Telefonnummer, hier nicht angezeigt — {{reason}}, {{outcome}}"
+      "valueChangedNotShown": "{{field}}: eine Adresse oder eine Telefonnummer, hier nicht angezeigt — {{reason}}, {{outcome}}",
+      "valueEmptied": "{{field}}: {{reason}}, {{outcome}}"
     }
   },
   "grappe": {
