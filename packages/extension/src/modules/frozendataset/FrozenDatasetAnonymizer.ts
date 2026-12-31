@@ -352,7 +352,7 @@ export class FrozenDatasetAnonymizer {
     if (redacted.length > 0) {
       const known = knownValuesOf(objectApiName, sourceFields, out, rules, beside);
       for (const field of redacted) {
-        out[field] = pseudonymizer.redact(sourceFields[field], known, around);
+        out[field] = pseudonymizer.redact(sourceFields[field], known, around, lengths.get(field));
       }
     }
     // Step 5 — dead-ID sweep: any remaining checksum-valid Salesforce ID

@@ -457,8 +457,15 @@ export class DeterministicPseudonymizer {
    *   name the record was given.
    * @param names - The other people the text may name, and what becomes of
    *   their names; absent, no one is looked for but the record's own.
+   * @param readWithin - The most characters its field takes: a text as long
+   *   may end within an address. It is held to no length here.
    */
-  redact(value: unknown, known: readonly KnownValue[] = [], names?: NamesOfARun): unknown {
+  redact(
+    value: unknown,
+    known: readonly KnownValue[] = [],
+    names?: NamesOfARun,
+    readWithin?: number,
+  ): unknown {
     if (value === null || value === undefined) return value;
     if (typeof value !== 'string') return '';
     return redactText(value, {
@@ -468,6 +475,7 @@ export class DeterministicPseudonymizer {
       // An address in a text is the one its field is given.
       addressOf: (address) => this.email(address),
       machines: true,
+      readWithin,
     });
   }
 

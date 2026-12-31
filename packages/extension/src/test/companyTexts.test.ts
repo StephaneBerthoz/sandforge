@@ -434,6 +434,7 @@ async function frozen(org: Org, objects: readonly string[]): Promise<Written> {
     rules,
     pseudonymizer,
     datasetVersion: '1.0.0',
+    schema: new Map(objects.map((name) => [name, COMPANY_FIELDS[name]])),
   });
   const control = new NonReidentificationControl().run(read, dataset, rules, { pseudonymizer });
   expect(control.checks.flatMap(({ violations }) => violations)).toEqual([]);
@@ -458,6 +459,10 @@ async function automaticRules(org: Org, objects: readonly string[]) {
   return template.rules;
 }
 
+/** The most characters each field of an object takes. */
+const lengthsOf = (name: string): Map<string, number> =>
+  new Map(COMPANY_FIELDS[name].map((field) => [field.name, field.length]));
+
 async function inPlace(org: Org, objects: readonly string[]): Promise<Written> {
   const rules = await automaticRules(org, objects);
   const rulesOf = (name: string): DataOpsAnonymizationRule[] =>
@@ -480,7 +485,7 @@ async function inPlace(org: Org, objects: readonly string[]): Promise<Written> {
         rules: rulesOf(objectApiName),
         select: ['Id', ...rulesOf(objectApiName).map((rule) => rule.fieldApiName)].join(', '),
         rulesOf: () => rulesOf(objectApiName),
-        lengths: new Map(),
+        lengths: lengthsOf(objectApiName),
       }),
     })),
     describe: org.describe,
@@ -493,7 +498,7 @@ async function inPlace(org: Org, objects: readonly string[]): Promise<Written> {
   for (const name of order) {
     const around = await people.of(name, org.rows[name], () => rulesOf(name));
     const masked = org.rows[name].map(
-      (row) => engine.anonymize([row], rulesOf(name), undefined, around?.(row))[0],
+      (row) => engine.anonymize([row], rulesOf(name), lengthsOf(name), around?.(row))[0],
     );
     // Written over the records, where the next object finds them.
     org.rows[name].forEach((row, at) => Object.assign(row, masked[at]));
@@ -629,6 +634,19 @@ describe.each(ENGINES)(
     });
   },
 );
+
+describe.each(ENGINES)('a text as long as its field, read by $engine', ({ run }) => {
+  it('gives nothing of the address its field cut', async () => {
+    const org = new Org();
+    const id = companyRecordId('Case', 90);
+    const says = 'the address given at the door is rkessler@halvorsen-l';
+    const Subject = `${'a word '.repeat(40)}${says}`.slice(-255);
+    org.rows.Case.push({ Id: id, Subject, Description: null, AccountId: null, ContactId: null });
+    const written = await run(org, EVERY_OBJECT);
+
+    expect(written.get(id)?.Subject).toBe(Subject.replace(' rkessler@halvorsen-l', ''));
+  });
+});
 
 describe('what reads those texts another way, and says so on its page', () => {
   it('the erasure of a person, whose company is no person: their record alone is written, its title as it was', async () => {

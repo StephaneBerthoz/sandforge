@@ -45,7 +45,8 @@ import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
 import { fieldsBesideInRecords, type FieldsBeside } from '../dataops/everyPersonalField.js';
 import { isKeptForFiction } from '../dataops/madeUpNumbers.js';
 import { ownNamesLeftIn } from '../dataops/ownNames.js';
-import { EMAIL_IN_TEXT, knownValuesLeftIn, provenNumbersLeftIn } from '../dataops/textRedaction.js';
+import { emailsIn } from '../dataops/emailsInText.js';
+import { knownValuesLeftIn, provenNumbersLeftIn } from '../dataops/textRedaction.js';
 import { isGeneralFormOf, isGeneralizing } from './generalForm.js';
 import { generatorOfValue, resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import { reachesSomeone } from './schemaWords.js';
@@ -437,8 +438,8 @@ export class NonReidentificationControl {
       phoneE164: (v) => E164_REGEX.test(v),
       email: (v) => EMAIL_REGEX.test(v),
       redact: (v) =>
-        [...v.matchAll(EMAIL_IN_TEXT)].every(([address]) =>
-          address.toLowerCase().endsWith('@example.invalid'),
+        emailsIn(v).every(({ addresses }) =>
+          addresses.every((address) => address.toLowerCase().endsWith('@example.invalid')),
         ),
     };
 

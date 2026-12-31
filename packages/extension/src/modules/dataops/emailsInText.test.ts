@@ -1,0 +1,115 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+
+import { addressCutAtTheEnd, emailsIn, type AddressesAround } from './emailsInText.js';
+import { redactShortText } from './shortTextRedaction.js';
+import { redactText, type KnownValue } from './textRedaction.js';
+
+const read = (text: string, around?: AddressesAround): string[] =>
+  emailsIn(text, around).flatMap(({ addresses }) => addresses);
+
+const digest = (input: string): string => createHash('sha256').update(input).digest('hex');
+const everything = { digest, machines: true };
+
+describe('emailsIn', () => {
+  it.each([
+    ["to jean.o'rourke@web.example.", "jean.o'rourke@web.example"],
+    ['zq_web.example#EXT#@tenant.example', 'zq_web.example#EXT#@tenant.example'],
+    ['bounce+zq=web.example@bounce.example', 'bounce+zq=web.example@bounce.example'],
+    ['zq@\n> web.example', 'zq@web.example'],
+    ['zq@web\n.example', 'zq@web.example'],
+    ['z.quorvath@web.\ncom is', 'z.quorvath@web.com'],
+    ['zq@[IPv6:2001:db8::1]', 'zq@[IPv6:2001:db8::1]'],
+    ['zq@web.example06 12 34', 'zq@web.example'],
+    ['zq@web.example-old', 'zq@web.example'],
+    ['zq@163.com', 'zq@163.com'],
+    ['zq@xn--p1ai.xn--p1ai', 'zq@xn--p1ai.xn--p1ai'],
+    ['prvs=1234=zq@web.example', 'zq@web.example'],
+    ['email=jane.do@web.example&x=1', 'jane.do@web.example'],
+  ])('reads %j', (text, address) => {
+    expect(read(text)).toEqual([address]);
+  });
+
+  it('takes an elision off, but for an address the record holds with one', () => {
+    expect(read("l'adresse d'angelo@web.example")).toEqual(['angelo@web.example']);
+    const held = new Map([["d'angelo@web.example", '']]);
+    expect(read("l'adresse d'angelo@web.example", { held })).toEqual(["d'angelo@web.example"]);
+  });
+
+  it('leaves the picture an email shows, but for one named by the address of someone', () => {
+    const picture = 'cid:zq@web.example';
+    expect(read(picture)).toEqual([]);
+    expect(read(picture, { held: new Map([['zq@web.example', '']]) })).toEqual(['zq@web.example']);
+    expect(read(picture, { isSomeone: (local) => local === 'zq' })).toEqual(['zq@web.example']);
+  });
+
+  it('reads the start of a next line for the end of an address where a mailbox stands before it', () => {
+    expect(read('Thanks\n@web.example')).toEqual([]);
+    expect(read('to zq\n@web.example', { isSomeone: (local) => local === 'zq' })).toEqual([
+      'zq@web.example',
+    ]);
+  });
+
+  it('takes a time in proportion to the text', () => {
+    for (const text of ['a@', '@', 'a@\n', 'a@b.c1.', "a'", '{a,b', 'https://a.example/a@b ']) {
+      const long = `${text.repeat(131_072 / text.length)}@web.example`;
+      const start = performance.now();
+      emailsIn(long);
+      emailsIn(`a@${'b.'.repeat(65_000)}`);
+      expect(performance.now() - start, text).toBeLessThan(2_000);
+    }
+  });
+});
+
+describe('addressCutAtTheEnd', () => {
+  it('finds what is left of an address, and whose it is where one of the record starts so', () => {
+    const held = ['zelmirande.quorvath@web.example', 'support@web.example'];
+    expect(addressCutAtTheEnd('to rkessler@halvorsen-l')).toEqual({
+      start: 3,
+      address: 'rkessler@halvorsen-l',
+    });
+    expect(addressCutAtTheEnd('to Zelmirande.Quorvath@w', held)?.address).toBe(held[0]);
+    expect(addressCutAtTheEnd('to zelmirande.quo', held)?.address).toBe(held[0]);
+    for (const text of ['ask the support', 'zelm', 'paid 3@5', 'logo@2x', 'web.example']) {
+      expect(addressCutAtTheEnd(text, held), text).toBeUndefined();
+    }
+  });
+});
+
+describe('the addresses a run that anonymizes everything replaces', () => {
+  const known: readonly KnownValue[] = [
+    { original: "jean.o'rourke@web.example", masked: 'grace@example.invalid', field: 'Email' },
+  ];
+
+  it('are the one of the record, its apostrophe curly or not', () => {
+    for (const text of ["to jean.o'rourke@web.example", 'to Jean.O\u2019Rourke@web.example']) {
+      expect(redactText(text, { ...everything, known })).toBe('to grace@example.invalid');
+      expect(redactShortText(text, { digest, known })).toBe('to grace@example.invalid');
+    }
+  });
+
+  it('are one each for those of one host', () => {
+    const written = redactText('{jo,zq}@web.example', everything);
+    expect(written).toBe(
+      ['jo', 'zq'].map((local) => redactText(`${local}@web.example`, everything)).join(', '),
+    );
+  });
+
+  it('are the one the end of its field cut, where the text is as long as it', () => {
+    const text = 'Call jean.o\u2019rourke@web.ex';
+    for (const redact of [redactText, redactShortText]) {
+      expect(redact(text, { ...everything, known, length: text.length })).toBe('Call');
+      expect(redact(text, { ...everything, known, readWithin: text.length })).toBe(
+        'Call grace@example.invalid',
+      );
+      expect(redact('Call zq@web', { ...everything, length: 200 })).toBe('Call zq@web');
+    }
+  });
+
+  it('are those of 1.95 alone in the mode standard', () => {
+    const text = "jean.o'rourke@web.example zq@web .example logo@2x.png";
+    expect(redactText(text, { digest })).toMatch(
+      /^jean\.o'redacted-\w{8}@example\.invalid zq@web \.example redacted-\w{8}@example\.invalid$/,
+    );
+  });
+});

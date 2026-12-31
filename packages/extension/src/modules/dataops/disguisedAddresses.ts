@@ -59,7 +59,7 @@ const EACH_DOT = new RegExp(DOT, 'giu');
 const TOP = /\.(?:\p{Ll}{2,}|\p{Lu}{2,})$/u;
 
 /** The last parts most domains have: with a space around the sign, "2b @ paris.then" ends a sentence. */
-const KNOWN_TOP =
+export const KNOWN_TOP =
   /\.(?:[a-z]{2}|com|net|org|info|biz|edu|gov|mil|name|pro|app|dev|tech|online|shop|store|site|cloud|agency|group|email|paris|bzh|berlin|example|invalid|test)$/i;
 
 /** What a sentence says before a place, and no mailbox: "lunch @ acme.example". */
@@ -81,7 +81,7 @@ const NO_MAILBOX: ReadonlySet<string> = new Set(
 );
 
 /** Two parts of a name joined, "j.roy", or letters then digits, "roy42": a mailbox's, and no "5pm" nor "v2.1". */
-const isAMailbox = (local: string): boolean =>
+export const isAMailbox = (local: string): boolean =>
   /\p{L}{2}/u.test(local) && /[\p{L}\p{N}][._][\p{L}\p{N}]|\p{L}{2}\d/u.test(local);
 
 /** Whether what stands before a sign between two spaces is a first name, and no word of a sentence. */

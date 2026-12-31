@@ -1350,6 +1350,15 @@ mask:
     has a dot, an underscore or digits after its letters,
     `j.roy @ acme.example`; "webinar @ zoom.us", "arrive (at) noon",
     "3 @ 5 EUR" and "meet at acme.example" stay
+  - an address whole, whatever sign its first part holds: an apostrophe,
+    `jean.o'rourke@acme.example`; a guest's, `zq_acme.example#EXT#@tenant.example`;
+    whom a mailing went to, `bounce+zq=acme.example@bounce.example`; several of
+    one host, `{zq,j.doe}@acme.example`; a machine for a host, `zq@[10.0.0.1]`;
+    one a space or a line's end cuts, `zq@acme .example`; and, in a text as long
+    as its field, what the field left of one at its very end,
+    `zquorvath@acme-indus`. What has the shape of one alone stays: a picture,
+    `logo@2x.png`, one an email shows by its `cid:`, the version of a package,
+    `vue@3.min.js`, a channel of Teams, `19:…@thread.tacv2`
 
   In the mode `everything` too, and under the automatic template, since 1.96.0,
   a number the text names goes with whatever signs part it, in a long text as

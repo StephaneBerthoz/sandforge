@@ -73,6 +73,7 @@ import { mayBeACivility } from './civilities.js';
 import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { disguisedAddressesIn, mayHoldADisguised } from './disguisedAddresses.js';
+import { addressCutAtTheEnd, emailsIn } from './emailsInText.js';
 import { encodedRead, inALink, SPACE_IN_A_LINK } from './encodedText.js';
 import { BESIDE_REACH, folded, saysTheWord } from './firstNameAlone.js';
 import { nameOfTheirRecord } from './senderNames.js';
@@ -345,6 +346,12 @@ export interface RedactionOptions {
    * Undefined or zero, no bound.
    */
   length?: number | undefined;
+  /**
+   * The most characters the field it was read from takes, {@link length} where
+   * nothing says it: a text as long may end within an address, which goes too
+   * where every form is read (`addressCutAtTheEnd`).
+   */
+  readWithin?: number | undefined;
 }
 
 /**
@@ -1028,7 +1035,7 @@ export function namesCompany(
     ? linesReadIn(written, true).flatMap((lines) => [lines, joinedRead(lines)?.text ?? lines])
     : [readable(written, encoded).text];
   return [...new Set(readings)].some((text) => {
-    const apart = linksAndAddressesOf(text);
+    const apart = linksAndAddressesOf(text, encoded);
     const stands = (at: number): boolean => !apart.some(([start, end]) => at >= start && at < end);
     if (whole.length >= 3 && !isPlaceholder(whole)) {
       for (const { index } of wordsOf(whole, asWritten).in(text)) if (stands(index)) return true;
@@ -1089,12 +1096,22 @@ function numberReplacement(
   return `${FICTION_PHONE_PREFIX}${String(pick).padStart(4, '0')}`;
 }
 
-/** Where no name is looked for in a text, start and end: its links and its addresses, in order, none within another. */
-export function linksAndAddressesOf(text: string): Array<[number, number]> {
+/**
+ * Where no name is looked for in a text, start and end: its links and its
+ * addresses, in order, none within another.
+ *
+ * @param encoded - Whether it is read as {@link RedactionOptions.encoded} says.
+ */
+export function linksAndAddressesOf(text: string, encoded = true): Array<[number, number]> {
   const links = linksOf(text);
-  const addresses = [...matchesOf(EMAIL_IN_TEXT, text)]
-    .map(({ index, found }): [number, number] => [index, index + found.length])
-    .filter(([start, end]) => !links.some(([from, to]) => from < end && start < to));
+  const addresses = (
+    encoded
+      ? emailsIn(text, { links }).map(({ start, end }): [number, number] => [start, end])
+      : [...matchesOf(EMAIL_IN_TEXT, text)].map(({ index, found }): [number, number] => [
+          index,
+          index + found.length,
+        ])
+  ).filter(([start, end]) => !links.some(([from, to]) => from < end && start < to));
   return [...links, ...addresses].sort((a, b) => a[0] - b[0]);
 }
 
@@ -1366,13 +1383,20 @@ export function numbersApartFrom(text: string, { held, ibans, cards }: Surer): N
  * Whether a text holds one value of the record where redact would find it.
  *
  * @param text - Its spaces and hyphens written as such ({@link withPlainSeparators}).
+ * @param encoded - Whether it is read as {@link RedactionOptions.encoded} says.
  */
-function holdsValue(text: string, value: KnownValue): boolean {
+function holdsValue(text: string, value: KnownValue, encoded: boolean): boolean {
   const original = value.original.trim();
   if (original.length < 2 || original === value.masked || isPlaceholder(original)) return false;
   if (EMAIL_VALUE.test(original)) {
     const address = original.toLowerCase();
-    return [...matchesOf(EMAIL_IN_TEXT, text)].some(({ found }) => found.toLowerCase() === address);
+    return (
+      [...matchesOf(EMAIL_IN_TEXT, text)].some(({ found }) => found.toLowerCase() === address) ||
+      (encoded &&
+        emailsIn(text, { held: new Map([[address, true]]) }).some(({ addresses }) =>
+          addresses.some((each) => each.toLowerCase() === address),
+        ))
+    );
   }
   const phones = new Map(phonesOf(original).map(({ key, prefix }) => [key, prefix]));
   if (heldPhonesIn(text, phones).length > 0) return true;
@@ -1407,7 +1431,7 @@ export function knownValuesLeftIn<V extends KnownValue>(
       ? linesReadIn(withoutWritten(text, values, encoded), true).map(asLookedUp)
       : []),
   ];
-  return values.filter((value) => readings.some((read) => holdsValue(read, value)));
+  return values.filter((value) => readings.some((read) => holdsValue(read, value, encoded)));
 }
 
 /**
@@ -1495,7 +1519,7 @@ export function asRedactReadIt(
     withoutPseudonyms(part.replaceAll(SPACE_IN_A_LINK, ' '), values, encoded);
   let rest = '';
   let at = 0;
-  for (const [start, end] of linksAndAddressesOf(read)) {
+  for (const [start, end] of linksAndAddressesOf(read, encoded)) {
     rest += between(read.slice(at, start)) + read.slice(start, end);
     at = end;
   }
@@ -1595,6 +1619,21 @@ function changesInPlain(
 }
 
 /**
+ * What an address becomes: what the run writes over the record's own, or the one it gives any other.
+ *
+ * @param emails - The addresses the record holds, in lower case, each with what the run writes over it.
+ */
+export function addressWritten(
+  address: string,
+  { emails, addressOf }: Pick<Known, 'emails' | 'addressOf'>,
+  digest: (input: string) => string,
+): string {
+  const lower = address.toLowerCase();
+  const drawn = `redacted-${digest(`redact:email:${lower}`).slice(0, 8)}@${UNDELIVERABLE_DOMAIN}`;
+  return emails.get(lower) ?? addressOf(lower, drawn);
+}
+
+/**
  * What a text becomes, first to last, none over another.
  *
  * @param text - Its spaces and hyphens written as such ({@link withPlainSeparators}).
@@ -1622,18 +1661,25 @@ function changesIn(
   };
 
   const plain = known.encoded || known.words.length > 0 ? withoutAccents(text) : '';
-  const addAddress = (index: number, length: number, address: string): void => {
-    const lower = address.toLowerCase();
-    const drawn = (): string =>
-      `redacted-${digest(`redact:email:${lower}`).slice(0, 8)}@${UNDELIVERABLE_DOMAIN}`;
-    add(index, length, 0, known.emails.get(lower) ?? known.addressOf(lower, drawn()));
-  };
-  for (const { index, found: address } of matchesOf(EMAIL_IN_TEXT, text)) {
-    addAddress(index, address.length, address);
+  const isSomeone = (local: string): boolean =>
+    ownLogin(local, known.together) !== undefined || isSomeoneOf(known.names, local);
+  const addAddress = (index: number, length: number, address: string): void =>
+    add(index, length, 0, addressWritten(address, known, digest));
+  if (known.encoded) {
+    for (const { start, end, addresses } of emailsIn(text, {
+      links,
+      held: known.emails,
+      isSomeone,
+    })) {
+      const written = addresses.map((address) => addressWritten(address, known, digest));
+      add(start, end - start, 0, written.join(', '));
+    }
+  } else {
+    for (const { index, found: address } of matchesOf(EMAIL_IN_TEXT, text)) {
+      addAddress(index, address.length, address);
+    }
   }
   if (known.forms.disguised) {
-    const isSomeone = (local: string): boolean =>
-      ownLogin(local, known.together) !== undefined || isSomeoneOf(known.names, local);
     for (const { start, end, address } of disguisedAddressesIn(
       text,
       known.emails,
@@ -2516,6 +2562,34 @@ function howKnownIs(address: string, { emails, names, together }: Known): Return
 }
 
 /**
+ * The changes of a text, with that of the address it ends on where its field
+ * left no room for the rest, "rkessler@halvorsen-l" ({@link RedactionOptions.readWithin}).
+ *
+ * @param emails - The addresses the record holds, in lower case, each with what the run writes over it.
+ */
+export function withItsEnd(
+  text: string,
+  changes: readonly Change[],
+  { emails, addressOf }: Pick<Known, 'emails' | 'addressOf'>,
+  { digest, length, readWithin = length }: RedactionOptions,
+): Change[] {
+  const all = [...changes];
+  if (readWithin === undefined || !(readWithin > 0) || text.length < readWithin) return all;
+  const cut = addressCutAtTheEnd(text, emails.keys());
+  if (!cut || all.some(({ start, end }) => start < cut.start && end > cut.start)) return all;
+  const isFound = all.some(({ start, end }) => start === cut.start && end === text.length);
+  if (isFound && !emails.has(cut.address.toLowerCase())) return all;
+  return [
+    ...all.filter(({ end }) => end <= cut.start),
+    {
+      start: cut.start,
+      end: text.length,
+      replacement: addressWritten(cut.address, { emails, addressOf }, digest),
+    },
+  ];
+}
+
+/**
  * A text with the personal data it holds replaced, and the rest as it was:
  * see the module's comment for what is replaced, and by what. The markup of a
  * rich text stays as it is, and so do its entities, a space written as one,
@@ -2545,7 +2619,9 @@ export function redactText(text: string, options: RedactionOptions): string {
   const isInParts = parts.length > 1 || parts.some(({ read }) => read.tags.length > 0);
   if (isInParts && known.named.length > 0) all = changes();
   // The header that says the charset of a body stands before it.
-  const redacted = changed(text, parts.length > 1 ? all.sort((a, b) => a.start - b.start) : all);
+  if (parts.length > 1) all.sort((a, b) => a.start - b.start);
+  if (known.encoded) all = withItsEnd(text, all, known, options);
+  const redacted = changed(text, all);
   const held = withinLength(redacted, options.length);
   return held === text ? text : held;
 }

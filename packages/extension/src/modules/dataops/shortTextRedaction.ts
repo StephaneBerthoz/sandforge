@@ -71,6 +71,7 @@ import { namesThemAgain } from './firstNameAgain.js';
 import { folded, namesThemAlone } from './firstNameAlone.js';
 import { isFirstNameField, isLastNameField, isMiddleNameField } from './firstNameFields.js';
 import { disguisedAddressesIn } from './disguisedAddresses.js';
+import { emailsIn } from './emailsInText.js';
 import { namedNumbersIn } from './namedNumbers.js';
 import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
 import { loginsIn, ownLogin, ownTogether, ownTogetherIn } from './namesRunTogether.js';
@@ -80,8 +81,8 @@ import { nirsWithTheirKey } from './provenNumbers.js';
 import { wordsOfAFirstName } from './runNames.js';
 import {
   AROUND,
-  EMAIL_IN_TEXT,
   REDACTION_TOKENS,
+  addressWritten,
   asLookedUp,
   heldPhonesIn,
   isContactPointValue,
@@ -98,6 +99,7 @@ import {
   saysAWordOf,
   startPast,
   redactText,
+  withItsEnd,
   withLineEnds,
   withTagsLeftOut,
   withinLength,
@@ -135,8 +137,8 @@ interface Span {
    * and gives the same number to every layout of those it reads.
    */
   digits?: string;
-  /** For an address written so that no machine reads it, "zq (at) acme.example": the address. */
-  address?: string;
+  /** For an address, or several of one host: each as it is typed, "zq@acme.example" of "zq (at) acme.example". */
+  addresses?: readonly string[];
 }
 
 /**
@@ -360,23 +362,25 @@ function provenSpans(
   const add = (start: number, length: number, token?: string): void => {
     if (!inLink(start)) spans.push({ start, end: start + length, ...(token ? { token } : {}) });
   };
-  for (const { 0: address, index } of text.matchAll(EMAIL_IN_TEXT)) {
-    if (!isPartOfAHost(text, links, index)) {
-      spans.push({ start: index, end: index + address.length });
-    }
-  }
   const ownAddresses = new Map(
     known.filter(isAnAddress).map(({ original }) => [original.trim().toLowerCase(), true]),
   );
   const isSomeone = (local: string): boolean =>
     ownLogin(local, ownNamesOf(known)) !== undefined || isSomeoneOf(run, local);
+  for (const { start, end, addresses } of emailsIn(text, {
+    links,
+    held: ownAddresses,
+    isSomeone,
+  })) {
+    if (!isPartOfAHost(text, links, start)) spans.push({ start, end, addresses });
+  }
   for (const { start, end, address } of disguisedAddressesIn(
     text,
     ownAddresses,
     plain,
     isSomeone,
   )) {
-    spans.push({ start, end, address });
+    spans.push({ start, end, addresses: [address] });
   }
   for (const value of addresses) {
     for (const [start, end] of addressesIn(text, value.original)) {
@@ -620,6 +624,15 @@ export function redactShortText(text: string, options: ShortTextOptions): string
   const known = lookedFor([...(options.known ?? []), ...(names?.companies ?? [])]);
   const beside = namesBeside(options.known ?? []);
   const { digest, addressOf } = options;
+  /** What the run writes over the record's addresses, in lower case, and over any other. */
+  const own = {
+    emails: new Map(
+      known
+        .filter(isAnAddress)
+        .map((value) => [value.original.trim().toLowerCase(), replacementOf(value)]),
+    ),
+    addressOf: addressOf ?? ((_address: string, drawn: string) => drawn),
+  };
   let numbers: KnownValue[] | undefined;
   const changesIn = (said: string): Change[] =>
     // Read with its spaces and hyphens written as such, one character for one:
@@ -631,8 +644,12 @@ export function redactShortText(text: string, options: ShortTextOptions): string
       options.field,
       names,
       options.addresses ?? [],
-    ).map(({ start, end, token, digits, address }): Change => {
-      const read = digits === undefined ? (address ?? said.slice(start, end)) : `+${digits}`;
+    ).map(({ start, end, token, digits, addresses }): Change => {
+      if (addresses) {
+        const written = addresses.map((address) => addressWritten(address, own, digest));
+        return { start, end, replacement: written.join(', ') };
+      }
+      const read = digits === undefined ? said.slice(start, end) : `+${digits}`;
       // The token of what proved it; or what a long text takes there: an
       // address or a number of the run's own, or what the run wrote over the
       // record's value. A number is given the values that hold one alone: every
@@ -647,10 +664,7 @@ export function redactShortText(text: string, options: ShortTextOptions): string
     const joined = joinedRead(said);
     return joined ? withWordsCut(said, changes, joined, changesIn(joined.text)) : changes;
   };
-  const addresses = new Set(
-    known.filter(isAnAddress).map(({ original }) => original.trim().toLowerCase()),
-  );
-  let own: Set<string> | undefined;
+  let words: Set<string> | undefined;
   let ownNames: ReturnType<typeof ownNamesOf> | undefined;
   /** Whether a word is a login made of the names of the record, or of someone the run copies. */
   const isALoginOf = (word: string): boolean =>
@@ -659,11 +673,11 @@ export function redactShortText(text: string, options: ShortTextOptions): string
   /** Whether a word is one of the record's own values, or of the name of someone the run copies. */
   const isOfAName = (written: string): boolean => {
     const word = folded(wordsAsRead(written));
-    own ??= new Set(
+    words ??= new Set(
       known.flatMap(({ original }) => folded(original).match(/[\p{L}\p{N}]+/gu) ?? []),
     );
     return (
-      own.has(word) ||
+      words.has(word) ||
       (names !== undefined && (names.isOfAName?.(word) ?? true)) ||
       isALoginOf(word)
     );
@@ -681,13 +695,13 @@ export function redactShortText(text: string, options: ShortTextOptions): string
       return (phonesInALine ??= phonesInALineOf(phones()))(line);
     },
     howKnown: (address) => {
-      if (addresses.has(address.toLowerCase())) return 'held';
+      if (own.emails.has(address.toLowerCase())) return 'held';
       const local = address.slice(0, address.indexOf('@'));
       if (names?.isOfAName !== undefined && isMadeOfNames(local, isOfAName)) return 'named';
       return isSomeoneOf(names, local) ? 'theirs' : undefined;
     },
   });
-  const redacted = changed(text, reading?.back(changes) ?? changes);
+  const redacted = changed(text, withItsEnd(text, reading?.back(changes) ?? changes, own, options));
   const held = withinLength(redacted, options.length);
   return held === text ? text : held;
 }

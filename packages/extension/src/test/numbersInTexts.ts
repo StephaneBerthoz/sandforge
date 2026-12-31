@@ -65,6 +65,25 @@ export const TEXTS_THAT_GO: Readonly<Record<string, readonly TextThatGoes[]>> = 
     goes('IBAN: 2004 1010 0505 0001 3M02 606, merci', 'IBAN: [IBAN], merci'),
     goes('IBAN gb29 nwbk 6016 1331 9268 19 on file', 'IBAN [IBAN] on file'),
   ],
+  'an email address whatever sign its first part holds': [
+    goes("Write to jean-baptiste.o'rourke@web.example.", 'Write to {email}.'),
+    goes('Write to jean.o\u2019rourke@web.example.', 'Write to {email}.'),
+    goes('r.kesselring_web.example#EXT#@tenant.example', '{email}'),
+    goes('Return-Path: <bounce+r.kesselring=web.example@bounce.example>', 'Return-Path: <{email}>'),
+    goes('Sent to rkesselring@\nweb.example today', 'Sent to {email} today'),
+    goes(
+      'Sent to rkesselring\n@web.example? No: r.kesselring\n@web.example',
+      'Sent to rkesselring\n@web.example? No: {email}',
+    ),
+    goes('Sent to r.kesselring@web .example today', 'Sent to {email} today'),
+    goes('{r.kesselring,j.doe}@web.example', '{email}, {email}'),
+    goes('r.kesselring@[10.0.0.1]', '{email}'),
+    goes('"zelmirande quorvath"@web.example', '{email}'),
+    goes("L'adresse d'anne@web.example", "L'adresse d'{email}"),
+    goes('\u9023\u7d61\u5148jane@web.example\u307e\u3067', '\u9023\u7d61\u5148{email}\u307e\u3067'),
+    goes('user_email=jane.me@web.example', 'user_email={email}'),
+    goes('jane.doe@web.example.pdf', '{email}.pdf'),
+  ],
 };
 
 /** Texts next door: each comes out letter for letter, of one line or long. */
@@ -87,6 +106,18 @@ export const TEXTS_LEFT: Readonly<Record<string, readonly string[]>> = {
     'Open at20 hours a day for each of the 24 teams',
     'Lot 2004A 01005 0500013M026 07',
     'Tariff DE12 for 2026, SE45 for 2027, page 3 of 4',
+  ],
+  'that have the shape of an email address': [
+    '<img src="https://cdn.acme.example/logo@2x.png" alt="logo@3x.webp">',
+    '<img src="cid:image001.png@01DC9F14.AF5110FF">',
+    'Content-ID: <image001.png@01DC9F14.AF511022>',
+    '<img src="cid:logo@acme.example">',
+    'https://teams.microsoft.com/l/channel/19%3aabcdef0123456789%40thread.tacv2/General?groupId=1',
+    'Thread 19:meeting_Zm9v@thread.v2, 19:uni01_abc@thread.skype',
+    'https://cdn.jsdelivr.net/npm/vue@3.min.js',
+    'npm i chart@4.4.0-beta.rc react@18.2.0',
+    '{"user":"@acme.example","b":["x","@acme.example"]}',
+    'Follow us\n@acme.example, 3@5 EUR, a@b',
   ],
 };
 

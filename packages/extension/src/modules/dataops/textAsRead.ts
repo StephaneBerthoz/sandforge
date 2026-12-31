@@ -11,7 +11,8 @@
 import { disguisedAddressesIn } from './disguisedAddresses.js';
 import { partsOfAMessage } from './mimeBodies.js';
 import { underscoredIn, wordsJoinedIn } from './namesInLinks.js';
-import { EMAIL_IN_TEXT, linesReadIn } from './textRedaction.js';
+import { emailsIn } from './emailsInText.js';
+import { linesReadIn } from './textRedaction.js';
 import { linksOf } from './webAddresses.js';
 import { joinedRead } from './wordsCut.js';
 
@@ -61,7 +62,11 @@ export function asItReads(text: string): string {
  */
 export function wordsJoined(text: string): string[] {
   const words: string[] = [];
-  const read = text.replace(EMAIL_IN_TEXT, (address) => '|'.repeat(address.length));
+  let read = '';
+  for (const { start, end } of emailsIn(text)) {
+    read += text.slice(read.length, start) + '|'.repeat(end - start);
+  }
+  read += text.slice(read.length);
   wordsJoinedIn(read, [...linksOf(read), ...underscoredIn(read)], (said) => {
     words.push(said);
     return [];
