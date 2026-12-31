@@ -16,6 +16,7 @@
  * Pure: a link as its text reads it (`encodedText.ts`), what it says out.
  */
 
+import { saysOneOfTheTwo } from './labelledNames.js';
 import { apartFrom } from './textReading.js';
 import type { NameFound } from './textRedaction.js';
 import { linksOf } from './webAddresses.js';
@@ -83,12 +84,41 @@ interface Part {
   length: number;
 }
 
+/** A part of a link as it is written, and which of someone's two names its answer says it is. */
+interface Answer {
+  from: number;
+  to: number;
+  says?: 'first' | 'last' | undefined;
+}
+
+/** The most people one link names so, each under the names of its answers. */
+const MOST_PEOPLE = 8;
+
+/**
+ * The parts of a link, a first and a last name its answers say with others
+ * between them side by side after the rest: "first=Astrid&city=Malmo&last=Lindqvist"
+ * says who it is as "first=Astrid&last=Lindqvist" does.
+ */
+function withNamesTogether(answers: readonly Answer[]): readonly Answer[] {
+  const those = (kind: 'first' | 'last') =>
+    answers.filter(({ says }) => says === kind).slice(0, MOST_PEOPLE);
+  const lasts = those('last');
+  const apart = those('first').flatMap((first, nth) => {
+    const last = lasts[nth];
+    if (!last || Math.abs(answers.indexOf(first) - answers.indexOf(last)) === 1) return [];
+    return [first, last];
+  });
+  return apart.length === 0
+    ? answers
+    : [...answers.filter((answer) => !apart.includes(answer)), ...apart];
+}
+
 /**
  * A link as its words, a space for what joins two of them and a line for each
  * of its parts: a name goes on in the next one, "astrid/lindqvist", and what a
- * whole answer holds between the two is no middle name of theirs,
- * "first=Astrid&city=Malmo&last=Lindqvist". What its answers are named comes
- * last, apart: "forms example Astrid Lindqvist | firstName | lastName".
+ * whole answer holds between the two is no middle name of theirs. What its
+ * answers are named comes last, apart: "forms example Astrid Lindqvist |
+ * firstName | lastName".
  */
 function asWords(written: string): { words: string; parts: Part[] } {
   const parts: Part[] = [];
@@ -99,13 +129,17 @@ function asWords(written: string): { words: string; parts: Part[] } {
     parts.push({ at: words.length, from, length: to - from });
     words += written.slice(from, to);
   };
+  const answers: Answer[] = [];
   let from = 0;
+  let says: Answer['says'];
   for (const { 0: sign, 1: name, index } of written.matchAll(PARTED)) {
-    if (index > from) read(from, index, '\n');
+    if (index > from) answers.push({ from, to: index, says });
     from = index + sign.length;
+    says = name ? saysOneOfTheTwo(name) : undefined;
     if (name) names.push([from - 1 - name.length, from - 1]);
   }
-  if (from < written.length) read(from, written.length, '\n');
+  if (from < written.length) answers.push({ from, to: written.length, says });
+  for (const { from: start, to } of withNamesTogether(answers)) read(start, to, '\n');
   for (const [start, end] of names) read(start, end, ' | ');
   return { words: words.replace(JOINED, ' '), parts };
 }

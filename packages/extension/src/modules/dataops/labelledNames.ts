@@ -168,6 +168,20 @@ function labelAt(words: readonly string[], at: number): (Label & { end: number }
   return isWhole ? { says, wantsASign: false, end: at + 1 } : { says, wantsASign, end: at };
 }
 
+/** Which of the two names an answer of a link's question is, by what it is named: "contact[firstName]", "last_name". */
+export function saysOneOfTheTwo(answer: string): 'first' | 'last' | undefined {
+  const words = answer
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(Boolean);
+  while (words.length > 1 && AFTER_A_LABEL.test(words.at(-1)!)) words.pop();
+  for (let at = 0; at < words.length; at++) {
+    const label = labelAt(words, at);
+    if (label?.end === words.length - 1) return label.says;
+  }
+  return undefined;
+}
+
 /** The labels of a text with the value of each, first to last. */
 function labelsIn(read: WordsRead): LabelThere[] {
   const { words } = read;

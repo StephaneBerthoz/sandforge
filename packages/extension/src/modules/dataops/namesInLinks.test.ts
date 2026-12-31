@@ -75,6 +75,33 @@ describe('the names the links of a text hold', () => {
   });
 
   it.each([
+    [
+      'https://people.example/?first=Astrid&city=Malmo&last=Lindqvist',
+      'https://people.example/?first=Nora&city=Malmo&last=Keller',
+    ],
+    [
+      'https://people.example/p?contact[lastName]=lindqvist&id=42&contact[firstName]=astrid#top',
+      'https://people.example/p?contact[lastName]=Keller&id=42&contact[firstName]=Nora#top',
+    ],
+    [
+      'https://people.example/?prenom=Astrid&ville=Lyon&cp=69001&nom=Lindqvist',
+      'https://people.example/?prenom=Nora&ville=Lyon&cp=69001&nom=Keller',
+    ],
+    [
+      'https://people.example/?first1=Lena&last1=Berg&first_name=Astrid&x=1&last_name=Lindqvist',
+      'https://people.example/?first1=Lena&last1=Berg&first_name=Nora&x=1&last_name=Keller',
+    ],
+  ])(
+    'are found each under the name of its answer, whatever stands between the two: %s',
+    (link, written) => {
+      expect(read(`Form: ${link} sent today.`)).toEqual({
+        text: `Form: ${written} sent today.`,
+        names: 1,
+      });
+    },
+  );
+
+  it.each([
     ['https://people.example/in/jean-elie-levorlatin', 'https://people.example/in/Otto-Ashfield'],
     ['https://people.example/in/jeanelie-le-vorlatin', 'https://people.example/in/Otto-Ashfield'],
     ['https://people.example/levorlatin/jeanelie', 'https://people.example/Ashfield/Otto'],
@@ -117,7 +144,9 @@ describe('the names the links of a text hold', () => {
       'https://parcels.example/please-mark-stone-as-delivered',
       'https://shop.example/mark/stone/42',
       'https://shop.example/?color=mark&kind=stone',
-      'https://people.example/?first=Astrid&city=Malmo&last=Lindqvist',
+      'https://people.example/?city=Astrid&country=Malmo&last=Lindqvist',
+      'https://people.example/?first=Astrid&city=Malmo&last=Berg',
+      'https://shop.example/?first=mark&city=malmo&last=stone',
       'https://people.example/astrid/lindqvistsson/',
       'https://people.example/%E9%zz-100%',
       '',
