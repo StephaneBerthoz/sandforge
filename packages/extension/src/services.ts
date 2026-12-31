@@ -9,6 +9,7 @@ import {
 import { SessionBudget } from './adapters/ai/tokenBudget/index.js';
 import type { AIMessageKind } from './adapters/ai/errorMessages.js';
 import { aiErrorMessage } from './composition/aiErrorMessage.js';
+import { beforeRunName } from './composition/beforeRunName.js';
 import { figure } from './composition/figures.js';
 import type { ConfigStore } from './core/storage/ConfigStore.js';
 import type { TelemetryAdapterOptions } from './adapters/telemetry/TelemetryAdapter.js';
@@ -22,7 +23,11 @@ import type { CompareDependencies } from './modules/compare/CompareOrchestrator.
 import { PipelineOrchestrator } from './modules/automation/PipelineOrchestrator.js';
 import type { PipelineOrchestratorDependencies } from './modules/automation/PipelineOrchestrator.js';
 import type { ApprovalAnswer } from './modules/automation/ApprovalGate.js';
-import type { PipelineRunOrigin, RunAnonymizationMode } from '@sandforge/shared';
+import type {
+  CheckpointBeforeRunModule,
+  PipelineRunOrigin,
+  RunAnonymizationMode,
+} from '@sandforge/shared';
 
 /** What the approval notification names: the pipeline, the step, its message, and when it stops waiting. */
 export interface ApprovalQuestionText {
@@ -81,6 +86,12 @@ export interface CoreServices {
    * absent, the AI handlers say it in English.
    */
   aiErrorMessage?: (kind: AIMessageKind) => string;
+  /**
+   * What a checkpoint taken before a run is called, in the editor's language,
+   * its `{date}` still to fill. Optional as {@link aiErrorMessage} is: absent,
+   * it is named in English, as a terminal names it.
+   */
+  beforeRunName?: (module: CheckpointBeforeRunModule) => string;
   /**
    * Read a `sandforge.*` VS Code setting (e.g. `'safety.auditLogging'`)
    * with the manifest default as fallback. Read at call time so setting
@@ -291,6 +302,7 @@ export function createServices(
     isAIEnabled: () =>
       vscode.workspace.getConfiguration('sandforge.ai').get<boolean>('enabled', false),
     aiErrorMessage,
+    beforeRunName,
     getSandforgeSetting: <T>(key: string, fallback: T): T =>
       vscode.workspace.getConfiguration('sandforge').get<T>(key, fallback),
     setSandforgeSetting: <T>(key: string, value: T): PromiseLike<void> =>

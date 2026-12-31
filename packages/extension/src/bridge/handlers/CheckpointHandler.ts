@@ -1280,7 +1280,7 @@ export class CheckpointHandler implements DomainHandler {
    * registry and in Live Operations under an operation of its own, whose
    * Cancel and the run's `signal` stop it between two reads, keeping nothing.
    * The disk is checked first against what the question said it takes. Its
-   * name is `Before <module> run <date>`, its origin the run, its days the
+   * name is `Before <module> run <date>` in the editor's language, its origin the run, its days the
    * request's or `sandforge.checkpoint.beforeRunKeepDays`. Only the run's own
    * mark (`own`) does not refuse it. Recorded in the audit trail
    * (`checkpoint_take`) with the run it was taken before, once the org is
@@ -1343,12 +1343,22 @@ export class CheckpointHandler implements DomainHandler {
     }
     let kept: TakeKept;
     try {
-      kept = await this.take(operationId, m, store, conn, org, m.beforeRunAskedOf(scope, request), {
-        description: `Checkpoint first: taking a checkpoint of ${nameOf(org)} before the run`,
-        runWriting: this.beforeRunWriting(org, own),
-        ...(options.signal ? { signal: options.signal } : {}),
-        ...(options.onProgress ? { onProgress: options.onProgress } : {}),
-      });
+      const asked = m.beforeRunAskedOf(scope, request);
+      const nameWithDate = this.deps.services?.beforeRunName?.(ask.module) ?? asked.nameWithDate;
+      kept = await this.take(
+        operationId,
+        m,
+        store,
+        conn,
+        org,
+        { ...asked, nameWithDate },
+        {
+          description: `Checkpoint first: taking a checkpoint of ${nameOf(org)} before the run`,
+          runWriting: this.beforeRunWriting(org, own),
+          ...(options.signal ? { signal: options.signal } : {}),
+          ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+        },
+      );
     } catch (err: unknown) {
       if (err instanceof Refused && err.code === CANCELLED) {
         audit('cancelled');
@@ -2383,7 +2393,7 @@ export class CheckpointHandler implements DomainHandler {
       if (file === undefined) {
         throw new Refused(
           'IMPORT_FILE_GONE',
-          'This window no longer knows the file to import: choose it again with Import…. ' +
+          'This window no longer knows the file to import: click Import… and choose it again. ' +
             'Nothing was imported.',
         );
       }

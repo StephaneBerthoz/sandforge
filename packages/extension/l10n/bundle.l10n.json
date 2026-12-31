@@ -524,5 +524,12 @@
   "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}": "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}",
   "To leave no second copy, cancel, then delete those records in {0} itself.": "To leave no second copy, cancel, then delete those records in {0} itself.",
   "it does not read as the file of a run": "it does not read as the file of a run",
-  "files: {0}, {1} the first: {2}": "files: {0}, {1} the first: {2}"
+  "files: {0}, {1} the first: {2}": "files: {0}, {1} the first: {2}",
+  "Before Forge run {date}": "Before Forge run {date}",
+  "Before Sync run {date}": "Before Sync run {date}",
+  "Before Seed run {date}": "Before Seed run {date}",
+  "Before Autopilot run {date}": "Before Autopilot run {date}",
+  "Before Frozen Dataset load {date}": "Before Frozen Dataset load {date}",
+  "Before emptying {date}": "Before emptying {date}",
+  "Before checkpoint replay {date}": "Before checkpoint replay {date}"
 }

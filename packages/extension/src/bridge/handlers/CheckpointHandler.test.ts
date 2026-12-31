@@ -372,6 +372,8 @@ function harness(
     checkpointFiles?: CheckpointFileDialogs;
     /** The window's SandForge settings, by key without its `sandforge.`; none unless told. */
     settings?: Record<string, unknown>;
+    /** What the window calls a checkpoint before a run; in English unless told. */
+    beforeRunName?: string;
   } = {},
 ): Harness {
   const dir = mkdtempSync(join(tmpdir(), 'sandforge-checkpoint-host-'));
@@ -415,11 +417,12 @@ function harness(
     },
     nextId: () => `ext-${++ids}`,
     sandboxRefreshes: detector,
-    ...(options.settings
+    ...(options.settings || options.beforeRunName
       ? {
           services: {
             getSandforgeSetting: <T>(key: string, fallback: T): T =>
               (options.settings?.[key] as T | undefined) ?? fallback,
+            ...(options.beforeRunName ? { beforeRunName: () => options.beforeRunName } : {}),
           },
         }
       : {}),
@@ -4175,7 +4178,7 @@ describe('CheckpointHandler — Export… and Import… on the page', () => {
     await asked('wv-import-3', { token: 'a-token-of-another-window', key });
     expect(answerOf(there, 'wv-import-3').payload).toMatchObject({
       code: 'IMPORT_FILE_GONE',
-      message: expect.stringContaining('choose it again with Import…'),
+      message: expect.stringContaining('click Import… and choose it again.'),
     });
     expect(foldersOf(there)).toEqual([]);
 
@@ -5314,6 +5317,16 @@ describe('CheckpointHandler — a checkpoint before a run', () => {
     expect(estimate.refusal).toBeUndefined();
     expect(asked.filter((soql) => /SELECT Id, SystemModstamp/.test(soql))).toEqual([]);
     expect(await h.store.list()).toEqual([]);
+  });
+
+  it("names it in the editor's language, its moment as every checkpoint writes one", async () => {
+    const h = harness({ beforeRunName: "Avant l'exécution Forge {date}" });
+
+    const checkpoint = takenFirst(
+      await h.handler.takeBeforeRun(beforeRun(), { operationId: OWN_RUN }),
+    );
+
+    expect(checkpoint.name).toBe("Avant l'exécution Forge 2026-10-22 14:05 UTC");
   });
 
   it('takes it once asked, named after the run, the run written into its file, kept seven days unless the request or the setting says otherwise, and records the take with the run', async () => {

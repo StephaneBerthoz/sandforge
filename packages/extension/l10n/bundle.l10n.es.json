@@ -524,5 +524,12 @@
   "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}": "Para no dejar una segunda copia, cancele y elimine los registros de esa ejecución desde una terminal: {0}",
   "To leave no second copy, cancel, then delete those records in {0} itself.": "Para no dejar una segunda copia, cancele y elimine esos registros en la propia org {0}.",
   "it does not read as the file of a run": "no se lee como el archivo de una ejecución",
-  "files: {0}, {1} the first: {2}": "archivos: {0}, el primero {1}: {2}"
+  "files: {0}, {1} the first: {2}": "archivos: {0}, el primero {1}: {2}",
+  "Before Forge run {date}": "Antes de la ejecución de Forge {date}",
+  "Before Sync run {date}": "Antes de la ejecución de Sync {date}",
+  "Before Seed run {date}": "Antes de la ejecución de Seed {date}",
+  "Before Autopilot run {date}": "Antes de la ejecución de Autopilot {date}",
+  "Before Frozen Dataset load {date}": "Antes de la carga de Dataset congelado {date}",
+  "Before emptying {date}": "Antes de vaciar objetos {date}",
+  "Before checkpoint replay {date}": "Antes de reproducir un punto de control {date}"
 }

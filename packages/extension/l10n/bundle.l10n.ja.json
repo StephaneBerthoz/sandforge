@@ -524,5 +524,12 @@
   "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}": "2 つ目のコピーを残さないためには、キャンセルしてから、ターミナルでその実行のレコードを削除してください: {0}",
   "To leave no second copy, cancel, then delete those records in {0} itself.": "2 つ目のコピーを残さないためには、キャンセルしてから、{0} の組織で直接それらのレコードを削除してください。",
   "it does not read as the file of a run": "実行のファイルとして読み取れません",
-  "files: {0}, {1} the first: {2}": "ファイル {0} 件、最初は {1}: {2}"
+  "files: {0}, {1} the first: {2}": "ファイル {0} 件、最初は {1}: {2}",
+  "Before Forge run {date}": "Forge 実行前 {date}",
+  "Before Sync run {date}": "Sync 実行前 {date}",
+  "Before Seed run {date}": "Seed 実行前 {date}",
+  "Before Autopilot run {date}": "Autopilot 実行前 {date}",
+  "Before Frozen Dataset load {date}": "凍結データセットのロード前 {date}",
+  "Before emptying {date}": "オブジェクトを空にする前 {date}",
+  "Before checkpoint replay {date}": "チェックポイントのリプレイ前 {date}"
 }

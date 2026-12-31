@@ -524,5 +524,12 @@
   "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}": "Um keine zweite Kopie zu hinterlassen, brechen Sie ab und löschen Sie die Datensätze dieses Laufs in einem Terminal: {0}",
   "To leave no second copy, cancel, then delete those records in {0} itself.": "Um keine zweite Kopie zu hinterlassen, brechen Sie ab und löschen Sie diese Datensätze in {0} selbst.",
   "it does not read as the file of a run": "sie lässt sich nicht als Datei eines Laufs lesen",
-  "files: {0}, {1} the first: {2}": "Dateien: {0}, zuerst {1}: {2}"
+  "files: {0}, {1} the first: {2}": "Dateien: {0}, zuerst {1}: {2}",
+  "Before Forge run {date}": "Vor Forge-Lauf {date}",
+  "Before Sync run {date}": "Vor Sync-Lauf {date}",
+  "Before Seed run {date}": "Vor Seed-Lauf {date}",
+  "Before Autopilot run {date}": "Vor Autopilot-Lauf {date}",
+  "Before Frozen Dataset load {date}": "Vor dem Ladevorgang (Eingefrorenes Dataset) {date}",
+  "Before emptying {date}": "Vor dem Leeren von Objekten {date}",
+  "Before checkpoint replay {date}": "Vor der Wiedergabe eines Prüfpunkts {date}"
 }
