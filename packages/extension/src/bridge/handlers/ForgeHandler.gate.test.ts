@@ -2488,7 +2488,7 @@ describe('forge:execute, the gate before the first write', () => {
               query: vi.fn(async (soql: string) => ({
                 records: [],
                 done: true,
-                totalSize: soql.startsWith('SELECT COUNT() FROM Account') ? 1 : 0,
+                totalSize: soql.startsWith('SELECT COUNT() FROM ') ? 1 : 0,
               })),
               queryMore: vi.fn(),
               request: vi.fn(async () => limits),
@@ -2507,6 +2507,50 @@ describe('forge:execute, the gate before the first write', () => {
         expect(questions).toEqual([expect.objectContaining({ stage: 'write', earlierCopies })]);
         expect(calls).not.toContain('written');
         expectStoppedAtTheGate('WRITE_DECLINED');
+      });
+
+      it('asks of a clone stopped once its account was written, then resumed', async () => {
+        const CONTACT = '003000000000123';
+        const [stopped] = store.get('forge:history') as ForgeExecutionResult[];
+        store.set(
+          'forge:history',
+          [
+            {
+              ...stopped,
+              forgeId: 'resumed',
+              retryOf: stopped!.forgeId,
+              resumed: true,
+              timestamp: '2026-10-06T01:00:00.000Z',
+              idRemapTable: { [ACCOUNT_ID]: COPY, [CONTACT]: '003000000000999' },
+              idRemapExisting: [ACCOUNT_ID],
+              idRemapCreated: [{ objectApiName: 'Contact', sourceIds: [CONTACT] }],
+            },
+            stopped,
+          ],
+          'forge',
+        );
+        answers = [false];
+        const [account] = boundaryOf(0).objects;
+        handler.setForgeOrchestrator(
+          orchestratorHanding({
+            objects: [account!, { objectApiName: 'Contact', rows: [{ Id: CONTACT }] }],
+            dryRun: false,
+          }),
+          { targetAutomation: readerOf(QUIET) },
+        );
+
+        await execute();
+
+        expect(questions).toEqual([
+          expect.objectContaining({
+            stage: 'write',
+            earlierCopies: {
+              ...earlierCopies,
+              objects: [...earlierCopies.objects, { objectApiName: 'Contact', count: 1 }],
+            },
+          }),
+        ]);
+        expect(calls).not.toContain('written');
       });
 
       it('says it with a simulation, which is asked nothing', async () => {

@@ -13,11 +13,13 @@ const kept = (over: Partial<KeptClone> = {}): KeptClone => ({
     { objectApiName: 'Account', ids: [copyOf(1), copyOf(2)] },
     { objectApiName: 'Contact', ids: [CONTACT_COPY] },
   ],
-  table: {
-    [accountOf(1)]: copyOf(1),
-    [accountOf(2)]: copyOf(2),
-    [CONTACT]: CONTACT_COPY,
-  },
+  tables: [
+    {
+      [accountOf(1)]: copyOf(1),
+      [accountOf(2)]: copyOf(2),
+      [CONTACT]: CONTACT_COPY,
+    },
+  ],
   ...over,
 });
 
@@ -67,6 +69,55 @@ describe('earlierCloneCopies', () => {
         all,
       ),
     ).toMatchObject({ asked: false, objects: [{ objectApiName: 'Contact', count: 1 }] });
+  });
+
+  it('counts what each part of the clone left, an object two parts wrote counted once', async () => {
+    const inParts = kept({
+      left: [
+        { objectApiName: 'Contact', ids: [CONTACT_COPY] },
+        { objectApiName: 'Account', ids: [copyOf(2)] },
+        { objectApiName: 'Account', ids: [copyOf(1)] },
+      ],
+      // The part that went on was handed what the one before it had written.
+      tables: [
+        { [accountOf(1)]: copyOf(1), [accountOf(2)]: copyOf(2), [CONTACT]: CONTACT_COPY },
+        { [accountOf(1)]: copyOf(1) },
+      ],
+    });
+
+    expect(
+      await earlierCloneCopies(
+        [inParts],
+        again({
+          objects: [
+            rowsOf('Account', accountOf(1), accountOf(2), accountOf(3)),
+            rowsOf('Contact', CONTACT),
+          ],
+        }),
+        all,
+      ),
+    ).toMatchObject({
+      asked: true,
+      objects: [
+        { objectApiName: 'Account', count: 2 },
+        { objectApiName: 'Contact', count: 1 },
+      ],
+    });
+  });
+
+  it('is asked for the clone that copied the records asked for, whatever a later one shares with it', async () => {
+    const ofAnother = kept({
+      startedAt: '2026-12-05T10:00:00.000Z',
+      left: [{ objectApiName: 'Contact', ids: [CONTACT_COPY] }],
+      tables: [{ [CONTACT]: CONTACT_COPY }],
+    });
+    const objects = [rowsOf('Account', accountOf(1)), rowsOf('Contact', CONTACT)];
+
+    expect(await earlierCloneCopies([ofAnother, kept()], again({ objects }), all)).toMatchObject({
+      startedAt: '2026-12-05T10:00:00.000Z',
+      asked: true,
+      olderRuns: [{ startedAt: '2026-12-01T10:00:00.000Z' }],
+    });
   });
 
   it('leaves out what a removal took of it', async () => {

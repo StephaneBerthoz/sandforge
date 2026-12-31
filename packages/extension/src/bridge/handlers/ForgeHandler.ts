@@ -3809,7 +3809,9 @@ export class ForgeHandler implements DomainHandler {
                   config,
                   graph,
                   history: this.loadHistory(),
+                  plans: () => this.keptRemovalPlans(),
                   withIdsOf: (entry) => this.withIdsOf(entry),
+                  recordsOf: (plan) => this.planRecordsOf(plan),
                   target: () =>
                     getJsforceConnection(targetOrgId, this.deps.orgRegistry, this.deps.orgManager),
                   onSent: (requests) => sentTheTarget(lookup, requests),

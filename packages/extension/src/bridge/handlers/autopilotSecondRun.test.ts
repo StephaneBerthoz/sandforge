@@ -262,6 +262,25 @@ describe('AutopilotHandler, a second run between the same two orgs', () => {
     expect(questions).toEqual([]);
   });
 
+  it('asks of the run that left what was chosen, though a later one left a parent of it alone', async () => {
+    selected = ['Contact'];
+    await run('first');
+    const ofTheFirst = new Set(held);
+    await run('second');
+    // The contacts of the second run were deleted by hand; its account was not.
+    for (const id of held) if (id.startsWith('003') && !ofTheFirst.has(id)) held.delete(id);
+    questions = [];
+
+    expect(await run('third')).toMatchObject({
+      earlierCopies: {
+        asked: true,
+        takeBack: expect.stringContaining('run-second.ndjson'),
+        olderRuns: [{ takeBack: expect.stringContaining('run-first.ndjson') }],
+      },
+    });
+    expect(questions).toHaveLength(1);
+  });
+
   it('says on the plan, and asks before the first write, when a run kept or their folder could not be read', async () => {
     await run('first');
     const folder = join(dir, 'autopilot-runs');

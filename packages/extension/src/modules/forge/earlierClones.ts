@@ -24,17 +24,24 @@ import type { UnansweredRows } from './handWorkOfCalls.js';
 /** The filters a run reads its objects under, by object. */
 type RowFilters = Readonly<Record<string, string>>;
 
-/** A clone kept between the two orgs. */
+/**
+ * A clone kept between the two orgs, whole: the run, the parts that took it
+ * up where it stopped and its retries. Read a part at a time, a clone stopped
+ * once its account was written, then resumed, was judged by the resume alone,
+ * which had written what comes with that account and not the account: the same
+ * clone went in again whole, and nothing was asked.
+ */
 export interface KeptClone extends EarlierRun {
-  /** What it created that no removal took, by target id. */
+  /** What its parts created that no removal took, by target id: an object once for each part that wrote some. */
   left: readonly CreatedLeft[];
   /**
-   * The rows it sent no answer came for, by source id: the target may hold
-   * them. None of a clone a removal has gone through, which said what it left.
+   * The rows its parts sent no answer came for, by source id: the target may
+   * hold them. None of a part a removal has gone through, which said what it
+   * left.
    */
   unanswered?: ReadonlyArray<{ objectApiName: string; sourceIds: readonly string[] }> | undefined;
-  /** The target's record of each source record it read. */
-  table: Readonly<Record<string, string>>;
+  /** The target's record of each source record it read, as its parts kept it. */
+  tables: ReadonlyArray<Readonly<Record<string, string>>>;
   /** What it read its objects under (`objectSoqlFilters`). */
   filters?: RowFilters | undefined;
 }
@@ -62,8 +69,11 @@ function sentAgain(clone: KeptClone, again: CloneAgain): UnansweredRows[] {
   const { unanswered = [] } = clone;
   if (unanswered.length === 0) return [];
   return again.objects.flatMap(({ objectApiName, rows, counted }): UnansweredRows[] => {
+    // A row another of its parts has a record for was settled: that record is counted.
     const lost = new Set(
-      unanswered.flatMap((one) => (one.objectApiName === objectApiName ? one.sourceIds : [])),
+      unanswered
+        .flatMap((one) => (one.objectApiName === objectApiName ? one.sourceIds : []))
+        .filter((id) => clone.tables.every((table) => table[id] === undefined)),
     );
     if (lost.size === 0 || again.matched?.(objectApiName) === true) return [];
     if (counted) {
@@ -75,7 +85,10 @@ function sentAgain(clone: KeptClone, again: CloneAgain): UnansweredRows[] {
 
 /** Of what a clone left, the records this one inserts again, in the order it writes them. */
 function insertedAgain(clone: KeptClone, again: CloneAgain): CreatedLeft[] {
-  const left = new Map(clone.left.map(({ objectApiName, ids }) => [objectApiName, ids]));
+  const left = new Map<string, string[]>();
+  for (const { objectApiName, ids } of clone.left) {
+    left.set(objectApiName, (left.get(objectApiName) ?? []).concat(ids));
+  }
   return again.objects.flatMap(({ objectApiName, rows, counted }): CreatedLeft[] => {
     const ids = left.get(objectApiName);
     if (!ids || again.matched?.(objectApiName) === true) return [];
@@ -85,8 +98,10 @@ function insertedAgain(clone: KeptClone, again: CloneAgain): CreatedLeft[] {
     const kept = new Set(ids);
     const copies = new Set<string>();
     for (const row of rows) {
-      const copy = clone.table[String(row['Id'])];
-      if (copy !== undefined && kept.has(copy)) copies.add(copy);
+      for (const table of clone.tables) {
+        const copy = table[String(row['Id'])];
+        if (copy !== undefined && kept.has(copy)) copies.add(copy);
+      }
     }
     return [{ objectApiName, ids: [...copies] }];
   });

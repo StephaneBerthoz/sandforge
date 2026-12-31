@@ -107,7 +107,7 @@ export async function* clonesBetween(
         objects: plan,
         removalLeft: earlier?.removalLeft,
       }),
-      table: read.remap.table,
+      tables: [read.remap.table],
       filters: read.resume?.startedWith?.config.objectSoqlFilters,
     };
   }

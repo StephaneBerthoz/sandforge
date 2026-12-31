@@ -86,7 +86,7 @@ describe('clonesBetween', () => {
     ]);
     expect(clones[0]).toMatchObject({
       left: [{ objectApiName: 'Account', ids: [COPY] }],
-      table: { [ACCOUNT]: COPY },
+      tables: [{ [ACCOUNT]: COPY }],
       takeBack: expect.stringMatching(
         /clone(?:\.ts)? --remove \S*newer\.ndjson\S* --target TGT --preview$/,
       ),

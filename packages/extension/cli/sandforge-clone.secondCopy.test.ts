@@ -39,6 +39,7 @@ class ExitCalled extends Error {
 function countingTarget() {
   const { conn, creates } = targetConn((call: TargetCreate) => {
     held.add(call.name);
+    onCreate(call);
   });
   const held = new Set<string>();
   const gone = new Set<string>();
@@ -59,6 +60,7 @@ function countingTarget() {
   return { conn, creates, counted, gone };
 }
 
+let onCreate: (call: TargetCreate) => void;
 let journalDir: string;
 let stdout: string;
 let stderr: string;
@@ -66,6 +68,7 @@ let target: ReturnType<typeof countingTarget>;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  onCreate = () => undefined;
   stdout = '';
   stderr = '';
   journalDir = mkdtempSync(join(tmpdir(), 'sandforge-clone-again-'));
@@ -188,6 +191,46 @@ describe('the same clone again between the same two orgs', () => {
       },
     });
     expect(other.stderr).toContain("Delete that run's records first");
+  });
+
+  it('is asked of a clone another one came after that shares only what comes with it', async () => {
+    await clone('--record', ROWS.contactOfEnergyOne);
+    await clone('--record', ROWS.otherContactOfEnergyOne);
+
+    const again = await clone('--record', ROWS.contactOfEnergyOne);
+
+    expect(again.code).toBe(1);
+    expect(again.json).toMatchObject({
+      refused: {
+        code: 'SECOND_COPY_UNCONFIRMED',
+        message: expect.stringContaining('Contact (1)'),
+      },
+    });
+  });
+
+  it('is asked of a clone stopped once its account was written, then resumed, both parts counted', async () => {
+    let stopped = false;
+    onCreate = ({ name }) => {
+      if (name !== 'Contact' || stopped) return;
+      stopped = true;
+      process.emit('SIGINT', 'SIGINT');
+    };
+    expect((await clone(...theAccount)).code).toBe(130);
+    const [journal] = readdirSync(join(journalDir, 'forge-runs')).filter((name) =>
+      name.endsWith('.ndjson'),
+    );
+    const path = join(journalDir, 'forge-runs', journal!);
+    expect((await clone(...theAccount, '--resume', path)).code).toBe(0);
+
+    const again = await clone(...theAccount);
+
+    expect(again.code).toBe(1);
+    expect(again.json).toMatchObject({
+      refused: {
+        code: 'SECOND_COPY_UNCONFIRMED',
+        message: expect.stringContaining('Account (1), Contact (2), Opportunity (1)'),
+      },
+    });
   });
 
   it('is asked of whole tables too, whose rows it holds none of, but not under another filter', async () => {

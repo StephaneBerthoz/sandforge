@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ForgeExecutionResult, ForgeGraphNode } from '@sandforge/shared';
+import type { ForgeExecutionResult, ForgeGraphNode, ForgeRemovalPlan } from '@sandforge/shared';
 import type { PagedReads } from '../../core/common/soqlQueryHelper.js';
 import { earlierClonesOf, type PanelClone } from './forgeSecondClone.js';
 
@@ -44,7 +44,9 @@ function clone(history: ForgeExecutionResult[], over: Partial<PanelClone> = {}) 
         ] as ForgeGraphNode[],
       },
       history,
+      plans: async () => [],
       withIdsOf: async (kept) => ({ entry: kept }),
+      recordsOf: async () => ({ gone: 'its journal is not there' }),
       target: async () => ({ query, queryMore: vi.fn() }) as unknown as PagedReads,
       onSent,
       ...over,
@@ -196,5 +198,118 @@ describe('earlierClonesOf', () => {
     expect(
       await earlierClonesOf(contactsOnly, { ...run, config: { ...run.config, inputMode: 'org' } }),
     ).toMatchObject({ asked: true });
+  });
+
+  describe('of a clone made in two parts', () => {
+    /** Stopped once its account was written. */
+    const stopped = entry({
+      forgeId: 'stopped',
+      status: 'partial',
+      cancelled: true,
+      idRemapTable: { [ACCOUNT]: COPY },
+      idRemapCreated: [{ objectApiName: 'Account', sourceIds: [ACCOUNT] }],
+    });
+    /** What went on from it an hour later: the contact, linked to the account of the first part. */
+    const wentOn = (over: Partial<ForgeExecutionResult> = {}): ForgeExecutionResult =>
+      entry({
+        forgeId: 'went-on',
+        retryOf: 'stopped',
+        timestamp: '2026-12-01T11:00:10.000Z',
+        idRemapExisting: [ACCOUNT],
+        idRemapCreated: [{ objectApiName: 'Contact', sourceIds: [CONTACT] }],
+        ...over,
+      });
+    const whole = {
+      startedAt: '2026-12-01T10:00:00.000Z',
+      objects: [
+        { objectApiName: 'Account', count: 1 },
+        { objectApiName: 'Contact', count: 1 },
+      ],
+      asked: true,
+    };
+    /** The plan kept of the first part, once the history dropped it. */
+    const plan: ForgeRemovalPlan = {
+      forgeId: 'stopped',
+      targetOrgId: 'tgt',
+      timestamp: stopped.timestamp,
+      duration: stopped.duration,
+      status: 'partial',
+      objects: [{ objectApiName: 'Account', ids: [COPY] }],
+      linked: 0,
+    };
+
+    it.each([
+      ['resumed', { resumed: true as const }],
+      ['whose rest was written', {}],
+    ])('asks of what both parts left, of one %s', async (_label, how) => {
+      const { run } = clone([wentOn(how), stopped]);
+
+      expect(await earlierClonesOf(rows, run)).toEqual(whole);
+    });
+
+    it('asks once the history dropped its first part, from the plan kept of it', async () => {
+      const { run } = clone([wentOn()], { plans: async () => [plan] });
+
+      expect(await earlierClonesOf(rows, run)).toEqual(whole);
+    });
+
+    it('reads the first part from its journal where its plan names one', async () => {
+      const recordsOf = vi.fn(async () => ({
+        records: [{ objectApiName: 'Account', ids: [COPY] }],
+      }));
+      const inJournal = { journalId: 'journal-1', part: 0, left: [] };
+      const { run } = clone([wentOn()], {
+        plans: async () => [{ ...plan, objects: [], inJournal }],
+        recordsOf,
+      });
+
+      expect(await earlierClonesOf(rows, run)).toEqual(whole);
+      expect(recordsOf).toHaveBeenCalledWith(expect.objectContaining({ inJournal }));
+    });
+
+    it('is asked nothing once its first part was deleted, what is left coming with it', async () => {
+      const { run } = clone([wentOn(), { ...stopped, removalLeft: [] }]);
+
+      expect(await earlierClonesOf(rows, run)).toMatchObject({
+        objects: [{ objectApiName: 'Contact', count: 1 }],
+        asked: false,
+      });
+    });
+
+    it('is not hidden by a later clone of another record that shares its account alone', async () => {
+      const another = entry({
+        forgeId: 'another',
+        timestamp: '2026-12-02T10:00:10.000Z',
+        idRemapTable: { [CONTACT]: CONTACT_COPY },
+        idRemapCreated: [{ objectApiName: 'Contact', sourceIds: [CONTACT] }],
+      });
+      const { run } = clone([another, wentOn(), stopped]);
+
+      const { asked, ...older } = whole;
+      expect(await earlierClonesOf(rows, run)).toEqual({
+        startedAt: '2026-12-02T10:00:00.000Z',
+        objects: [{ objectApiName: 'Contact', count: 1 }],
+        asked,
+        olderRuns: [older],
+      });
+    });
+
+    it('says the rows a part got no answer for, those another part copied since left out', async () => {
+      const mayHaveBeenWritten = [{ objectApiName: 'Contact', sourceIds: [CONTACT] }];
+      const lost = { ...stopped, mayHaveBeenWritten };
+
+      expect(await earlierClonesOf(rows, clone([lost]).run)).toEqual({
+        startedAt: '2026-12-01T10:00:00.000Z',
+        objects: [{ objectApiName: 'Account', count: 1 }],
+        mayHold: [{ objectApiName: 'Contact', count: 1 }],
+        asked: true,
+      });
+      expect(await earlierClonesOf(rows, clone([wentOn(), lost]).run)).toEqual(whole);
+      const again = wentOn({ idRemapTable: {}, idRemapCreated: [], mayHaveBeenWritten });
+      expect(await earlierClonesOf(rows, clone([again, stopped]).run)).toMatchObject({
+        objects: [{ objectApiName: 'Account', count: 1 }],
+        mayHold: [{ objectApiName: 'Contact', count: 1 }],
+      });
+    });
   });
 });
