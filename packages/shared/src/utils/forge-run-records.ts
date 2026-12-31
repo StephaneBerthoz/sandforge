@@ -3,6 +3,7 @@ import type {
   ForgeRelationsGivenBack,
   ForgeRemovalLeftCount,
   ForgeRemovalPlan,
+  ForgeSweepMark,
   ForgeUndoMark,
 } from '../types/forge.types.js';
 
@@ -479,4 +480,33 @@ export function forgeRunCreatedSome(
   return entry.remapInJournal
     ? (entry.createdCount ?? 0) > 0 || (entry.unattributedCount ?? []).length > 0
     : forgeRunCreatedRecords(entry).length > 0;
+}
+
+/**
+ * How many rows a run sent and got no answer for, which its target may hold
+ * under ids no one knows: what a removal looks for, and its sweep lists. None
+ * once a removal took records of the run: it looked for them, and said what
+ * it left. A run that created nothing else has nothing but these to remove:
+ * it was offered no removal, while a clone of the same records told its user
+ * to make that one first.
+ */
+export function forgeRunRowsUnanswered(
+  entry: Pick<ForgeExecutionResult, 'mayHaveBeenWritten' | 'undo'>,
+): number {
+  if (entry.undo !== undefined || !Array.isArray(entry.mayHaveBeenWritten)) return 0;
+  return entry.mayHaveBeenWritten.reduce(
+    (sum, { sourceIds }) => sum + (Array.isArray(sourceIds) ? sourceIds.length : 0),
+    0,
+  );
+}
+
+/**
+ * Whether the last sweep of a run looked everywhere it had to: neither
+ * stopped before its end, nor left with an object it could not read and may
+ * read another time. What the run's unanswered calls may have written has
+ * then been looked for, and listed for its user: a clone of the same records
+ * asks nothing about them any more.
+ */
+export function sweepLookedEverywhere(mark: ForgeSweepMark | undefined): boolean {
+  return mark !== undefined && mark.stopped !== true && (mark.notRead ?? 0) === 0;
 }

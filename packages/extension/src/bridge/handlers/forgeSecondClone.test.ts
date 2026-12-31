@@ -135,6 +135,37 @@ describe('earlierClonesOf', () => {
     });
   });
 
+  describe('of a clone that created nothing and only lost the answer of its calls', () => {
+    const SWEPT = { sweptAt: '2026-12-01T11:00:00.000Z', deleted: 0, keptChanged: 0, refused: 0 };
+    const lost = (over: Partial<ForgeExecutionResult> = {}): ForgeExecutionResult =>
+      entry({
+        status: 'failure',
+        idRemapCount: 0,
+        idRemapTable: {},
+        idRemapCreated: [],
+        mayHaveBeenWritten: [{ objectApiName: 'Account', sourceIds: [ACCOUNT] }],
+        ...over,
+      });
+
+    it('is asked until its rows were looked for', async () => {
+      const mayHold = [{ objectApiName: 'Account', count: 1 }];
+
+      expect(await earlierClonesOf(rows, clone([lost()]).run)).toMatchObject({ mayHold });
+      // Stopped, or cut from an object it had to read: it did not look everywhere.
+      for (const short of [{ stopped: true as const }, { notRead: 1 }]) {
+        const { run } = clone([lost({ sweep: { ...SWEPT, ...short } })]);
+        expect(await earlierClonesOf(rows, run)).toMatchObject({ mayHold });
+      }
+    });
+
+    it('is not asked once a sweep looked for them, or its calls were read back', async () => {
+      expect(await earlierClonesOf(rows, clone([lost({ sweep: SWEPT })]).run)).toBeUndefined();
+      expect(await earlierClonesOf(rows, clone([lost({ mayHaveBeenWritten: [] })]).run)).toBe(
+        undefined,
+      );
+    });
+  });
+
   it('looks at no clone between other orgs, nor at what a removal took', async () => {
     const { run, query } = clone([
       entry({ sourceOrgId: 'other' }),

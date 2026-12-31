@@ -955,6 +955,110 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
     });
   });
 
+  describe('of a run that created nothing and only lost the answer of its calls', () => {
+    /** Two contacts sent, no answer: the target may hold them, under ids no one knows. */
+    const LOST: ForgeExecutionResult = {
+      ...REMOVABLE_RUN,
+      status: 'failure',
+      idRemapCount: 0,
+      createdCount: 0,
+      linkedExistingCount: 0,
+      idRemapTable: {},
+      idRemapExisting: [],
+      idRemapCreated: [],
+      mayHaveBeenWritten: [{ objectApiName: 'Contact', sourceIds: [sid('003', 1), sid('003', 2)] }],
+    };
+    const SWEPT = { sweptAt: '2026-09-02T08:01:00.000Z', deleted: 0, keptChanged: 0, refused: 0 };
+    const offered = () => screen.getByTestId('forge-history-unanswered-forge-removable');
+
+    it('offers to look for its records, the sweep ticked, and says how many got no answer', () => {
+      render(<ForgeHistoryPanel entries={[LOST]} error={null} onReuseConfig={vi.fn()} />);
+
+      expect(screen.queryByTestId('forge-history-remove-forge-removable')).toBeNull();
+      expect(offered().textContent).toBe(
+        'Look for the records it got no answer for, and delete them',
+      );
+      fireEvent.click(offered());
+
+      expect(screen.getByRole('dialog').textContent).toContain(
+        'This run got no answer for 2 records it sent. Those recognized in DEV-SANDBOX are deleted, ' +
+          'and so is what the sweep below lists to delete; they go to its recycle bin.',
+      );
+      expect(sent('forge:undo-sweep:request')?.payload).toEqual({ forgeId: 'forge-removable' });
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+
+      expect(sent('forge:undo')?.payload).toEqual({
+        forgeId: 'forge-removable',
+        includeChanged: false,
+        sweep: true,
+      });
+    });
+
+    it('is held without the sweep, which looks for them', () => {
+      render(<ForgeHistoryPanel entries={[LOST]} error={null} onReuseConfig={vi.fn()} />);
+      fireEvent.click(offered());
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+      fireEvent.click(screen.getByTestId('forge-removal-sweep-toggle'));
+
+      expect(screen.getByTestId('danger-confirm-btn').hasAttribute('disabled')).toBe(true);
+      expect(screen.getByRole('dialog').textContent).toContain(
+        'Tick “Sweep first” below: it looks for the records this run got no answer for.',
+      );
+    });
+
+    it('says what of them it could not tell, and opens the sweep’s list on them', () => {
+      render(<ForgeHistoryPanel entries={[LOST]} error={null} onReuseConfig={vi.fn()} />);
+      fireEvent.click(offered());
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+      answerRemoval('forge:undo:response', {
+        result: {
+          forgeId: 'forge-removable',
+          status: 'success',
+          includeChanged: false,
+          finishedAt: '2026-09-02T08:01:00.000Z',
+          objects: [],
+          mayHaveBeenWritten: 2,
+          sweep: {
+            status: 'success',
+            objects: [],
+            unread: [],
+            handWork: [{ objectApiName: 'Contact', count: 2, ofCalls: 2 }],
+          },
+        },
+        operationId: 'forge-undo-1',
+      });
+
+      expect(screen.getByTestId('forge-removal-unreachable').textContent).toContain('2 records');
+      const asked = mockPostMessage.mock.calls.length;
+      fireEvent.click(screen.getByTestId('forge-removal-list-calls'));
+      expect(mockPostMessage.mock.calls.length).toBeGreaterThan(asked);
+      expect(sent('forge:undo-sweep:request')?.payload).toEqual({ forgeId: 'forge-removable' });
+    });
+
+    it('stays offered once swept, for the ticks of its list, and not once its rows are settled', () => {
+      const { rerender } = render(
+        <ForgeHistoryPanel
+          entries={[{ ...LOST, sweep: SWEPT }]}
+          error={null}
+          onReuseConfig={vi.fn()}
+        />,
+      );
+      expect(offered()).toBeDefined();
+      expect(screen.getByTestId('forge-sweep-mark')).toBeDefined();
+
+      rerender(
+        <ForgeHistoryPanel
+          entries={[{ ...LOST, mayHaveBeenWritten: [] }]}
+          error={null}
+          onReuseConfig={vi.fn()}
+        />,
+      );
+      expect(screen.queryByTestId('forge-history-unanswered-forge-removable')).toBeNull();
+    });
+  });
+
   it('offers again a run whose records all went, its last removal keeping the duplicate record sets made of them, and reads them again once the records changed since are included', () => {
     // Live, the removal took every record of the run and kept the set the
     // target's Contact rule made of its contacts, as changed since the run;

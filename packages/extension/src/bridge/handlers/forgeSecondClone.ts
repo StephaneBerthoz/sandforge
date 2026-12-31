@@ -7,6 +7,7 @@
 
 import {
   forgeRunRecordsLeft,
+  sweepLookedEverywhere,
   type EarlierCopies,
   type ForgeConfig,
   type ForgeExecutionResult,
@@ -54,8 +55,13 @@ async function* clonesOf({
     yield {
       startedAt: startOf(kept),
       left: forgeRunRecordsLeft(read.entry),
-      // A removal that went through it looked for them, and said what it left.
-      unanswered: read.entry.undo === undefined ? read.entry.mayHaveBeenWritten : undefined,
+      // A removal that went through it, or a sweep of a run that had nothing
+      // else to remove, looked for them and said what it left: asked again,
+      // the clone was held for ever by a run whose removal it named.
+      unanswered:
+        read.entry.undo === undefined && !sweepLookedEverywhere(read.entry.sweep)
+          ? read.entry.mayHaveBeenWritten
+          : undefined,
       table: read.entry.idRemapTable ?? {},
       filters: kept.config?.objectSoqlFilters,
     };

@@ -15,8 +15,10 @@ import {
   forgeRunLinkedKeptCount,
   forgeRunRecordsLeft,
   forgeRunRelationsLeft,
+  forgeRunRowsUnanswered,
   relationsLeftOf,
   removalTookAll,
+  sweepLookedEverywhere,
 } from './forge-run-records.js';
 
 /** A source id and the target id the run gave it: `<prefix>` then a counter. */
@@ -692,5 +694,51 @@ describe('a run whose ids are in its journal', () => {
     // No journal named, or nothing left to take: no plan.
     expect(forgeRemovalPlanOf(inTheJournal({ journalId: undefined }))).toBeUndefined();
     expect(forgeRemovalPlanOf(inTheJournal({ journalGone: true }))).toBeUndefined();
+  });
+});
+
+describe('forgeRunRowsUnanswered', () => {
+  const lost = [
+    { objectApiName: 'Account', sourceIds: [src('001', 1)] },
+    { objectApiName: 'Contact', sourceIds: [src('003', 1), src('003', 2)] },
+  ];
+
+  it('counts the rows a run got no answer for, over its objects', () => {
+    expect(forgeRunRowsUnanswered({ mayHaveBeenWritten: lost })).toBe(3);
+  });
+
+  it('counts none of a run every row of which was answered, or settled since', () => {
+    expect(forgeRunRowsUnanswered({})).toBe(0);
+    expect(forgeRunRowsUnanswered({ mayHaveBeenWritten: [] })).toBe(0);
+  });
+
+  it('counts none once a removal went through the run: it looked for them', () => {
+    expect(
+      forgeRunRowsUnanswered({
+        mayHaveBeenWritten: lost,
+        undo: {
+          removedAt: '2026-10-01T10:00:00.000Z',
+          deleted: 1,
+          alreadyGone: 0,
+          kept: 0,
+          refused: 0,
+        },
+      }),
+    ).toBe(0);
+  });
+});
+
+describe('sweepLookedEverywhere', () => {
+  const mark = { sweptAt: '2026-10-01T10:00:00.000Z', deleted: 0, keptChanged: 0, refused: 0 };
+
+  it('holds of a sweep that reached its end, whatever it kept or was refused', () => {
+    expect(sweepLookedEverywhere(mark)).toBe(true);
+    expect(sweepLookedEverywhere({ ...mark, keptChanged: 2, refused: 1 })).toBe(true);
+  });
+
+  it('does not hold of no sweep, of one stopped, nor of one an object could not be read for', () => {
+    expect(sweepLookedEverywhere(undefined)).toBe(false);
+    expect(sweepLookedEverywhere({ ...mark, stopped: true })).toBe(false);
+    expect(sweepLookedEverywhere({ ...mark, notRead: 1 })).toBe(false);
   });
 });

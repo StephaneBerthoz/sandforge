@@ -8,6 +8,7 @@ import {
   forgeRewoundRun,
   forgeRunCountsLeft,
   forgeRunHasLeft,
+  forgeRunRowsUnanswered,
   orgDisplayName,
   rewoundNow,
   saysRunFileStop,
@@ -125,7 +126,9 @@ export interface ForgeHistoryPanelProps {
  * A removal that left some of them in the org — kept, or refused — says so
  * on the run, which then offers to remove what is left. The confirmation
  * offers a sweep beside the removal; a run whose records are all removed
- * already is offered the sweep alone, when the target dated its writes.
+ * already is offered the sweep alone, when the target dated its writes. A run
+ * that created none and only lost the answer of calls it sent is offered it
+ * too: the target may hold what they wrote.
  *
  * The history keeps twenty runs; a run it dropped whose records are still in
  * the org is listed under the older runs, from the removal plan the extension
@@ -308,6 +311,8 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
     // An older run is listed only while its kept plan has records to remove.
     const keptPlan = 'objects' in entry;
     const recordsLeft = keptPlan ? forgeRemovalPlanCountsLeft(entry) : forgeRunCountsLeft(entry);
+    /** The rows it sent and got no answer for, which a removal looks for. */
+    const unanswered = keptPlan ? 0 : forgeRunRowsUnanswered(entry);
     // Said above the action, not in its place: a removal that left records
     // marked the run, and the run offered nothing more — what it left could
     // only be deleted by hand.
@@ -437,17 +442,28 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
           icon={<Eraser size={11} />}
           loading={mine && removal.loading}
           disabled={removal.loading}
-          onClick={() => {
-            setIncludeChanged(false);
-            setSweep(true);
-            setMuteAutomation(false);
-            setAgainAfter(null);
-            setConfirming(entry);
-          }}
+          onClick={() => askSweep(entry)}
           data-testid={`forge-history-sweep-${entry.forgeId}`}
           className="self-start text-[11px]"
         >
           {t('forge.history.sweepAction')}
+        </Button>
+      );
+    } else if (unanswered > 0 && org) {
+      // It names no record to delete, and the target may hold those its calls
+      // sent: a clone of the same records asks to look for them first.
+      action = (
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<Eraser size={11} />}
+          loading={mine && removal.loading}
+          disabled={removal.loading}
+          onClick={() => askSweep(entry)}
+          data-testid={`forge-history-unanswered-${entry.forgeId}`}
+          className="self-start text-[11px]"
+        >
+          {t('forge.history.removeUnanswered')}
         </Button>
       );
     }
@@ -501,7 +517,7 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
             {...(!keptPlan && removable.has(entry.forgeId) && org
               ? { onTakeBackMade: () => askSweep(entry) }
               : {})}
-            {...(!keptPlan && entry.writtenBetween && !entry.journalGone && org
+            {...(!keptPlan && (entry.writtenBetween || unanswered > 0) && !entry.journalGone && org
               ? { onListCalls: () => askSweep(entry) }
               : {})}
           />

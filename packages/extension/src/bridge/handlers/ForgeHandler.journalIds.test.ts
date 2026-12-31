@@ -1547,6 +1547,84 @@ describe('a run whose ids are in its journal', () => {
       });
     });
 
+    describe('of a run that created nothing, whose only call lost its answer', () => {
+      /** The run sends one contact, the connection breaks, and it ends having created nothing. */
+      async function lostItsOnlyCall(): Promise<ForgeExecutionResult> {
+        sentAt = longAgo();
+        execute.mockImplementation(async (_graph: ForgeGraph, _config: ForgeConfig, options) => {
+          const store = (options as ExecuteOptions | undefined)?.stream?.store;
+          if (!store) throw new Error('no store');
+          store.orgClock(async () => ({ at: new Date().toISOString(), ahead: 0 }));
+          store.beginPart(sentAt);
+          const fields = fingerprintFields([SENT]);
+          const row = { sourceId: IN_FLIGHT, fingerprint: rowFingerprint(SENT, fields, KEY) };
+          store.sent('Contact', fields, [row], sentAt);
+          const error = new ForgeAbortedError('socket hang up');
+          keepPartialSummary(error, {
+            ...summaryOf(store, undefined),
+            mayHaveBeenWritten: [{ objectApiName: 'Contact', sourceIds: [IN_FLIGHT] }],
+          });
+          throw error;
+        });
+        await send('wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+        const entry = stored()[0];
+        expect(entry).toMatchObject({ createdCount: 0, idRemapCreated: [] });
+        return entry as ForgeExecutionResult;
+      }
+
+      it('reads the call back and removes the record the target holds of it', async () => {
+        const entry = await lostItsOnlyCall();
+        held = [{ Id: FOUND, ...SENT }];
+
+        await send('wv-undo', 'forge:undo', { forgeId: entry.forgeId });
+
+        expect(removals[0]).toEqual([{ objectApiName: 'Contact', ids: [FOUND] }]);
+        expect(answerTo('wv-undo', 'forge:undo:response')?.result).not.toHaveProperty(
+          'mayHaveBeenWritten',
+        );
+        expect(stored()[0]?.undo).toMatchObject({ deleted: 1 });
+      });
+
+      it('keeps that the target holds nothing of the call: no row of it is lost any more', async () => {
+        const entry = await lostItsOnlyCall();
+
+        await send('wv-undo', 'forge:undo', { forgeId: entry.forgeId });
+
+        expect(answerTo('wv-undo', 'forge:undo:error')).toMatchObject({
+          code: 'NOTHING_TO_REMOVE',
+        });
+        expect(removals).toEqual([]);
+        expect(stored()[0]?.mayHaveBeenWritten).toEqual([]);
+        expect(stored()[0]?.undo).toBeUndefined();
+      });
+
+      it('keeps the rows it could not tell, for the sweep to look for', async () => {
+        const entry = await lostItsOnlyCall();
+        held = [
+          { Id: FOUND, ...SENT },
+          { Id: targetOf('003', 900_002), ...SENT },
+        ];
+
+        await send('wv-undo', 'forge:undo', { forgeId: entry.forgeId });
+
+        expect(answerTo('wv-undo', 'forge:undo:error')).toMatchObject({
+          code: 'NOTHING_TO_REMOVE',
+        });
+        expect(stored()[0]?.mayHaveBeenWritten).toEqual(entry.mayHaveBeenWritten);
+      });
+
+      it('lists what a sweep would take, from when the journal says the call went', async () => {
+        const entry = await lostItsOnlyCall();
+
+        await send('wv-list', 'forge:undo-sweep:request', { forgeId: entry.forgeId });
+
+        const told = sweepsTold.at(-1)?.writtenBetween;
+        expect(told?.first).toBe(sentAt.toISOString());
+        expect(Date.parse(told?.last ?? '')).toBeGreaterThanOrEqual(Date.parse(told?.first ?? ''));
+        expect(sweepsTold.at(-1)).toMatchObject({ calledObjects: ['Contact'] });
+      });
+    });
+
     it('says, on a removal after one that marked the run, the call still open it did not look for again', async () => {
       const entry = await closedDuringTheCall(3);
       // Which of two like records is the call's cannot be told: it stays open.

@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eraser, Trash2 } from 'lucide-react';
-import { forgeRunCountsLeft, forgeRunCreatedSome, orgDisplayName } from '@sandforge/shared';
+import {
+  forgeRunCountsLeft,
+  forgeRunCreatedSome,
+  forgeRunRowsUnanswered,
+  orgDisplayName,
+} from '@sandforge/shared';
 import type { ForgeExecutionResult, ForgeUndoResult } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { REMOVAL_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
@@ -52,7 +57,8 @@ export interface ForgeResultsRemovalProps {
  * is followed by one of what it left. One that left records for what the
  * target's automation likely made offers the sweep, the confirmation opening
  * with it ticked and its list read. A run whose records are all removed
- * already is offered the sweep alone, when the target dated its writes.
+ * already is offered the sweep alone, when the target dated its writes, and so
+ * is a run that created none and only lost the answer of calls it sent.
  *
  * The extension removes what its own history says the run created; what that
  * history now says of the run, once a removal answered, is read back from it
@@ -135,10 +141,15 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
     () => forgeRunCreatedSome(run) || relationsToEmptyOf(run, true) > 0,
     [run],
   );
-  if (!created || !run.idRemapCreated) {
-    // One that took up or retried another has a run before it, whose records may all be there.
-    return org && run.retryOf !== undefined ? <ForgeOtherPartsOfRun run={run} org={org} /> : null;
-  }
+  // One that took up or retried another has a run before it, whose records may all be there.
+  const others =
+    !created && org && run.retryOf !== undefined ? (
+      <ForgeOtherPartsOfRun run={run} org={org} />
+    ) : null;
+  // One that only lost the answer of calls it sent may have left what they wrote.
+  if ((!created && forgeRunRowsUnanswered(run) === 0) || !run.idRemapCreated) return others;
+  /** The rows it got no answer for, which a removal looks for: none once one settled them. */
+  const unanswered = entry ? forgeRunRowsUnanswered(entry) : 0;
 
   const confirmRemoval = (): void => {
     if (!entry) return;
@@ -214,6 +225,23 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
         {t('forge.history.sweepAction')}
       </Button>
     );
+  } else if (!awaitingEntry && unanswered > 0 && org) {
+    // It names no record to delete, and the target may hold those its calls
+    // sent: a clone of the same records asks to look for them first.
+    action = (
+      <Button
+        variant="secondary"
+        size="md"
+        icon={<Eraser size={14} />}
+        loading={removal.loading}
+        disabled={removal.loading}
+        onClick={askSweep}
+        data-testid="forge-results-unanswered"
+        className="self-start"
+      >
+        {t('forge.history.removeUnanswered')}
+      </Button>
+    );
   }
 
   return (
@@ -227,6 +255,7 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
         />
       )}
       {entry?.sweep && <ForgeRunSweepMark mark={entry.sweep} />}
+      {others}
       {action}
       {removal.loading && (
         <ForgeRunRemovalRunning requestId={removal.requestId} testId="forge-results-removing" />
@@ -272,7 +301,11 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
           {...(entry && !awaitingEntry && !entry.journalGone && left.length > 0 && org
             ? { onTakeBackMade: askSweep }
             : {})}
-          {...(entry && !awaitingEntry && !entry.journalGone && entry.writtenBetween && org
+          {...(entry &&
+          !awaitingEntry &&
+          !entry.journalGone &&
+          (entry.writtenBetween || unanswered > 0) &&
+          org
             ? { onListCalls: askSweep }
             : {})}
         />

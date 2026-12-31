@@ -30,6 +30,7 @@ import type {
 import {
   FORGE_STEP_REPORTS,
   forgeRunCreatedRecords,
+  forgeRunRowsUnanswered,
   idMapCsv,
   idMapRows,
   isRecordScoped,
@@ -1011,11 +1012,15 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   const wroteAny = written + filesCopied + completed > 0;
   /**
    * Whether the run left anything to do next: take it up or retry it, verify,
-   * keep or take back what it wrote, or rewind to the checkpoint it took
-   * first. A simulation wrote nothing.
+   * keep or take back what it wrote, look for what its lost calls may have
+   * written, or rewind to the checkpoint it took first. A simulation wrote
+   * nothing.
    */
   const nextStepsShown =
-    !simulated && (wroteAny || takenOrDeleted(result?.checkpoint) !== undefined);
+    !simulated &&
+    (wroteAny ||
+      (result !== null && forgeRunRowsUnanswered(result) > 0) ||
+      takenOrDeleted(result?.checkpoint) !== undefined);
 
   /** The records the run failed, which the sentence counts as the errors panel does. */
   const failed = useMemo(() => failedRecordsOf(failures), [failures]);

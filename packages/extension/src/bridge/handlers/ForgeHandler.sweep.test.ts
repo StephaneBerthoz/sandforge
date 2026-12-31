@@ -582,6 +582,71 @@ describe('a sweep asked with a removal', () => {
     ]);
   });
 
+  describe('of a run that created nothing and lost the answer of its calls', () => {
+    const LEAD = id('00Q', 1);
+    /** Recorded by a call of leads that broke: no window, the target having dated none of its records. */
+    const lost = (): ForgeExecutionResult =>
+      runEntry({
+        status: 'failure',
+        idRemapCount: 0,
+        idRemapTable: {},
+        idRemapExisting: [],
+        idRemapCreated: [],
+        writtenBetween: undefined,
+        runUserId: USER,
+        mayHaveBeenWritten: [{ objectApiName: 'Lead', sourceIds: [src('00Q', 1)] }],
+      });
+
+    beforeEach(() => {
+      org = tiedTargetOrg(USER);
+      mockGetConn.mockResolvedValue(org.conn as never);
+      org.shape('Lead', {});
+      org.add(
+        'Lead',
+        rec(LEAD, 'Lead', USER, at(60)),
+        rec(id('00Q', 2), 'Typed long after', USER, LONG_AFTER),
+      );
+      store.set('forge:history', [lost()], 'forge');
+    });
+
+    it('lists what its user created while it ran, dated by when the run began and ended', async () => {
+      await handler.handle(buildMsg('forge:undo-sweep:request', { forgeId: 'forge-1' }));
+
+      expect(listed()?.refusal).toBeUndefined();
+      expect(listed()?.handWork).toMatchObject([
+        { objectApiName: 'Lead', count: 1, ofCalls: 1, records: [{ id: LEAD }] },
+      ]);
+    });
+
+    it('sweeps it, says what may be its own, and keeps on the run that it was looked for', async () => {
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1', sweep: true }));
+
+      expect(errors()).toEqual([]);
+      expect(answer()).toMatchObject({
+        status: 'success',
+        objects: [],
+        mayHaveBeenWritten: 1,
+        sweep: {
+          status: 'success',
+          handWork: [{ objectApiName: 'Lead', count: 1, ofCalls: 1 }],
+        },
+      });
+      // Someone may have typed it: named, and left for the user to tell.
+      expect(deleted()).toEqual([]);
+      // No removal took anything of the run: the sweep alone is on it.
+      expect(history()[0].undo).toBeUndefined();
+      expect(history()[0].sweep).toMatchObject({ deleted: 0, refused: 0 });
+      expect(history()[0].sweep).not.toHaveProperty('stopped');
+    });
+
+    it('refuses it without the sweep, which alone can look for them', async () => {
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));
+
+      expect(errors().at(-1)?.payload.code).toBe('NOTHING_TO_REMOVE');
+      expect(history()[0].sweep).toBeUndefined();
+    });
+  });
+
   it('keeps what is tied to nothing while a run of another module wrote in its window', async () => {
     const told: Array<[string, unknown]> = [];
     const during = Date.parse(FIRST_WRITE) + 60_000;

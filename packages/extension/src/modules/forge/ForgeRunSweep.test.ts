@@ -61,6 +61,8 @@ const SOON_AFTER = '2026-10-15T09:01:30.000+0000';
 const JUST_AFTER = '2026-10-15T09:02:30.000+0000';
 const BEFORE = '2026-10-15T08:00:00.000+0000';
 const LONG_AFTER = '2026-10-15T11:00:00.000+0000';
+/** When a sweep of the run ended. */
+const SWEPT_AT = '2026-10-15T12:00:00.000Z';
 
 type Row = Record<string, unknown> & { Id: string };
 
@@ -2036,6 +2038,12 @@ describe('sweepRunRecords', () => {
     expect(result.status).toBe('cancelled');
     expect(org.deletes).toHaveLength(1);
     expect(org.ids('Task')).toHaveLength(50);
+    // The run keeps that it did not look everywhere; one that reached its end says nothing of it.
+    expect(sweepMarkOf(result, SWEPT_AT)).toMatchObject({ deleted: 200, stopped: true });
+    const again = await sweepRunRecords(org, input(), NO_SPANS);
+    expect(sweepMarkOf(again, SWEPT_AT, sweepMarkOf(result, SWEPT_AT))).not.toHaveProperty(
+      'stopped',
+    );
   });
 
   it('counts what the org refuses with its reason, and sends it once more once the rest has gone', async () => {

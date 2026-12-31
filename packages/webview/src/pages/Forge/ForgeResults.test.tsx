@@ -2669,6 +2669,29 @@ describe('ForgeResults', () => {
       ).toEqual(['Account: 60,000 records']);
     });
 
+    it('offers to look for the records of a run that created nothing and lost the answer of its call', () => {
+      mockResult = Object.assign(makeMockResult(), {
+        forgeId: 'forge-lost',
+        status: 'failure',
+        idRemapCount: 0,
+        idRemapTable: {},
+        idRemapExisting: [],
+        idRemapCreated: [],
+        createdCount: 0,
+        mayHaveBeenWritten: [{ objectApiName: 'Account', sourceIds: ['001000000000001SRC'] }],
+      });
+      render(<ForgeResults />);
+
+      expect(
+        screen
+          .getByTestId('forge-next-steps')
+          .contains(screen.getByTestId('forge-results-unanswered')),
+      ).toBe(true);
+      // Nothing to read back, nor to keep in a checkpoint.
+      expect(screen.queryByTestId('forge-results-verify-run')).toBeNull();
+      expect(screen.queryByTestId('forge-results-checkpoint-now')).toBeNull();
+    });
+
     it('says the journal of such a run is gone, and offers neither its removal nor its verification', () => {
       mockResult = Object.assign(makeMockResult(), {
         forgeId: 'forge-journal',

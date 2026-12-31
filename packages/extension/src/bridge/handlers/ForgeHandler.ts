@@ -63,6 +63,7 @@ import {
   forgeRunCreatedRecords,
   forgeRunInLine,
   forgeRunRecordsLeft,
+  forgeRunRowsUnanswered,
   forgeTemplateSchema,
   forgeWentOnSince,
   idMapCsv,
@@ -302,6 +303,7 @@ import {
 import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
 import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import { callsLeftOpen } from '../../modules/forge/callsLeftOpen.js';
+import { datedByItsCalls } from '../../modules/forge/datedByItsCalls.js';
 import type { RunsDuring } from '../../modules/forge/runsBesideCalls.js';
 import { clonesOn } from './clonesOn.js';
 import { rewoundRunsIn, type RewindsKept } from './rewoundRuns.js';
@@ -6283,6 +6285,9 @@ export class ForgeHandler implements DomainHandler {
       this.refuseUndo(msg, message, code, facts);
 
     let entry = this.loadHistory().find((e) => e.forgeId === forgeId);
+    // The rows it got no answer for, as it is asked: those its calls are read
+    // back for leave its entry below.
+    const unanswered = entry ? forgeRunRowsUnanswered(entry) : 0;
     // A run the history no longer lists is taken back from the plan kept of
     // it: the history keeps twenty runs, and the twenty-first could no longer
     // be removed from the panel.
@@ -6362,6 +6367,10 @@ export class ForgeHandler implements DomainHandler {
         if (held !== undefined) {
           refuse(held.said, CALL_UNDERWAY, { callsRunning: held.calls });
           return;
+        }
+        // Nothing of them is still to come: the rows looked for are settled.
+        if (entry && reconciled && unanswered > 0) {
+          entry = await this.keepEntry(withoutRowsSettled(entry, reconciled));
         }
       } finally {
         this.removing.delete(forgeId);
@@ -6461,8 +6470,10 @@ export class ForgeHandler implements DomainHandler {
         refuse(JOURNAL_GONE_MESSAGE, JOURNAL_GONE);
         return;
       }
-      // A sweep asked of a run whose records went already runs alone.
-      const sweepAlone = sweep && run.undo !== undefined;
+      // A sweep asked of a run whose records went already runs alone, as does
+      // one of a run that only lost the answer of its calls: refused as having
+      // nothing to remove, that run held every clone of the same records back.
+      const sweepAlone = sweep && (run.undo !== undefined || unanswered > 0);
       // What a removal kept that no plan names: the sets the target's
       // duplicate rules made of the run's records, kept as changed since the
       // run once its own records had all gone. Asked with the records changed
@@ -6895,7 +6906,11 @@ export class ForgeHandler implements DomainHandler {
     reconciled: InFlightReconciliation,
   ): Promise<ForgeExecutionResult> {
     const updated = await entryWithRowsFound(entry, this.runJournal, reconciled);
-    if (updated === entry) return entry;
+    return updated === entry ? entry : this.keepEntry(updated);
+  }
+
+  /** Keep `updated` in the history in place of the run's entry, and in its removal plan. */
+  private async keepEntry(updated: ForgeExecutionResult): Promise<ForgeExecutionResult> {
     this.saveHistory(this.loadHistory().map((e) => (e.forgeId === updated.forgeId ? updated : e)));
     const plan = forgeRemovalPlanOf(updated);
     if (plan) {
@@ -8806,6 +8821,25 @@ export class ForgeHandler implements DomainHandler {
   }
 
   /**
+   * When a run its history entry does not date wrote to its target, for its
+   * sweep to look there: by the records its journal names, as its removal
+   * dates it, or, of a run that created none, by when its calls went
+   * (`datedByItsCalls`), which may have written some without a word of it.
+   */
+  private async sweepDatesOf(
+    entry: ForgeExecutionResult,
+    created: readonly ForgeRunObjectRecords[],
+    conn: Parameters<typeof removalOrg>[0],
+  ): Promise<ForgeWrittenBetween | undefined> {
+    const { journalId, journalPart: part } = entry;
+    const dated = await this.datedByItsJournal({ journalId, part }, conn);
+    if (dated || created.length > 0) return dated;
+    return datedByItsCalls(entry, this.runJournal, () =>
+      removalOrg(conn, 'forge:undo-sweep').serverTime(),
+    );
+  }
+
+  /**
    * What a sweep of a run is told of it, from its history entry: when the
    * target dated its writes, the user it wrote as, what it created, every
    * record its id map holds — read from its journal for a run past the bound
@@ -8826,6 +8860,8 @@ export class ForgeHandler implements DomainHandler {
     if ('gone' in read) return read;
     const withIds = read.entry;
     const created = forgeRunCreatedRecords(withIds);
+    const writtenBetween =
+      entry.writtenBetween ?? (over ? undefined : await this.sweepDatesOf(entry, created, conn));
     const otherParts = await this.sweepPartsBeside(entry);
     const remap = new Set(
       Object.values(withIds.idRemapTable ?? {}).map((recordId) => recordId.slice(0, 15)),
@@ -8851,7 +8887,7 @@ export class ForgeHandler implements DomainHandler {
     }
     return withoutPlatformCopies(
       {
-        writtenBetween: entry.writtenBetween,
+        writtenBetween,
         created,
         remap,
         automation: sweepAutomationOf(automation),
@@ -8859,7 +8895,7 @@ export class ForgeHandler implements DomainHandler {
         ...(await callsLeftOpen(withIds, this.runJournal)),
         readWhoChanged: true,
         ofPart: entry.forgeId,
-        ties: await this.tiesOf(entry),
+        ties: await this.tiesOf({ ...entry, writtenBetween }),
         ...(otherParts.length > 0 ? { otherParts } : {}),
         ...(signal ? { signal } : {}),
       },

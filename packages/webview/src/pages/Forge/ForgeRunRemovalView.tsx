@@ -18,6 +18,7 @@ import {
   forgeRunCountsCreated,
   forgeRunCountsLeft,
   forgeRunLinkedKeptCount,
+  forgeRunRowsUnanswered,
   relationsLeftOf,
   removalTookAll,
   sweepTakenObjects,
@@ -47,12 +48,8 @@ import {
 import { ForgeOtherPartsNote } from './ForgeOtherPartsNote';
 import { ForgeRemovalAutomation } from './ForgeRemovalAutomation';
 import { ForgeRemovalBeside } from './ForgeRemovalBeside';
-import {
-  CallsBeside,
-  ForgeRemovalSweep,
-  ForgeRunSweepResult,
-  type SweepTicks,
-} from './ForgeRemovalSweep';
+import { ForgeRemovalLostCalls } from './ForgeRemovalLostCalls';
+import { ForgeRemovalSweep, ForgeRunSweepResult, type SweepTicks } from './ForgeRemovalSweep';
 import { removalHeldParts } from './removalHeldParts';
 
 /**
@@ -446,6 +443,7 @@ type RemovableRun = Pick<
       | 'journalGone'
       | 'runUserId'
       | 'directRelations'
+      | 'mayHaveBeenWritten'
     >
   >;
 
@@ -552,6 +550,10 @@ export interface ForgeRunRemovalConfirmProps {
  * sets the target's duplicate rules made of them (`setsLeftOf`), it says so,
  * and stays held until the records changed since are included, or the sweep
  * ticked: without either the removal has nothing to delete.
+ *
+ * Of a run that names no record it created and only lost the answer of calls
+ * it sent (`forgeRunRowsUnanswered`), it says how many rows those are, and
+ * stays held until the sweep is ticked, which looks for them.
  */
 export const ForgeRunRemovalConfirm: React.FC<ForgeRunRemovalConfirmProps> = ({
   run,
@@ -590,6 +592,11 @@ export const ForgeRunRemovalConfirm: React.FC<ForgeRunRemovalConfirmProps> = ({
   // the records, or alone when none of those is left.
   const relations = relationsToEmptyOf(run, again);
   const relationsAlone = relations > 0 && plan.length === 0;
+  // The rows it got no answer for, when it names nothing else to delete.
+  const unanswered =
+    run === null || isKeptPlan(run) || again || relations > 0 || plan.length > 0
+      ? 0
+      : forgeRunRowsUnanswered(run);
   // What the sweep's list says it deletes: what fires as those records go is
   // read with the run's, and the box that mutes it offered with them.
   const [sweepListing, setSweepListing] = useState<ForgeSweepListing | null>(null);
@@ -608,16 +615,20 @@ export const ForgeRunRemovalConfirm: React.FC<ForgeRunRemovalConfirmProps> = ({
       title={t(relationsAlone ? 'runRemoval.relations.title' : 'runRemoval.removeTitle', { org })}
       // What goes first, by object below, then what stays: the rules behind
       // the two are one click away, under Details.
-      description={t(
-        relationsAlone
-          ? 'runRemoval.relations.description'
-          : setsAgain
-            ? 'runRemoval.removeSetsAgainNote'
-            : plan.length > 0
-              ? 'runRemoval.question.deletes'
-              : 'runRemoval.question.deletesUncounted',
-        { org },
-      )}
+      description={
+        unanswered > 0
+          ? counted(t, 'runRemoval.question.unanswered', unanswered, { org })
+          : t(
+              relationsAlone
+                ? 'runRemoval.relations.description'
+                : setsAgain
+                  ? 'runRemoval.removeSetsAgainNote'
+                  : plan.length > 0
+                    ? 'runRemoval.question.deletes'
+                    : 'runRemoval.question.deletesUncounted',
+              { org },
+            )
+      }
       {...(relationsAlone ? {} : { details: [t('runRemoval.removeDescription', { org })] })}
       confirmText={org}
       confirmLabel={
@@ -627,7 +638,9 @@ export const ForgeRunRemovalConfirm: React.FC<ForgeRunRemovalConfirmProps> = ({
       }
       {...(setsAgain && relations === 0 && !includeChanged && !(sweepOffered && sweep)
         ? { held: t('runRemoval.removeSetsAgainHeld') }
-        : {})}
+        : unanswered > 0 && !(sweepOffered && sweep)
+          ? { held: t('runRemoval.question.unansweredHeld') }
+          : {})}
     >
       <ForgeRunRemovalPlan
         plan={plan}
@@ -862,7 +875,15 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
   // Of a rewind, what was created since the checkpoint is what it takes.
   const automationKeys = AUTOMATION_HELD_KEYS[subject];
   if (result.sweep && result.objects.length === 0 && !result.relations) {
-    return <ForgeRunSweepResult result={result.sweep} org={org} userNames={result.userNames} />;
+    return (
+      <>
+        <ForgeRunSweepResult result={result.sweep} org={org} userNames={result.userNames} />
+        {/* Where its list can be read again, which names what may be theirs. */}
+        {onListCalls && (
+          <ForgeRemovalLostCalls result={result} org={org} onListCalls={onListCalls} />
+        )}
+      </>
+    );
   }
   // A sweep that took all it was asked to made nothing partial: a Sync
   // removal is partial too for a value it could not give back, listed under it.
@@ -1055,65 +1076,7 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
           {t('runRemoval.resultUnchecked', { objects: unchecked.join(', ') })}
         </p>
       )}
-      {/* A call of the run whose answer was lost may have written its rows:
-          the removal knows no id of theirs, and says so rather than read as
-          one that took everything. */}
-      {(result.mayHaveBeenWritten ?? 0) > 0 && (
-        <p data-testid="forge-removal-unreachable" className="text-status-warning">
-          {counted(t, 'runRemoval.resultMayHaveBeenWritten', result.mayHaveBeenWritten ?? 0, {
-            org,
-          })}
-        </p>
-      )}
-      {/* Of those, what the org holds of the same values, and which other run
-          may have written it: said, for no one to delete another's by hand. */}
-      <CallsBeside
-        objects={result.callsBeside}
-        words="runRemoval.resultCallsBeside"
-        testId="forge-removal-calls-beside"
-        org={org}
-      />
-      {/* Why some of them were never looked for in the org: counted with the
-          rest, they read as rows the target was searched for. */}
-      {(result.notLookedFor?.notJournaled ?? 0) > 0 && (
-        <p data-testid="forge-removal-not-journaled" className="text-text-secondary">
-          {counted(t, 'runRemoval.resultNotJournaled', result.notLookedFor?.notJournaled ?? 0, {
-            org,
-          })}
-        </p>
-      )}
-      {(result.notLookedFor?.callsAfterRemoval ?? 0) > 0 && (
-        <p data-testid="forge-removal-calls-not-looked-for" className="text-status-warning">
-          {counted(
-            t,
-            'runRemoval.resultCallsNotLookedFor',
-            result.notLookedFor?.callsAfterRemoval ?? 0,
-            { org },
-          )}
-        </p>
-      )}
-      {/* What to do about them: said out of the removal's reach and no more,
-          they were left to be found in the org by nothing. */}
-      {(result.mayHaveBeenWritten ?? 0) + (result.notLookedFor?.callsAfterRemoval ?? 0) > 0 && (
-        <div data-testid="forge-removal-calls-way" className="flex flex-col gap-1">
-          <p className="text-text-secondary">
-            {t(onListCalls ? 'runRemoval.resultCallsListed' : 'runRemoval.resultCallsByDate', {
-              org,
-            })}
-          </p>
-          {onListCalls && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={onListCalls}
-              data-testid="forge-removal-list-calls"
-              className="self-start text-[11px]"
-            >
-              {t('runRemoval.resultCallsShowList')}
-            </Button>
-          )}
-        </div>
-      )}
+      <ForgeRemovalLostCalls result={result} org={org} onListCalls={onListCalls} />
       {result.sweep && (
         <ForgeRunSweepResult result={result.sweep} org={org} userNames={result.userNames} />
       )}

@@ -702,6 +702,90 @@ describe('ForgeResultsRemoval', () => {
     expect(screen.queryByTestId('forge-results-remove')).toBeNull();
   });
 
+  describe('of a run that created nothing and only lost the answer of its calls', () => {
+    const LOST: ForgeExecutionResult = {
+      ...RUN,
+      targetOrgId: DEV.id,
+      status: 'failure',
+      idRemapTable: {},
+      idRemapExisting: [],
+      idRemapCreated: [],
+      createdCount: 0,
+      mayHaveBeenWritten: [{ objectApiName: 'Contact', sourceIds: [sid('003', 1)] }],
+    };
+
+    it('offers to look for its records, the sweep ticked, and nothing more once they are settled', () => {
+      render(<ForgeResultsRemoval run={LOST} targetOrgId={DEV.id} />);
+
+      expect(screen.queryByTestId('forge-results-remove')).toBeNull();
+      fireEvent.click(screen.getByTestId('forge-results-unanswered'));
+      expect(screen.getByRole('dialog').textContent).toContain(
+        'This run got no answer for 1 record it sent.',
+      );
+      expect((screen.getByTestId('forge-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
+        true,
+      );
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+
+      expect(sentAll('forge:undo').map((message) => message.payload)).toEqual([
+        { forgeId: 'forge-on-screen', includeChanged: false, sweep: true },
+      ]);
+      answer('forge:undo', 'forge:undo:response', {
+        result: {
+          forgeId: 'forge-on-screen',
+          status: 'success',
+          includeChanged: false,
+          finishedAt: '2026-10-01T09:00:00.000Z',
+          objects: [],
+          sweep: { status: 'success', objects: [], unread: [], handWork: [] },
+        },
+        operationId: 'forge-undo-1',
+      });
+      answer('forge:history:list', 'forge:history:list:response', {
+        history: [{ ...LOST, mayHaveBeenWritten: [] }],
+      });
+
+      expect(screen.queryByTestId('forge-results-unanswered')).toBeNull();
+      expect(screen.queryByTestId('forge-removal-unreachable')).toBeNull();
+    });
+
+    it('opens the sweep’s list on what is left of them, though the target dated none of its writes', () => {
+      render(<ForgeResultsRemoval run={LOST} targetOrgId={DEV.id} />);
+      fireEvent.click(screen.getByTestId('forge-results-unanswered'));
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+      answer('forge:undo', 'forge:undo:response', {
+        result: {
+          forgeId: 'forge-on-screen',
+          status: 'success',
+          includeChanged: false,
+          finishedAt: '2026-10-01T09:00:00.000Z',
+          objects: [],
+          mayHaveBeenWritten: 1,
+          sweep: { status: 'success', objects: [], unread: [], handWork: [] },
+        },
+        operationId: 'forge-undo-1',
+      });
+      answer('forge:history:list', 'forge:history:list:response', { history: [LOST] });
+      const asked = sentAll('forge:undo-sweep:request').length;
+
+      fireEvent.click(screen.getByTestId('forge-removal-list-calls'));
+
+      expect(sentAll('forge:undo-sweep:request')).toHaveLength(asked + 1);
+    });
+
+    it('says beside it what the run it took up still holds', () => {
+      const cut: ForgeExecutionResult = { ...RUN, forgeId: 'forge-cut', targetOrgId: DEV.id };
+      const resumed: ForgeExecutionResult = { ...LOST, retryOf: 'forge-cut', resumed: true };
+      render(<ForgeResultsRemoval run={resumed} targetOrgId={DEV.id} />);
+      answer('forge:history:list', 'forge:history:list:response', { history: [resumed, cut] });
+
+      expect(screen.getByTestId('forge-results-unanswered')).toBeDefined();
+      expect(screen.getByTestId('forge-results-other-parts').textContent).toContain('3 records');
+    });
+  });
+
   describe('the relations it filled of contacts the org held', () => {
     const directRelations = {
       records: 2,

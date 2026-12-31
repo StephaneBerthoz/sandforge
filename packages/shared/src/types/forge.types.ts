@@ -2855,6 +2855,8 @@ export interface ForgeSweepMark {
    * one: a sweep again may find records in them. Absent when there were none.
    */
   notRead?: number;
+  /** The last sweep was stopped before its end: it did not look everywhere. Absent otherwise. */
+  stopped?: true;
   /**
    * Who was the last to modify what the first of them found, counted before
    * it took any: what is left is what the sweeps kept, or were refused, and

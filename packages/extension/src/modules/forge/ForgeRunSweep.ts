@@ -3482,7 +3482,8 @@ function askedAndLeft(
 /**
  * The sweep as the run it followed keeps it: when it ended, what every sweep
  * of the run deleted, and what the last one kept, had refused and could not
- * read. Nothing for a sweep that would not run: it leaves the run as it found it.
+ * read, or that it was stopped before its end. Nothing for a sweep that would
+ * not run: it leaves the run as it found it.
  *
  * @param earlier - The mark the sweeps before this one left on the run.
  * @param counted - What it counted of what it found (`SweepParts.counted`),
@@ -3507,6 +3508,7 @@ export function sweepMarkOf(
     ...(during > 0 ? { keptChangedDuring: during } : {}),
     refused: sum((object) => object.refused),
     ...(notRead > 0 ? { notRead } : {}),
+    ...(result.status === 'cancelled' ? { stopped: true as const } : {}),
     ...(lastModified ? { lastModified } : {}),
   };
 }
