@@ -60,8 +60,8 @@ function leftLines(waiting: readonly MaskingWaiting[]): string[] {
     ones.length > 0
       ? [
           `${ones.length} masking(s) of the org ${how}, and what they left keeps its values, ` +
-            `whatever is found here: ${maskingsInWords(ones)}. A person carries each on, or ` +
-            `gives it up: ${commandOf('dataops')} anonymize, with --resume or --abandon <its id>.`,
+            `whatever is found here, unless another masking has gone over it since: ` +
+            `${maskingsInWords(ones)}. A person carries each on, or gives it up: ${commandOf('dataops')} anonymize, with --resume or --abandon <its id>.`,
         ]
       : [];
   return [

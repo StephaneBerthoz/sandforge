@@ -275,8 +275,9 @@ export function namedToGiveUp(found: ToGiveUp): string[] {
 
 /**
  * {@link waitingLines} after a verification, which read the records of one
- * masking: what each that stopped left keeps its values, whatever it found,
- * and so does what one that goes on has still to come to.
+ * masking: what each that stopped left keeps its values, whatever it found and
+ * unless another masking has gone over it since, and so does what one that
+ * goes on has still to come to.
  */
 export function leftBesideLines(waiting: readonly MaskingWaiting[], of: WaitingOf): string[] {
   const found = 'keeps its values, whatever is found here';
@@ -286,7 +287,7 @@ export function leftBesideLines(waiting: readonly MaskingWaiting[], of: WaitingO
     const one = ones.length === 1;
     return [
       `${one ? 'A masking' : `${ones.length} maskings`} of ${of.org} ${how}, and what ` +
-        `${one ? 'it' : 'they'} left ${found}:`,
+        `${one ? 'it' : 'they'} left ${found}, unless another masking has gone over it since:`,
       ...waitingLines(ones, of),
     ];
   };

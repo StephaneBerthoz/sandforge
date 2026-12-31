@@ -54,8 +54,9 @@ export function maskingsLeftNotes(read: MaskingsLeftRead): string[] {
     return [
       `${one ? 'a masking' : `${others.length} maskings`} of its store ${how}, asked for ` +
         `something else than this one: ${maskingsInWords(others)}. What ${one ? 'it' : 'each'} ` +
-        `left keeps its values until it is carried on or given up, with ${commandOf('dataops')} ` +
-        "anonymize and the resource's store, --resume or --abandon <its id>",
+        'left keeps its values, unless another masking has gone over it since: carry it on, or ' +
+        `give it up, with ${commandOf('dataops')} anonymize and the resource's store, --resume ` +
+        'or --abandon <its id>',
     ];
   };
   return [

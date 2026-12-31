@@ -23,6 +23,9 @@ describe('the maskings left stopped that the plan of a mask resource names', () 
     expect(note).toContain('run-1');
     expect(note).toContain('Contact');
     expect(note).toContain('5 record(s)');
+    expect(note).toContain(
+      'What it left keeps its values, unless another masking has gone over it since: carry it on, or give it up',
+    );
     expect(note).toContain('--resume or --abandon <its id>');
     expect(note).not.toContain('Example');
 

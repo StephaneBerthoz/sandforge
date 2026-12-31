@@ -120,6 +120,7 @@ describe('the verification dataops_verify answers', () => {
     expect(ended).toContain('1 masking(s) of the org ended with something left');
     expect(ended).toContain('run-3');
     expect(stopped).toContain('1 masking(s) of the org stopped before their end');
+    expect(stopped).toContain('unless another masking has gone over it since');
     expect(stopped).toContain('run-1');
     expect(stopped).not.toMatch(/run-[23]/);
     expect(on).toContain('1 masking(s) of the org go on in another process');

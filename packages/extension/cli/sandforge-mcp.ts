@@ -4236,7 +4236,7 @@ export const TOOLS: readonly ServedTool[] = [
       'their text fields. Answers its attestation — counts and names, no value, no record Id — ' +
       'with the SHA-256 of its JSON, its verdict, clean, left or incomplete, and waiting, the ' +
       "org's maskings that stopped before their end, or go on elsewhere (goesOn): what they have " +
-      'not masked keeps its values. Writes nothing to the org; the store keeps the verification ' +
+      'not masked keeps its values, unless another has gone over it since. Writes nothing to the org; the store keeps the verification ' +
       'in its audit trail. backup: the snapshot a masking run named, or its set. store: its ' +
       "folder, by default sandforge dataops's own; a mask resource's is the one env_plan names. " +
       'For one made in the editor, whose snapshot stays there: Verify the masking, in DataOps.',

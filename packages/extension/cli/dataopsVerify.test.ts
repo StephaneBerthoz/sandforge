@@ -666,7 +666,10 @@ describe('sandforge dataops verify', () => {
     expect(stdout).toContain('No value left');
     const [verdict, rest] = stdout.split('A masking of ORG ended with something left');
     expect(verdict).toContain('No value left');
-    expect(rest).toContain('what it left keeps its values, whatever is found here:');
+    expect(rest).toContain(
+      'what it left keeps its values, whatever is found here, unless another masking has gone ' +
+        'over it since:',
+    );
     expect(rest).toContain('--abandon run-stopped');
 
     stdout = '';

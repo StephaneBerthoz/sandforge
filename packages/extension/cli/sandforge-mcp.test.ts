@@ -2943,7 +2943,7 @@ describe('sandforge-mcp: the verification of a masking', () => {
     );
     expect(verify?.description).toContain(
       "the org's maskings that stopped before their end, or go on elsewhere (goesOn): what they " +
-        'have not masked keeps its values',
+        'have not masked keeps its values, unless another has gone over it since',
     );
     await c.close();
   });

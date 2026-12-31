@@ -2873,7 +2873,8 @@ npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-gd
   every record and left what the org refused, or would not let them read of the
   field history (`wentToEnd` there), then those
   another process still writes (`goesOn`): what they left, or have not
-  masked yet, keeps its values, whatever the verdict on this one. They change neither the
+  masked yet, keeps its values, whatever the verdict on this one, unless another
+  masking has gone over it since. They change neither the
   verdict nor the exit code ([Several maskings may wait](#several-maskings-may-wait))
 - **`verify --backup <id>`** takes the snapshot a run printed, or its set of
   slices; `--out` writes the attestation, Markdown for a `.md` file, JSON for

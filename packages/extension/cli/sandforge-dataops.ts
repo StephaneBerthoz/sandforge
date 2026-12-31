@@ -485,12 +485,12 @@ object it did not read to the end is named. After its verdict it lists the
 maskings of the org that stopped before their end, those that went to it and
 left what the org refused, or would not let them read of the field history, and
 those another process still writes (waiting under --json, wentToEnd and goesOn
-on the last two): what they left, or have not
-masked yet, keeps its values, whatever was found, and changes no exit code. Exit
-codes of verify, and of a --verify that ran: 0 no value left and every record
-read; 1 values left, records not read or not kept, a run that did not say all it
-left, or the verification refused (a backup no masking kept: only a run's own
-snapshot, or its slices, can be verified).
+on the last two): what they left, or have not masked yet, keeps its values,
+whatever was found, unless another masking has gone over it since, and changes
+no exit code. Exit codes of verify, and of a --verify that ran: 0 no value left
+and every record read; 1 values left, records not read or not kept, a run that
+did not say all it left, or the verification refused (a backup no masking kept:
+only a run's own snapshot, or its slices, can be verified).
 
 copies names what this machine keeps in clear of the org's records, from its
 folders alone, no org reached: the snapshots of sandforge dataops and sandforge

@@ -294,7 +294,7 @@ describe('the maskings that wait, each with its lines', () => {
     expect(waitingLines([ended], { org: 'ORG' })[0]).toContain(`  run run-3, ended at ${SAVED}: `);
     expect(leftBesideLines([ended], { org: 'ORG' })[0]).toBe(
       'A masking of ORG ended with something left, and what it left keeps its values, whatever ' +
-        'is found here:',
+        'is found here, unless another masking has gone over it since:',
     );
   });
 
@@ -330,7 +330,7 @@ describe('the maskings that wait, each with its lines', () => {
     expect(leftBesideLines([], { org: 'ORG' })).toEqual([]);
     expect(leftBesideLines([WAITS, GOES_ON], { org: 'ORG' })).toEqual([
       'A masking of ORG stopped before its end, and what it left keeps its values, ' +
-        'whatever is found here:',
+        'whatever is found here, unless another masking has gone over it since:',
       ...waitingLines([WAITS], { org: 'ORG' }),
       'A masking of ORG goes on in another process, and what it has not masked yet keeps its ' +
         'values, whatever is found here:',

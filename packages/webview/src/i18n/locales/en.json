@@ -5221,7 +5221,7 @@
       "title": "Maskings that stopped before their end",
       "intro": "The records each of them left keep their values until it is resumed, unless another masking has gone over them since. Each stays listed until it is resumed or abandoned.",
       "endedTitle": "Maskings that ended with something left",
-      "endedIntro": "Each of them read every record. What it left stays as it is until it is resumed: records the org refused or that were added while it ran, or field history and posts of the feed the org would not let it read. Masking anything else changes nothing of it.",
+      "endedIntro": "Each of them read every record. What it left stays as it is until it is resumed, unless another masking has gone over it since: records the org refused or that were added while it ran, or field history and posts of the feed the org would not let it read.",
       "onTitle": "Maskings still going on",
       "onIntro": "The records each of them has not masked yet keep their values until it does.",
       "unread": "Whether a masking stopped before its end, and left records with their values, could not be read: {{error}}",
