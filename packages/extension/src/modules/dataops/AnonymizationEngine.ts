@@ -507,12 +507,10 @@ export class AnonymizationEngine {
     const held = record[rule.fieldApiName];
     if (held === null || held === undefined || held === '') return undefined;
     const isUnique = rule.takes?.unique === true;
+    const theirs = isUnique ? undefined : nameOfTheirRecord(rule.fieldApiName, held, names);
+    if (theirs !== undefined) return theirs;
     const beside = addressOfASender(rule.fieldApiName);
-    if (beside === undefined) return undefined;
-    return (
-      (isUnique ? undefined : nameOfTheirRecord(rule.fieldApiName, held, names)) ??
-      madeUpSender(record[beside], this.registryFor(rule).addresses)
-    );
+    return beside && madeUpSender(record[beside], this.registryFor(rule).addresses);
   }
 
   /** The texts it cut to the length of their field, of the records whose update is not answered. */

@@ -284,6 +284,11 @@ interface Kept {
   first: string | null;
   last: string | null;
   whole?: string | null;
+  /**
+   * Whether it is held on the record of someone else, an assistant's name: a
+   * record of their own, taken before or after, is who they are.
+   */
+  isNamedThere?: true;
   /** Whether a name says no one, "Microsoft Teams": neither of its words is looked for alone. */
   isNoOne?: true;
   /** What its two words say of a service, a role or a place, "Help Desk" (`namesOfAThing.ts`). */
@@ -358,6 +363,12 @@ interface Sender extends Whole {
 interface Alone {
   last: LastName;
   called?: Called;
+}
+
+/** How a name a field holds whole is taken: see {@link RunNames.addWhole}. */
+interface HowHeldWhole {
+  isAnyones?: boolean;
+  isNamedThere?: boolean;
 }
 
 /** What the texts of a record are read for by a run, with which the names its own values hold may be looked for. */
@@ -943,9 +954,19 @@ export class RunNames {
    *
    * @param isAnyones - Whether it is looked for whatever its words say, "Microsoft
    *   Teams": of the names whoever wrote in gave, each left elsewhere is said.
+   * @param isNamedThere - Whether the record is someone else's, whose assistant
+   *   they are: where the run takes a record of theirs, before this one or
+   *   after it, they are written as it writes them there.
    */
-  addWhole(id: string, name: unknown, written: () => string | null, isAnyones = false): void {
-    this.eachOfACouple(name, written, (one, its) => this.addWhole(id, one, its, isAnyones));
+  addWhole(
+    id: string,
+    name: unknown,
+    written: () => string | null,
+    { isAnyones = false, isNamedThere = false }: HowHeldWhole = {},
+  ): void {
+    this.eachOfACouple(name, written, (one, its) =>
+      this.addWhole(id, one, its, { isAnyones, isNamedThere }),
+    );
     this.taken++;
     const about = idKey(id);
     const read = isAnyones ? wholeName(name, this.fold) : this.wholeOf(name);
@@ -955,29 +976,39 @@ export class RunNames {
     }
     if (!read) return;
     const key = keyOf(read.firsts, read.lasts);
-    if (!this.everywhere.people.has(key)) {
+    const { everyLetter } = this;
+    /** Who they are, once every record of the run is taken. */
+    const theirs = (about?: ReadonlySet<string>): Alone | undefined => {
+      const kept = person(this.everywhere, key, about ?? new Set());
+      return kept && aloneOf(read, kept, { everyLetter });
+    };
+    const held = this.everywhere.people.get(key);
+    if (!held || (held.isNamedThere && !isNamedThere)) {
       this.keep(id, read, () => {
         const whole = written();
         if (whole === name) return undefined;
         const titled = isNoPerson(read);
-        this.lasts.add(undefined, read.lasts, lastOfWhole(whole), { titled });
+        const last = isNamedThere
+          ? () => theirs()?.last.written ?? lastOfWhole(whole)
+          : lastOfWhole(whole);
+        this.lasts.add(undefined, read.lasts, last, { titled });
         const { says } = read;
         return {
           id,
           first: null,
           last: null,
           whole,
+          ...(isNamedThere ? { isNamedThere } : {}),
           ...(titled ? { isNoOne: true } : {}),
           ...(says ? { says } : {}),
         };
       });
     }
-    const kept = person(this.everywhere, key, new Set([about]));
-    const { everyLetter } = this;
-    const alone = kept && aloneOf(read, kept, { everyLetter });
+    const alone = theirs(new Set([about]));
     if (!alone || alone.last.titled) return;
-    this.lasts.addByField(about, alone.last);
-    if (alone.called) this.callToo(about, alone.called);
+    const { last, called } = isNamedThere ? asWrittenThen(alone, theirs) : alone;
+    this.lasts.addByField(about, last);
+    if (called) this.callToo(about, called);
   }
 
   /**
@@ -1063,7 +1094,7 @@ export class RunNames {
     const { people } = this.everywhere;
     const key = keyOf(read.firsts, read.lasts);
     let last = people.get(key);
-    if (last && last.id !== '') {
+    if (last && last.id !== '' && !last.isNamedThere) {
       for (let same = 1; last.next !== undefined; same++) {
         if (same >= SAME_NAME_MOST) return;
         last = last.next;
@@ -1248,8 +1279,9 @@ export class RunNames {
   private keep(id: string, read: Whole, make: () => Kept | undefined): void {
     const key = keyOf(read.firsts, read.lasts);
     let last = this.everywhere.people.get(key);
-    // Someone the run holds a record of, before a sender who gave the same name.
-    if (last?.id === '') last = undefined;
+    // Someone the run holds a record of, before a sender who gave the same name, and before
+    // the same person named on the record of another.
+    if (last?.id === '' || last?.isNamedThere) last = undefined;
     let isPastTheSame = false;
     for (let same = 1; last !== undefined; same++) {
       if (last.id === id) return;
@@ -2587,6 +2619,29 @@ function initialsAs(first: string, written: string | null, everyLetter: boolean)
   return each.map((one) => initialsOf(one, written)).join('');
 }
 
+/** What someone is looked for by alone, each name written as whoever they are then is given it. */
+function asWrittenThen({ last, called }: Alone, then: () => Alone | undefined): Alone {
+  return {
+    last: {
+      ...last,
+      get written() {
+        return (then()?.last ?? last).written;
+      },
+      get initials() {
+        return (then()?.last ?? last).initials;
+      },
+    },
+    ...(called && {
+      called: {
+        ...called,
+        get written() {
+          return (then()?.called ?? called).written;
+        },
+      },
+    }),
+  };
+}
+
 /** The first of the two names the run writes for one held whole; null where it writes none. */
 function firstOfWhole(whole: string | null | undefined): string | null {
   const [last, first] = (whole ?? '').split(/\s*,\s*/);
@@ -2687,7 +2742,12 @@ function composed(
   other: string | null,
   { whole }: Pick<Kept, 'whole'>,
 ): string {
-  if (whole !== undefined) return whole ? whole : REDACTED_VALUE_TOKEN;
+  if (whole !== undefined) {
+    // Written "Perrin, Victor" in its field, as the name was typed there.
+    const isTurned = whole?.includes(',') && !between.includes(',');
+    const plain = isTurned ? `${firstOfWhole(whole) ?? ''} ${lastOfWhole(whole) ?? ''}` : whole;
+    return plain?.trim() || REDACTED_VALUE_TOKEN;
+  }
   if (one && other && one !== other) return `${one}${between}${other}`;
   return one || other || REDACTED_VALUE_TOKEN;
 }

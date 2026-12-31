@@ -427,6 +427,111 @@ describe('PeopleOfTheRows', () => {
     expect(robins!.SuppliedName).toMatch(/^fake_[0-9a-f]{8}$/);
   });
 
+  describe('of whom a field names whole, whom no lookup points at', () => {
+    const SENT = [rule('Case', 'SuppliedName', 'fake'), rule('Case', 'Subject', 'redact')];
+    const OBJECTS = [
+      { objectApiName: 'Case', rules: SENT },
+      { objectApiName: 'Contact', where: 'Email != null', rules: PERSON('Contact') },
+      { objectApiName: 'Lead', rules: PERSON('Lead') },
+    ];
+    const sentBy = (n: number, SuppliedName: string): Row => ({ ...caseOf(n, ''), SuppliedName });
+    const byName = (soql: readonly string[]): string[] =>
+      soql.filter((statement) => statement.includes('Name IN ('));
+    /** The org of the people, found by their name as the org composes it. */
+    const orgByName = (refuse?: RegExp): ReturnType<typeof orgOf> => {
+      const org = orgOf([], refuse);
+      const byId = org.conn.query.getMockImplementation()!;
+      org.conn.query.mockImplementation(async (statement) => {
+        const answer = await byId(statement);
+        const names = [...(statement.split(' Name IN (')[1] ?? '').matchAll(/'((?:\\.|[^'])*)'/g)];
+        if (names.length === 0) return answer;
+        const object = /FROM (\w+)/.exec(statement)![1]!;
+        const asked = names.map(([, name]) => name!.replaceAll('\\', '').toLowerCase());
+        const records = org.rows[object]!.filter((row) =>
+          asked.includes(`${String(row.FirstName)} ${String(row.LastName)}`.toLowerCase()),
+        );
+        return { totalSize: records.length, records, done: true };
+      });
+      return org;
+    };
+    beforeEach(() => {
+      for (const name of ['Contact', 'Lead']) DESCRIBED[name]!.fields.push({ name: 'Name' });
+    });
+    afterEach(() => {
+      for (const name of ['Contact', 'Lead']) DESCRIBED[name]!.fields.pop();
+    });
+
+    it('asks the people of the run for them once, within its filter, whatever the case and the order they were typed in', async () => {
+      const org = orgByName();
+      const run = peopleOf(org, OBJECTS, undefined, true);
+      const rows = [
+        sentBy(1, 'Rémi Roy'),
+        sentBy(2, 'ROY,  rémi'),
+        sentBy(3, "Ama O'Mensah"),
+        // One word is the name of no one the org could be asked for.
+        sentBy(4, 'Support'),
+      ];
+      expect(await run.people.of('Case', rows, () => SENT)).toBeDefined();
+      await run.people.of('Case', rows, () => SENT);
+
+      const names = `Name IN ('Rémi Roy', 'Ama O\\'Mensah')`;
+      expect(byName(org.soql)).toEqual([
+        `SELECT Id, FirstName, LastName FROM Contact WHERE (Email != null) AND ${names}`,
+        `SELECT Id, FirstName, LastName FROM Lead WHERE ${names}`,
+      ]);
+      expect(await run.subjects([{ ...rows[0]!, Subject: 'Rémi Roy' }], 'Case', SENT)).toEqual([
+        run.engine
+          .anonymize([{ Id: REMI, FirstName: 'Rémi', LastName: 'Roy' }], PERSON('Contact'))
+          .map(({ FirstName, LastName }) => `${String(FirstName)} ${String(LastName)}`)[0],
+      ]);
+    });
+
+    it('counts a request for each object they are asked of, and asks nothing under rules someone wrote', async () => {
+      const org = orgByName();
+      const { people } = peopleOf(org, OBJECTS);
+      const automatic = peopleOf(org, OBJECTS, undefined, true).people;
+      const asksNone = peopleOf(org, [CASES[0]!, ...OBJECTS.slice(1)], undefined, true).people;
+      expect(await automatic.readsPerBatch('Case')).toBe(
+        (await asksNone.readsPerBatch('Case')) + 2,
+      );
+      await people.of('Case', [sentBy(1, 'Rémi Roy')], () => SENT);
+      expect(byName(org.soql)).toEqual([]);
+    });
+
+    it('asks no object the org filters by no Name, as an encrypted one', async () => {
+      const name = DESCRIBED.Contact!.fields.at(-1) as { filterable?: boolean };
+      name.filterable = false;
+      const org = orgByName();
+      const { people } = peopleOf(org, OBJECTS, undefined, true);
+      await people.of('Case', [sentBy(1, 'Rémi Roy')], () => SENT);
+      expect(byName(org.soql)).toEqual([
+        `SELECT Id, FirstName, LastName FROM Lead WHERE Name IN ('Rémi Roy')`,
+      ]);
+    });
+
+    it('asks again of no object that refused, and reads its people by their ids all the same', async () => {
+      const org = orgByName(/Contact WHERE .*Name IN/);
+      const run = peopleOf(org, OBJECTS, undefined, true);
+      await run.people.of('Case', [sentBy(1, 'Rémi Roy')], () => SENT);
+      await run.people.of('Case', [sentBy(2, 'Dean Martinez')], () => SENT);
+      expect(byName(org.soql).filter((soql) => soql.includes('FROM Contact'))).toHaveLength(1);
+      expect(byName(org.soql).filter((soql) => soql.includes('FROM Lead'))).toHaveLength(2);
+
+      const cases = [caseOf(3, 'Rémi a appelé', { ContactId: REMI })];
+      org.rows.Case = cases;
+      expect(await run.subjects(readOf(cases))).toEqual([
+        `${String(run.nameOf(REMI, 'Rémi', 'Roy').FirstName)} a appelé`,
+      ]);
+    });
+
+    it('asks for no one once the run is to stop', async () => {
+      const org = orgByName();
+      const { people } = peopleOf(org, OBJECTS, () => true, true);
+      expect(await people.of('Case', [sentBy(1, 'Rémi Roy')], () => SENT)).toBeUndefined();
+      expect(org.soql).toEqual([]);
+    });
+  });
+
   it('knows the people of the rows themselves by the names they hold, before any is written', async () => {
     const rules = [...PERSON('Contact'), rule('Contact', 'Description', 'redact')];
     const contacts = [

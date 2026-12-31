@@ -22,7 +22,7 @@
 import type { AutopilotAnonymizationRule } from '@sandforge/shared';
 
 import { type AddressBook, addressesOf } from '../../core/common/contactPointLists.js';
-import { addressOfASender, isTypedByASender } from './everyPersonalField.js';
+import { addressOfASender, namesSomeoneElse } from './everyPersonalField.js';
 import type { NamesAround } from './textRedaction.js';
 import { plainLetters } from './lettersFolded.js';
 
@@ -161,7 +161,7 @@ export function nameOfTheirRecord(
   names: Pick<NamesAround, 'foundIn'> | undefined,
   encoded = false,
 ): string | undefined {
-  if (!names || fieldName === undefined || !isTypedByASender(fieldName)) return undefined;
+  if (!names || fieldName === undefined || !namesSomeoneElse(fieldName)) return undefined;
   if (typeof held !== 'string') return undefined;
   const name = held.trim();
   const [found] = names.foundIn(name, [], undefined, undefined, undefined, encoded);

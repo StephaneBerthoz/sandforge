@@ -225,6 +225,23 @@ export function isTypedByASender(fieldName: string): boolean {
   return TYPED_BY_A_SENDER.has(fieldName.toLowerCase());
 }
 
+/** The names of someone a record is not the record of: whoever wrote in, and an assistant. */
+const NAMED_ELSEWHERE: ReadonlySet<string> = new Set([
+  ...TYPED_BY_A_SENDER.keys(),
+  'assistantname',
+  'personassistantname',
+]);
+
+/**
+ * Whether a field holds whole the name of someone its record may not be the
+ * record of: whoever wrote in, an assistant, a manager an admin added a field
+ * for. Where the run takes a record of theirs, it writes there the name it
+ * gives them on it (`nameOfTheirRecord`).
+ */
+export function namesSomeoneElse(fieldName: string): boolean {
+  return NAMED_ELSEWHERE.has(fieldName.toLowerCase()) || namesAWholePerson('', fieldName);
+}
+
 /** The field that holds the address whoever wrote in gave beside their name; undefined for any other name. */
 export function addressOfASender(fieldName: string): string | undefined {
   return TYPED_BY_A_SENDER.get(fieldName.toLowerCase());

@@ -150,13 +150,14 @@ export class LastNamesOfTheRun {
    *
    * @param id - The key of their record; absent, of no record a text may be about.
    * @param words - The words of the last name, folded.
+   * @param written - What the run writes for it, or what says so once it knows.
    * @param of - The initials of their first name (`initialsOf`), the other
    *   spellings of it, and whether it says them after a civility alone.
    */
   add(
     id: string | undefined,
     words: readonly string[],
-    written: string | null,
+    written: string | null | (() => string | null),
     {
       initials = '',
       titled = false,
@@ -166,7 +167,9 @@ export class LastNamesOfTheRun {
     const last = words.join(' ');
     const one: LastName = {
       last,
-      written,
+      get written() {
+        return typeof written === 'function' ? written() : written;
+      },
       ...(titled || isNoOnesName(words) ? { titled: true } : {}),
       ...(initials === '' ? {} : { initials }),
       ...(spelled.length === 0 ? {} : { spelled }),

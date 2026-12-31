@@ -303,7 +303,7 @@ export class PeopleOfTheRun {
     this.keep(key, (written) =>
       this.index.addSender(recordsOfTheMessage(record), name, written, address),
     );
-    this.senders.addWhole(id, name, () => marked(key), true);
+    this.senders.addWhole(id, name, () => marked(key), { isAnyones: true });
     if (this.indexed.has(key)) return;
     // One the index does not take is replaced in its own record's texts, as its other values are.
     const own = this.inTheirMessage.get(idKey(id)) ?? new RunFullNames();

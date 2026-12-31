@@ -124,13 +124,15 @@ describe('nameOfTheirRecord', () => {
   ])('is what the contact of the case is written as: %s', (typed, written) => {
     expect(nameOfTheirRecord('SuppliedName', typed, ofACase)).toBe(written);
     expect(nameOfTheirRecord('FromName', typed, ofACase)).toBe(written);
+    expect(nameOfTheirRecord('AssistantName', typed, ofACase)).toBe(written);
+    expect(nameOfTheirRecord('Manager_Name__c', typed, ofACase)).toBe(written);
   });
 
   it('is nothing for a name that is more than theirs, for someone else, or in another field', () => {
     for (const typed of ['Isaure Quillfeather (Acme)', 'Jean Martin', '', null]) {
       expect(nameOfTheirRecord('SuppliedName', typed, ofACase)).toBeUndefined();
     }
-    expect(nameOfTheirRecord('AssistantName', 'Isaure Quillfeather', ofACase)).toBeUndefined();
+    expect(nameOfTheirRecord('Title', 'Isaure Quillfeather', ofACase)).toBeUndefined();
     expect(nameOfTheirRecord(undefined, 'Isaure Quillfeather', ofACase)).toBeUndefined();
     expect(nameOfTheirRecord('SuppliedName', 'Isaure Quillfeather', undefined)).toBeUndefined();
     // Of another case, a last name alone may be anyone's.

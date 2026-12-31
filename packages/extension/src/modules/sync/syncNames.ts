@@ -362,7 +362,10 @@ export class SyncNames {
             written,
             address,
           );
-        } else this.names.addWhole(id, readFor(source, field), written);
+        } else {
+          const isNamedThere = field !== 'Name';
+          this.names.addWhole(id, readFor(source, field), written, { isNamedThere });
+        }
       }
       yield undefined;
     }

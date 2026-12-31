@@ -731,7 +731,10 @@ export class NamesOfTheRun {
         if (isTypedByASender(field)) {
           const address = source[addressOfASender(field) ?? ''];
           this.names.addSender(recordsOfTheMessage(source), source[field], written, address);
-        } else this.names.addWhole(id, source[field], written);
+        } else {
+          const isNamedThere = field !== 'Name';
+          this.names.addWhole(id, source[field], written, { isNamedThere });
+        }
       }
       yield undefined;
     }

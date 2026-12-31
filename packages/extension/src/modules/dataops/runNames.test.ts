@@ -412,6 +412,41 @@ describe('RunNames, the people of a run in a text', () => {
     );
   });
 
+  it('writes the name held on the record of someone else as the one of the person’s own record, taken before it or after', () => {
+    const elsewhere = { isNamedThere: true };
+    for (const isFirst of [true, false]) {
+      const names = new RunNames();
+      const assistant = (): void => {
+        names.addWhole(CASE, 'Victor Perrin', () => 'fake_1', elsewhere);
+      };
+      if (isFirst) assistant();
+      names.addPerson({ id: OTHER, first: 'Victor', last: 'Perrin' }, () => ({
+        first: 'Alex',
+        last: 'Ashbury',
+      }));
+      if (!isFirst) assistant();
+      for (const about of [{}, { Id: CASE }, { WhoId: OTHER }]) {
+        expect(read(names, 'Victor Perrin, Mr Perrin', about)).toBe('Alex Ashbury, Mr Ashbury');
+      }
+      // Alone on the record that names them, and nowhere else.
+      expect(read(names, 'Ask Victor, then V. Perrin', { Id: CASE })).toBe(
+        'Ask Alex, then A. Ashbury',
+      );
+      expect(read(names, 'Ask Victor about it')).toBe('Ask Victor about it');
+    }
+  });
+
+  it('keeps the name held on the record of someone else as it is written there where the run takes no record of theirs', () => {
+    const names = new RunNames();
+    const elsewhere = { isNamedThere: true };
+    names.addWhole(CASE, 'Perrin, Victor', () => 'Ashbury, Alex', elsewhere);
+    names.addWhole(OTHER, 'Victor Perrin', () => 'Sam Birch', elsewhere);
+    expect(read(names, 'Victor Perrin; Perrin, Victor; Mr Perrin')).toBe(
+      'Alex Ashbury; Ashbury, Alex; Mr Ashbury',
+    );
+    expect(read(names, 'Ask Victor', { Id: CASE })).toBe('Ask Alex');
+  });
+
   it('looks for a first name alone in the texts of the records that point at its person', () => {
     const names = naming('Marie', 'Dupont');
     const task = { Id: '00T000000000001AAA', WhoId: CONTACT };

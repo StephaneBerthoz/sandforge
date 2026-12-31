@@ -49,9 +49,10 @@ import { rowsById } from './archivedActivities.js';
 import type { RuleOnItsField } from './fieldTakes.js';
 import { isFilledValue } from './personalDataFields.js';
 import { CompaniesOfTheRows, masksACompany } from './companiesOfTheRows.js';
+import { keyBatches, soqlLiteral } from '../sync/SyncSimulation.js';
 import { feedOf } from './maskingFeed.js';
 import { idKey, mayBeAnId, RunNames } from './runNames.js';
-import { isTypedByASender } from './everyPersonalField.js';
+import { namesSomeoneElse } from './everyPersonalField.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
 import {
   parentsRead,
@@ -101,6 +102,7 @@ export interface PeopleReads {
       name: string;
       referenceTo?: readonly string[] | null | undefined;
       length?: number | null | undefined;
+      filterable?: boolean | undefined;
     }>;
     keyPrefix?: string | null | undefined;
   }>;
@@ -133,6 +135,10 @@ interface People extends MaskedObject {
   prefix?: string | null | undefined;
   /** The other first names of theirs it masks, the one they prefer. */
   others: readonly string[];
+  /** The fields it masks that name someone else whole on their record, their assistant. */
+  beside: readonly string[];
+  /** Whether they are found by their name, which a lookup's field does not say: the org filters on it. */
+  byName: boolean;
   /** Whether it leaves their first name as it is, which the rows it masks are read without. */
   keepsFirstName: boolean;
   /** The fields that name them on an object an admin added, of those the run masks. */
@@ -225,6 +231,15 @@ class StoppedShort extends Error {}
 /** Whether two API names name one object: Salesforce reads them whatever their case. */
 const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
+/** A name held whole as the org composes the `Name` of a person, "Lindqvist, Astrid" put back in its order; undefined for one word. */
+function nameAsTheOrgComposes(held: unknown): string | undefined {
+  if (typeof held !== 'string') return undefined;
+  const [last, first, ...others] = held.split(',').map((part) => part.trim().replace(/\s+/g, ' '));
+  if (others.length > 0) return undefined;
+  const name = first ? `${first} ${last}` : last;
+  return name.includes(' ') ? name : undefined;
+}
+
 /** `ids` as a statement lists them, each checked to be one. */
 const listed = (ids: readonly string[]): string =>
   ids
@@ -238,6 +253,10 @@ export class PeopleOfTheRows {
 
   /** The people read, or that the org did not give, by the first fifteen characters of their ids. */
   private readonly known = new Set<string>();
+
+  /** The names people were asked for by, in lower case ({@link readByName}), and the objects the org gives none so. */
+  private readonly askedByName = new Set<string>();
+  private readonly refusedByName = new Set<string>();
 
   private people: Promise<People[]> | undefined;
 
@@ -393,8 +412,8 @@ export class PeopleOfTheRows {
       rulesOf(row).some(
         ({ method, fieldApiName }) =>
           (method === 'redact' ||
-            // The name whoever wrote in gave takes that of their record.
-            (this.reads.automatic && method === 'fake' && isTypedByASender(fieldApiName))) &&
+            // Whoever wrote in, and an assistant, take the name of their record.
+            (this.reads.automatic && method === 'fake' && namesSomeoneElse(fieldApiName))) &&
           isFilledValue(row[fieldApiName]),
       ),
     );
@@ -408,6 +427,7 @@ export class PeopleOfTheRows {
     if (this.known.size > PEOPLE_MOST || this.names.room === 0) {
       this.names = this.nobodyYet();
       this.known.clear();
+      this.askedByName.clear();
       this.notMasked = this.others();
       this.parents = this.theirParents();
     }
@@ -419,6 +439,7 @@ export class PeopleOfTheRows {
     const withLookups = (row: Row): Row => ({ ...lookups.get(idKey(String(row['Id']))), ...row });
     try {
       if (own) await this.take(own, await this.withFirstNames(own, rows));
+      await this.readByName(people, texts, rulesOf);
       const atPeople = (await this.lookupsAt(objectApiName, people)).map(({ field }) => field);
       const atCompanies = await this.companies.lookupsOf(objectApiName);
       const atParents = await this.lookupsAtParents(objectApiName);
@@ -528,7 +549,8 @@ export class PeopleOfTheRows {
    * may point at, those a relation ties to them past its first page left out,
    * whom the records they are on do, and the companies, with the records they
    * are read through;
-   * of people whose first name the run leaves, that name; and, of an object the
+   * of people whose first name the run leaves, that name; those named whole in
+   * a field, by that name; and, of an object the
    * org follows in the feed of its records, the call the texts go in apart
    * (`UpdatesWithoutPost.update`).
    *
@@ -542,7 +564,13 @@ export class PeopleOfTheRows {
     const apart = feedOf(described) === undefined ? 0 : 1;
     const people = await this.peopleObjects();
     const own = people.find((each) => sameName(each.objectApiName, objectApiName));
-    const ofTheirOwn = own?.keepsFirstName ? 1 : 0;
+    const isByName =
+      this.reads.automatic !== undefined &&
+      masked.rules.some(
+        ({ method, fieldApiName }) => method === 'fake' && namesSomeoneElse(fieldApiName),
+      );
+    const ofTheirOwn =
+      (own?.keepsFirstName ? 1 : 0) + (isByName ? people.filter((each) => each.byName).length : 0);
     const at = await this.lookupsAt(objectApiName, people);
     const whole = new Set(people.filter(({ where }) => !where?.trim()).map((o) => o.objectApiName));
     if (this.notMasked && described) {
@@ -591,6 +619,14 @@ export class PeopleOfTheRows {
         people.push({
           ...masked,
           select,
+          beside: this.reads.automatic
+            ? fields.flatMap(({ field, redacts }) =>
+                !redacts && namesSomeoneElse(field) ? [field] : [],
+              )
+            : [],
+          byName: described.fields.some(
+            ({ name, filterable }) => name === 'Name' && filterable !== false,
+          ),
           keepsFirstName: select !== masked.select,
           ...(own ? { own } : {}),
           objectApiName,
@@ -681,6 +717,52 @@ export class PeopleOfTheRows {
   }
 
   /**
+   * Read whom the rows name whole in a field of theirs, a case's web name, a
+   * contact's assistant, of the people the run masks: no lookup points at
+   * them, and they take the name of their record.
+   */
+  private async readByName(
+    people: readonly People[],
+    rows: readonly Row[],
+    rulesOf: (row: Row) => readonly DataOpsAnonymizationRule[],
+  ): Promise<void> {
+    if (!this.reads.automatic) return;
+    const wanted = new Set<string>();
+    for (const row of rows) {
+      for (const { method, fieldApiName } of rulesOf(row)) {
+        if (method !== 'fake' || !namesSomeoneElse(fieldApiName)) continue;
+        const name = nameAsTheOrgComposes(row[fieldApiName]);
+        if (name === undefined || this.askedByName.has(name.toLowerCase())) continue;
+        this.askedByName.add(name.toLowerCase());
+        wanted.add(name);
+      }
+    }
+    if (wanted.size === 0) return;
+    const { about, asked, conn, halted } = this.reads;
+    for (const each of people) {
+      const { objectApiName, where, select, byName } = each;
+      if (!byName) continue;
+      const filter = where?.trim() ? `(${assertSoqlWhere(where.trim())}) AND ` : '';
+      const from = assertSoqlIdentifier(objectApiName);
+      for (const part of keyBatches([...wanted])) {
+        if (halted?.() === true) throw new StoppedShort();
+        const names = part.map(soqlLiteral).join(', ');
+        const soql = `SELECT ${select} FROM ${from} WHERE ${filter}Name IN (${names})`;
+        const read = await this.asked(
+          objectApiName,
+          () =>
+            rowsById(conn, objectApiName, soql).finally(() =>
+              asked?.(`${about} query ${objectApiName}`),
+            ),
+          this.refusedByName,
+        );
+        if (!read) break;
+        await this.take(each, read);
+      }
+    }
+  }
+
+  /**
    * Rows that are people, with the first name each holds where the run leaves
    * it as it is and reads none: known by their last name alone, "Marie
    * Dupont" on Marie's own record lost a first name the run keeps.
@@ -732,7 +814,10 @@ export class PeopleOfTheRows {
             }));
           }
         }
-        for (const field of own.whole) this.names.addWhole(id, row[field], () => written(field));
+        for (const field of own.whole) {
+          const isNamedThere = field !== 'Name';
+          this.names.addWhole(id, row[field], () => written(field), { isNamedThere });
+        }
         continue;
       }
       const last = row['LastName'];
@@ -741,6 +826,9 @@ export class PeopleOfTheRows {
           { id, first: row[first], last, ...(first === 'FirstName' ? {} : { other: true }) },
           () => ({ first: written(first), last: written('LastName') }),
         );
+      }
+      for (const field of people.beside) {
+        this.names.addWhole(id, row[field], () => written(field), { isNamedThere: true });
       }
     }
   }

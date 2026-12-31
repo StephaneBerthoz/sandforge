@@ -40,6 +40,7 @@ import { forEachRecord, type RecordByRecord } from '../../core/common/recordByRe
 import {
   everythingEmpties,
   everythingKindOf,
+  namesSomeoneElse,
   shortTextsOf,
   NAMED_BY_A_RULE,
 } from '../dataops/everyPersonalField.js';
@@ -442,8 +443,8 @@ export class OneLineTexts {
     const there = texts.filter(({ name }) => rows.some((row) => name in row));
     this.read.note(objectApiName, [], there, {}, rows);
     const senders = (this.rules.get(objectApiName) ?? []).filter(
-      ({ nameOfAddress, method, unique }) =>
-        nameOfAddress !== undefined && method === 'fake' && unique !== true,
+      ({ fieldApiName, method, unique }) =>
+        namesSomeoneElse(fieldApiName) && method === 'fake' && unique !== true,
     );
     if (texts.length + keys.length + senders.length === 0) return nothing;
     const keysRead = this.read.keys.of(objectApiName, keys);
@@ -453,7 +454,7 @@ export class OneLineTexts {
     return () =>
       forEachRecord(rows, (written, at) => {
         const original = sources[at];
-        // Whoever wrote in takes the name of the record the run copies of them.
+        // Whoever wrote in, and an assistant, take the name of the record the run copies of them.
         for (const { fieldApiName: name, fieldLength } of senders) {
           if (typeof written[name] !== 'string') continue;
           const theirs = nameOfTheirRecord(name, original[name], around(at));

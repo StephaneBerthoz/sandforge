@@ -51,6 +51,7 @@ import {
   isAddressPartNamed,
   type FieldsBeside,
   isTypedByASender,
+  namesSomeoneElse,
 } from '../dataops/everyPersonalField.js';
 import { numberAsTyped } from '../dataops/madeUpNumbers.js';
 import { halvesOfEach, type HalvesOfRow } from '../dataops/personNameParts.js';
@@ -271,9 +272,9 @@ export class FrozenDatasetAnonymizer {
     names: NamesAround | undefined,
   ): string | undefined {
     if (typeof held !== 'string' || held.trim() === '') return undefined;
-    return NAMES_DRAWN.has(generator) && isTypedByASender(field)
-      ? (nameOfTheirRecord(field, held, names) ?? pseudonymizer.sender(held))
-      : undefined;
+    if (!NAMES_DRAWN.has(generator) || !namesSomeoneElse(field)) return undefined;
+    const theirs = nameOfTheirRecord(field, held, names);
+    return theirs ?? (isTypedByASender(field) ? pseudonymizer.sender(held) : undefined);
   }
 
   /**
