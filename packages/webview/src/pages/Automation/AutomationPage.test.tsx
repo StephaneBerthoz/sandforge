@@ -427,6 +427,7 @@ describe('AutomationPage', () => {
           continueOnError: false,
         },
         { id: 's-delete', name: 'Clear Target', type: 'delete', config: {}, continueOnError: true },
+        { id: 's-named', name: 'Delete', type: 'delete', config: {}, continueOnError: true },
       ],
       triggers: [],
       variables: [],
@@ -456,6 +457,8 @@ describe('AutomationPage', () => {
         'Clear Target (Delete) — A pipeline does not run this step: ' +
           'run it from its own page, where Production Guard asks before a write to a production org.',
       );
+      // A step still named after its type says it once.
+      expect(screen.getByTestId('pipeline-blocked-s-named').textContent).toMatch(/^Delete — A /);
       // The Delay step has its seconds: it is not what blocks the pipeline.
       expect(screen.queryByTestId('pipeline-blocked-s-wait')).toBeNull();
 

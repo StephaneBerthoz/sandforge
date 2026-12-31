@@ -238,6 +238,21 @@ describe('ExportPipelineDialog', () => {
     expect(purge).toContain('Step "Purge" is a Delete step, which a pipeline never runs.');
   });
 
+  it('names the type of a step beside a name that does not say it already', () => {
+    openExported(
+      exported({
+        steps: [
+          { stepId: 's-cmp', name: 'Compare', type: 'compare', fate: 'runs', notes: [] },
+          { stepId: 's-cmp2', name: 'Compare 2', type: 'compare', fate: 'runs', notes: [] },
+          { stepId: 's-diff', name: 'Diff', type: 'compare', fate: 'runs', notes: [] },
+        ],
+      }),
+    );
+    expect(screen.getByTestId('export-step-s-cmp').textContent).toBe('CompareRuns as here');
+    expect(screen.getByTestId('export-step-s-cmp2').textContent).toBe('Compare 2Runs as here');
+    expect(screen.getByTestId('export-step-s-diff').textContent).toBe('Diff(Compare)Runs as here');
+  });
+
   it('says a Sync step the setting of this editor anonymizes copies personal data as held where the file runs, and how to have it anonymized there', () => {
     openExported(
       exported({

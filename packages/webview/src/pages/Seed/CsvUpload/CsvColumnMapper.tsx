@@ -5,6 +5,7 @@ import type { CsvColumnMapping, SeedFieldInfo } from '@sandforge/shared';
 import { requiredFieldsUnmapped } from '@sandforge/shared';
 import { Badge } from '../../../components/ui/Badge';
 import { Input } from '../../../components/ui/Input';
+import { fieldTypeText } from '../fieldTypeText';
 import { requiredUnmappedWords } from './requiredUnmappedWords';
 
 /** Props for the CsvColumnMapper component. */
@@ -139,7 +140,7 @@ const MappingRow = React.memo(function MappingRow({
             className="text-xs text-text-secondary truncate"
             data-testid={`mapping-field-${header}`}
           >
-            {mappedField.label} · {mappedField.type}
+            {mappedField.label} · {fieldTypeText(mappedField.type, t)}
           </span>
         )}
       </div>
@@ -255,7 +256,7 @@ export const CsvColumnMapper: React.FC<CsvColumnMapperProps> = ({
           <option
             key={field.apiName}
             value={field.apiName}
-            label={`${field.label} [${field.type}]`}
+            label={`${field.label} [${fieldTypeText(field.type, t)}]`}
           />
         ))}
       </datalist>

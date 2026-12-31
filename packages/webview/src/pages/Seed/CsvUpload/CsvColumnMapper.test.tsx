@@ -90,7 +90,7 @@ describe('CsvColumnMapper', () => {
     );
     const nameBox = screen.getByTestId('mapping-select-name') as HTMLInputElement;
     expect(nameBox.value).toBe('Name');
-    expect(screen.getByTestId('mapping-field-name').textContent).toBe('Account Name · string');
+    expect(screen.getByTestId('mapping-field-name').textContent).toBe('Account Name · text');
     const emailBox = screen.getByTestId('mapping-select-email') as HTMLInputElement;
     expect(emailBox.value).toBe('');
     expect(screen.getByRole('combobox', { name: 'Salesforce field for email' })).toBe(emailBox);

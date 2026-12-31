@@ -310,7 +310,9 @@ describe('Step3ConfigureFields', () => {
       />,
     );
     const nameField = screen.getByTestId('field-Account-Name');
-    expect(nameField.textContent).toContain('String');
+    // The words of a text field, not the describe's `string`.
+    expect(nameField.textContent).toContain('text');
+    expect(nameField.textContent).not.toContain('String');
   });
 
   it('should show field count badge', () => {

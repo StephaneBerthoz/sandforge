@@ -31,7 +31,7 @@ import {
 } from './automationParts';
 import { draftSuggestionText, useAutomationPageData } from './useAutomationPageData';
 import { blockedSteps, templateBlockers, typeBlocker } from './stepRunnability';
-import { stepTypeLabel } from './stepTypeLabel';
+import { isNewStepName, stepTypeLabel } from './stepTypeLabel';
 import { templateCategoryWords } from './pipelineTemplateWords';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { PipelineHeader } from './PipelineHeader';
@@ -347,9 +347,10 @@ export const AutomationPage: React.FC = () => {
                 className="text-xs text-text-secondary"
                 data-testid={`pipeline-blocked-${blocked.stepId}`}
               >
-                <span className="font-medium text-text-primary">{blocked.stepName}</span> (
-                {stepTypeLabel(blocked.stepType, t)}) —{' '}
-                {t(`automation.runnability.${blocked.blocker}`)}
+                <span className="font-medium text-text-primary">{blocked.stepName}</span>
+                {!isNewStepName(blocked.stepName, blocked.stepType, t) &&
+                  ` (${stepTypeLabel(blocked.stepType, t)})`}{' '}
+                — {t(`automation.runnability.${blocked.blocker}`)}
               </li>
             ))}
           </ul>

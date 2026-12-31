@@ -20,7 +20,7 @@ import type { BadgeVariant } from '../../components/ui/Badge';
 import { SchemaIssueText } from '../../components/ui/SchemaIssueText';
 import { formatTriggerTime } from './TriggerConfigPanel';
 import { StepText } from './StepText';
-import { stepTypeLabel } from './stepTypeLabel';
+import { isNewStepName, stepTypeLabel } from './stepTypeLabel';
 import { runnerWords } from './pipelineOutside';
 import {
   usePipelineExport,
@@ -383,7 +383,9 @@ const Exported: React.FC<{
             >
               <span className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{step.name}</span>
-                <span className="text-text-secondary">({stepTypeLabel(step.type, t)})</span>
+                {!isNewStepName(step.name, step.type, t) && (
+                  <span className="text-text-secondary">({stepTypeLabel(step.type, t)})</span>
+                )}
                 <Badge variant={runsOtherwise(step) ? 'warning' : FATE_VARIANT[step.fate]}>
                   {fateWords(step, t)}
                 </Badge>

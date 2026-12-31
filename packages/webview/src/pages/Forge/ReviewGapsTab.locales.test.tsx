@@ -30,6 +30,13 @@ vi.mock('../../bridge/sendBridgeMessage', () => ({ sendBridgeMessage: vi.fn(() =
  * whatever the translation calls it.
  */
 const LOCALES = { en, fr, de, es, 'pt-BR': ptBR, ja } as const;
+
+/** The words of what a gap's detail holds, the type of a field among them, which other pages say too. */
+function detailValuesOf(
+  translation: (typeof LOCALES)[keyof typeof LOCALES],
+): Record<string, Record<string, string>> {
+  return { ...translation.forgeRun.gaps.detailValue, type: translation.common.fieldType };
+}
 let instance: I18n;
 
 beforeAll(async () => {
@@ -304,9 +311,7 @@ describe('ReviewGapsTab — the detail of a gap, in six locales', () => {
       await act(async () => {
         await instance.changeLanguage(locale);
       });
-      const { detailValue } = translation.forgeRun.gaps as {
-        detailValue: Record<string, Record<string, string>>;
-      };
+      const detailValue = detailValuesOf(translation);
       for (const [key, values] of Object.entries(FORGE_GAP_DETAIL_VALUES)) {
         expect(Object.keys(detailValue[key] ?? {}).sort(), `${locale}: ${key}`).toEqual(
           [...values].sort(),
@@ -327,10 +332,8 @@ describe('ReviewGapsTab — the detail of a gap, in six locales', () => {
       await act(async () => {
         await instance.changeLanguage(locale);
       });
-      const { detail, detailValue } = translation.forgeRun.gaps as {
-        detail: Record<string, string>;
-        detailValue: Record<string, Record<string, string>>;
-      };
+      const detail: Record<string, string> = translation.forgeRun.gaps.detail;
+      const detailValue = detailValuesOf(translation);
       const typed: ForgeGap = {
         ...NOT_SET,
         detail: { type: 'multipicklist', formula: 'read', max: 15_000 },

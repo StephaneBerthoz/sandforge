@@ -14,6 +14,7 @@ import { Accordion } from '../../components/ui/Accordion';
 import { VirtualList } from '../../components/ui/VirtualList';
 import { cn } from '../../theme';
 import { formatNumber } from '../../utils/formatters';
+import { fieldTypeText } from './fieldTypeText';
 
 /** Field configuration for the UI. */
 export interface FieldConfig {
@@ -184,6 +185,7 @@ const FieldRow = React.memo(function FieldRow({
   // named after it, or every row read "combo box" and nothing more.
   const rule = ruleOptions.find((o) => o.value === field.ruleType)?.label ?? '';
   const valueLabel = t('a11y.fieldRuleValueFor', { rule, field: field.label });
+  const typeText = fieldTypeText(field.type, t);
   return (
     <div
       className={cn('flex items-center gap-2 p-2 rounded-sm text-xs', 'bg-surface-2')}
@@ -193,7 +195,9 @@ const FieldRow = React.memo(function FieldRow({
         <span className="text-(--sf-text-primary)">{field.label}</span>
         {field.required && <span className="text-status-error ml-0.5">*</span>}
       </div>
-      <span className="w-16 text-(--sf-text-secondary) truncate">{field.type}</span>
+      <span className="w-24 text-(--sf-text-secondary) truncate" title={typeText}>
+        {typeText}
+      </span>
       <Select
         aria-label={t('a11y.fieldRuleFor', { field: field.label })}
         options={ruleOptionsFor(field, ruleOptions)}
