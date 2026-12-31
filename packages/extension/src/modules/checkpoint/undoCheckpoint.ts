@@ -122,7 +122,7 @@ import {
 import { deeperInBin, sinceWithDeeper } from './undoDeeper.js';
 import { heldResidual } from './undoHeld.js';
 import { undoRewind, type UndoResidual, type UndoRewindOutcome } from './undoRewind.js';
-import { madeUnnamed, rewindUnderway } from './undoUnderway.js';
+import { callsLeft, madeUnnamed, readsOfCallsLeft, rewindUnderway } from './undoUnderway.js';
 
 /** How far an undo is. */
 export interface UndoProgress {
@@ -486,7 +486,8 @@ export async function undoCheckpoint(
   try {
     const writing = await deps.runWriting?.(guard.org.id);
     if (writing !== undefined) return refusedWith('RUN_WRITING', writing);
-    const undoes = { folder, rewindId, orgName, org: count.org, now };
+    const left = await callsLeft({ folder, rewindId });
+    const undoes = { folder, rewindId, orgName, org: count.org, now, left };
     const underway = await rewindUnderway(undoes, NOTHING_WRITTEN);
     if (underway) return { undone: false, refusal: underway };
     // So may it a call of another run, over the records the undo puts back, or
@@ -692,7 +693,11 @@ export async function undoCheckpoint(
     const overBudget = budgetRefusal(
       'undo',
       {
-        run: count.used() - (deliverability.deliverability ?? 0) + cost.apiRequests,
+        run:
+          count.used() -
+          (deliverability.deliverability ?? 0) +
+          cost.apiRequests +
+          readsOfCallsLeft(left),
         ...deliverability,
         ...mutePartOf(plan),
       },

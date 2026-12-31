@@ -28,6 +28,7 @@ import { sendUntilAnswered } from '../../core/engine/sameSentTwice.js';
 import { CallsOut } from '../sync/callsOut.js';
 import { openCheckpointStore, type OrgCheckpointStore } from './OrgCheckpointStore.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
+import { RewindCalls } from './rewindCalls.js';
 import type { RewindOutcome } from './rewindOrg.js';
 import { undoCheckpoint, type UndoCheckpointOutcome } from './undoCheckpoint.js';
 
@@ -182,6 +183,31 @@ describe('the undo of a rewind whose call got no answer', () => {
     expect(outcome.result.status).toBe('success');
     expect(stateOf(t.org).live).toEqual(beforeRewind.live);
     expect(outcome.notes.join(' ')).toContain('were taken for what that call wrote');
+  });
+
+  it('counts in the requests it holds to the org’s limit those that read what such a call wrote', async () => {
+    const t = await taken();
+    clock.now = SINCE;
+    t.org.edit('Account', account(1), { Name: 'Renamed' }, COLLEAGUE);
+    const { finish } = await killedDuring(t, 'update');
+    const limits = t.org.limits;
+    const about = async (): Promise<number> => {
+      t.org.limits = { Max: 15_000, Remaining: 1 };
+      const outcome = await undone(t);
+      t.org.limits = limits;
+      const said = outcome.undone ? '' : outcome.refusal.message;
+      return Number(/takes about (\d+) API requests/.exec(said)?.[1]);
+    };
+    clock.now += MINUTE;
+    await finish();
+    clock.now += 10 * MINUTE;
+
+    const unread = vi.spyOn(RewindCalls.prototype, 'left').mockReturnValue([]);
+    const without = await about();
+    unread.mockRestore();
+
+    // The org's clock, asked to tell the call has ended; the dates of the account; what it holds.
+    expect((await about()) - without).toBe(3);
   });
 
   it('keeps what the rewind’s own user typed minutes after an update wrote, in another field than those it gives back', async () => {

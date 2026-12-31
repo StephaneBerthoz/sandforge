@@ -16,6 +16,7 @@ import { LONGEST_CALL_MS } from '../../core/common/callStillRunning.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { everyRowOf } from '../../core/removal/everyRowOf.js';
+import { RECORDS_PER_CALL, recordsPerRead } from '../dataops/RecordRemoval.js';
 import { DEPENDENTS_READ_LIMIT } from '../forge/everyDependent.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { landedAsSent, savedByTheCall } from '../forge/updatesSent.js';
@@ -42,13 +43,20 @@ export interface UndoneRewind {
     query(soql: string): Promise<{ records: unknown[] }>;
   };
   now: () => Date;
+  /** What {@link callsLeft} read of its journal, for the undo not to read it at each step. */
+  left?: CallsLeft;
 }
 
+/** The calls of a rewind no line of its journal answers: see {@link unansweredCallsOf}. */
+export type CallsLeft = Awaited<ReturnType<typeof unansweredCallsOf>>;
+
 /** The calls the journal of a rewind answers nowhere; none of one it cannot read, which the undo says. */
-async function callsLeft({
+export async function callsLeft({
   folder,
   rewindId,
-}: Pick<UndoneRewind, 'folder' | 'rewindId'>): ReturnType<typeof unansweredCallsOf> {
+  left,
+}: Pick<UndoneRewind, 'folder' | 'rewindId' | 'left'>): Promise<CallsLeft> {
+  if (left) return left;
   try {
     return await unansweredCallsOf(folder, rewindId);
   } catch (err: unknown) {
@@ -101,6 +109,28 @@ export async function rewindUnderway(
     ...(last !== undefined ? { retryAt: last } : {}),
     ...unreadJobsOf(running),
   };
+}
+
+/**
+ * The requests an undo sends to read what those calls left, which its budget
+ * counts beside its own: by {@link landedLate}, the dates of the records of
+ * each, then what those of an update hold, all of them at most; by
+ * {@link madeUnnamed}, one per insert. A second page of what that user made in
+ * those ten minutes is not counted.
+ */
+export function readsOfCallsLeft({ calls, orgAheadMs, users }: CallsLeft): number {
+  let requests = 0;
+  for (const { doing, wrote = [], sent = [] } of calls) {
+    if (doing === 'insert') requests++;
+    if (wrote.length === 0) continue;
+    if (orgAheadMs === undefined) requests++;
+    const dates = wrote.map(({ ids }) => Math.ceil(ids.length / RECORDS_PER_CALL));
+    const values = sent.map(({ fields, records }) =>
+      Math.ceil(records.length / recordsPerRead(fields.length + 3)),
+    );
+    requests += users.length * [...dates, ...values].reduce((sum, reads) => sum + reads, 0);
+  }
+  return requests;
 }
 
 /**
