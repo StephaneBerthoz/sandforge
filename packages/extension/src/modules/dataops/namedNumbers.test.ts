@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { labelledIn, namedNumbersIn } from './namedNumbers.js';
+import { cpuTimer } from '../../test/cpuTime.js';
 
 /** What is found in a text, each number with its kind. */
 const read = (text: string, before?: string): string[] =>
@@ -57,11 +58,11 @@ describe('namedNumbersIn', () => {
   });
 
   it('reads 100,000 digits in a row, and as many of its words, at once', () => {
-    const start = performance.now();
+    const spent = cpuTimer();
     namedNumbersIn('1'.repeat(100_000));
     namedNumbersIn(`${'SSN '.repeat(25_000)}12345`);
     namedNumbersIn('219456789 '.repeat(10_000));
-    expect(performance.now() - start).toBeLessThan(1_000);
+    expect(spent()).toBeLessThan(1_000);
   });
 });
 
@@ -106,9 +107,9 @@ describe('labelledIn', () => {
 
   it('takes a time in proportion to the text', () => {
     for (const text of ['SSN ', 'passport 1', 'passport a-', '1', '219456789 ', 'abc', 'dni:']) {
-      const start = performance.now();
+      const spent = cpuTimer();
       namedNumbersIn(`${text.repeat(131_072 / text.length)}12345`);
-      expect(performance.now() - start, text).toBeLessThan(2_000);
+      expect(spent(), text).toBeLessThan(2_000);
     }
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nationalPhonesIn, phonesSaidIn } from './nationalPhones.js';
+import { cpuTimer } from '../../test/cpuTime.js';
 
 /** The numbers found in a text, as the text writes them. */
 const found = (text: string, field?: string): string[] =>
@@ -342,9 +343,9 @@ describe('phonesSaidIn', () => {
 
   it('takes a time in proportion to the text', () => {
     for (const text of ['tel ', 'tel: 1', '12 ', '1-', '(1)', '0612345678x', 'tel number is ']) {
-      const start = performance.now();
+      const spent = cpuTimer();
       phonesSaidIn(`${text.repeat(131_072 / text.length)}12345678`);
-      expect(performance.now() - start, text).toBeLessThan(2_000);
+      expect(spent(), text).toBeLessThan(2_000);
     }
   });
 });

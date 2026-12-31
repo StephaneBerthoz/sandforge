@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { figuresIn } from './figuresInText.js';
+import { cpuTimer } from '../../test/cpuTime.js';
 
 const read = (text: string): string[] =>
   figuresIn(text).map(([start, end]) => text.slice(start, end));
@@ -53,9 +54,9 @@ describe('figuresIn', () => {
       '12 500 000,',
       '$1 ',
     ]) {
-      const start = performance.now();
+      const spent = cpuTimer();
       figuresIn(text.repeat(131_072 / text.length));
-      expect(performance.now() - start, text).toBeLessThan(2_000);
+      expect(spent(), text).toBeLessThan(2_000);
     }
   });
 });

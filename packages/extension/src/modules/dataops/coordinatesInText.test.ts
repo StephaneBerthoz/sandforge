@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { coordinatesIn } from './coordinatesInText.js';
+import { cpuTimer } from '../../test/cpuTime.js';
 
 const read = (text: string): string[] =>
   coordinatesIn(text).map(([start, end]) => text.slice(start, end));
@@ -30,9 +31,9 @@ describe('coordinatesIn', () => {
 
   it('takes a time in proportion to the text', () => {
     for (const text of ['1,23 ', '1,', '12 34 ', 'lat 1,2', '1,23 1']) {
-      const start = performance.now();
+      const spent = cpuTimer();
       coordinatesIn(text.repeat(131_072 / text.length));
-      expect(performance.now() - start, text).toBeLessThan(2_000);
+      expect(spent(), text).toBeLessThan(2_000);
     }
   });
 });

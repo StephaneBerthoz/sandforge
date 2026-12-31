@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { addressCutAtTheEnd, emailsIn, type AddressesAround } from './emailsInText.js';
 import { redactShortText } from './shortTextRedaction.js';
 import { redactText, type KnownValue } from './textRedaction.js';
+import { cpuTimer } from '../../test/cpuTime.js';
 
 const read = (text: string, around?: AddressesAround): string[] =>
   emailsIn(text, around).flatMap(({ addresses }) => addresses);
@@ -53,10 +54,10 @@ describe('emailsIn', () => {
   it('takes a time in proportion to the text', () => {
     for (const text of ['a@', '@', 'a@\n', 'a@b.c1.', "a'", '{a,b', 'https://a.example/a@b ']) {
       const long = `${text.repeat(131_072 / text.length)}@web.example`;
-      const start = performance.now();
+      const spent = cpuTimer();
       emailsIn(long);
       emailsIn(`a@${'b.'.repeat(65_000)}`);
-      expect(performance.now() - start, text).toBeLessThan(2_000);
+      expect(spent(), text).toBeLessThan(2_000);
     }
   });
 });

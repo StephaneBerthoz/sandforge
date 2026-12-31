@@ -7,6 +7,7 @@ import {
   machineNumberAt,
   provesItself,
 } from './dataInText.js';
+import { cpuTimer } from '../../test/cpuTime.js';
 
 const bare = (text: string): string[] =>
   bareNumbersIn(text).map(([start, end]) => text.slice(start, end));
@@ -38,9 +39,9 @@ describe('bareNumbersIn', () => {
 
   it('takes a time in proportion to the text', () => {
     for (const text of ['"a":1,', '"a":[1,', '"', '"a', '"a":', '"":[1 ']) {
-      const start = performance.now();
+      const spent = cpuTimer();
       bareNumbersIn(text.repeat(131_072 / text.length));
-      expect(performance.now() - start, text).toBeLessThan(2_000);
+      expect(spent(), text).toBeLessThan(2_000);
     }
   });
 });

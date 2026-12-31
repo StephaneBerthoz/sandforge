@@ -129,9 +129,9 @@ describe('a comment nothing closes', () => {
   it('is read once, however many a text opens', () => {
     for (const text of ['<!--', '<!-- a ', '<!-- <b>']) {
       for (const everyForm of [true, false]) {
-        const start = performance.now();
+        const spent = cpuTimer();
         tagsOf(`<!-- a -->${text.repeat(400_000 / text.length)}`, everyForm);
-        expect(performance.now() - start, text).toBeLessThan(2_000);
+        expect(spent(), text).toBeLessThan(2_000);
       }
     }
   });

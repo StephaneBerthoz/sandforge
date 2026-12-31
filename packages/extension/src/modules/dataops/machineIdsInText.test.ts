@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { machineIdsIn } from './machineIdsInText.js';
+import { cpuTimer } from '../../test/cpuTime.js';
 
 const read = (text: string): string[] => [
   ...new Set(machineIdsIn(text).map(([start, end]) => text.slice(start, end))),
@@ -35,9 +36,9 @@ describe('machineIdsIn', () => {
 
   it('takes a time in proportion to the text', () => {
     for (const text of ['1', '1-', '1234-', 'ab12-', '12345678-1234-', '12345-12 (', 'error ']) {
-      const start = performance.now();
+      const spent = cpuTimer();
       machineIdsIn(text.repeat(131_072 / text.length));
-      expect(performance.now() - start, text).toBeLessThan(2_000);
+      expect(spent(), text).toBeLessThan(2_000);
     }
   });
 });

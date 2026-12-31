@@ -324,9 +324,9 @@ describe('the values of the elements of a payload', () => {
 
   it('are parted at once, however many there are', () => {
     const text = '<Qty>5</Qty><OrderId>7004512345</OrderId>'.repeat(3000);
-    const start = performance.now();
+    const spent = cpuTimer();
     expect(read(text)).toBe(text);
-    expect(performance.now() - start).toBeLessThan(2000);
+    expect(spent()).toBeLessThan(2000);
   });
 });
 
