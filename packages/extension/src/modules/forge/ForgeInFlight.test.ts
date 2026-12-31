@@ -1533,6 +1533,35 @@ describe('reconciling a call sent as a Bulk API job', () => {
     return { ...org, readJob: vi.fn(async () => read) };
   }
 
+  it('names the records of a job that ended while the key of the journal is gone, and finds the row of each once it is back', async () => {
+    const key = { path: '/runs/run.key.json', make: () => KEY, forget: () => undefined };
+    const gone = Object.assign(memoryRunFile(jobJournal([1, 2, 3])), {
+      key: { ...key, read: () => undefined },
+    });
+    const org = targetWithJob({
+      state: 'ended',
+      info: { state: 'JobComplete' },
+      results: {
+        successfulResults: [1, 2, 3].map((n) => result(n)),
+        failedResults: [],
+        unprocessedRecords: [],
+      },
+    });
+
+    const without = await reconcileInFlight(gone, org);
+
+    expect(without.uncertain).toEqual([{ objectApiName: 'Contact', rows: 3 }]);
+    expect(without.keyMissing).toBe('/runs/run.key.json');
+    // The journal names each record of the job all the same: a removal takes them.
+    expect(without.unattributed).toEqual([{ objectApiName: 'Contact', rows: 3 }]);
+    expect(unreachableAfter(undefined, without)).toBe(0);
+
+    const back = Object.assign(memoryRunFile(gone.text()), { key: { ...key, read: () => KEY } });
+    const withIt = await reconcileInFlight(back, org);
+    expect(withIt.found).toEqual([{ objectApiName: 'Contact', rows: 3 }]);
+    expect(withIt.keyMissing).toBeUndefined();
+  });
+
   it('keeps the rows its results answer as written by the run, by their fingerprint, and reads no window', async () => {
     const text = jobJournal([1, 2, 3]);
     const file = memoryRunFile(text);

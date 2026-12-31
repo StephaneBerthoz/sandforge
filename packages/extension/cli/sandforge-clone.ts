@@ -1147,7 +1147,8 @@ export function uncertainRefusal(reconciled: InFlightReconciliation, target: str
         'and each is kept as written by the run, for --remove to delete.',
     );
   }
-  if (changed > 0) {
+  // Without the key, no value was compared: the file to put back is said below.
+  if (changed > 0 && reconciled.keyMissing === undefined) {
     said.push(
       `${changed} of them went in a Bulk API job that wrote records whose values are not what ` +
         'the run sent: none is taken for one of them, and each is kept as written by the run.',

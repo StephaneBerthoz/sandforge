@@ -1484,6 +1484,31 @@ describe('sandforge-clone --summary', () => {
         expect(uncertainRefusal(found, 'TGT')).not.toContain('key');
       });
 
+      it('gives the missing key as the only reason for the rows of a job that ended, whose values nothing compared', () => {
+        const rows = [{ objectApiName: 'Contact', rows: 3 }];
+        const found = {
+          calls: 1,
+          found: [],
+          notFound: [],
+          uncertain: rows,
+          unread: [],
+          ofEndedJobs: rows,
+          unattributed: rows,
+        };
+        const otherwise = 'wrote records whose values are not what the run sent';
+
+        const said = uncertainRefusal(
+          { ...found, keyMissing: '/runs/forge-runs/run.key.json' },
+          'TGT',
+        );
+        expect(said).toContain('their answer never kept. The key ');
+        expect(said).not.toContain(otherwise);
+        // With the key, every value was compared: no other reason is left.
+        expect(uncertainRefusal(found, 'TGT')).toContain(
+          `3 of them went in a Bulk API job that ${otherwise}`,
+        );
+      });
+
       it('says a job the org is still writing, and to take the run up once it has ended', () => {
         const said = uncertainRefusal(
           {
