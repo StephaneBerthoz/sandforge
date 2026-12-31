@@ -504,8 +504,8 @@ export const SETS_TAKEN_AFTER =
  * could not be read.
  *
  * @param objects - The preview's lines of the run's objects.
- * @param read.kept - The run's records the preview keeps, by key, though
- *   their object's others go (`RunRemovalOutcome.previewKept`).
+ * @param read.kept - The run's records the preview says stay, by key, though
+ *   their object's others go (`leftOneByOne`).
  * @param read.taken - The sets the removal takes itself, as its preview read
  *   them (`RunRemovalOutcome.duplicateSets`).
  */

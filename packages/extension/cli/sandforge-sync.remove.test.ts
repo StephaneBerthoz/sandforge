@@ -1059,6 +1059,32 @@ describe('sandforge-sync --remove', () => {
         },
       });
     });
+
+    it('counts to delete, in its preview, no set that names a record of the run out of the user’s sight, as the removal leaves it', async () => {
+      const at = new Date(Date.now() - 10 * 60_000).toISOString();
+      org.add(
+        'DuplicateRecordItem',
+        { Id: fakeId('0GL', 2), RecordId: A1, DuplicateRecordSetId: SET },
+        at,
+      );
+      const query = org.query.bind(org);
+      const hidden = async (...asked: Parameters<typeof query>) => {
+        const page = await query(...asked);
+        const records = page.records.filter((row) => (row as { Id?: string }).Id !== A1);
+        return { ...page, totalSize: records.length, records };
+      };
+      vi.spyOn(org, 'query').mockImplementation(hidden);
+
+      await main(argv('--remove', file, '--target', 'TGT', '--preview', '--json'));
+      const { preview } = JSON.parse(stdout) as {
+        preview: { objects: Array<{ objectApiName: string; notVisible: number }> };
+      };
+      expect(preview.objects.find((o) => o.objectApiName === 'Account')?.notVisible).toBe(1);
+      expect(preview.objects.map((o) => o.objectApiName)).not.toContain('DuplicateRecordSet');
+
+      await main(argv('--remove', file, '--target', 'TGT', '--json')).catch(() => undefined);
+      expect(org.all('DuplicateRecordSet').map((row) => row.Id)).toEqual([SET]);
+    });
   });
 
   describe('of a run whose file keeps the user it wrote as, a duplicate rule of the target having made a set of its records', () => {

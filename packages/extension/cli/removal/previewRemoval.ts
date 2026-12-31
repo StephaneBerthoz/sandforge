@@ -29,7 +29,7 @@ import {
 } from '../../src/modules/forge/ForgeRunRemoval.js';
 import { previewUnreadOf } from '../../src/modules/forge/removalWrites.js';
 import { datesIn } from '../../src/modules/forge/movedDates.js';
-import { takenByRemoval } from '../../src/modules/forge/previewedRemoval.js';
+import { leftOneByOne, takenByRemoval } from '../../src/modules/forge/previewedRemoval.js';
 import { removalStatusWithSweep } from '../../src/modules/forge/removalOutcome.js';
 import {
   listedAsAsked,
@@ -837,7 +837,7 @@ export async function previewRemoval(
   const takenAfter: Awaited<ReturnType<typeof setsTakenAfterPreviewed>> =
     plan.length > 0
       ? await setsTakenAfterPreviewed(sets, run.created, preview.objects, {
-          kept: read.outcome.previewKept ?? new Set<string>(),
+          kept: leftOneByOne(read.outcome),
           ...(read.outcome.duplicateSets ? { taken: read.outcome.duplicateSets } : {}),
         })
       : {};
