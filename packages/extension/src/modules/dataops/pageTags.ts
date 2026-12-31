@@ -23,10 +23,15 @@ export interface PageTag {
  * mail, kept its address as a tag's name, and `<tel:+33612345678>` its number.
  */
 const A_COMMENT = String.raw`<!--[\s\S]*?-->`;
-const A_TAG = String.raw`<\/?[A-Za-z][A-Za-z0-9]*(?:-[\w.-]*)?(?::[A-Za-z][\w.-]*)?(?=[\s/>])[^<>]*>`;
+const aTag = (inItsName: string): string =>
+  String.raw`<\/?[A-Za-z]${inItsName}*(?:-[\w.-]*)?(?::[A-Za-z][\w.-]*)?(?=[\s/>])[^<>]*>`;
+const A_TAG = aTag('[A-Za-z0-9]');
 
-/** The same, with what Word and a page declare: `<![if !supportLists]>`, `<?xml:namespace …/>`, `<!DOCTYPE html>`. */
-const EVERY_TAG = String.raw`${A_TAG}|<!\[(?:if|else|endif)\b[^<>]*>|<!doctype\b[^<>]*>|<\?[a-z][^<>]*>`;
+/**
+ * The same, with the elements of a payload, `<Order_Number__c>`, and what Word
+ * and a page declare: `<![if !supportLists]>`, `<?xml:namespace …/>`, `<!DOCTYPE html>`.
+ */
+const EVERY_TAG = String.raw`${aTag(String.raw`\w`)}|<!\[(?:if|else|endif)\b[^<>]*>|<!doctype\b[^<>]*>|<\?[a-z][^<>]*>`;
 
 /** One of those with the comments, then without. */
 type Markup = readonly [withComments: RegExp, without: RegExp];
@@ -71,7 +76,8 @@ export function saidInAComment(tag: string): { said: string; at: number } {
     : { said: tag.slice(2, -1), at: 2 };
 }
 
-const oneOf = (names: string): RegExp => new RegExp(`^</?(?:${names})(?![a-z0-9:-])`, 'i');
+/** One of some tags, and none whose name goes on: `<object_id>` is an element of a payload. */
+const oneOf = (names: string): RegExp => new RegExp(`^</?(?:${names})(?![\\w.:-])`, 'i');
 
 /** A tag that ends no line: what stands before it goes on after it, "Mme <b>Petit</b>". */
 const WITHIN_A_LINE =

@@ -297,6 +297,39 @@ describe('a name the tags of a rich text cut', () => {
   });
 });
 
+describe('the values of the elements of a payload', () => {
+  const read = (text: string): string =>
+    redactText(text, { digest: () => '0'.repeat(64), machines: true, encoded: true });
+
+  it('are each read by itself, but for the parts of a phone and those of a number that proves what it is', () => {
+    for (const text of [
+      '<Qty>5</Qty><OrderId>7004512345</OrderId>',
+      '<Total>100000</Total> <Tax>20000</Tax>',
+      '<x>12</x><y>34</y><z>56</z><u>78</u><v>90</v>',
+    ]) {
+      expect(read(text)).toBe(text);
+    }
+    expect(read('<Tax>20000</Tax><Phone>0612345678</Phone><Mobile>0712345678</Mobile>')).toMatch(
+      /^<Tax>20000<\/Tax><Phone>\+3363998\d{4}<\/Phone><Mobile>\+3363998\d{4}<\/Mobile>$/,
+    );
+    expect(read('<AreaCode>212</AreaCode><Number>5550199</Number>')).toMatch(
+      /^<AreaCode>\+3363998\d{4}<\/AreaCode><Number><\/Number>$/,
+    );
+    expect(read('<a>4111</a><b>1111</b><c>1111</c><d>1111</d>')).toBe(
+      '<a>[CARD NUMBER]</a><b></b><c></c><d></d>',
+    );
+    // A page shows these with nothing between them.
+    expect(read('<b>06</b><i>12345678</i>')).toMatch(/^<b>\+3363998\d{4}<\/b><i><\/i>$/);
+  });
+
+  it('are parted at once, however many there are', () => {
+    const text = '<Qty>5</Qty><OrderId>7004512345</OrderId>'.repeat(3000);
+    const start = performance.now();
+    expect(read(text)).toBe(text);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+});
+
 describe('linesOverTags', () => {
   const tagsOf = (text: string): Array<{ index: number; found: string }> =>
     [...text.matchAll(/<[^>]*>/g)].map((match) => ({ index: match.index, found: match[0] }));

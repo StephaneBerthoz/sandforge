@@ -11,6 +11,7 @@
 import { maySpellASign } from './disguisedAddresses.js';
 import { asThePageWrites, encodedRead, entitiesOf } from './encodedText.js';
 import { BESIDE_REACH } from './firstNameAlone.js';
+import { nameOfAnElement } from './pageTags.js';
 import { countUpTo, overlapping, PiecesRead, type Change, type Piece } from './textReading.js';
 import { linksOf } from './webAddresses.js';
 import { UNSEEN_SIGN } from './wordsCut.js';
@@ -39,6 +40,11 @@ const MORE_DIGITS = /^[\s.-]*\d/;
 
 /** The most tags of a note, a link to what it says among them. */
 const NOTE_TAGS = 6;
+
+/** The name of an element whose value may be a part of a phone, "AreaCode" beside "Number", and how many digits one has at most. */
+const OF_A_PHONE =
+  /phone|mobile|cell|fax|(?:area|country)[_-]?code|prefix|dial|^(?:cc|ext|local|number|tel)$/i;
+const DIGITS_OF_A_PART = 8;
 
 /** What a line of a rich text reads without its tags, about those that may cut a name. */
 export interface LineOverTags {
@@ -317,6 +323,51 @@ function withNotesApart(line: CutLine, phonesIn: PhonesIn): CutLine {
 }
 
 /**
+ * A line whose values are each the one of an element, "<Qty>5</Qty><OrderId>
+ * 7004512345</OrderId>": no page has those, and two of them are two numbers,
+ * where nothing stands between what a page shows of them. But for the parts of
+ * a phone, as their names or the record say, and those of a number that proves
+ * what it is.
+ *
+ * @param phonesIn - Where the phones of the record stand in a line.
+ */
+function withValuesApart(line: CutLine, phonesIn: PhonesIn): CutLine {
+  const { written, tags, entities } = line;
+  const apart = new Set<number>();
+  for (let at = 1; at < tags.length; at++) {
+    const [ends, begins] = [tags[at - 1], tags[at]];
+    if (!/\d/.test(written.charAt(ends.start - 1)) || !/\d/.test(written.charAt(begins.end)))
+      continue;
+    if (!written.startsWith('</', ends.start) || written.startsWith('</', begins.start)) continue;
+    if (written.slice(ends.end, begins.start).trim() !== '') continue;
+    const names = [ends, begins].map((tag) =>
+      nameOfAnElement(written.slice(tag.start, tag.end).replace('</', '<')),
+    );
+    if (names.includes(undefined)) continue;
+    const values = [
+      written.slice(tags[at - 2]?.end ?? 0, ends.start),
+      written.slice(begins.end, tags[at + 1]?.start),
+    ];
+    const areParts =
+      names.every((name) => OF_A_PHONE.test(name!)) &&
+      values.every((value) => value.replace(/\D/g, '').length <= DIGITS_OF_A_PART);
+    if (!areParts) apart.add(at);
+  }
+  if (apart.size === 0) return line;
+  const { read, places } = lineRead(written, tags, entities);
+  const { text } = read;
+  const phoneAt = whichHolds(phonesIn(text));
+  for (const at of apart) {
+    const end = places[at + 1] ?? text.length;
+    if (phoneAt(places[at]) || isCutByOne(text, places[at], end)) apart.delete(at);
+  }
+  return {
+    ...line,
+    tags: tags.map((tag, at) => (apart.has(at) ? { ...tag, reads: PARTED } : tag)),
+  };
+}
+
+/**
  * The lines of a rich text, each with the tags within it.
  *
  * @param tags - In order, those the text is cut at.
@@ -342,7 +393,7 @@ function cutLinesOf(
   };
   const endAt = (end: number): void => {
     const line = { from, written: text.slice(from, end), tags: cuts, entities: own };
-    lines.push(withNotesApart(line, phonesIn));
+    lines.push(withValuesApart(withNotesApart(line, phonesIn), phonesIn));
   };
   for (const tag of tags) {
     const { index, found } = tag;
