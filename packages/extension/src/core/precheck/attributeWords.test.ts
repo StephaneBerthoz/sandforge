@@ -55,6 +55,16 @@ describe('attributeSaidIn', () => {
     expect(read('Ha_Disabilita__c', 'boolean')).toEqual({ label: 'disability', beside: true });
   });
 
+  it('reads “PCD” as someone with a disability beside a name, and never on a number or a date', () => {
+    for (const type of ['boolean', 'picklist', 'string']) {
+      expect(read('PCD__c', type), type).toEqual({ label: 'disability', beside: true });
+    }
+    for (const type of ['double', 'int', 'currency', 'percent', 'date', 'datetime']) {
+      expect(read('PCD__c', type), type).toBeUndefined();
+    }
+    expect(read('Pessoa_com_Deficiencia__c', 'boolean')).toEqual({ label: 'disability' });
+  });
+
   it('reads a label, its accents folded', () => {
     expect(attributeSaidIn('nacionalidad del titular', 'string')).toEqual({ label: 'nationality' });
     expect(attributeSaidIn('genero musical', 'string')).toBeUndefined();

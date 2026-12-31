@@ -8,9 +8,9 @@
  *
  * Some of those words mean something else as often: "género" is a kind of
  * music, "raza" the breed of a dog, "disabilita" the order to switch something
- * off, "Behinderung" what holds up a building site. Those are read beside
- * someone's name on the same object, and alone in their own: a
- * `Genero_Musical__c` is none.
+ * off, "Behinderung" what holds up a building site, "PCD" the diameter of a
+ * wheel. Those are read beside someone's name on the same object, and alone in
+ * their own: a `Genero_Musical__c` is none.
  *
  * Pure: words in, a reading out.
  */
@@ -149,7 +149,7 @@ const ATTRIBUTES: readonly AttributeWords[] = [
     label: 'disability',
     sure: [
       'discapacidad(?:es)?|discapacitad[oa]|minusvalia|minusvalid[oa]|incapacidad permanente',
-      '(?:pessoa|portador|portadora) (?:com|de) deficiencia|pcd',
+      '(?:pessoa|portador|portadora) (?:com|de) deficiencia',
       'grad (?:der )?behinderung|behinderungsgrad|(?:schwer|geh|seh|koerper)behinder(?:t|te|ter|ung)',
       'schwerbehindertenausweis|gleichgestellt mit schwerbehinderten',
       'invalidita civile|(?:grado|percentuale) (?:di )?(?:invalidita|disabilita?)|persona con disabilita?',
@@ -158,7 +158,7 @@ const ATTRIBUTES: readonly AttributeWords[] = [
       'shou?gaisha|shou?gai (?:techou?|toukyu|shubetsu)',
     ],
     doubtful: [
-      'deficiencia|disabilita?|disabile|invalidita|invalido|invalida|behinderung|beperking|shou?gai',
+      'deficiencia|disabilita?|disabile|invalidita|invalido|invalida|pcd|behinderung|beperking|shou?gai',
     ],
   },
   {
@@ -227,6 +227,18 @@ function isAnOrder(words: string, type: string): boolean {
   return type === 'boolean' && /\bdisabilita\b/.test(words) && !HAS_ONE.test(words);
 }
 
+/** The types a "PCD" says someone in: a box, a list or a text. */
+const SAYS_YES_OR_WHICH =
+  /^(?:boolean|picklist|multipicklist|combobox|string|textarea|encryptedstring)$/;
+
+/**
+ * Whether "PCD", "pessoa com deficiência", is something measured or planned:
+ * the pitch circle diameter of a wheel, a planned completion date.
+ */
+function isAMeasureOrADate(words: string, type: string): boolean {
+  return /\bpcd\b/.test(words) && !SAYS_YES_OR_WHICH.test(type);
+}
+
 /** That someone has one, in Italian. */
 const HAS_ONE = wordsRegex('ha|hanno|con|presenta|possiede|riconosciuta|dichiarata');
 
@@ -251,7 +263,10 @@ export function attributeSaidIn(words: string, type: string): AttributeReading |
     }
     const maybe = doubtful?.exec(words);
     if (maybe) {
-      const isOne = saysNothingElse(words, maybe[0]) && !isAnOrder(words, type);
+      const isOne =
+        saysNothingElse(words, maybe[0]) &&
+        !isAnOrder(words, type) &&
+        !isAMeasureOrADate(words, type);
       return isOne ? { label, beside: true } : undefined;
     }
   }
