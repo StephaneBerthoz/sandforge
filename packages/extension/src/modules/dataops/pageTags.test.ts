@@ -109,3 +109,30 @@ describe('saidInAComment', () => {
     ]);
   });
 });
+
+describe('a comment nothing closes', () => {
+  const found = (text: string, everyForm = true): string[] =>
+    tagsOf(text, everyForm).map(({ found: tag }) => tag);
+
+  it('is text, and the tags after it are tags', () => {
+    expect(found('<!-- a --><b>x</b><!-- b <i>y</i>')).toEqual([
+      '<!-- a -->',
+      '<b>',
+      '</b>',
+      '<i>',
+      '</i>',
+    ]);
+    expect(found('<!-- a <b>x</b>', false)).toEqual(['<b>', '</b>']);
+    expect(found('--> <!-->')).toEqual([]);
+  });
+
+  it('is read once, however many a text opens', () => {
+    for (const text of ['<!--', '<!-- a ', '<!-- <b>']) {
+      for (const everyForm of [true, false]) {
+        const start = performance.now();
+        tagsOf(`<!-- a -->${text.repeat(400_000 / text.length)}`, everyForm);
+        expect(performance.now() - start, text).toBeLessThan(2_000);
+      }
+    }
+  });
+});

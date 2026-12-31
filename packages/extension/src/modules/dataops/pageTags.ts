@@ -22,14 +22,41 @@ export interface PageTag {
  * as such: "From: Jane Doe <jane@acme.example>", the form of a forwarded
  * mail, kept its address as a tag's name, and `<tel:+33612345678>` its number.
  */
-export const MARKUP =
-  /<!--[\s\S]*?-->|<\/?[A-Za-z][A-Za-z0-9]*(?:-[\w.-]*)?(?::[A-Za-z][\w.-]*)?(?=[\s/>])[^<>]*>/g;
+const A_COMMENT = String.raw`<!--[\s\S]*?-->`;
+const A_TAG = String.raw`<\/?[A-Za-z][A-Za-z0-9]*(?:-[\w.-]*)?(?::[A-Za-z][\w.-]*)?(?=[\s/>])[^<>]*>`;
 
 /** The same, with what Word and a page declare: `<![if !supportLists]>`, `<?xml:namespace …/>`, `<!DOCTYPE html>`. */
-const EVERY_MARKUP = new RegExp(
-  String.raw`${MARKUP.source}|<!\[(?:if|else|endif)\b[^<>]*>|<!doctype\b[^<>]*>|<\?[a-z][^<>]*>`,
-  'gi',
-);
+const EVERY_TAG = String.raw`${A_TAG}|<!\[(?:if|else|endif)\b[^<>]*>|<!doctype\b[^<>]*>|<\?[a-z][^<>]*>`;
+
+/** One of those with the comments, then without. */
+type Markup = readonly [withComments: RegExp, without: RegExp];
+const markup = (tags: string, flags: string): Markup => [
+  new RegExp(`${A_COMMENT}|${tags}`, flags),
+  new RegExp(tags, flags),
+];
+const MARKUP = markup(A_TAG, 'g');
+const EVERY_MARKUP = markup(EVERY_TAG, 'gi');
+
+/** What closes a comment. */
+const CLOSES = '-->';
+
+/**
+ * The markup of a text, in order. A comment nothing closes is none, and past
+ * the last sign that closes one none is looked for: from each `<!--` of a text
+ * that has no more, it was read to its end again.
+ */
+function markupOf(text: string, [withComments, without]: Markup): PageTag[] {
+  const last = text.lastIndexOf(CLOSES);
+  const from = last === -1 ? 0 : last + CLOSES.length;
+  const found = (part: string, pattern: RegExp, start: number): PageTag[] =>
+    Array.from(part.matchAll(pattern), (tag) => ({ index: start + tag.index, found: tag[0] }));
+  const before = from === 0 ? [] : found(text.slice(0, from), withComments, 0);
+  const after = found(from === 0 ? text : text.slice(from), without, from);
+  return before.length === 0 ? after : [...before, ...after];
+}
+
+/** The comments and the tags of a text, in order. */
+export const markupIn = (text: string): PageTag[] => markupOf(text, MARKUP);
 
 /** Whether a tag is a comment, a declaration or an instruction: no page shows it, whatever it says. */
 export const isAComment = (tag: string): boolean => tag.startsWith('<!') || tag.startsWith('<?');
@@ -98,7 +125,7 @@ export function nameOfAnElement(tag: string): string | undefined {
  */
 function tagsOfAPage(text: string): PageTag[] {
   const names = new Set<string>();
-  const found = Array.from(text.matchAll(EVERY_MARKUP), ({ 0: tag, index }) => {
+  const found = markupOf(text, EVERY_MARKUP).map(({ index, found: tag }) => {
     if (isAComment(tag)) return { index, found: tag, isATag: true, name: '' };
     const [, name = '', after = ''] = TAG.exec(tag) ?? [];
     const isATag = AFTER_ITS_NAME.test(after);
@@ -121,7 +148,5 @@ function tagsOfAPage(text: string): PageTag[] {
  */
 export function tagsOf(text: string, everyForm: boolean): PageTag[] {
   if (!text.includes('<')) return [];
-  return everyForm
-    ? tagsOfAPage(text)
-    : Array.from(text.matchAll(MARKUP), ({ 0: found, index }) => ({ index, found }));
+  return everyForm ? tagsOfAPage(text) : markupIn(text);
 }

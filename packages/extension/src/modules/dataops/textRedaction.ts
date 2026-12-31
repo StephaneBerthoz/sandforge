@@ -95,9 +95,9 @@ import {
   type OwnTogether,
 } from './namesRunTogether.js';
 import {
-  MARKUP,
   isAComment,
   isWithinALine,
+  markupIn,
   nameOfAnElement,
   saidInAComment,
   tagsOf,
@@ -2761,7 +2761,10 @@ function wholesOf(text: string): {
       tokens.push([at, at + token.length]);
     }
   }
-  const tags = spans(MARKUP);
+  const tags = markupIn(text).map(({ index, found }): [number, number] => [
+    index,
+    index + found.length,
+  ]);
   const encoded = text.includes('=?') ? spans(ENCODED_WORD) : [];
   return { wholes: [...spans(EMAIL_IN_TEXT), ...encoded, ...tokens, ...tags], tags };
 }
