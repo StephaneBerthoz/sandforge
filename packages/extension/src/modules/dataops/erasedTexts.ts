@@ -30,6 +30,7 @@ import type {
 } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { givenBack } from '../../core/common/recordByRecord.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { deleteMeets } from '../../core/removal/refusingCascades.js';
 import { askedWithArchived, byIdReads } from './archivedActivities.js';
@@ -361,7 +362,9 @@ export class ErasedTexts {
         !(field.nameField === true && field.updateable !== true),
     );
     const naming = new Set<DescribedField>();
+    const others = givenBack();
     for (const record of records) {
+      await others();
       if (followsItsEvent(object.name, record)) continue;
       for (const field of fields) {
         if (this.reads(object, field, record, people, false)) naming.add(field);
@@ -524,7 +527,7 @@ export class ErasedTexts {
    *
    * @param people - Whom they are read for, with what is made up for them.
    * @param onObject - Told as each object is done.
-   * @param signal - A cancel, honoured before each call.
+   * @param signal - A cancel, honoured before each record and each call.
    */
   async writeHanging(
     conn: Pick<OrgSession, 'query' | 'update'>,
@@ -603,20 +606,31 @@ export class ErasedTexts {
   /**
    * The texts of the records an erasure writes over, by record: read again,
    * so that what someone wrote in one since the review stays.
+   *
+   * @param signal - A cancel, honoured before each record: what it had come to
+   *   is given, which is not all.
    */
   async ownWritten(
     conn: Pick<OrgSession, 'query'>,
     prepared: PreparedErasure,
     people: ErasedPeople,
+    signal?: AbortSignal,
   ): Promise<ReadonlyMap<string, Row>> {
     const own = this.own.get(prepared);
     const written = new Map<string, Row>();
     if (!own) return written;
     const object = { name: prepared.objectApiName, label: prepared.plan.label, fields: own.fields };
-    await eachRow(conn, object, own.fields, idsOf(prepared), (record) => {
-      const row = this.withoutThem(object, own.fields, record, people, false);
-      if (row) written.set(String(record.Id), row);
-    });
+    await eachRow(
+      conn,
+      object,
+      own.fields,
+      idsOf(prepared),
+      (record) => {
+        const row = this.withoutThem(object, own.fields, record, people, false);
+        if (row) written.set(String(record.Id), row);
+      },
+      signal,
+    );
     return written;
   }
 
@@ -834,6 +848,9 @@ async function hangingIds(
  * Each record of `ids` with `fields`, and what says whether it may be
  * written. An answer of long texts comes with fewer rows than it was asked
  * for: those are asked for again.
+ *
+ * @param visit - Done with each, the process given back between two of them.
+ * @param signal - A cancel, honoured before each read and each record.
  */
 async function eachRow(
   conn: Pick<OrgSession, 'query'>,
@@ -852,6 +869,7 @@ async function eachRow(
   const reads = byIdReads((soql, options) => conn.query(soql, options), object.name);
   const isLong = fields.some(({ length = 0 }) => length > LONG);
   const perRead = isLong ? LONG_TEXTS_PER_READ : RECORDS_PER_CALL;
+  const others = givenBack();
   for (let at = 0; at < ids.length; at += perRead) {
     let left = ids.slice(at, at + perRead);
     while (left.length > 0) {
@@ -859,6 +877,8 @@ async function eachRow(
       const rows = await readRecordsById(reads, object.name, asked, left);
       const come = new Set(rows.map(({ Id: id }) => recordKeyOf(String(id))));
       for (const row of rows) {
+        await others();
+        if (signal?.aborted) return;
         if (!followsItsEvent(object.name, row)) await visit(row);
       }
       const missing = left.filter((id) => !come.has(recordKeyOf(id)));

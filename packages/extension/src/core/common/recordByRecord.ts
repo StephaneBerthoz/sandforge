@@ -106,3 +106,17 @@ export async function lettingOthersAnswer<T>(
     since = performance.now();
   }
 }
+
+/**
+ * For a loop that waits by itself between its records, one that reads them a
+ * page at a time or writes them as it goes: what it calls before each record,
+ * which gives the process back each time it has been held {@link STRETCH_MS}.
+ */
+export function givenBack(): () => Promise<void> {
+  let since = performance.now();
+  return async () => {
+    if (performance.now() - since < STRETCH_MS) return;
+    await yieldToEventLoop();
+    since = performance.now();
+  };
+}

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { atOnce, inTurn, lettingOthersAnswer, type RecordByRecord } from './recordByRecord.js';
+import {
+  atOnce,
+  givenBack,
+  inTurn,
+  lettingOthersAnswer,
+  type RecordByRecord,
+} from './recordByRecord.js';
 
 /** Work the processor for `ms` milliseconds. */
 function hold(ms: number): void {
@@ -103,5 +109,30 @@ describe('inTurn', () => {
       throw new Error('a record that cannot be read');
     };
     await expect(inTurn(tens, each, never)).rejects.toThrow('a record that cannot be read');
+  });
+});
+
+describe('givenBack', () => {
+  it('answers what waited between two records of a loop that waits by itself', async () => {
+    let answered = 0;
+    const waiting = setInterval(() => answered++, 1);
+    const others = givenBack();
+    try {
+      for (let at = 0; at < 30; at++) {
+        await others();
+        hold(10);
+      }
+    } finally {
+      clearInterval(waiting);
+    }
+    expect(answered).toBeGreaterThanOrEqual(3);
+  });
+
+  it('costs a short loop no turn of the process', async () => {
+    let turned = false;
+    setImmediate(() => (turned = true));
+    const others = givenBack();
+    for (let at = 0; at < 3; at++) await others();
+    expect(turned).toBe(false);
   });
 });

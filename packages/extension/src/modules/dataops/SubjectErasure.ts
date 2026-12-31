@@ -518,7 +518,9 @@ export async function runErasure(
       const erased = object.erased ?? [];
       const records = object.records ?? [];
       const never = neverChangedCounts(object);
-      const own = people && (await texts?.ownWritten(conn, object, people));
+      const own = people && (await texts?.ownWritten(conn, object, people, signal));
+      // Stopped as it read them, it knows only some of what it was to write.
+      if (signal?.aborted) break;
       if ((erased.length === 0 && !own?.size) || records.length === 0) {
         if (never) done.push({ objectApiName: object.objectApiName, counts: never });
         continue;
