@@ -16,6 +16,13 @@
  * - any that a currency stands beside, a sign that counts, "%", or the name of
  *   what is counted, "rows", "octets"; and the two ends of a span of them.
  *
+ * What says so is a word of a sentence as often: "2125550147 to confirm",
+ * "2125550147 Ms Kessler", "caller 2125550147 requests a callback" each kept a
+ * phone in clear, "to" read as terabytes and "Ms" as milliseconds. A unit is
+ * read as it is written alone, "To", "ms", and where no word follows. After
+ * what may be dialled as it stands, ten digits in a row or "612 345 678", so is
+ * all that is no currency's own sign or code.
+ *
  * Pure: a text and a place in, where the amount that stands there ends.
  */
 
@@ -35,7 +42,6 @@ const CURRENCY_NAMES =
 
 /** What is counted, in the languages texts are written in: in the plural, "612 345 678, line 2" being a phone's. */
 const COUNTED_THINGS =
-  'bytes|octets|bits|[kmgt]i?[bo]|ms|km|kg|kwh|m2|m\u00b2|m3|m\u00b3|' +
   'rows|records|lines|entries|users|people|persons|inhabitants|visitors|visits|views|hits|clicks|tokens|' +
   'requests|files|items|units|pieces|pcs|seconds|milliseconds|tons|tonnes|liters|litres|' +
   'lignes|enregistrements|unit\u00e9s|pi\u00e8ces|habitants|personnes|utilisateurs|visiteurs|visites|vues|clics|' +
@@ -46,6 +52,21 @@ const COUNTED_THINGS =
   'righe|unit\u00e0|pezzi|abitanti|persone|utenti|stuks|' +
   '\u4ef6|\u500b|\u884c|\u4eba|\u540d|\u679a|\u53f0|\u56de|\u672c|\u30d0\u30a4\u30c8';
 
+/** What counts or measures and says nothing else. */
+const SURE_MEASURES =
+  '%|\u2030|&percnt;|(?:pour cent|per ?cent|prozent|por ?ciento|por cento|bytes|octets)';
+
+/** A unit as it is written: "to", "go", "Ms" and "KO" are words. */
+const UNITS = 'bits?|[KMGT]i?B|[kmgt]b|[KMGT]i?o|ms|k[mg]|k[Ww]h|m[23\u00b2\u00b3]';
+
+/** Those of a number so long: a billion of the larger ones is no size, and "Mo", "Go" and "GB" follow a phone. */
+const UNITS_OF_BILLIONS = 'bits?|Ki?B|kb|Ki?o|ms|k[mg]|k[Ww]h|m[23\u00b2\u00b3]';
+
+/** Where no word follows, nor a number: a sentence ends there, a line, a cell, or a share of what is counted does. */
+const NO_WORD_AFTER = String.raw`(?=\s*(?:$|[\n.,;!?()\]"'<|/]|(?:per|par|pro|por)(?!\p{L})))`;
+
+const ENDS = String.raw`(?![\p{L}\p{N}])`;
+
 /** What says, just after a number, that it is an amount: none another number follows, as "612 345 678 EUR 50" is. */
 const IS_AN_AMOUNT = [
   new RegExp(String.raw`^\s?(?:${CURRENCY_CODES})(?![\p{L}\p{N}]|\s*\d)`, 'u'),
@@ -53,15 +74,45 @@ const IS_AN_AMOUNT = [
 ];
 
 /** The same, that it counts or measures. */
-const IS_A_MEASURE = new RegExp(
-  String.raw`^\s?(?:%|\u2030|&percnt;|(?:pour cent|per ?cent|prozent|por ?ciento|por cento|${COUNTED_THINGS})(?![\p{L}\p{N}]))`,
-  'iu',
-);
+const IS_A_MEASURE = [
+  new RegExp(String.raw`^\s?(?:${SURE_MEASURES}|${COUNTED_THINGS})${ENDS}`, 'iu'),
+  new RegExp(String.raw`^\s?(?:${UNITS})${ENDS}${NO_WORD_AFTER}`, 'u'),
+];
 
-/** A currency before a number, between the two what a label has: "US$ ", "F CFA ", "Total (EUR): ", "Montant en EUR = ". */
+/** The codes that are the name of nothing else: "PHP", "CAD" and "INR" are. */
+const SURE_CODES =
+  'EUR|USD|GBP|CHF|AUD|NZD|JPY|CNY|RMB|BRL|MXN|ZAR|SEK|NOK|DKK|PLN|CZK|HUF|BGN|RUB|UAH|AED|QAR|KWD|EGP|TND|DZD|' +
+  String.raw`XOF|XAF|F?CFA|F\.? ?CFA|SGD|HKD|TWD|KRW|THB|IDR|MYR|VND|CLP`;
+
+/** What makes an amount, or a count, of what may be dialled as it stands. */
+const AFTER_A_PHONE = [
+  new RegExp(
+    String.raw`^\s?(?:[A-Za-z]{0,2}\p{Sc}(?:\s?(?:US|us))?|${SURE_CODES}|US [Dd]ollars?|[Dd]ollars? US|` +
+      String.raw`[Ff]rancs (?:CFA|suisses)|z\u0142otych|(?:euros?|dollars?|Euros?|Dollars?)(?!\s\p{Lu})|` +
+      String.raw`[\u4e07\u5104\u5146]?(?:\u5186|\u5143|\u30c9\u30eb|\u30e6\u30fc\u30ed)|\uc6d0)(?![\p{L}\p{N}]|\s*\d)`,
+    'u',
+  ),
+  new RegExp(String.raw`^\s?(?:${SURE_MEASURES})${ENDS}`, 'iu'),
+  new RegExp(
+    String.raw`^\s?(?:${UNITS_OF_BILLIONS}|CAD|INR|ILS|MAD|PHP|COP|ARS|SAR|RON|ISK|TRY)${ENDS}${NO_WORD_AFTER}`,
+    'u',
+  ),
+  new RegExp(String.raw`^\s?(?:${COUNTED_THINGS})${ENDS}${NO_WORD_AFTER}`, 'iu'),
+];
+
+/** What a label has between a currency and its number: "Total (EUR): ", "Montant en EUR = ". */
+const TO_ITS_NUMBER = String.raw`\s?(?:[)\]]\s?)?[:=]?\s?[-\u2212]?$`;
+
+/** A currency before a number: "US$ ", "F CFA ". */
 const CURRENCY_AHEAD = new RegExp(
   String.raw`(?:(?<!\d\s?)\p{Sc}|(?<![\p{L}\p{N}]|\d\s)(?:EUR|USD|GBP|CHF|CAD|AUD|JPY|CNY|INR|BRL|MXN|SEK|NOK|DKK|PLN|CZK|XOF|XAF|MAD|` +
-    String.raw`[Ee]uros?|US [Dd]ollars?|[Dd]ollars?|F\.? ?CFA|D[Hh][Ss]?|SFr\.))\s?(?:[)\]]\s?)?[:=]?\s?[-\u2212]?$`,
+    String.raw`[Ee]uros?|US [Dd]ollars?|[Dd]ollars?|F\.? ?CFA|D[Hh][Ss]?|SFr\.))${TO_ITS_NUMBER}`,
+  'u',
+);
+
+/** The same before what may be dialled: "DHS 2125550147" and "CAD: 2125550147" say whom to call. */
+const BEFORE_A_PHONE = new RegExp(
+  String.raw`(?:(?<!\d\s?)\p{Sc}|(?<![\p{L}\p{N}]|\d\s)(?:${SURE_CODES}))${TO_ITS_NUMBER}`,
   'u',
 );
 
@@ -77,9 +128,17 @@ const WHOLE = /[1-9]\d*(?!\.?\d)/uy;
 const CENTS_AFTER_DOTS = /^,\d{1,2}(?!\d)/;
 const CENTS_AFTER_SPACES = /^(?:,\d{1,2}|\.\d{1,3})(?!\d)/;
 
-/** Round to a thousand, as no phone ends: "10 000 000", "250 000 000", and not "612 345 000". */
+/** Round to a thousand, as no phone ends: "10 000 000", "250 000 000", and neither "612 345 000" nor "2125500000". */
 const ROUND =
-  /^(?:\d{1,2}(?:([ .])\d{3})+(?<=000)|\d{3}(?:([ .])\d{3}){2,}(?<=000[ .]000)|\d{5,}0{5})$/;
+  /^(?:\d{1,2}(?:([ .])\d{3}){1,2}(?<=000)|\d{1,3}(?:([ .])\d{3}){2,}(?<=000[ .]000)|\d{1,3}0{7,})$/;
+
+/**
+ * What may be dialled as it stands: ten digits in a row or more, but for ten
+ * that no code of an area or of a German mobile starts, "1073741824"; three
+ * groups of three; and more of them after a country's code.
+ */
+const MAY_BE_DIALLED =
+  /^(?:(?!1(?![5-7])\d{9}$)\d{10,}|\d{3}([ .])\d{3}\1\d{3}|[2-9]\d{1,2}([ .])\d{3}(?:\2\d{3}){2,})$/;
 
 /** A Spanish or a Portuguese phone's groups, first in a line or in a cell: digits after a comma are the next cell's there. */
 const A_PHONES_GROUPS = /^[5-9]\d{2} \d{3} \d{3}$/;
@@ -88,8 +147,11 @@ const STARTS_A_CELL = /(?:^|[\n,;|\t])\s?["']?$/;
 /** What parts the two ends of a span: "45000-55000", "10 000 000 \u00e0 12 345 678 EUR". */
 const TO_ANOTHER =
   /\s?(?:-|\u2013|\u2014|\u00e0|et|to|and|bis|und|y|a|e|at\u00e9|al)\s?(?=[1-9])/iuy;
-/** The least digits of the other end: "612 345 678 and 50 EUR" is a phone and an amount. */
+/** The least digits of the other end, and as many but one as the first: "612 345 678 and 50000 EUR" is a phone and an amount. */
 const OTHER_END_LEAST = 5;
+
+/** More digits after a number, a sign between them. */
+const GOES_ON = /^[ .-]\d/;
 
 /** Digits alone after a number, up to the end of its run: the last groups of a phone. */
 const DIGITS_ALONE = /^(?: \d+)+(?![.-]?\d)/;
@@ -132,17 +194,22 @@ function isOfAPhone(
   const rest = DIGITS_ALONE.exec(text.slice(end, end + REACH))?.[0];
   if (rest === undefined) return false;
   const last = end + rest.length;
-  if (isCounted('', text.slice(last, last + REACH))) return false;
+  if (isCounted('', text.slice(last, last + REACH), true)) return false;
   const all = digits + digitsOf(rest).length;
   return all >= PHONE_LEAST && all <= PHONE_MOST;
 }
 
-/** Whether what is written around a number says that it is an amount, or counts. */
-const isCounted = (before: string, after: string): boolean =>
-  besideItsCurrency(before, after) ||
-  CURRENCY_AHEAD.test(before) ||
-  IS_A_MEASURE.test(after) ||
-  IS_AN_AMOUNT.some((said) => said.test(after));
+/**
+ * Whether what is written around a number says that it is an amount, or counts.
+ *
+ * @param isDialled - Whether the number may be a phone as it stands ({@link MAY_BE_DIALLED}).
+ */
+const isCounted = (before: string, after: string, isDialled: boolean): boolean =>
+  isDialled
+    ? BEFORE_A_PHONE.test(before) || AFTER_A_PHONE.some((said) => said.test(after))
+    : besideItsCurrency(before, after) ||
+      CURRENCY_AHEAD.test(before) ||
+      [...IS_A_MEASURE, ...IS_AN_AMOUNT].some((said) => said.test(after));
 
 /** The end of a number that stands at a place, in thousands or whole. */
 const endOfANumber = (text: string, at: number): number | undefined =>
@@ -154,8 +221,14 @@ function saysItself(text: string, at: number, end: number, before: string): bool
   if (ROUND.test(written)) return true;
   const isInDots = written.includes('.');
   if (!isInDots && !written.includes(' ')) return false;
-  const cents = isInDots ? CENTS_AFTER_DOTS : CENTS_AFTER_SPACES;
-  if (!cents.test(text.slice(end, end + REACH))) return false;
+  const after = text.slice(end, end + REACH);
+  const cents = (isInDots ? CENTS_AFTER_DOTS : CENTS_AFTER_SPACES).exec(after)?.[0];
+  if (cents === undefined) return false;
+  // "612 345 678,50 rue des Lilas": a phone, and what is beside it.
+  if (MAY_BE_DIALLED.test(written)) {
+    const past = after.slice(cents.length);
+    if (/^\s\p{L}/u.test(past) && !isCounted(before, past, true)) return false;
+  }
   return !(A_PHONES_GROUPS.test(written) && text.charAt(end) === ',' && STARTS_A_CELL.test(before));
 }
 
@@ -190,17 +263,23 @@ export function amountAt(
   if (/^\d{1,3}$/.test(groups.previous) && /^\d{1,3}(?!\d)/.test(written)) return undefined;
   if (saysItself(text, at, end, before)) return end;
   if (mayBeACard(written)) return undefined;
-  const isBeside = isCounted(before, text.slice(end, end + REACH));
+  const after = text.slice(end, end + REACH);
+  const isDialled = MAY_BE_DIALLED.test(written);
   // The other end of a span, a currency before the first or after the last: "EUR 45000-55000".
   const next = endOf(TO_ANOTHER, text, end);
   const last = next === undefined ? undefined : endOfANumber(text, next);
   if (next !== undefined && last !== undefined) {
     const other = text.slice(next, last);
     const past = text.slice(last, last + REACH);
-    const isASpan = digitsOf(other).length >= OTHER_END_LEAST && !mayBeACard(other);
-    if (isASpan && (isBeside || isCounted('', past))) return text.charAt(end) === '-' ? last : end;
+    const least = Math.max(OTHER_END_LEAST, digitsOf(written).length - 1);
+    const isASpan = digitsOf(other).length >= least && !mayBeACard(other);
+    const areCounted =
+      isCounted(before, after, isDialled) || isCounted('', past, MAY_BE_DIALLED.test(other));
+    if (isASpan && areCounted) return text.charAt(end) === '-' ? last : end;
   }
-  return isBeside ? end : undefined;
+  // "DH 212 555 0147": the first groups of a phone.
+  const isWhole = !GOES_ON.test(after);
+  return isCounted(isWhole ? before : '', after, isDialled) ? end : undefined;
 }
 
 /** A fraction after a comma, as most of Europe writes one: "0,12345678901". */

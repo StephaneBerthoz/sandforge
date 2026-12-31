@@ -179,6 +179,45 @@ export const TEXTS_THAT_GO: Readonly<Record<string, readonly TextThatGoes[]>> = 
     goes('user_email=jane.me@web.example', 'user_email={email}'),
     goes('jane.doe@web.example.pdf', '{email}.pdf'),
   ],
+  'a phone, whatever word comes after it': [
+    ...[
+      'Call 2125550147 to confirm the appointment.',
+      'Please ring 33612345678 to arrange delivery',
+      'Customer reachable on 2125550147 to discuss the refund',
+      'Number 2125550147 Ms Kessler',
+      'New number 2125550147 go through reception',
+      'Client 33612345678 KO',
+      'Caller 2125550147 requests a callback',
+      'Customer 2125550147 visits the shop, 33612345679 files a claim',
+      'Il numero 3331234567 mio padre',
+      '2125550147 Ft Worth office',
+      '2125550147 PHP developer, 2125550148 CAD team, 2125550149 Go ahead',
+      '2125550147 To: reception',
+      '2125550147 Euro Car Parts',
+      'DHS 2125550147, CAD: 2125550148',
+      'Ask at 2125550147 and pay 50000 EUR',
+    ].map((says) => goes(says, says, says.replace(/\d{10,}/g, '{phone}'))),
+    goes(
+      'Reach her at 612 345 678 to arrange delivery',
+      'Reach her at 612 345 678 to arrange delivery',
+      'Reach her at {phone} to arrange delivery',
+    ),
+    goes(
+      'Send it to 612 345 678,50 rue des Lilas',
+      'Send it to 612 345 678,50 rue des Lilas',
+      'Send it to {phone},50 rue des Lilas',
+    ),
+    goes(
+      'Phone changed from 2125550147 to 2125550148',
+      'Phone changed from 2125550147 to 2125550148',
+      'Phone changed from {phone} to {phone}',
+    ),
+    goes(
+      'from=33612345678 to=33698765432',
+      'from=33612345678 to=33698765432',
+      'from={phone} to={phone}',
+    ),
+  ],
 };
 
 /** Texts next door: each comes out letter for letter, of one line or long. */
@@ -240,6 +279,9 @@ export const TEXTS_LEFT: Readonly<Record<string, readonly string[]>> = {
     '10 000 000, 12 500 000, 250 000 000',
     '100000.55 %, 12 345 678 %',
     '1073741824 bytes, 12 345 678 rows, 12 345 678 lignes',
+    'memory 1073741824 KB, 250000 Ko, waited 1500000000 ms',
+    '1073741824 bytes read, 1234567890 rows were imported, 2147483648 requests per day',
+    '1234567890 EUR paid, 2147483648 USD in all',
     'Envase sin 123 456 789 unidades',
     'Qty 10 1250.00 12500.00',
     '10 12.50 125.00 0.2 25.00',

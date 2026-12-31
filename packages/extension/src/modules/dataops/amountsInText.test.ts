@@ -26,6 +26,15 @@ describe('amountAt', () => {
     ['12 345 678 F CFA', '12 345 678'],
     ['12 345 678 TRY', '12 345 678'],
     ['1073741824 bytes', '1073741824'],
+    ['2147483648 bytes read', '2147483648'],
+    ['2147483648 KB', '2147483648'],
+    ['2147483648 Ko.', '2147483648'],
+    ['2147483648 ms', '2147483648'],
+    ['2147483648 requests per day', '2147483648'],
+    ['1234567890 rows were imported', '1234567890'],
+    ['2147483648 EUR paid', '2147483648'],
+    ['2147483648 PHP', '2147483648'],
+    ['12 345 678 rows were imported', '12 345 678'],
     ['12 345 678 %', '12 345 678'],
     ['45000-55000 EUR', '45000-55000'],
     ['12 345 678 \u00e0 23 456 789 EUR', '12 345 678'],
@@ -58,6 +67,52 @@ describe('amountAt', () => {
     '12345678',
   ])('reads none at the start of %s', (text) => {
     expect(read(text)).toBeUndefined();
+  });
+
+  it.each([
+    'to confirm',
+    'To: reception',
+    'To 2125550148',
+    'Ms Kessler',
+    'MS Kessler',
+    'go through reception',
+    'Go through reception',
+    'KO',
+    'Mo called',
+    'GB office',
+    'requests a callback',
+    'visits the shop',
+    'files a claim',
+    'records a message',
+    'lines are busy',
+    'mio padre',
+    'lei risponde',
+    'Ft Worth',
+    'Fr. Kessler',
+    'PHP developer',
+    'CAD team',
+    'Euro Car Parts',
+    'TL',
+    'HT',
+    'and 50000 EUR',
+  ])('reads none in a phone before %s', (after) => {
+    for (const phone of ['2125550147', '33612345678', '612 345 678', '33 612 345 678']) {
+      expect(read(`${phone} ${after}`), phone).toBeUndefined();
+    }
+  });
+
+  it('reads none in a phone after what is a name as often as a currency, nor in one that ends on zeros', () => {
+    for (const before of ['DHS ', 'CAD: ', 'MAD ', 'dollars ', 'Euro ']) {
+      expect(read('2125550147', before), before).toBeUndefined();
+    }
+    // The first groups of one are no amount, whatever stands before it.
+    for (const phone of ['212 555 0147', '212 555-0147']) {
+      expect(read(phone, 'DH '), phone).toBeUndefined();
+      expect(read(phone, 'EUR '), phone).toBeUndefined();
+    }
+    for (const phone of ['2125500000', '33145000000', '33 612 345 000']) {
+      expect(read(phone), phone).toBeUndefined();
+    }
   });
 
   it('reads none in the groups of a phone', () => {

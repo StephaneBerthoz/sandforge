@@ -1422,7 +1422,11 @@ mask:
     `10 000 000`, a currency beside them or not; any other beside a currency, by
     its sign, its code or its name, `1234567890 €`, `12 345 678 F CFA`,
     `EUR 45000-55000`, before `%`, or before what it counts, `1073741824 bytes`,
-    `12 345 678 rows`. Digits past the first groups of a phone are more of it,
+    `12 345 678 rows`. Where the number may be dialled as it stands, ten digits
+    in a row or three groups of three, a unit is one as it is written, `KB`,
+    `Ko`, `ms`, and like the name of what is counted, only where no word
+    follows: in `2125550147 to confirm` and `2125550147 Ms Kessler` the phone
+    goes. Digits past the first groups of a phone are more of it,
     `212 555.0123`, and in groups of three with none of these they are a phone,
     `612 345 678`. A phone typed with one dot alone, `612.345678`, reads as a
     number with decimals, and stays unless it is the record's own or a word says
