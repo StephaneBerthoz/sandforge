@@ -75,6 +75,7 @@ import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWri
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
 import type { ClockReading, ReadClock } from './clockReadings.js';
 import type { FieldsNotAsRead } from './notAsRead.js';
+import { broughtBackWith, type WentAlong } from './broughtAlong.js';
 import { logger } from '../../logger.js';
 import { SyncIdMap, type SyncLinkPair } from './SyncIdMap.js';
 import {
@@ -828,6 +829,19 @@ const notComingBackSchema = z.object({
 });
 
 /**
+ * A line once the org deleted records along with some the run deletes, whoever
+ * made them (`GoneAlong`): each, and the record of the run it went with, in
+ * the same order. The recycle bin gives it back with that one.
+ */
+const wentAlongSchema = z.object({
+  wentAlong: z.object({
+    object: objectSchema,
+    ids: z.array(idSchema).min(1).max(IDS_PER_LINE),
+    under: z.array(idSchema).min(1).max(IDS_PER_LINE),
+  }),
+});
+
+/**
  * A line before the run deletes relations of contacts to other accounts:
  * which, and the backup of the DataOps store what each holds is kept in
  * (`relationsKeptIn`). Named before the call that takes them, never what
@@ -1317,6 +1331,13 @@ export interface SyncRunKept
    */
   notComingBack?: Array<{ objectApiName: string; ids: string[] }>;
   /**
+   * The records the org deleted along with some of {@link deleted}, whoever
+   * made them, per object: each, and the record of the run it went with
+   * (`GoneAlong`). What the recycle bin gives back with that one. Absent when
+   * none, and from a run kept before 1.96.0, which did not tell.
+   */
+  wentAlong?: WentAlong[];
+  /**
    * The relations of contacts to other accounts whose values the run kept
    * before it deleted anything they hang from (`relationsTaken`), by id, and
    * the backup of the DataOps store they are in: of those the org brings back
@@ -1489,6 +1510,7 @@ export function readRunFile(
   const deletions = new OverwritesRead();
   /** Of those, the ones the org brings back no more, per object. */
   const notComingBack = new Map<string, string[]>();
+  const wentAlong = new Map<string, WentAlong['rows']>();
   let relationsKept: SyncRunKept['relationsKept'];
   /** Of its deletes, those no line answers. */
   const openDeletes = new UnansweredCalls();
@@ -1644,6 +1666,13 @@ export function readRunFile(
     if (gone.success) {
       const { object, ids } = gone.data.notComingBack;
       notComingBack.set(object, [...(notComingBack.get(object) ?? []), ...ids]);
+      continue;
+    }
+    const along = wentAlongSchema.safeParse(value);
+    if (along.success) {
+      const { object, ids, under } = along.data.wentAlong;
+      const rows = ids.flatMap((id, at) => (under[at] ? [{ id, under: under[at] }] : []));
+      wentAlong.set(object, [...(wentAlong.get(object) ?? []), ...rows]);
       continue;
     }
     const kept = relationsKeptSchema.safeParse(value);
@@ -1873,6 +1902,9 @@ export function readRunFile(
       ? {
           notComingBack: [...notComingBack].map(([objectApiName, ids]) => ({ objectApiName, ids })),
         }
+      : {}),
+    ...(wentAlong.size > 0
+      ? { wentAlong: [...wentAlong].map(([objectApiName, rows]) => ({ objectApiName, rows })) }
       : {}),
     ...(relationsKept ? { relationsKept } : {}),
     ...(deletesOpen.length > 0 ? { deletesOpen } : {}),
@@ -2179,6 +2211,11 @@ export interface SyncUndeleteObject {
    * of {@link notComingBack}. Absent when none.
    */
   madeAgain?: number;
+  /**
+   * What the org deleted along with {@link ids}, whoever made it, and gives
+   * back with them ({@link SyncRunKept.wentAlong}). Absent when nothing.
+   */
+  along?: Array<{ objectApiName: string; ids: string[] }>;
 }
 
 /**
@@ -2187,7 +2224,7 @@ export interface SyncUndeleteObject {
  * earlier removals brought back or found gone for good.
  */
 export function syncUndeletePlan(
-  run: Pick<SyncRunKept, 'deleted' | 'notComingBack' | 'relationsKept' | 'removal'>,
+  run: Pick<SyncRunKept, 'deleted' | 'notComingBack' | 'wentAlong' | 'relationsKept' | 'removal'>,
 ): SyncUndeleteObject[] {
   const left = run.removal?.undeleteLeft;
   const keys = left ? new Set(left.map((id) => id.slice(0, 15))) : undefined;
@@ -2201,12 +2238,17 @@ export function syncUndeletePlan(
     const gone = ids.map((id) => id.slice(0, 15)).filter((key) => lost.has(key));
     const madeAgain = gone.filter((key) => kept.has(key)).length;
     const notComingBack = gone.length - madeAgain;
+    const along = broughtBackWith(
+      run,
+      ids.filter((id) => !lost.has(id.slice(0, 15))),
+    );
     return [
       {
         objectApiName: object.objectApiName,
         ids,
         ...(notComingBack > 0 ? { notComingBack } : {}),
         ...(madeAgain > 0 ? { madeAgain } : {}),
+        ...(along.length > 0 ? { along } : {}),
       },
     ];
   });
@@ -2572,6 +2614,11 @@ export interface SyncCreationRecorder {
    * back no more, a record they hang from or name being deleted after them.
    */
   notComingBack?(objectApiName: string, ids: readonly string[]): void;
+  /**
+   * The org deleted records of `objectApiName` along with some the run
+   * deleted, whoever made them: each, and the record of the run it went with.
+   */
+  wentAlong?(objectApiName: string, rows: WentAlong['rows']): void;
   /**
    * Relations of contacts to other accounts are about to go with what the run
    * deletes, what each holds kept in `backup` first: what its removal makes
@@ -3175,6 +3222,22 @@ export class SyncRunCreations {
               object: objectApiName,
               ids: valid.slice(from, from + IDS_PER_LINE),
               at,
+            },
+          });
+        }
+      },
+      wentAlong: (objectApiName, rows) => {
+        if (!objectSchema.safeParse(objectApiName).success) return;
+        const valid = rows.filter(
+          ({ id, under }) => idSchema.safeParse(id).success && idSchema.safeParse(under).success,
+        );
+        for (let from = 0; from < valid.length; from += IDS_PER_LINE) {
+          const line = valid.slice(from, from + IDS_PER_LINE);
+          append({
+            wentAlong: {
+              object: objectApiName,
+              ids: line.map(({ id }) => id),
+              under: line.map(({ under }) => under),
             },
           });
         }

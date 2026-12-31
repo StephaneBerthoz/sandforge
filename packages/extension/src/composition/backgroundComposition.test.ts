@@ -972,6 +972,24 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       runQuestionDetail({ ...sync, deletions: { ...unread, relationsMadeAgain: 2 } }),
     ).toContain(`${RELATIONS}\n${UNREAD}`);
 
+    // What the target deletes along with them, someone else's or not, and what of it was not read.
+    const goneAlong = [
+      { objectApiName: 'Task', records: 2 },
+      { objectApiName: 'AccountContactRelation', records: 1 },
+    ];
+    const along = { records: 3, notComingBack: [], goneAlong };
+    const WITH_THEM =
+      'DEV also deletes what hangs from them there, whoever made it: Task: 2, ' +
+      'AccountContactRelation: 1.';
+    expect(runQuestionDetail({ ...sync, deletions: along })).toContain(WITH_THEM);
+    expect(
+      runQuestionDetail({ ...sync, deletions: { ...along, goneAlongUnread: 'timed out' } }),
+    ).toContain(
+      `${WITH_THEM}\nWhat hangs from them there could not all be read (timed out): more may go ` +
+        'with them than is said.',
+    );
+    expect(runQuestionDetail({ ...sync, deletions })).not.toContain('DEV also deletes');
+
     // A delta that only deletes writes nothing, and takes no storage.
     expect(
       runQuestionDetail({

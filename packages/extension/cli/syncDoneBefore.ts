@@ -9,12 +9,27 @@
  * that was, `--json` nor the terminal said, where the panel's history had it.
  */
 
+import * as z from 'zod';
 import type { RunCheckpointInfo, SyncExecutionResult } from '@sandforge/shared';
 import type { syncMatchFieldsOf } from '../src/modules/sync/SyncRunCreations.js';
 import { typedWord } from './invocation.js';
 import { noteDoneBefore } from './jsonFailure.js';
 import { objectCountsLine } from './syncObjectLines.js';
 import type { memoryCreations } from './syncRecorders.js';
+
+/** A Salesforce id. */
+const recordId = z.string().regex(/^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/);
+
+/**
+ * What the org deleted along with what a run deleted, as its summary names it
+ * and `--remove` reads it back: external input, each id ending up in a query.
+ */
+export const wentAlongSummarySchema = z.array(
+  z.object({
+    objectApiName: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/),
+    rows: z.array(z.object({ id: recordId, under: recordId })),
+  }),
+);
 
 /** What a run kept in memory of what it wrote. */
 type Kept = ReturnType<typeof memoryCreations>;
@@ -49,6 +64,7 @@ export function syncCreatedJson(kept: Kept, { runFile, matchFields }: CreatedOf)
   const overwritten = kept.overwritten();
   const deleted = kept.deletions();
   const lost = kept.broughtBackNoMore();
+  const wentAlong = kept.wentAlongWith();
   const relationsKept = kept.keptRelations();
   return {
     runId: kept.runId,
@@ -73,6 +89,8 @@ export function syncCreatedJson(kept: Kept, { runFile, matchFields }: CreatedOf)
     // back from the recycle bin, and which of those it no longer can.
     ...(deleted.length > 0 ? { deleted } : {}),
     ...(lost.length > 0 ? { notComingBack: lost } : {}),
+    // What the org deleted along with them, which comes back with them.
+    ...(wentAlong.length > 0 ? { wentAlong } : {}),
     // Of relations of contacts among them, those it can make again.
     ...(relationsKept ? { relationsKept } : {}),
     // Those someone changed before it wrote to them again: --remove keeps them too.

@@ -26,6 +26,7 @@ import {
   type DirectRelation,
 } from './directRelations.js';
 import type { EarlierRuns } from './earlierRunOpen.js';
+import { goneAlongUnreadWords, wentAlongWords, wouldGoAlongWords } from './goneAlong.js';
 import { hangingWords } from './hangingUnder.js';
 import { EarlierCopies, copiesHoldingValues } from './linkedToCopies.js';
 import { owedLookupsLines } from './owedLookups.js';
@@ -1098,6 +1099,24 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
     ]);
     expect(wordsOf(relationsMadeAgainWords(1))).toEqual([
       { key: 'syncNotes.relationsMadeAgain', params: { count: 1 } },
+    ]);
+  });
+
+  it('says what goes along with the records deleted, before and after, and what of it could not be read', () => {
+    const along = [
+      { objectApiName: 'Task', records: 2 },
+      { objectApiName: 'AccountContactRelation', records: 1 },
+    ];
+    const params = { object: 'Account', along: 'Task: 2, AccountContactRelation: 1' };
+
+    expect(wordsOf(wouldGoAlongWords(3, 'Account', along))).toEqual([
+      { key: 'syncNotes.wouldGoAlong', params: { count: 3, ...params } },
+    ]);
+    expect(wordsOf(wentAlongWords(1, 'Account', along))).toEqual([
+      { key: 'syncNotes.run.wentAlong', params: { count: 1, ...params } },
+    ]);
+    expect(wordsOf(goneAlongUnreadWords('Account', 'timed out'))).toEqual([
+      { key: 'syncNotes.goneAlongUnread', params: { object: 'Account', why: 'timed out' } },
     ]);
   });
 

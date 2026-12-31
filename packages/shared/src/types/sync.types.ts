@@ -434,6 +434,12 @@ export interface SyncFieldsSince {
   records?: number;
 }
 
+/** Records of an object the target deletes along with some a run deletes. */
+export interface SyncGoneAlong {
+  objectApiName: string;
+  records: number;
+}
+
 /**
  * How an object of a delta configuration was read and what came of it.
  * Absent on an object of a full configuration.
@@ -508,6 +514,18 @@ export interface SyncDeltaOutcome {
    * when none.
    */
   relationsNotComingBack?: number;
+  /**
+   * What the target deletes along with `deleted`, whoever made it: the records
+   * that hang from them there by a lookup that cascades, per object, those the
+   * run deletes itself left out. In a simulation, what it would delete so.
+   * Absent when nothing goes with them.
+   */
+  goneAlong?: SyncGoneAlong[];
+  /**
+   * Why what goes along with them could not all be read: more may go than
+   * `goneAlong` counts. Absent when it was.
+   */
+  goneAlongUnread?: string;
   /** Why the deletions could not be carried, when they could not. */
   deletionError?: string;
   /**
@@ -920,6 +938,8 @@ export interface SyncRunRemovalInfo {
     count: number;
     notComingBack?: number;
     madeAgain?: number;
+    /** What the org had deleted along with them, whoever made it, and gives back with them. */
+    along?: SyncGoneAlong[];
   }>;
   /** What the removals of it did, once one took some. */
   removed?: ForgeUndoMark;
@@ -1172,6 +1192,17 @@ export interface SyncRemovalResult {
   undeleted?: SyncUndeleteObjectResult[];
 }
 
+/** Of what the org deleted along with records a run deleted, what came back with them. */
+export interface SyncCameAlong {
+  objectApiName: string;
+  /** The records that had gone with them. */
+  planned: number;
+  /** Of those, the ones the org holds again. */
+  back: number;
+  /** Why that could not be read; `back` then says nothing. Absent when it was. */
+  unread?: string;
+}
+
 /** What a removal of a Sync run brought back of one object whose records the run deleted. */
 export interface SyncUndeleteObjectResult {
   objectApiName: string;
@@ -1187,6 +1218,12 @@ export interface SyncUndeleteObjectResult {
    * {@link undeleted}, nor of {@link goneForGood}. Absent when none.
    */
   madeAgain?: number;
+  /**
+   * What had gone along with these records, whoever made it, and came back
+   * with them, per object: counted in none of the others. Absent when nothing
+   * went with them.
+   */
+  cameAlong?: SyncCameAlong[];
   /**
    * Records no longer in the recycle bin either: emptied, or purged since,
    * those Salesforce still lists as deleted and answers are not in it

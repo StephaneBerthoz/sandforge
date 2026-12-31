@@ -99,6 +99,13 @@ import { askedWithArchived } from '../dataops/archivedActivities.js';
 import { overwriteKeyOf, stampsBeforeDelete, type OverwriteKeyShape } from './syncOverwrites.js';
 import { deletionsKeptWords, type HangingUnder, type NotCarriedBecause } from './deletionsKept.js';
 import {
+  GoneAlong,
+  wentAlongWords,
+  wouldGoAlongWords,
+  type GoneAlongReads,
+  type GoneAlongSaid,
+} from './goneAlong.js';
+import {
   DeletionsCarried,
   type DeletionsAnswered,
   type DeletionsCarriedDeps,
@@ -534,6 +541,12 @@ export interface SyncOrchestratorDeps {
    * reads back what the target gave all the same.
    */
   describeTargetFieldsAgain?: (objectApiName: string) => Promise<TargetWriteFields>;
+  /**
+   * The target's objects a person works with, by name (`workedObjects`): of
+   * which a run that carries deletions counts what goes along with them.
+   * Absent, it says nothing of it.
+   */
+  targetObjects?: GoneAlongReads['objects'];
   /**
    * The lease of the target's automation mute the run's gate took as it let
    * the run write (`mutingSyncWriteGate`), asked once the gate has answered:
@@ -1077,6 +1090,8 @@ interface CarriedDeletions {
   notComingBack: number;
   /** See `SyncDeltaOutcome.relationsNotComingBack`. */
   relationsNotComingBack?: number;
+  /** What the target deleted along with them: see `GoneAlong`. */
+  goneAlong?: GoneAlongSaid['delta'];
 }
 
 /** What a run is to delete of an object, before it does. */
@@ -1128,8 +1143,11 @@ function deletionsOf(
     notComingBack,
     relationsNotComingBack,
   }: DeletionsAnswered,
+  along: (deleted: number) => GoneAlongSaid,
 ): CarriedDeletions {
-  const written = buildObjectResult(objectApiName, 'delete', outcomes, said);
+  const written = buildObjectResult(objectApiName, 'delete', outcomes);
+  // Before what is said gone for good, some of which went along.
+  const { notes: alongSaid, delta: goneAlong } = along(written.success);
   const failed =
     failure === undefined
       ? undefined
@@ -1140,10 +1158,17 @@ function deletionsOf(
     deleted: written.success,
     deleteFailed: written.failed,
     ...(why !== undefined ? { error: why } : {}),
-    notes: [...(failed !== undefined ? [failed] : []), ...written.errors, ...notes],
+    notes: [
+      ...(failed !== undefined ? [failed] : []),
+      ...written.errors,
+      ...alongSaid,
+      ...said,
+      ...notes,
+    ],
     complete: complete && !unanswered,
     notComingBack,
     ...(relationsNotComingBack !== undefined ? { relationsNotComingBack } : {}),
+    goneAlong,
   };
 }
 
@@ -2643,6 +2668,7 @@ export class SyncOrchestrator {
       const { describeTargetFields, queryTargetRows, creations, pauseGate, signal } = this.deps;
       const { keepRelations, look } = this.deps;
       const waited = new Map(deletionsWaiting);
+      const along = this.goneAlong();
       const carried = new DeletionsCarried({
         objects: [...waited.keys()].reverse(),
         ...(describeTargetFields ? { describe: describeTargetFields } : {}),
@@ -2658,7 +2684,12 @@ export class SyncOrchestrator {
           ),
         ...(creations ? { creations } : {}),
         ...(pauseGate ? { whilePaused: () => pauseGate.whilePaused(signal) } : {}),
-        onDeleted: noteDeleted,
+        onDeleted: (name, ids, held) => {
+          noteDeleted(name, ids, held);
+          for (const went of along.wentWith(ids)) {
+            creations?.wentAlong?.(went.objectApiName, went.rows);
+          }
+        },
         ...(keepRelations ? { keepRelations } : {}),
         ...(look ? { staying: (name, ids) => look.staying(name, ids), ahead: look.ahead } : {}),
         ...(signal ? { signal } : {}),
@@ -2669,7 +2700,14 @@ export class SyncOrchestrator {
         for (const [name, plan] of planned) {
           const waiting = waited.get(name);
           if (!waiting) continue;
-          const deletions = deletionsOf(name, plan, carried.answered(name));
+          const deletions = deletionsOf(name, plan, carried.answered(name), (deleted) =>
+            along.said(
+              name,
+              deleted,
+              wentAlongWords,
+              (id) => carried.answerOf(id)?.success === true,
+            ),
+          );
           amendDeletions(name, waiting, deletions);
           if (deletions.complete && deletions.deleteFailed === 0 && deletions.error === undefined) {
             recordWaitingMark(name);
@@ -2703,6 +2741,7 @@ export class SyncOrchestrator {
           );
           planned.set(name, plan);
           deletionsWaiting.delete(name);
+          await along.under(name, plan.ids);
           await carried.take(name, plan.ids);
         }
         await carried.send();
@@ -4415,6 +4454,17 @@ export class SyncOrchestrator {
       notes: under.said ? [under.said, ...notes] : notes,
       complete: !tally.truncated && !under.said,
     };
+  }
+
+  /** What the target deletes along with the records the run deletes there: see {@link GoneAlong}. */
+  private goneAlong(): GoneAlong {
+    const { describeTargetFields, queryTargetRows, targetObjects, signal } = this.deps;
+    return new GoneAlong({
+      ...(describeTargetFields ? { describe: describeTargetFields } : {}),
+      ...(queryTargetRows ? { query: queryTargetRows } : {}),
+      ...(targetObjects ? { objects: targetObjects } : {}),
+      ...(signal ? { signal } : {}),
+    });
   }
 
   /** Which of the target records to delete the run keeps for what hangs from them: see {@link stillHanging}. */
@@ -6417,10 +6467,23 @@ export class SyncOrchestrator {
           : {}),
       };
     }
+    const going = (name: string): string[] =>
+      (simulated.named.get(name) ?? []).filter((id) => !kept.get(name)?.has(idKey(id)));
+    const along = this.goneAlong();
+    for (const name of inOrder) await along.under(name, going(name));
+    for (const name of inOrder) {
+      const said = along.said(name, going(name).length, wouldGoAlongWords);
+      const at = objects.findIndex((object) => object.objectApiName === name);
+      const { delta, notes } = objects[at];
+      objects[at] = {
+        ...objects[at],
+        notes: [...notes, ...said.notes],
+        ...(delta ? { delta: { ...delta, ...said.delta } } : {}),
+      };
+    }
     const lost = await foreseeNeverBack({
       written: ordered.map((object) => object.objectApiName).filter((n) => simulated.named.has(n)),
-      named: async (name) =>
-        (simulated.named.get(name) ?? []).filter((id) => !kept.get(name)?.has(idKey(id))),
+      named: async (name) => going(name),
       ...(describe ? { describe } : {}),
       ...(query ? { query } : {}),
       ...(signal ? { signal } : {}),
@@ -6460,11 +6523,12 @@ export class SyncOrchestrator {
   }
 
   /**
-   * The records a run's deletions would name, and of them those its removal
-   * would not bring back, at most: what its question says before the first
-   * write, the relations of contacts it could not read among them. Undefined
-   * when each would come back, or when the deletions could not be told — the
-   * run says why as it carries them.
+   * The records a run's deletions would name, of them those its removal would
+   * not bring back, and what the target would delete along with them, at most:
+   * what its question says before the first write, the relations of contacts it
+   * could not read among them. Undefined when each would come back and nothing
+   * goes with them, or when the deletions could not be told — the run says why
+   * as it carries them.
    */
   private async deletionsForeseen(
     config: SyncConfig,
@@ -6480,18 +6544,21 @@ export class SyncOrchestrator {
         return from === undefined ? [] : [[object.objectApiName, { object, from }] as const];
       }),
     );
-    let records = 0;
+    const read = new Map<string, readonly string[]>();
+    const named = async (name: string): Promise<readonly string[]> => {
+      const waiting = since.get(name);
+      if (!waiting) return [];
+      const held = read.get(name);
+      if (held) return held;
+      const tallied = await this.tallyObjectDeletions(waiting.object, waiting.from, links);
+      const ids = 'error' in tallied ? [] : tallied.tally.ids;
+      read.set(name, ids);
+      return ids;
+    };
     let relationsUnread: string | undefined;
     const lost = await foreseeNeverBack({
       written: [...since.keys()],
-      named: async (name) => {
-        const waiting = since.get(name);
-        if (!waiting) return [];
-        const tallied = await this.tallyObjectDeletions(waiting.object, waiting.from, links);
-        if ('error' in tallied) return [];
-        records += tallied.tally.ids.length;
-        return tallied.tally.ids;
-      },
+      named,
       ...(describe ? { describe } : {}),
       ...(query ? { query } : {}),
       ...(signal ? { signal } : {}),
@@ -6499,15 +6566,24 @@ export class SyncOrchestrator {
         relationsUnread = why;
       },
     }).catch((): undefined => undefined);
-    if (!lost || (lost.size === 0 && relationsUnread === undefined)) return undefined;
+    if (!lost) return undefined;
+    const along = this.goneAlong();
+    if (this.deps.targetObjects) {
+      for (const name of since.keys()) await along.under(name, await named(name));
+    }
+    const { goneAlong, goneAlongUnread } = along.all;
+    const nothing = lost.size === 0 && relationsUnread === undefined;
+    if (nothing && !goneAlong && goneAlongUnread === undefined) return undefined;
     const relations = lost.get(ACCOUNT_CONTACT_RELATION);
     return {
-      records,
+      records: [...read.values()].reduce((sum, ids) => sum + ids.length, 0),
       notComingBack: [...lost].flatMap(([objectApiName, rows]) =>
         objectApiName === ACCOUNT_CONTACT_RELATION ? [] : [{ objectApiName, rows }],
       ),
       ...(relations !== undefined ? { relationsMadeAgain: relations } : {}),
       ...(relationsUnread !== undefined ? { relationsUnread } : {}),
+      ...(goneAlong ? { goneAlong } : {}),
+      ...(goneAlongUnread !== undefined ? { goneAlongUnread } : {}),
     };
   }
 

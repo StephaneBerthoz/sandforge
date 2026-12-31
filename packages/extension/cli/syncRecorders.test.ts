@@ -193,6 +193,31 @@ describe('bothRecorders, of a delete', () => {
   });
 });
 
+describe('what the org deleted along with what a run deleted', () => {
+  it("goes to the summary and to the run's file, per object, with the record each went with", () => {
+    const summary = memoryCreations('run-1');
+    const file: unknown[] = [];
+    const both = bothRecorders(summary, {
+      ...memoryCreations('run-1'),
+      wentAlong: (object, rows) => void file.push([object, rows]),
+    });
+    const [one, two] = ['1', '2'].map((n) => ({
+      id: `00T00000000000${n}AAA`,
+      under: '001000000000001AAA',
+    }));
+    expect(summary.wentAlongWith()).toEqual([]);
+
+    both.wentAlong?.('Task', [one]);
+    both.wentAlong?.('Task', [two]);
+
+    expect(summary.wentAlongWith()).toEqual([{ objectApiName: 'Task', rows: [one, two] }]);
+    expect(file).toEqual([
+      ['Task', [one]],
+      ['Task', [two]],
+    ]);
+  });
+});
+
 describe('the relations a run kept what they hold of', () => {
   const [RELATION, OTHER] = ['07k000000000001AAA', '07k000000000002AAA'];
 

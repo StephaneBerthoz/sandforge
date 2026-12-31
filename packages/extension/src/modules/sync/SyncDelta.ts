@@ -1043,6 +1043,7 @@ export function deltaOutcomeOf(
     error?: string;
     notComingBack?: number;
     relationsNotComingBack?: number;
+    goneAlong?: Pick<SyncDeltaOutcome, 'goneAlong' | 'goneAlongUnread'>;
   },
   recorded?: string,
   lookupsOwed = 0,
@@ -1077,6 +1078,7 @@ export function deltaOutcomeOf(
     ...(deletions?.relationsNotComingBack
       ? { relationsNotComingBack: deletions.relationsNotComingBack }
       : {}),
+    ...deletions?.goneAlong,
     ...(deletions?.error !== undefined ? { deletionError: deletions.error } : {}),
     ...(recorded !== undefined ? { recorded } : {}),
     ...(lookupsOwed > 0 ? { lookupsOwed } : {}),

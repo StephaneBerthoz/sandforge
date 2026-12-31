@@ -647,6 +647,8 @@ const UNDELETED_WORDS: UndeletedResultWords = {
   notReached: 'runRemoval.sync.restoredNotReached',
   underway: 'runRemoval.sync.undeletedUnderway',
   underwayUntil: 'runRemoval.sync.undeletedUnderwayUntil',
+  along: 'runRemoval.sync.undeletedAlong',
+  alongUnread: 'runRemoval.sync.undeletedAlongUnread',
 };
 
 /**
@@ -1318,7 +1320,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
             )}
             <ul className="flex flex-col gap-0.5" data-testid="sync-removal-bring-back">
               {bringBack.flatMap(
-                ({ objectApiName: object, count, notComingBack = 0, madeAgain = 0 }) => [
+                ({ objectApiName: object, count, notComingBack = 0, madeAgain = 0, along }) => [
                   count > 0 && (
                     <li
                       key={object}
@@ -1329,6 +1331,21 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
                         count,
                         formatted: formatNumber(count),
                         object,
+                      })}
+                    </li>
+                  ),
+                  along && (
+                    <li
+                      key={`${object}-along`}
+                      data-testid={`sync-removal-bring-along-${object}`}
+                      className="font-mono"
+                    >
+                      {t('runRemoval.sync.bringAlong', {
+                        object,
+                        org,
+                        along: along
+                          .map((went) => `${went.objectApiName}: ${formatNumber(went.records)}`)
+                          .join(', '),
                       })}
                     </li>
                   ),

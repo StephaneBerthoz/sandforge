@@ -872,6 +872,16 @@ const SENTENCES: readonly Wording[] = [
       'Salesforce restores none of them from the recycle bin. The removal of the run would make ' +
       'each again, with its role and its dates, under a new Id.',
   ),
+  wording(
+    'syncNotes.wouldGoAlong',
+    'With the {{count}} record(s) of {{object}} to delete, the target would also delete what ' +
+      'hangs from them there, whoever made it: {{along}}.',
+  ),
+  wording(
+    'syncNotes.goneAlongUnread',
+    'What hangs in the target from the records of {{object}} this run deletes could not all be ' +
+      'read ({{why}}): more may go with them than is said.',
+  ),
   ...RUN_SENTENCES,
 ];
 

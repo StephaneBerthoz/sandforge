@@ -1,4 +1,6 @@
 import type { SyncUndeleteObject } from '../../src/modules/sync/SyncRunCreations.js';
+import type { SyncGoneAlong } from '@sandforge/shared';
+import { alongCounts } from '../../src/modules/sync/broughtAlong.js';
 import { underwayOf, type CallStillRunning } from '../../src/modules/sync/unansweredCalls.js';
 import { deletesUnderwayWords } from './undeletedLines.js';
 
@@ -17,6 +19,11 @@ export interface BringBackCounts {
    * again under new Ids with what the run kept of them. Absent when none.
    */
   madeAgain?: number;
+  /**
+   * What the org had deleted along with them, whoever made it, and gives back
+   * with them, per object. Absent when nothing.
+   */
+  along?: SyncGoneAlong[];
   /**
    * Those the org may still be deleting for the run, not in the recycle bin
    * yet: the removal leaves them for the next one. Absent when none.
@@ -39,11 +46,12 @@ export function bringBackCounts(
   plan: readonly SyncUndeleteObject[],
   running: ReadonlyMap<string, CallStillRunning> = new Map(),
 ): BringBackCounts[] {
-  return plan.map(({ objectApiName, ids, notComingBack = 0, madeAgain = 0 }) => ({
+  return plan.map(({ objectApiName, ids, notComingBack = 0, madeAgain = 0, along }) => ({
     objectApiName,
     upTo: ids.length - notComingBack - madeAgain,
     ...(notComingBack > 0 ? { notComingBack } : {}),
     ...(madeAgain > 0 ? { madeAgain } : {}),
+    ...(along ? { along: alongCounts(along) } : {}),
     ...underwayOf(ids, running),
   }));
 }
@@ -63,10 +71,17 @@ export function bringBackLines(
   objects: readonly BringBackCounts[],
   words: (upTo: number) => string,
 ): string[] {
-  return objects.flatMap(({ objectApiName, upTo, notComingBack = 0, madeAgain = 0, underway }) => {
+  return objects.flatMap((object) => {
+    const { objectApiName, upTo, notComingBack = 0, madeAgain = 0, along, underway } = object;
     const waits = deletesUnderwayWords({ underway });
     return [
       ...(upTo > 0 ? [`  ${objectApiName}: ${words(upTo)}${waits && `; ${waits}`}`] : []),
+      ...(along
+        ? [
+            '      with them comes back what the org had deleted along with them, whoever made it: ' +
+              along.map((went) => `${went.objectApiName}: ${went.records}`).join(', '),
+          ]
+        : []),
       ...(madeAgain > 0 ? [`  ${objectApiName}: ${madeAgain} ${TO_MAKE_AGAIN}`] : []),
       ...(notComingBack > 0
         ? [`  ${objectApiName}: ${notComingBack} ${BROUGHT_BACK_NO_MORE}`]

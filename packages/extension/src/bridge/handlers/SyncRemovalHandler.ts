@@ -46,6 +46,7 @@ import {
   syncRemoveSweepPayloadSchema,
 } from '../validatePayload.js';
 import { countInTargetOver } from '../../core/common/earlierCopies.js';
+import { alongCounts } from '../../modules/sync/broughtAlong.js';
 import { earlierCopiesOf } from '../../modules/sync/syncEarlierCopies.js';
 import { maskingsAheadOfRemoval } from '../../modules/sync/removalMaskingsAhead.js';
 import type {
@@ -467,11 +468,12 @@ export class SyncRemovalHandler implements DomainHandler {
       ...(bringBack.length > 0
         ? {
             bringBack: bringBack.map(
-              ({ objectApiName, ids, notComingBack = 0, madeAgain = 0 }) => ({
+              ({ objectApiName, ids, notComingBack = 0, madeAgain = 0, along }) => ({
                 objectApiName,
                 count: ids.length - notComingBack - madeAgain,
                 ...(notComingBack > 0 ? { notComingBack } : {}),
                 ...(madeAgain > 0 ? { madeAgain } : {}),
+                ...(along ? { along: alongCounts(along) } : {}),
               }),
             ),
           }

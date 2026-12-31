@@ -2012,6 +2012,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   }
   if (question.deletions) {
     const { records, notComingBack, relationsMadeAgain = 0, relationsUnread } = question.deletions;
+    const { goneAlong = [], goneAlongUnread } = question.deletions;
     if (notComingBack.length === 0) {
       lines.push(
         vscode.l10n.t(
@@ -2028,6 +2029,23 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
           question.org,
           notComingBack.reduce((sum, { rows }) => sum + rows, 0),
           notComingBack.map(({ objectApiName, rows }) => `${objectApiName}: ${rows}`).join(', '),
+        ),
+      );
+    }
+    if (goneAlong.length > 0) {
+      lines.push(
+        vscode.l10n.t(
+          '{1} also deletes what hangs from them there, whoever made it: {0}.',
+          goneAlong.map(({ objectApiName, records: n }) => `${objectApiName}: ${n}`).join(', '),
+          question.org,
+        ),
+      );
+    }
+    if (goneAlongUnread !== undefined) {
+      lines.push(
+        vscode.l10n.t(
+          'What hangs from them there could not all be read ({0}): more may go with them than is said.',
+          goneAlongUnread,
         ),
       );
     }

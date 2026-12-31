@@ -31,6 +31,7 @@ import type {
   StillRunning,
   SyncLinkedToCopies,
   SyncOperation,
+  SyncGoneAlong,
   SyncUnwritableReason,
   SyncSimulationResult,
   SyncWriteCheck,
@@ -202,7 +203,10 @@ export interface SyncUnwritableObject extends SyncCountedObject {
   key?: string;
 }
 
-/** What a run deletes as the source did, when some of it would never come back, or may not. */
+/**
+ * What a run deletes as the source did, when some of it would never come back,
+ * or may not, or when the target deletes other records along with it.
+ */
 export interface SyncDeletionsForeseen {
   /** The records of the target it would delete, at most. */
   records: number;
@@ -219,6 +223,13 @@ export interface SyncDeletionsForeseen {
    * known then, and what one unread held is not kept to make it again from.
    */
   relationsUnread?: string;
+  /**
+   * What the target would delete along with them, whoever made it, per object:
+   * see `GoneAlong`. Absent when nothing.
+   */
+  goneAlong?: SyncGoneAlong[];
+  /** Why that could not all be read: more may go than `goneAlong` counts. */
+  goneAlongUnread?: string;
 }
 
 /** What a run writes, as counted before its first write. */

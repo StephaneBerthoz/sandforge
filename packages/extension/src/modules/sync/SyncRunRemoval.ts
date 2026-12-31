@@ -80,6 +80,7 @@ import {
   tellMadeAgain,
   type CreateCall,
 } from './relationsMadeAgain.js';
+import { withWhatCameAlong } from './broughtAlong.js';
 import {
   undeleteLeftOver,
   undeleteRunDeletions,
@@ -641,6 +642,10 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
               ...(earlier.length > 0 ? { stampsFor: namedEarlier } : {}),
               ...(input.signal ? { signal: input.signal } : {}),
             });
+            if (!undeleted.cancelled) {
+              const objects = await withWhatCameAlong(input.org, bringBack, undeleted.objects);
+              undeleted = { ...undeleted, objects };
+            }
             const untold = along.notices();
             for (const [at, message] of along.notes().entries()) {
               notes.push(message);

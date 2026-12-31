@@ -2026,6 +2026,53 @@ describe('SyncRunRemoval', () => {
       );
     });
 
+    it('says what the org had deleted along with them, before and once they are back', () => {
+      render(<SyncRunRemoval runId="run-1" />);
+      const went = { objectApiName: 'Task', records: 2 };
+      answer('sync:removal:info', 'sync:removal:info:response', {
+        info: { ...DELETED, bringBack: [{ objectApiName: 'Contact', count: 2, along: [went] }] },
+      });
+
+      fireEvent.click(screen.getByTestId('sync-removal-remove'));
+      expect(screen.getByTestId('sync-removal-bring-along-Contact').textContent).toBe(
+        'Contact: with them comes back what DEV-SANDBOX had deleted along with them, whoever ' +
+          'made it: Task: 2',
+      );
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+      answer('sync:remove', 'sync:remove:response', {
+        result: {
+          runId: 'run-1',
+          status: 'success',
+          includeChanged: false,
+          finishedAt: '2026-10-14T09:00:00.000Z',
+          objects: [],
+          undeleted: [
+            {
+              objectApiName: 'Contact',
+              planned: 2,
+              undeleted: 2,
+              alreadyBack: 0,
+              goneForGood: 0,
+              refused: 0,
+              reasons: [],
+              cameAlong: [
+                { objectApiName: 'Task', planned: 2, back: 1 },
+                { objectApiName: 'Event', planned: 1, back: 0, unread: 'timed out' },
+              ],
+            },
+          ],
+        },
+        operationId: 'req-1',
+      });
+
+      expect(screen.getByTestId('sync-removal-undeleted-Contact').textContent).toBe(
+        'Contact: 2 of 2 brought back from the recycle bin · back with them, of what DEV-SANDBOX ' +
+          'had deleted along with them, whoever made it: Task: 1/2 · whether the Event records ' +
+          'DEV-SANDBOX had deleted along with them came back could not be read (timed out)',
+      );
+    });
+
     it('counts apart those that do not come back, deleted before a record they hang from', () => {
       render(<SyncRunRemoval runId="run-1" />);
       answer('sync:removal:info', 'sync:removal:info:response', {

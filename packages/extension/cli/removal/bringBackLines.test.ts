@@ -82,6 +82,25 @@ describe('bringBackLines', () => {
     ]);
   });
 
+  it('says under them what the org had deleted along with them, which comes back too', () => {
+    const plan = [
+      {
+        objectApiName: 'Account',
+        ids: ['001000000000001AAA'],
+        along: [
+          { objectApiName: 'Task', ids: ['00T000000000001AAA', '00T000000000002AAA'] },
+          { objectApiName: 'AccountContactRelation', ids: ['07k000000000001AAA'] },
+        ],
+      },
+    ];
+
+    expect(bringBackLines(bringBackCounts(plan), (upTo) => `up to ${upTo} to bring back`)).toEqual([
+      '  Account: up to 1 to bring back',
+      '      with them comes back what the org had deleted along with them, whoever made it: ' +
+        'Task: 2, AccountContactRelation: 1',
+    ]);
+  });
+
   it('says beside them those the org may still be deleting', () => {
     expect(
       bringBackLines(

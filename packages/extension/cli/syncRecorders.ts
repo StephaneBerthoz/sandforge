@@ -14,6 +14,7 @@ import {
   type SyncRunKept,
   type SyncRunOverwritten,
 } from '../src/modules/sync/SyncRunCreations.js';
+import type { WentAlong } from '../src/modules/sync/broughtAlong.js';
 import { WritingTimes, type WritingPause } from '../src/modules/sync/writingTimes.js';
 
 /** What a run created, kept in memory as it writes it, for its summary. */
@@ -49,6 +50,8 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
    * the run's file reads them back (`SyncRunKept.notComingBack`).
    */
   broughtBackNoMore(): Array<{ objectApiName: string; ids: string[] }>;
+  /** What the org deleted along with them, as the run's file reads it back (`SyncRunKept.wentAlong`). */
+  wentAlongWith(): WentAlong[];
   /** The relations it kept what they hold of, as the run's file reads them back (`SyncRunKept.relationsKept`). */
   keptRelations(): SyncRunKept['relationsKept'];
   /** What it found changed before it wrote to it again, as the run's file reads it back (`SyncRunKept.changedBefore`). */
@@ -68,6 +71,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
   const deletedByObject = new Map<string, Map<string, string>>();
   /** Of those, the ones Salesforce brings back no more, kept the same way. */
   const lostByObject = new Map<string, Map<string, string>>();
+  const wentAlong = new Map<string, WentAlong['rows']>();
   let keptRelations: SyncRunKept['relationsKept'];
   const changedBefore: ForgeLastModified[] = [];
   /** Keep `ids` in `among`, each once. */
@@ -199,6 +203,11 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
     notComingBack: (objectApiName, ids) => {
       if (ids.length > 0) keepOnce(lostByObject, objectApiName, ids);
     },
+    wentAlong: (objectApiName, rows) => {
+      if (rows.length > 0) {
+        wentAlong.set(objectApiName, [...(wentAlong.get(objectApiName) ?? []), ...rows]);
+      }
+    },
     relationsKept: (backup, ids) => {
       if (ids.length === 0) return;
       keptRelations = { backup, ids: [...new Set([...(keptRelations?.ids ?? []), ...ids])] };
@@ -220,6 +229,8 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
     theirs: () => theirs.kept,
     deletions: () => read(deletedByObject),
     broughtBackNoMore: () => read(lostByObject),
+    wentAlongWith: () =>
+      [...wentAlong].map(([objectApiName, rows]) => ({ objectApiName, rows: [...rows] })),
     keptRelations: () => keptRelations,
     callsSettled: () => settled,
     callsBroken: () => broke,
@@ -330,6 +341,11 @@ export function bothRecorders(
     notComingBack: (objectApiName, ids) => {
       summary.notComingBack?.(objectApiName, ids);
       file.notComingBack?.(objectApiName, ids);
+    },
+    // What went along with them, which comes back with them.
+    wentAlong: (objectApiName, rows) => {
+      summary.wentAlong?.(objectApiName, rows);
+      file.wentAlong?.(objectApiName, rows);
     },
     relationsKept: (backup, ids) => {
       summary.relationsKept?.(backup, ids);

@@ -282,8 +282,9 @@ import {
 } from './stopSignals.js';
 import { dryRunExit, endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { lostSessionFirst } from './lostSession.js';
-import { syncCreatedJson, syncStoppedLines } from './syncDoneBefore.js';
+import { syncCreatedJson, syncStoppedLines, wentAlongSummarySchema } from './syncDoneBefore.js';
 import { syncEndLines, syncWayOnLines } from './syncEndLines.js';
+import { workedObjects } from '../src/modules/dataops/RecordRemoval.js';
 import { syncForGoodLines } from './syncForGoodLines.js';
 import {
   leftOutOfTheSync,
@@ -3225,6 +3226,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // created without one, once its writes are through.
     queryTargetRows: targetRows,
     refusalReads: refusalReadsOf(targetConn),
+    targetObjects: () => workedObjects({ describeGlobal: async () => targetConn.describeGlobal() }),
     // The tasks the target writes for the run's emails are the run's: it keeps no value of them.
     ...(keeper ? { madeForTheRun: madeForTheRunBy(keeper) } : {}),
     // The currency a dry run counts the platform's own relations in is this user's.
@@ -3803,6 +3805,7 @@ const runSummarySchema = z
         changedAsItWrote: z.array(z.string().regex(ID)).optional(),
         deleted: deletedIdsSchema.optional(),
         notComingBack: deletedIdsSchema.optional(),
+        wentAlong: wentAlongSummarySchema.optional().catch(undefined),
         changedBefore: lastModifiedSchema.optional().catch(undefined),
         relationsKept: z
           .object({ backup: backupIdSchema, ids: z.array(z.string().regex(ID)) })
@@ -3871,6 +3874,7 @@ export function runOfSummary(summary: RunSummary, removal?: SyncRunRemovalState)
     ...recordsOfSummary(created),
     ...(created?.notComingBack ? { notComingBack: created.notComingBack } : {}),
     ...(created?.changedBefore ? { changedBefore: created.changedBefore } : {}),
+    ...(created?.wentAlong ? { wentAlong: created.wentAlong } : {}),
     ...(created?.relationsKept ? { relationsKept: created.relationsKept } : {}),
     ...(removal ? { removal } : {}),
   });

@@ -757,7 +757,7 @@ export async function previewRemoval(
         dates.reading(removalOrg(conn, `${command.name} --remove --preview`)),
       )
     : undefined;
-  notes.push(...(command.maskingStores?.lines(backLeft) ?? []));
+  for (const line of command.maskingStores?.lines(backLeft) ?? []) notes.push(line.trim());
   const ahead = { ...(maskings ? { maskings } : {}), ...command.maskingStores?.json(backLeft) };
   // Nothing of the run left to delete nor to give back: the sweep goes alone,
   // or the records brought back.

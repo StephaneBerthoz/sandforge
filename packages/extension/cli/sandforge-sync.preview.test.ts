@@ -248,6 +248,7 @@ describe('sandforge-sync --remove --preview', () => {
     expect(answer.refusals).toEqual([]);
     // What it does not read is said: its counts to give back are the most.
     expect(answer.notes).toEqual([
+      expect.stringContaining(`a masking left stopped is looked for in ${backupsDir()} alone: `),
       PREVIEW_GIVEN_BACK_UNREAD,
       previewUnreadOf({ bringsBack: false, givesBack: true, deletes: true }),
     ]);
@@ -661,7 +662,9 @@ describe('sandforge-sync --remove --preview', () => {
     expect(preview.giveBack.objects).toEqual([
       expect.objectContaining({ objectApiName: 'Account', upTo: 1, toGiveBack: 1, keptChanged: 0 }),
     ]);
-    expect(notes[0]).toMatch(/^1 Account record\(s\) the run's user last changed after an update/);
+    expect(notes).toContainEqual(
+      expect.stringMatching(/^1 Account record\(s\) the run's user last changed after an update/),
+    );
     expect(process.exitCode).toBeUndefined();
   });
 

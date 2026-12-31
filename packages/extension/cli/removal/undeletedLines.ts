@@ -22,9 +22,31 @@ export function undeletedLines(undeleted: readonly SyncUndeleteObjectResult[]): 
     return [
       `  ${o.objectApiName}: ${o.undeleted} of ${o.planned} the run deleted brought back from ` +
         `the recycle bin${left.length > 0 ? `; ${left.join(', ')}` : ''}`,
+      ...cameAlongLines(o.cameAlong),
       ...o.reasons.map((reason) => `      ${reason}`),
     ];
   });
+}
+
+/** What came back with them of what the org had deleted along with them, whoever made it. */
+function cameAlongLines(cameAlong: SyncUndeleteObjectResult['cameAlong'] = []): string[] {
+  const read = cameAlong.filter(({ unread }) => unread === undefined);
+  return [
+    ...(read.length > 0
+      ? [
+          '      back with them, of what the org had deleted along with them, whoever made it: ' +
+            read.map((o) => `${o.objectApiName}: ${o.back} of ${o.planned}`).join(', '),
+        ]
+      : []),
+    ...cameAlong.flatMap(({ objectApiName, planned, unread }) =>
+      unread === undefined
+        ? []
+        : [
+            `      whether the ${planned} record(s) of ${objectApiName} deleted along with them ` +
+              `came back could not be read: ${unread}`,
+          ],
+    ),
+  ];
 }
 
 /** Of what the run deleted, those the org may still be deleting, said; empty when none. */

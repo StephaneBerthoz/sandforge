@@ -1585,6 +1585,45 @@ describe('SyncRunCreations — what a run deletes, named before each call', () =
     expect(await store.get('run-2')).not.toHaveProperty('notComingBack');
   });
 
+  it('names what the org deleted along with them, whatever a line holds, which comes back with those still to bring back', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    const [back, lost] = [fakeId('001', 61), fakeId('001', 62)];
+    const tasks = Array.from({ length: IDS_PER_LINE + 10 }, (_, n) => ({
+      id: fakeId('00T', 1_000 + n),
+      under: back,
+    }));
+    const [withTheLost, itsOwn] = [fakeId('00T', 51), fakeId('07k', 51)];
+    recorder.deleted?.('Account', [back, lost]);
+    recorder.notComingBack?.('Account', [lost]);
+    recorder.wentAlong?.('Task', [...tasks, { id: withTheLost, under: lost }]);
+    // A relation the run deleted itself, counted with what it deleted.
+    recorder.wentAlong?.('AccountContactRelation', [{ id: itsOwn, under: back }]);
+    recorder.deleted?.('AccountContactRelation', [itsOwn]);
+    recorder.wentAlong?.('Event', []);
+    await recorder.end({ status: 'success' });
+
+    const run = await store.get('run-1');
+    if (!run) throw new Error('kept no run');
+    expect(run.wentAlong).toEqual([
+      { objectApiName: 'Task', rows: [...tasks, { id: withTheLost, under: lost }] },
+      { objectApiName: 'AccountContactRelation', rows: [{ id: itsOwn, under: back }] },
+    ]);
+    expect(syncUndeletePlan(run)[0]).toEqual({
+      objectApiName: 'Account',
+      ids: [back, lost],
+      notComingBack: 1,
+      along: [{ objectApiName: 'Task', ids: tasks.map(({ id }) => id) }],
+    });
+
+    // Brought back already, with what had gone along with it.
+    await store.updateRemoval('run-1', () => ({ undeleteLeft: [lost] }));
+    expect(syncUndeletePlan((await store.get('run-1')) ?? run)).toEqual([
+      { objectApiName: 'Account', ids: [lost], notComingBack: 1 },
+    ]);
+  });
+
   it('counts apart, of what a removal still asks the org for, those it brings back no more', async () => {
     const { deps } = memoryDisk();
     const store = new SyncRunCreations(deps);

@@ -38,6 +38,7 @@ const CHILDREN: Readonly<Record<string, MemoryChild[]>> = {
     { childSObject: 'Opportunity', field: 'AccountId', cascadeDelete: true },
     { childSObject: 'Entitlement', field: 'AccountId', cascadeDelete: true },
     { childSObject: 'Order', field: 'AccountId', cascadeDelete: true },
+    { childSObject: 'Task', field: 'WhatId', cascadeDelete: true },
   ],
   Contact: [
     { childSObject: 'Contact', field: 'ReportsToId' },
@@ -61,6 +62,7 @@ const PREFIXES: Readonly<Record<string, string>> = {
   Case: '500',
   Entitlement: '550',
   Order: '801',
+  Task: '00T',
 };
 const idOf = (objectApiName: string, n: number): string => fakeId(PREFIXES[objectApiName], n);
 const account = (n: number): string => idOf('Account', n);
@@ -582,5 +584,53 @@ describe('a run, then a delta that deleted some of its records, taken back last 
     expect(first.status).toBe('success');
     expect(relations()).toEqual([]);
     expect(org.all('Contact')).toHaveLength(1);
+  });
+});
+
+describe('a delta that took along with an account a task a person had made', () => {
+  const ONE: Dataset = {
+    made: [
+      ['Account', 1],
+      ['Account', 2],
+    ],
+    beside: [
+      ['Task', 1, { WhatId: account(1) }],
+      ['Task', 2, { WhatId: account(2) }],
+    ],
+    deletes: [['Account', [1]]],
+  };
+
+  beforeEach(async () => {
+    await made('first', ONE);
+    at(30);
+    await deleted('delta', ONE);
+    at(60);
+  });
+
+  it('says of its removal that the task came back with the account', async () => {
+    expect(org.all('Task')).toHaveLength(1);
+    const run = await kept('delta');
+    const read = (): SyncRunKept => ({
+      ...run,
+      wentAlong: [{ objectApiName: 'Task', rows: [{ id: idOf('Task', 1), under: account(1) }] }],
+    });
+
+    const result = await takenBack('delta', read);
+
+    expect(org.all('Task')).toHaveLength(2);
+    expect(result.undeleted).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Account',
+        undeleted: 1,
+        cameAlong: [{ objectApiName: 'Task', planned: 1, back: 1 }],
+      }),
+    ]);
+  });
+
+  it('says nothing of it where the file of the run named none', async () => {
+    const result = await takenBack('delta');
+
+    expect(result.undeleted).toEqual([expect.objectContaining({ undeleted: 1 })]);
+    expect(result.undeleted?.[0]).not.toHaveProperty('cameAlong');
   });
 });

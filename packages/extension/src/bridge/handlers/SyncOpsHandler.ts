@@ -86,6 +86,7 @@ import { toSaveOutcomes } from '../../core/common/existingRecordMatch.js';
 import type { SyncExecutionLogger } from '../../modules/sync/SyncExecutionLogger.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { workedObjects } from '../../modules/dataops/RecordRemoval.js';
 import { keyPrefixesOnce } from '../../core/common/keyPrefixes.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { queryAllPages, FORGE_QUERY_MAX_PAGES } from '../../modules/forge/queryAllPages.js';
@@ -448,6 +449,8 @@ interface SyncReaders {
   countPersonAccounts: (objectConfig: SyncObjectConfig, read?: SourceRead) => Promise<number>;
   /** What a delta configuration asks both orgs: see `SyncDelta`. */
   deltaReads: SyncDeltaReads;
+  /** The target's objects a person works with: see `SyncOrchestratorDeps.targetObjects`. */
+  targetObjects: NonNullable<SyncOrchestratorDeps['targetObjects']>;
   /** What a configuration that copies files reads and writes: see `SyncFiles`. */
   files: SyncFileDeps;
   /** What deletes in the target, but for the records someone changed since the run began to read them. */
@@ -1891,6 +1894,7 @@ export class SyncOpsHandler implements DomainHandler {
         // Read as the run reads them; a simulation records no watermark.
         deltaStore: this.deltaStoreFor(),
         deltaReads: readers.deltaReads,
+        targetObjects: readers.targetObjects,
         // When a configuration that settles by date wrote last, kept beside it.
         ownWrites: this.syncConfigStore.ownWritesStore(),
         // What earlier runs of the configuration wrote, read as the run reads
@@ -2501,6 +2505,8 @@ export class SyncOpsHandler implements DomainHandler {
       },
       countPersonAccounts,
       deltaReads,
+      targetObjects: () =>
+        workedObjects({ describeGlobal: async () => targetConn.describeGlobal() }),
       files,
       look,
       readCap,
@@ -3235,6 +3241,7 @@ export class SyncOpsHandler implements DomainHandler {
         // A delta configuration's watermarks, kept beside it.
         deltaStore: this.deltaStoreFor(),
         deltaReads: readers.deltaReads,
+        targetObjects: readers.targetObjects,
         // When a configuration that settles by date wrote last, kept beside it.
         ownWrites: this.syncConfigStore.ownWritesStore(),
         // The files of the records it writes, when the configuration copies

@@ -166,6 +166,12 @@ export const RUN_SENTENCES: readonly Wording[] = [
       'the run cannot bring them back.',
   ),
 
+  wording(
+    'syncNotes.run.wentAlong',
+    'With the {{count}} record(s) of {{object}} deleted, the target also deleted what hung from ' +
+      'them there, whoever made it: {{along}}.',
+  ),
+
   // Files.
   wording(
     'syncNotes.run.filesUnplanned',

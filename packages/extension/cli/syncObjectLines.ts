@@ -11,7 +11,7 @@ import {
 } from '@sandforge/shared';
 import { linkedOfTheResult } from '../src/modules/sync/directRelations.js';
 import type { LeftOutOfTheRun } from './partialRun.js';
-import { saysForGood } from './syncForGoodLines.js';
+import { saysForGood, saysGoneAlong } from './syncForGoodLines.js';
 import { refusedObjectLines } from './syncRefusedObjects.js';
 
 /** A line of an object's result on what its write held back. */
@@ -19,14 +19,16 @@ const SAID_ONCE = /^(PARENT_REFUSED|RECORD_TYPE_UNAVAILABLE|RECORD_TYPE_UNMAPPED
 
 /**
  * The lines the command prints of an object's errors: its first three, and
- * each line on what the write held back or its removal cannot bring back,
- * wherever it comes — said once for every record it is about: an empty key is
+ * each line on what the write held back, its removal cannot bring back or
+ * the target deleted along, wherever it comes — said once for every record it is about: an empty key is
  * refused row by row, in the same words for each.
  */
 export function objectErrorLines(errors: readonly string[]): string[] {
   const unsaid = new Set(errors.filter((error) => SAID_ONCE.test(error)));
   const said = errors.filter((error) => !SAID_ONCE.test(error) || unsaid.delete(error));
-  const lines = said.filter((error, at) => at < 3 || SAID_ONCE.test(error) || saysForGood(error));
+  const lines = said.filter(
+    (error, at) => at < 3 || SAID_ONCE.test(error) || saysForGood(error) || saysGoneAlong(error),
+  );
   return [...lines, ...refusalAdviceLines(errors)];
 }
 

@@ -56,6 +56,13 @@ export interface UndeletedResultWords {
   underway?: string;
   /** The same, when it is known from when that removal finds them. */
   underwayUntil?: string;
+  /**
+   * What had gone along with them and came back with them, a run's removal's
+   * alone: takes `{{org}}` and `{{along}}`, and `alongUnread` `{{org}}`,
+   * `{{object}}` and `{{reason}}`.
+   */
+  along?: string;
+  alongUnread?: string;
 }
 
 /** One object's line, said: what it did, what it left, and the org's reasons. */
@@ -222,6 +229,36 @@ export const RestoredResult: React.FC<RestoredResultProps> = ({
   );
 };
 
+/** What came back with an object's records of what had gone along with them. */
+function alongSaid(
+  t: TFunction,
+  org: string,
+  { cameAlong = [] }: SyncUndeleteObjectResult,
+  words: UndeletedResultWords,
+): string[] {
+  const read = cameAlong.filter(({ unread }) => unread === undefined);
+  return [
+    ...(words.along && read.length > 0
+      ? [
+          t(words.along, {
+            org,
+            along: read
+              .map(
+                ({ objectApiName, back, planned }) =>
+                  `${objectApiName}: ${formatNumber(back)}/${formatNumber(planned)}`,
+              )
+              .join(', '),
+          }),
+        ]
+      : []),
+    ...cameAlong.flatMap(({ objectApiName: object, unread: reason }) =>
+      words.alongUnread && reason !== undefined
+        ? [t(words.alongUnread, { org, object, reason })]
+        : [],
+    ),
+  ];
+}
+
 /** Props for {@link UndeletedResult}. */
 export interface UndeletedResultProps {
   undeleted: readonly SyncUndeleteObjectResult[];
@@ -258,7 +295,7 @@ export const UndeletedResult: React.FC<UndeletedResultProps> = ({
       [object.goneForGood, words.goneForGood],
       [object.refused, words.refused],
       [object.notReached ?? 0, words.notReached],
-    ]).concat(underwaySaid(t, org, object, words)),
+    ]).concat(underwaySaid(t, org, object, words), alongSaid(t, org, object, words)),
     reasons: reasonsSaid(object.reasons, t),
   }));
   return (

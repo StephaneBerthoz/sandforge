@@ -1397,6 +1397,26 @@ describe('SyncRemovalHandler', () => {
       });
     });
 
+    it('says what the org had deleted along with them, which comes back with them', async () => {
+      const recorder = creations.recorder({
+        runId: 'run-along',
+        configId: 'cfg-1',
+        configName: 'Accounts',
+        sourceOrgId: 'org-source',
+        targetOrgId: TARGET,
+        startedAt: new Date(Date.now() - 11 * 60_000).toISOString(),
+      });
+      recorder.deleted?.('Contact', [C1, C2]);
+      recorder.wentAlong?.('Task', [{ id: fakeId('00T', 21), under: C1 }]);
+      await recorder.end({ status: 'success' });
+
+      await handler.handle(buildMsg('sync:removal:info', { runId: 'run-along' }));
+
+      expect(info()?.bringBack).toEqual([
+        { objectApiName: 'Contact', count: 2, along: [{ objectApiName: 'Task', records: 1 }] },
+      ]);
+    });
+
     it('counts apart those the org brings back no more, deleted before a record they hang from', async () => {
       const recorder = creations.recorder({
         runId: 'run-lost',

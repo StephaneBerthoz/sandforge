@@ -82,6 +82,7 @@ describe('syncCreatedJson', () => {
       'overwritten',
       'deleted',
       'notComingBack',
+      'wentAlong',
       'relationsKept',
     ]) {
       expect(without).not.toHaveProperty(key);
@@ -103,6 +104,19 @@ describe('syncCreatedJson', () => {
     const read = readRunSummary(JSON.stringify(answered()));
     expect('summary' in read && runOfSummary(read.summary)).toMatchObject({ changedBefore });
     expect(syncCreatedJson(anAccount(), { matchFields: {} })).not.toHaveProperty('changedBefore');
+  });
+
+  it('names what the org deleted along with what the run deleted, which its removal says comes back', () => {
+    const wentAlong = [
+      { objectApiName: 'Task', rows: [{ id: '00T000000000001AAA', under: ACCOUNT }] },
+    ];
+    const kept = anAccount();
+    kept.deleted?.('Account', [ACCOUNT]);
+    kept.wentAlong?.('Task', wentAlong[0].rows);
+
+    expect(syncStoppedLines(kept, { ...RUN, runFile: RUN_FILE }, undefined)).toHaveLength(1);
+    const read = readRunSummary(JSON.stringify(answered()));
+    expect('summary' in read && runOfSummary(read.summary)).toMatchObject({ wentAlong });
   });
 
   it('names the records someone changed as it wrote, which its removal keeps', () => {

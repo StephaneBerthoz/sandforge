@@ -6,6 +6,7 @@ import { ConflictResolver } from './ConflictResolver.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
 import { relationsMadeAgainWords } from './deletionTies.js';
 import { FieldMappingService } from './FieldMapping.js';
+import { wentAlongWords, wouldGoAlongWords } from './goneAlong.js';
 import { RUN_NOTES } from './runNotes.js';
 import {
   scopeFingerprint,
@@ -96,6 +97,34 @@ const WITH_RELATIONS: Record<string, ReturnType<typeof targetWriteFieldsOf>> = {
     ],
   }),
 };
+/** The same org, whose tasks go with the account and with the contact they name. */
+const WITH_TASKS: Record<string, ReturnType<typeof targetWriteFieldsOf>> = {
+  ...WITH_RELATIONS,
+  Account: targetWriteFieldsOf({
+    name: 'Account',
+    createable: true,
+    updateable: true,
+    fields: [field('Id', 'id'), KEY, field('Name')],
+    childRelationships: [
+      ...UNDER_AN_ACCOUNT,
+      { childSObject: RELATION, field: 'AccountId', cascadeDelete: true },
+      { childSObject: 'Task', field: 'WhatId', cascadeDelete: true },
+    ],
+  }),
+  Contact: targetWriteFieldsOf({
+    name: 'Contact',
+    createable: true,
+    updateable: true,
+    fields: [
+      field('Id', 'id'),
+      KEY,
+      field('LastName'),
+      field('AccountId', 'reference', { referenceTo: ['Account'] }),
+    ],
+    childRelationships: [{ childSObject: 'Task', field: 'WhoId', cascadeDelete: true }],
+  }),
+  Task: targetWriteFieldsOf({ name: 'Task', fields: [field('Id', 'id')], childRelationships: [] }),
+};
 /** The same objects, an account naming its key contact: a cycle no order of the two breaks. */
 const IN_A_CYCLE = {
   ...DESCRIBES,
@@ -179,6 +208,10 @@ function orgs(
     cycle?: boolean;
     /** Whether the target relates contacts to several accounts. */
     related?: boolean;
+    /** Whether the target's tasks go with what they name, and the run is told its objects. */
+    tasks?: boolean;
+    /** What is told of what the run deletes, as its file is. */
+    creations?: SyncOrchestratorDeps['creations'];
     /** What keeps what the relations taken hold. */
     keepRelations?: SyncOrchestratorDeps['keepRelations'];
     /** Whether the live account carries no key, for which a run holds it back. */
@@ -248,7 +281,14 @@ function orgs(
       ),
   };
   const describeTargetFields = async (name: string) =>
-    (given.related ? WITH_RELATIONS : given.cycle ? IN_A_CYCLE : DESCRIBES)[name as Name];
+    (given.tasks
+      ? WITH_TASKS
+      : given.related
+        ? WITH_RELATIONS
+        : given.cycle
+          ? IN_A_CYCLE
+          : DESCRIBES
+    )[name as Name];
   const dataSync = new DataSync({
     insert: async () => {
       throw new Error('a delta configuration never inserts');
@@ -303,7 +343,9 @@ function orgs(
         target.delete(id);
         // The platform deletes an account's contacts with it, and their relations.
         for (const [child, row] of target) {
-          if (row.AccountId === id || row.ContactId === id) target.delete(child);
+          if (row.AccountId === id || row.ContactId === id || row.WhatId === id) {
+            target.delete(child);
+          }
         }
         return { id, success: true, errors: [] };
       });
@@ -352,6 +394,10 @@ function orgs(
       ...(given.describes === false ? {} : { describeTargetFields }),
       signal: stop.signal,
       ...(given.keepRelations ? { keepRelations: given.keepRelations } : {}),
+      ...(given.tasks
+        ? { targetObjects: async () => new Set(['Account', 'Contact', 'Task', RELATION]) }
+        : {}),
+      ...(given.creations ? { creations: given.creations } : {}),
       deltaReads,
       ...(given.writeGate
         ? {
@@ -624,6 +670,110 @@ describe('the deletions of a delta run', () => {
       const [accounts] = result.objectResults;
       expect(accounts.delta).toMatchObject({ deleted: 1, relationsNotComingBack: 1 });
       expect(accounts.errors).toEqual([RUN_NOTES.relationsMadeAgain(1)]);
+    });
+  });
+
+  describe('with a task and a relation a person made in the target', () => {
+    const [D, DT, RT] = [fakeId('001', 3), fakeId('001', 903), fakeId('07k', 901)];
+    const [UNDER_ACCOUNT, OF_CONTACT] = [fakeId('00T', 901), fakeId('00T', 902)];
+
+    /** The pair once the source deleted the account and its contact, with what a person hung from them. */
+    const byHand = (more: Parameters<typeof orgs>[0] = {}) => {
+      const pair = orgs({ tasks: true, ...more });
+      pair.source.Account.push({ Id: D, Ext_Id__c: 'D', Name: 'D' });
+      pair.source.Contact = [];
+      pair.deleted.Contact = [{ Id: C, Ext_Id__c: 'C' }];
+      pair.target.set(DT, { Id: DT, Ext_Id__c: 'D', Name: 'D', type: 'Account' });
+      // A contact of another account, related to the one that goes.
+      const [E, held] = [fakeId('003', 903), { AccountId: AT, Roles: 'Other' }];
+      pair.target.set(E, { Id: E, LastName: 'E', AccountId: DT, type: 'Contact' });
+      pair.target.set(RT, { Id: RT, ContactId: E, ...held, type: RELATION as Name });
+      pair.target.set(UNDER_ACCOUNT, { Id: UNDER_ACCOUNT, WhatId: AT, type: 'Task' as Name });
+      pair.target.set(OF_CONTACT, { Id: OF_CONTACT, WhoId: CT, type: 'Task' as Name });
+      return pair;
+    };
+    const WITH_THE_CONTACT = [{ objectApiName: 'Task', records: 1 }];
+    const WITH_THE_ACCOUNT = [
+      { objectApiName: RELATION, records: 1 },
+      { objectApiName: 'Task', records: 1 },
+    ];
+
+    it('are foreseen with what the target deletes along with them, by object', async () => {
+      const [accounts, contacts] = (await byHand().simulate()).objects;
+
+      expect(accounts).toMatchObject({ delete: 1, delta: { goneAlong: WITH_THE_ACCOUNT } });
+      expect(accounts.notes).toContain(wouldGoAlongWords(1, 'Account', WITH_THE_ACCOUNT));
+      expect(contacts).toMatchObject({ delete: 1, delta: { goneAlong: WITH_THE_CONTACT } });
+      expect(contacts.notes).toEqual([wouldGoAlongWords(1, 'Contact', WITH_THE_CONTACT)]);
+    });
+
+    it('are asked about with it before the first write, though each of them would come back', async () => {
+      const holds: SyncCountedWrite[] = [];
+      const pair = byHand({
+        writeGate: {
+          asks: true,
+          measure: async () => {
+            throw new Error('a run is held, never measured');
+          },
+          hold: async (counted) => {
+            holds.push(counted);
+            return {
+              check: { objects: [], total: 0, alreadyCopied: 0 } as unknown as SyncWriteCheck,
+              answer: { go: false, code: 'SYNC_WRITE_DECLINED', message: 'Nothing was written.' },
+            };
+          },
+        },
+      });
+
+      await expect(pair.run()).rejects.toThrow('Nothing was written.');
+
+      expect(holds[0].deletions).toMatchObject({
+        records: 2,
+        notComingBack: [],
+        goneAlong: expect.arrayContaining([
+          { objectApiName: 'Task', records: 2 },
+          { objectApiName: RELATION, records: 1 },
+        ]),
+      });
+      expect(pair.writes()).toEqual([]);
+    });
+
+    it('are said once done with what went along with them, which the file of the run names', async () => {
+      const wentAlong: unknown[] = [];
+      const pair = byHand({
+        creations: {
+          note: () => undefined,
+          flush: async () => undefined,
+          wentAlong: (name: string, rows: unknown) => void wentAlong.push([name, rows]),
+        } as unknown as NonNullable<SyncOrchestratorDeps['creations']>,
+      });
+
+      const result = await pair.run();
+      const [accounts, contacts] = result.objectResults;
+      expect(result.status).toBe('success');
+
+      expect(accounts.delta).toMatchObject({ deleted: 1, goneAlong: WITH_THE_ACCOUNT });
+      expect(accounts.errors).toContain(wentAlongWords(1, 'Account', WITH_THE_ACCOUNT));
+      expect(contacts.delta).toMatchObject({ deleted: 1, goneAlong: WITH_THE_CONTACT });
+      expect(contacts.errors).toEqual([wentAlongWords(1, 'Contact', WITH_THE_CONTACT)]);
+      expect(pair.target.has(UNDER_ACCOUNT)).toBe(false);
+      expect(wentAlong).toEqual(
+        expect.arrayContaining([
+          ['Task', [{ id: UNDER_ACCOUNT, under: AT }]],
+          [RELATION, [{ id: RT, under: AT }]],
+          ['Task', [{ id: OF_CONTACT, under: CT }]],
+        ]),
+      );
+    });
+
+    it('say nothing went along with a record the target refused to delete', async () => {
+      const pair = byHand({ refuseDelete: 'Account' });
+
+      const [accounts] = (await pair.run()).objectResults;
+
+      expect(accounts.delta).toMatchObject({ deleted: 0, deleteFailed: 1 });
+      expect(accounts.delta).not.toHaveProperty('goneAlong');
+      expect(pair.target.has(UNDER_ACCOUNT)).toBe(true);
     });
   });
 

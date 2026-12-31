@@ -4,6 +4,7 @@ import {
   mayNotComeBackWords,
   relationsMadeAgainWords,
 } from '../src/modules/sync/deletionTies.js';
+import { goneAlongUnreadWords, wouldGoAlongWords } from '../src/modules/sync/goneAlong.js';
 import { RUN_NOTES } from '../src/modules/sync/runNotes.js';
 import { saysForGood, syncForGoodLines } from './syncForGoodLines.js';
 
@@ -34,6 +35,16 @@ describe('the notes of a Sync on what its removal cannot bring back', () => {
         {},
       ]),
     ).toEqual([contacts, cases]);
+  });
+
+  it('stand beside those on what the target would delete along, and on what of it was not read', () => {
+    const along = wouldGoAlongWords(2, 'Account', [{ objectApiName: 'Task', records: 3 }]);
+    const unread = goneAlongUnreadWords('Account', 'QUERY_TIMEOUT');
+
+    expect(syncForGoodLines([{ notes: ['Its filter reads a formula.', along, unread] }])).toEqual([
+      along,
+      unread,
+    ]);
   });
 
   it('are none for a dry run whose removal would bring back all it deletes', () => {
