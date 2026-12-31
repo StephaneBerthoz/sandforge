@@ -13709,6 +13709,7 @@
       "taken": "Criado {{age}}",
       "records_one": "{{formatted}} registro",
       "records_other": "{{formatted}} registros",
+      "recordsOf": "{{records}} ({{objects}})",
       "keptUntil": "Guardado até {{date}}",
       "keptForever": "Guardado até que eu o exclua",
       "rename": "Renomear",

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../i18n';
 import { CheckpointList } from './CheckpointList';
@@ -65,8 +65,27 @@ describe('CheckpointList', () => {
     const row = screen.getByTestId(`checkpoint-row-${ID}`);
     expect(within(row).getByRole('heading', { name: 'Before UAT' })).toBeInTheDocument();
     expect(screen.getByTestId(`checkpoint-row-facts-${ID}`).textContent).toBe(
-      'Taken 2 days ago · 2,412 records · 2.3 MB · Kept until Nov 19, 2026',
+      'Taken 2 days ago · 2,412 records (Contact and Account) · 2.3 MB · Kept until Nov 19, 2026',
     );
+  });
+
+  it('counts the objects of a checkpoint past three, and names none of one that holds no record', () => {
+    const [account] = readyCheckpoint().objects;
+    if (!account) throw new Error('the fixture holds an object');
+    const facts = (names: string[], records: number): string | null => {
+      renderList([
+        listEntry(
+          readyCheckpoint({
+            objects: names.map((objectApiName) => ({ ...account, objectApiName, records })),
+          }),
+        ),
+      ]);
+      const said = screen.getByTestId(`checkpoint-row-facts-${ID}`).textContent;
+      cleanup();
+      return said;
+    };
+    expect(facts(['Account', 'Case', 'Contact', 'Lead'], 2)).toContain('8 records (4 objects)');
+    expect(facts(['Account'], 0)).toContain(' · 0 records · ');
   });
 
   it('says a checkpoint kept until it is deleted is kept so, with its box ticked', () => {

@@ -13709,6 +13709,7 @@
       "taken": "Taken {{age}}",
       "records_one": "{{formatted}} record",
       "records_other": "{{formatted}} records",
+      "recordsOf": "{{records}} ({{objects}})",
       "keptUntil": "Kept until {{date}}",
       "keptForever": "Kept until I delete it",
       "rename": "Rename",

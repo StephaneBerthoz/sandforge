@@ -23,9 +23,11 @@ import {
 import {
   CHECKPOINT_NAME_MAX,
   isCheckpointName,
+  objectsWithRecords,
   recordsHeld,
   takenPerObject,
 } from './checkpointFacts';
+import { listWords } from '../../utils/listWords';
 
 /**
  * Why a checkpoint listed rewinds nothing, as each row says it. A
@@ -53,6 +55,9 @@ const BEFORE_RUN_KEYS: Readonly<Record<CheckpointBeforeRunModule, string>> = {
   empty: 'checkpoint.list.beforeRun.empty',
   replay: 'checkpoint.list.beforeRun.replay',
 };
+
+/** The objects a line names; past them, it counts them. */
+const OBJECTS_NAMED = 3;
 
 /** Props for {@link CheckpointList}. */
 export interface CheckpointListProps {
@@ -272,6 +277,11 @@ const CheckpointRow: React.FC<CheckpointRowProps> = ({
   const kept = replayable(entry) && checkpoint !== undefined ? checkpoint : undefined;
   const inPlace = replaysInPlace(entry);
   const records = checkpoint ? recordsHeld(checkpoint) : 0;
+  const objects = checkpoint ? objectsWithRecords(checkpoint) : [];
+  const recordsText = t('checkpoint.list.records', {
+    count: records,
+    formatted: formatNumber(records),
+  });
   const takenAt = checkpoint
     ? formatStoredDate(checkpoint.takenAt, (d) => formatRelativeTime(d))
     : null;
@@ -324,7 +334,21 @@ const CheckpointRow: React.FC<CheckpointRowProps> = ({
             >
               {[
                 takenAt ? t('checkpoint.list.taken', { age: takenAt }) : null,
-                t('checkpoint.list.records', { count: records, formatted: formatNumber(records) }),
+                objects.length === 0
+                  ? recordsText
+                  : t('checkpoint.list.recordsOf', {
+                      records: recordsText,
+                      objects:
+                        objects.length <= OBJECTS_NAMED
+                          ? listWords(
+                              objects.map(({ objectApiName }) => objectApiName),
+                              t,
+                            )
+                          : t('checkpoint.take.objects', {
+                              count: objects.length,
+                              formatted: formatNumber(objects.length),
+                            }),
+                    }),
                 formatFileSize(checkpoint.bytes),
                 checkpoint.expiresAt === null
                   ? t('checkpoint.list.keptForever')

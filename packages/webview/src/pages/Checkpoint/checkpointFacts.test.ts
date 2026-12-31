@@ -62,7 +62,10 @@ describe('checkpointFacts', () => {
     const checkpoint = readyCheckpoint();
     // Account 400, Contact 2,012 and an empty Campaign.
     expect(recordsHeld(checkpoint)).toBe(2412);
-    expect(objectsWithRecords(checkpoint)).toBe(2);
+    expect(objectsWithRecords(checkpoint).map(({ objectApiName }) => objectApiName)).toEqual([
+      'Contact',
+      'Account',
+    ]);
   });
 
   it('offers only the checkpoints that can be rewound to, in the order listed', () => {

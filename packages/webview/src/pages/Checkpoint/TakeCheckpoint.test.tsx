@@ -819,6 +819,9 @@ describe('TakeCheckpoint', () => {
     expect(screen.getByTestId('checkpoint-taken').textContent).toBe(
       '“Before UAT” taken — 2,412 records in 2 objects, 2.3 MB',
     );
+    expect(screen.getByTestId('checkpoint-taken-objects').textContent).toBe(
+      'Contact: 2,012 · Account: 400',
+    );
     expect(screen.queryByTestId('checkpoint-moved')).toBeNull();
     // Its scope held no file: nothing of files to say.
     expect(screen.queryByTestId('checkpoint-taken-files')).toBeNull();
@@ -841,6 +844,45 @@ describe('TakeCheckpoint', () => {
     );
     expect(screen.getByTestId('checkpoint-taken-files').textContent).toBe(
       '7 files are attached to its records (14 links): a rewind deletes what is attached to them since. The links of Case and Contact were read by lists of record Ids: DEV-SB refused one query, or answered too late.',
+    );
+  });
+
+  it('says nothing of files when none is attached to its records: "0 files are attached (0 links)"', () => {
+    renderTake();
+    answerScope();
+    fireEvent.click(screen.getByTestId('checkpoint-take-start'));
+    act(() =>
+      host.current?.answer('checkpoint:take', 'checkpoint:take:response', {
+        checkpoint: taken({ files: { documents: 4, links: 0, anchored: 0 } }),
+        operationId: 'op',
+      }),
+    );
+    expect(screen.getByTestId('checkpoint-taken')).toBeInTheDocument();
+    expect(screen.queryByTestId('checkpoint-taken-files')).toBeNull();
+  });
+
+  it('lists the objects under a line to open when it holds many', () => {
+    renderTake();
+    answerScope();
+    fireEvent.click(screen.getByTestId('checkpoint-take-start'));
+    const [account] = readyCheckpoint().objects;
+    if (!account) throw new Error('the fixture holds an object');
+    act(() =>
+      host.current?.answer('checkpoint:take', 'checkpoint:take:response', {
+        checkpoint: taken({
+          objects: Array.from({ length: 7 }, (_, at) => ({
+            ...account,
+            objectApiName: `Object${at}__c`,
+            records: at + 1,
+          })),
+        }),
+        operationId: 'op',
+      }),
+    );
+    const objects = screen.getByTestId('checkpoint-taken-objects');
+    expect(objects).not.toHaveAttribute('open');
+    expect(within(objects).getAllByRole('listitem', { hidden: true })[0]).toHaveTextContent(
+      'Object6__c: 7',
     );
   });
 

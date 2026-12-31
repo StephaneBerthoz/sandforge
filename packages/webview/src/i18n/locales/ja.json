@@ -12405,6 +12405,7 @@
       "title": "{{org}} のチェックポイント",
       "taken": "作成: {{age}}",
       "records_other": "{{formatted}} 件のレコード",
+      "recordsOf": "{{records}}（{{objects}}）",
       "keptUntil": "{{date}} まで保持",
       "keptForever": "削除するまで保持",
       "rename": "名前を変更",

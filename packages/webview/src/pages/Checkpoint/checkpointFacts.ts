@@ -2,6 +2,7 @@ import type {
   CheckpointAccessLeftOutCode,
   CheckpointLeftOutObject,
   CheckpointListEntry,
+  CheckpointObject,
   CheckpointRefusal,
   CheckpointScopeResponse,
   OrgCheckpoint,
@@ -66,12 +67,16 @@ export function recordsHeld(checkpoint: Pick<OrgCheckpoint, 'objects'>): number 
 }
 
 /**
- * Objects of a checkpoint that hold records: the "38 objects" a take reads
- * back, where its scope also holds the empty ones, kept so that what is
- * created there later is caught.
+ * Objects of a checkpoint that hold records, those that hold the most first:
+ * the "38 objects" a take reads back, where its scope also holds the empty
+ * ones, kept so that what is created there later is caught.
  */
-export function objectsWithRecords(checkpoint: Pick<OrgCheckpoint, 'objects'>): number {
-  return checkpoint.objects.filter((object) => object.records > 0).length;
+export function objectsWithRecords(
+  checkpoint: Pick<OrgCheckpoint, 'objects'>,
+): Array<Pick<CheckpointObject, 'objectApiName' | 'records'>> {
+  return checkpoint.objects
+    .filter((object) => object.records > 0)
+    .sort((a, b) => b.records - a.records);
 }
 
 /**

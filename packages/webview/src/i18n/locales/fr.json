@@ -13709,6 +13709,7 @@
       "taken": "Créé {{age}}",
       "records_one": "{{formatted}} enregistrement",
       "records_other": "{{formatted}} enregistrements",
+      "recordsOf": "{{records}} ({{objects}})",
       "keptUntil": "Conservé jusqu'au {{date}}",
       "keptForever": "Conservé jusqu'à ce que je le supprime",
       "rename": "Renommer",

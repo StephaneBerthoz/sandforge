@@ -13709,6 +13709,7 @@
       "taken": "Erstellt {{age}}",
       "records_one": "{{formatted}} Datensatz",
       "records_other": "{{formatted}} Datensätze",
+      "recordsOf": "{{records}} ({{objects}})",
       "keptUntil": "Aufbewahrt bis {{date}}",
       "keptForever": "Aufbewahrt, bis ich ihn lösche",
       "rename": "Umbenennen",

@@ -28,6 +28,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Input } from '../../components/ui/Input';
 import { ProgressAnnouncer, ProgressBar } from '../../components/ui/ProgressBar';
 import { listWords } from '../../utils/listWords';
+import { withColon } from '../../i18n/typography';
 import { leftOutWords } from '../../utils/checkpointNotes';
 import { operationText } from '../../utils/operationWords';
 import {
@@ -1209,6 +1210,9 @@ const TakeRun: React.FC<TakeRunProps> = ({ step, processed, total, stopRequested
   );
 };
 
+/** The objects a take names in sight; past them, they are listed under a line to open. */
+const OBJECTS_IN_SIGHT = 6;
+
 /** What a take kept, and what moved while it read. */
 const TakeResult: React.FC<{
   checkpoint: OrgCheckpoint;
@@ -1228,9 +1232,14 @@ const TakeResult: React.FC<{
     formatted: formatNumber(records),
   });
   const objectsText = t('checkpoint.take.objects', {
-    count: objects,
-    formatted: formatNumber(objects),
+    count: objects.length,
+    formatted: formatNumber(objects.length),
   });
+  // A checkpoint of one object picked holds its files too: "2 objects" alone
+  // left the second to guess.
+  const held = objects.map(
+    ({ objectApiName, records: rows }) => `${withColon(objectApiName)} ${formatNumber(rows)}`,
+  );
   return (
     <div className="flex flex-col gap-3" data-testid="checkpoint-take-result">
       <p
@@ -1247,7 +1256,24 @@ const TakeResult: React.FC<{
           })}
         </span>
       </p>
-      {files && (
+      {held.length > 0 && held.length <= OBJECTS_IN_SIGHT && (
+        <p className="text-xs text-text-secondary" data-testid="checkpoint-taken-objects">
+          {held.join(' · ')}
+        </p>
+      )}
+      {held.length > OBJECTS_IN_SIGHT && (
+        <details data-testid="checkpoint-taken-objects">
+          <summary className="cursor-pointer text-xs text-text-primary">
+            {t('checkpoint.take.seeObjects')}
+          </summary>
+          <ul className="mt-1 text-xs text-text-secondary">
+            {held.map((object) => (
+              <li key={object}>{object}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {files && files.anchored > 0 && (
         <p className="text-sm text-text-primary" data-testid="checkpoint-taken-files">
           {t('checkpoint.take.filesKept', {
             count: files.anchored,
