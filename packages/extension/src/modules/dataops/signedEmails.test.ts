@@ -200,7 +200,12 @@ function replayed(text: string, linked: boolean): Wrote {
 }
 
 async function synced(text: string, linked: boolean): Promise<Wrote> {
-  const run = await SyncRunAnonymizer.begin({ mode: 'everything' }, ['Contact', 'EmailMessage']);
+  // Under a salt of its own, a name made up by syllables holds now and then the letters of a real one.
+  const salt = async () => ({ salt: SALT, source: 'file' as const });
+  const run = await SyncRunAnonymizer.begin({ mode: 'everything', salt }, [
+    'Contact',
+    'EmailMessage',
+  ]);
   const described = (name: string, fields: PIIFieldInfo[], to?: string) =>
     targetWriteFieldsOf({
       name,
