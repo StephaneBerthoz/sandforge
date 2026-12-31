@@ -1452,8 +1452,8 @@ mask:
     a phone, `Office 212.555.0147`, `T06.12.34.56.78`
   - a code in groups after its word or its letters, `Order 4500-123456`,
     `Invoice 2026-000123`, `SAP-4500-123456`, but for one in the groups of a
-    phone of a country, `Order 212-555-0123`; and a company's number after its
-    word, `SIREN 732 829 320`, `TVA BE 0412.345.678`
+    phone of a country, `Order 212-555-0123`, `Ref 33 6 12 34 56 78`; and a
+    company's number after its word, `SIREN 732 829 320`, `TVA BE 0412.345.678`
   - what a machine writes: a value of a JSON body with no quotes,
     `{"id":7004512345}`, and one whose key or element names a code,
     `"orderId":"7004512345"`, `<OrderId>`; a time counted since 1970, in

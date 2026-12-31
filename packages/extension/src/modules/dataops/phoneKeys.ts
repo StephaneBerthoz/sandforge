@@ -90,6 +90,9 @@ const OF_A_COUNTRY = new RegExp(
   ].join('|')})$`,
 );
 
+/** Whether digits are those of a mobile after the code of its country. */
+export const isAMobileOfACountry = (digits: string): boolean => OF_A_COUNTRY.test(digits);
+
 /** The least and the most digits of a phone a key says to be one, and the least where it may be another number. */
 const LEAST_DIGITS = 9;
 const LEAST_OF_A_CALL = 10;

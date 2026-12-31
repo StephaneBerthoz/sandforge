@@ -27,7 +27,7 @@ import { CODE_REACH, NUMBER_WORD, TO_THE_CODE, namesACode } from './codeWords.js
 import { bareValuesIn } from './dataInText.js';
 import { dateAt } from './datesInText.js';
 import { labelledIn } from './namedNumbers.js';
-import { BEFORE_ITS_KEY, isAPhoneUnder } from './phoneKeys.js';
+import { BEFORE_ITS_KEY, isAMobileOfACountry, isAPhoneUnder } from './phoneKeys.js';
 import { matchesIn } from './textReading.js';
 import { EXTENSION_TAKEN, besideItsCurrency } from './textRedaction.js';
 
@@ -134,6 +134,9 @@ const REGISTER_BEFORE = new RegExp(
 /** The same of the United States, an article in German but for its capitals: "Ein 06 12 34 56 78". */
 const EIN_BEFORE = /(?<!\p{L})EIN(?!\p{L})[\s.:#-]*(?:[Nn]umber|[Nn]o|[Nn]r)?[\s.:#-]*$/u;
 
+/** The groups of a phone no register writes its numbers in: France's pairs, and North America's. */
+const NO_REGISTER = /^(?:0[1-9](?:[ .-]\d{2}){4}|(?:1[ .-])?[2-9]\d{2}[ .-][2-9]\d{2}[ .-]\d{4})$/;
+
 /** The groups of a company's number in Belgium, and the words before it that are no register's. */
 const BELGIAN_COMPANY = /^0\d{3}[ .]\d{3}[ .]\d{3}$/;
 const BELGIAN_COMPANY_BEFORE = new RegExp(
@@ -145,24 +148,33 @@ const BELGIAN_COMPANY_BEFORE = new RegExp(
 /** The letters a code starts with, run into its digits: "INV-4500-123456", "#4500-123456". */
 const LETTERS_OF_A_CODE = /(?:(?<![\p{L}\p{N}])\p{Lu}{3,8}[-_/]|#)$/u;
 
+/** The groups of a phone of nine digits, which capitals of a name stand before: "KESSLER/612 345 678". */
+const BY_THREE = /^[5-9]\d{2}([ .-])\d{3}\1\d{3}$/;
+
 /**
  * Whether a long text says that a number in groups is no phone: a code's,
  * after its word or its letters, "Order 4500-123456", or a company's. One that starts with a
  * zero or a bracket, or that is in the groups of a national layout, is read as
- * a phone all the same, and so is one that ends with such a phone, "Order 45
+ * a phone all the same, a mobile after the code of its country, "Ref 33 6 12 34
+ * 56 78", among them, and so is one that ends with such a phone, "Order 45
  * 0612345678", "#12 612 345 678".
  *
  * @param before - What stands just before it, its last {@link CODE_REACH} characters at least.
  */
 export function isSaidNoPhone(written: string, before: string): boolean {
   if (/^[+(]/.test(written)) return false;
+  if (NO_REGISTER.test(written)) return false;
   if (isCompanyNumber(written, before)) return true;
-  if (!namesACode(before) && !LETTERS_OF_A_CODE.test(before)) return false;
+  if (!namesACode(before) && (!LETTERS_OF_A_CODE.test(before) || BY_THREE.test(written))) {
+    return false;
+  }
   for (let at = 0; at >= 0; at = nextGroup(written, at)) {
     const rest = written.slice(at);
-    const digits = rest.replace(/\D/g, '').length;
-    if (digits < 8) return true;
+    const digits = rest.replace(/\D/g, '');
+    if (digits.length < 8) return true;
     if (rest.startsWith('0') || nationalPhonesIn(rest).length > 0) return false;
+    // "Order 33 6 12 34 56 78": in groups, a mobile after its country's code.
+    if (rest !== digits && isAMobileOfACountry(digits)) return false;
     if (at > 0 && /^(?:\d{9,}|[5-9]\d{2} \d{3} \d{3}$)/.test(rest)) return false;
   }
   return true;

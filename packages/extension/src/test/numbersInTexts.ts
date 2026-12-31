@@ -187,6 +187,19 @@ export const TEXTS_THAT_GO: Readonly<Record<string, readonly TextThatGoes[]>> = 
     goes('Teams 44.20.7946.0958', 'Teams 44.20.7946.0958', 'Teams {phone}'),
     goes('33.0.6.12.34.56.78', '33.0.6.12.34.56.78', '{phone}'),
   ],
+  // One line reads there the groups of a national number alone.
+  'a phone after a word of a code or of a company': [
+    ...[
+      'Order 33 6 12 34 56 78',
+      'Code 44 7700 900123',
+      'Ref 91 98236 40195',
+      'ID 49 151 23456789',
+    ].map((says) => goes(says, says, says.replace(/\d.*/, '{phone}'))),
+    goes('VAT 212-555-0123', 'VAT 212-555-0123', 'VAT {phone}'),
+    goes('KESSLER/612 345 678', 'KESSLER/612 345 678', 'KESSLER/{phone}'),
+    goes('TEL/612-345-678', 'TEL/612-345-678', 'TEL/{phone}'),
+    goes('TVA 06 12 34 56 78', 'TVA {phone}'),
+  ],
   // The groups of a phone in no layout the short texts read stay there.
   'a phone in the groups of an amount, or beside one': [
     goes('Call 612 345 678 today', 'Call 612 345 678 today', 'Call {phone} today'),
@@ -384,6 +397,7 @@ export const TEXTS_LEFT: Readonly<Record<string, readonly string[]>> = {
     'RUT 76.123.456-7',
     'EIN 12-3456789',
     '<td>Order</td><td>4500-123456</td>',
+    'ABN 51 824 753 556, NIP 123-456-78-90, EIN 12-3456789',
   ],
   'that a machine writes': [
     '{"id":7004512345,"qty":3}',
