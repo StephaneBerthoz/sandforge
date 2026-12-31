@@ -5579,6 +5579,9 @@
     "mayBeName_one": "Noch einmal lesen: {{object}}.{{field}} enthält Wörter, die der Name einer anonymisierten Person sein können, in {{formatted}} Datensatz",
     "mayBeName_other": "Noch einmal lesen: {{object}}.{{field}} enthält Wörter, die der Name einer anonymisierten Person sein können, in {{formatted}} Datensätzen",
     "mayBeNameNote": "Diese Wörter können ein Name sein oder etwas anderes sagen: „please mark stone as delivered“, wenn ein Kontakt Mark Stone heißt; oder der Name steht in einem Link, der unverändert bleibt. Das Ergebnis zählt sie nicht. Öffnen Sie diese Datensätze und ändern Sie von Hand, was ein Name ist.",
+    "mayBeNumber_one": "Noch einmal lesen: {{object}}.{{field}} enthält eine Nummer, die einer Person gehören kann (Telefon, Ausweis oder Konto), in {{formatted}} Datensatz",
+    "mayBeNumber_other": "Noch einmal lesen: {{object}}.{{field}} enthält eine Nummer, die einer Person gehören kann (Telefon, Ausweis oder Konto), in {{formatted}} Datensätzen",
+    "mayBeNumberNote": "Kein anderes Feld dieser Datensätze enthält diese Nummern: Sie wurden seit dem Lauf eingegeben oder von einer Version von SandForge belassen, die sie nicht erkannte, und eine davon kann ein Code sein. Das Ergebnis zählt sie nicht. Öffnen Sie diese Datensätze und ändern Sie von Hand eine Nummer, die einer Person gehört.",
     "as": {
       "email": "eine E-Mail-Adresse",
       "phone": "eine Telefonnummer (ihre letzten 8 Ziffern)",

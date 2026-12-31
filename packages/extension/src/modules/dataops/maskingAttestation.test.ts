@@ -626,6 +626,24 @@ describe('the attestation of a clone', () => {
     expect(markdown).not.toContain(ID_2);
   });
 
+  it('gives the numbers that may be of someone in a table of their own', async () => {
+    const clone = await ofAClone();
+    const again = { fieldApiName: 'Description', as: 'number' as const, records: 3, ids: [ID_2] };
+    const markdown = attestationMarkdown({
+      ...clone,
+      objects: clone.objects.map((o) => ({ ...o, toReadAgain: [again] })),
+      totals: { ...clone.totals, toReadAgain: 3 },
+    });
+
+    const said = markdown.indexOf(
+      "To read again, not counted in the verdict: a number that may be someone's, a phone, an " +
+        'identity or an account number, that no other field of the record holds.',
+    );
+    expect(said).toBeGreaterThan(-1);
+    expect(markdown.indexOf('| Description | 3 |')).toBeGreaterThan(said);
+    expect(markdown).not.toContain(ID_2);
+  });
+
   it('names the fields the target does not show, which the run wrote to no copy, in JSON and in Markdown', async () => {
     const clone = await ofAClone();
     const said = {

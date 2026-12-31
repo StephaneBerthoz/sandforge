@@ -95,6 +95,8 @@ import { columnGroups, sameValue } from './restoreDiff.js';
 import { CompaniesAMaskingLeft } from './companiesAMaskingLeft.js';
 import { namesItsCompany } from './companiesOfTheRows.js';
 import { keptPeople, type KeptPeople, type NamesFound } from './keptPeople.js';
+import { holdsANumberOfSomeone } from './numbersLeftInTexts.js';
+import { readsAsOneLine } from './oneLineTextsInPlace.js';
 import { PeopleAMaskingLeft } from './peopleAMaskingLeft.js';
 import { fieldsSomeoneWrites } from './runFullNames.js';
 import { lateRowsOf, type BackupSet, type BackupSetObject } from './slices/backupSet.js';
@@ -399,6 +401,8 @@ export interface VerifyOptions {
    * no value the masking missed.
    */
   readsEveryForm?: boolean;
+  /** Whether the run read a text it redacted as one of one line; told by the type of its field when omitted. */
+  isOneLine?: (objectApiName: string, fieldApiName: string) => boolean;
   /**
    * Told the encrypted fields of an object the user reads masked, before its
    * records are read: what they answer is a mask, and no text to look in.
@@ -769,26 +773,27 @@ export async function verifyMasking(
     ...objectNames.filter((name) => people?.holds(name)),
     ...objectNames.filter((name) => !people?.holds(name)),
   ];
+  const say = <As extends string>(
+    counts: Map<string, { fieldApiName: string; as: As; records: number; ids?: string[] }>,
+    { fieldApiName, id }: { fieldApiName: string; id: string },
+    as: As,
+  ): void => {
+    const key = `${fieldApiName}\u0000${as}`;
+    const said = counts.get(key) ?? { fieldApiName, as, records: 0 };
+    said.records += 1;
+    if ((said.ids ??= []).length < idsShown) said.ids.push(id);
+    counts.set(key, said);
+  };
   const sayElsewhere = (text: TextHolding): void => {
-    const { tally, fieldApiName, id, found, inALink, names, doubts, mayName } = text;
-    const say = <As extends string>(
-      counts: Map<string, { fieldApiName: string; as: As; records: number; ids?: string[] }>,
-      as: As,
-    ): void => {
-      const key = `${fieldApiName}\u0000${as}`;
-      const said = counts.get(key) ?? { fieldApiName, as, records: 0 };
-      said.records += 1;
-      if ((said.ids ??= []).length < idsShown) said.ids.push(id);
-      counts.set(key, said);
-    };
+    const { tally, found, inALink, names, doubts, mayName } = text;
     const isLeft = names !== undefined && people?.isLeft(names) === true;
-    for (const as of isLeft ? [...found, 'name' as const] : found) say(tally.elsewhere, as);
+    for (const as of isLeft ? [...found, 'name' as const] : found) say(tally.elsewhere, text, as);
     const mayBeLeft =
       inALink ||
       mayName === true ||
       (doubts !== undefined && people?.isLeft(doubts) === true) ||
       (names !== undefined && people?.mayBeLeft(names) === true);
-    if (!isLeft && !found.includes('name') && mayBeLeft) say(tally.toReadAgain, 'words');
+    if (!isLeft && !found.includes('name') && mayBeLeft) say(tally.toReadAgain, text, 'words');
   };
   /** What the texts of the people themselves hold, said once all of them are read back. */
   const later: TextHolding[] = [];
@@ -1077,7 +1082,8 @@ export async function verifyMasking(
             needles.names.length === 0 &&
             !named &&
             itsCompany.length === 0;
-          if (isNothingSought && !others && !(redacts && companies?.areSought)) continue;
+          const isReadForMore = redacts && (everyForm || companies?.areSought === true);
+          if (isNothingSought && !others && !isReadForMore) continue;
           // Its own names, where its rules write them as they were.
           const keptAs = (name: string): unknown =>
             takenAway.some((field) => field.name.toLowerCase() === name.toLowerCase())
@@ -1087,6 +1093,9 @@ export async function verifyMasking(
             needles.names.length > 0
               ? undefined
               : { first: keptAs('FirstName'), last: keptAs('LastName') };
+          const heldNow = masked.flatMap(({ name, rule }) =>
+            rule.method === 'redact' ? [] : [current[name]],
+          );
           for (const field of text) {
             if (leftHere.has(field.name)) continue;
             const value = current[field.name];
@@ -1098,6 +1107,24 @@ export async function verifyMasking(
               leavesLinks: !isOfAClone && rule?.method === 'redact',
               everyForm,
             });
+            if (
+              everyForm &&
+              rule?.method === 'redact' &&
+              !found.includes('phone') &&
+              holdsANumberOfSomeone(value, {
+                name: field.name,
+                isOneLine:
+                  options.isOneLine?.(objectApiName, field.name) ??
+                  readsAsOneLine({
+                    objectApiName,
+                    fieldApiName: field.name,
+                    takes: { type: field.type },
+                  }),
+                heldNow,
+              })
+            ) {
+              say(tally.toReadAgain, { fieldApiName: field.name, id }, 'number');
+            }
             // The full name of a person of the masking, or the first name of
             // one the record is about.
             const looked =

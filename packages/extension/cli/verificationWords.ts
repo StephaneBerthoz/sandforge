@@ -41,6 +41,7 @@ const FOUND_AS: Readonly<Record<string, string>> = {
 const TO_READ_AS: Readonly<Record<MaskingToReadAs, string>> = {
   sender: "holds a name given on a web form or by an email's sender",
   words: 'holds words that may be the name of someone anonymized',
+  number: "holds a number that may be someone's, a phone, an identity or an account number",
 };
 
 /** The Ids a line shows, the first ones: the page shows them to open, the line to find. */
@@ -181,6 +182,14 @@ export function verificationLines(verification: MaskingVerification): string[] {
         'it in the texts about its own message alone; ' +
         'elsewhere it may be a tool\'s, "Install Microsoft Teams". The verdict does not count it. ' +
         "Open these records, and change by hand a name that is a person's",
+    );
+  }
+  if (toRead.has('number')) {
+    lines.push(
+      '  to read again: no other field of these records holds these numbers: they were typed since ' +
+        'the run, or left by a version of SandForge that did not read them, and one may be a ' +
+        'code. The verdict does not count them. Open these records, and change by hand a number ' +
+        "that is someone's",
     );
   }
   for (const history of verification.history ?? []) {

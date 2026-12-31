@@ -382,6 +382,10 @@ const TO_READ_AS_WORDS: Readonly<Record<MaskingToReadAs, string>> = {
     'To read again, not counted in the verdict: words that may be the name of someone ' +
     'anonymized, or say something else, "please mark stone as delivered", or that name in a ' +
     'link, which is left as it was.',
+  number:
+    "To read again, not counted in the verdict: a number that may be someone's, a phone, an " +
+    'identity or an account number, that no other field of the record holds. It was typed since ' +
+    'the run, or left by a version that did not read it, or is a code.',
 };
 
 /**
@@ -661,7 +665,7 @@ export function attestationMarkdown(verification: MaskingVerification): string {
         '',
       );
     }
-    for (const as of ['sender', 'words'] as const) {
+    for (const as of ['sender', 'words', 'number'] as const) {
       const again = (object.toReadAgain ?? []).filter((text) => text.as === as);
       if (again.length === 0) continue;
       lines.push(

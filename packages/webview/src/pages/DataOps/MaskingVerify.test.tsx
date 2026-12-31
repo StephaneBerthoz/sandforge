@@ -183,6 +183,39 @@ describe('MaskingVerify', () => {
     expect(opener.mutate).toHaveBeenCalledWith({ verificationId: 'v-1', recordId: task });
   });
 
+  it('lists the texts that hold a number of someone under a clean verdict, where it may come from, and opens the records', () => {
+    const task = '00T000000000001AAA';
+    verify = {
+      ...idle(),
+      data: found({
+        verdict: 'clean',
+        objects: [
+          {
+            ...found().objects[0]!,
+            objectApiName: 'Task',
+            fields: [],
+            elsewhere: [],
+            toReadAgain: [{ fieldApiName: 'Description', as: 'number', records: 1, ids: [task] }],
+          },
+        ],
+      }),
+    };
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    expect(
+      screen.getByTestId('masking-verify-to-read-again-Task-Description-number').textContent,
+    ).toContain(
+      "To read again: Task.Description holds a number that may be someone's, a phone, an identity " +
+        'or an account number, on 1 record',
+    );
+    expect(screen.getByTestId('masking-verify-may-be-number-note').textContent).toContain(
+      'they were typed since the run',
+    );
+    expect(screen.queryByTestId('masking-verify-may-be-name-note')).toBeNull();
+    fireEvent.click(screen.getByTestId('masking-verify-open'));
+    expect(opener.mutate).toHaveBeenCalledWith({ verificationId: 'v-1', recordId: task });
+  });
+
   it('names the fields a resume left beside a verdict held to those it masked', () => {
     const clean = {
       verdict: 'clean' as const,

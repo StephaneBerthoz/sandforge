@@ -1579,6 +1579,22 @@ describe('verifyCloneMasking', () => {
       });
     });
 
+    it('lists to read again a number of someone the copy’s text holds, of a run that anonymized everything', async () => {
+      const text = 'Passport No: 12AB34567';
+      const again = [{ fieldApiName: 'Subject', as: 'number', records: 1, ids: [pair.target] }];
+      const clean = { elsewhere: [], toReadAgain: undefined, verdict: 'clean' };
+      expect(await verified(text, text)).toEqual({ ...clean, toReadAgain: again });
+      expect(await verified(text, 'Passport No: [ID NUMBER]')).toEqual(clean);
+      expect(await verified('Order 212-555-0123', 'Order 212-555-0123')).toEqual(clean);
+      expect((await verified(text, text, { mode: 'standard' })).toReadAgain).toBeUndefined();
+      // Beside words to read again, each said by itself.
+      const both = `Site : www.martinez-plomberie.example, ${text}`;
+      expect((await verified(both, both)).toReadAgain).toEqual([
+        { fieldApiName: 'Subject', as: 'words', records: 1, ids: [pair.target] },
+        ...again,
+      ]);
+    });
+
     it('counts no last name alone within a link, which the run leaves, and lists it to read again', async () => {
       const again = [{ fieldApiName: 'Subject', as: 'words', records: 1, ids: [pair.target] }];
       const text = 'Site : www.martinez-plomberie.example';

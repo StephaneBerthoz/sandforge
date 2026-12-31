@@ -5579,6 +5579,9 @@
     "mayBeName_one": "Para reler: {{object}}.{{field}} contém palavras que podem ser o nome de uma pessoa anonimizada, em {{formatted}} registro",
     "mayBeName_other": "Para reler: {{object}}.{{field}} contém palavras que podem ser o nome de uma pessoa anonimizada, em {{formatted}} registros",
     "mayBeNameNote": "Essas palavras podem ser um nome ou dizer outra coisa: “a rosa branca chegou” quando um contato se chama Rosa Branca; ou o nome está em um link, que fica como estava. O veredito não as conta. Abra esses registros e troque à mão o que for um nome.",
+    "mayBeNumber_one": "Para reler: {{object}}.{{field}} contém um número que pode ser de uma pessoa, de telefone, de identidade ou de conta, em {{formatted}} registro",
+    "mayBeNumber_other": "Para reler: {{object}}.{{field}} contém um número que pode ser de uma pessoa, de telefone, de identidade ou de conta, em {{formatted}} registros",
+    "mayBeNumberNote": "Nenhum outro campo desses registros contém esses números: foram digitados depois da execução ou deixados por uma versão do SandForge que não os lia, e algum pode ser um código. O veredito não os conta. Abra esses registros e troque à mão um número que seja de uma pessoa.",
     "as": {
       "email": "um endereço de e-mail",
       "phone": "um número de telefone (seus 8 últimos dígitos)",

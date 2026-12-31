@@ -5579,6 +5579,9 @@
     "mayBeName_one": "To read again: {{object}}.{{field}} holds words that may be the name of someone anonymized, on {{formatted}} record",
     "mayBeName_other": "To read again: {{object}}.{{field}} holds words that may be the name of someone anonymized, on {{formatted}} records",
     "mayBeNameNote": "These words may be a person's name or say something else, “please mark stone as delivered” where a contact is named Mark Stone; or the name is in a link, which is left as it was. The verdict does not count them. Open these records, and change by hand what is a name.",
+    "mayBeNumber_one": "To read again: {{object}}.{{field}} holds a number that may be someone's, a phone, an identity or an account number, on {{formatted}} record",
+    "mayBeNumber_other": "To read again: {{object}}.{{field}} holds a number that may be someone's, a phone, an identity or an account number, on {{formatted}} records",
+    "mayBeNumberNote": "No other field of these records holds these numbers: they were typed since the run, or left by a version of SandForge that did not read them, and one may be a code. The verdict does not count them. Open these records, and change by hand a number that is someone's.",
     "as": {
       "email": "an email address",
       "phone": "a phone number (its last 8 digits)",

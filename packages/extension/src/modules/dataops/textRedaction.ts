@@ -148,7 +148,7 @@ const UNDELIVERABLE_DOMAIN = 'example.invalid';
 const FICTION_PHONE_PREFIX = '+3363998';
 
 /** The digits every one of them holds, whatever country code or zero is before them. */
-const FICTION_PHONE_DIGITS = '63998';
+export const FICTION_PHONE_DIGITS = '63998';
 
 /** A kind of what redact replaces in a text. */
 export type RedactedKind = 'email' | 'phone' | 'iban' | 'card' | 'ssn' | 'account' | 'identity';

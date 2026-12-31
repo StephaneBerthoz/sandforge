@@ -5579,6 +5579,9 @@
     "mayBeName_one": "À relire : {{object}}.{{field}} contient des mots qui sont peut-être le nom d'une personne anonymisée, sur {{formatted}} enregistrement",
     "mayBeName_other": "À relire : {{object}}.{{field}} contient des mots qui sont peut-être le nom d'une personne anonymisée, sur {{formatted}} enregistrements",
     "mayBeNameNote": "Ces mots sont peut-être un nom, ou disent autre chose : « la pierre blanche est livrée » quand un contact s'appelle Pierre Blanche ; ou bien le nom est dans un lien, qui reste tel quel. Le verdict n'en tient pas compte. Ouvrez ces enregistrements et changez à la main ce qui est un nom.",
+    "mayBeNumber_one": "À relire : {{object}}.{{field}} contient un numéro qui est peut-être celui d'une personne, téléphone, identité ou compte, sur {{formatted}} enregistrement",
+    "mayBeNumber_other": "À relire : {{object}}.{{field}} contient un numéro qui est peut-être celui d'une personne, téléphone, identité ou compte, sur {{formatted}} enregistrements",
+    "mayBeNumberNote": "Aucun autre champ de ces enregistrements ne contient ces numéros : ils ont été saisis depuis l'exécution, ou laissés par une version de SandForge qui ne les lisait pas, et l'un d'eux peut être un code. Le verdict n'en tient pas compte. Ouvrez ces enregistrements et changez à la main un numéro qui est celui d'une personne.",
     "as": {
       "email": "une adresse e-mail",
       "phone": "un numéro de téléphone (ses 8 derniers chiffres)",

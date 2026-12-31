@@ -940,7 +940,7 @@ describe('what the run anonymized and its verifications, in the copied report', 
         ...values,
         anonymizationMode: 'everything',
         verdict: 'clean',
-        totals: { ...values.totals, foundElsewhere: 0, toReadAgain: 3 },
+        totals: { ...values.totals, foundElsewhere: 0, toReadAgain: 4 },
         objects: [
           {
             objectApiName: 'Case',
@@ -949,6 +949,7 @@ describe('what the run anonymized and its verifications, in the copied report', 
             toReadAgain: [
               { fieldApiName: 'Subject', as: 'sender', records: 2, ids: [COPY] },
               { fieldApiName: 'Description', as: 'words', records: 1, ids: [COPY] },
+              { fieldApiName: 'Comments', as: 'number', records: 1, ids: [COPY] },
             ],
           },
         ],
@@ -956,7 +957,7 @@ describe('what the run anonymized and its verifications, in the copied report', 
     });
 
     expect(lines.find((line) => line.startsWith('- Values: '))).toMatch(
-      /^- Values: CLEAN — .*, not read 0, to read again 3$/,
+      /^- Values: CLEAN — .*, not read 0, to read again 4$/,
     );
     expect(lines).toContain(
       '  - This verification cannot see, in a text, a first or a last name alone of someone the ' +
@@ -971,6 +972,10 @@ describe('what the run anonymized and its verifications, in the copied report', 
     expect(lines).toContain(
       '  - Case.Description, to read again: holds words that may be the name of someone ' +
         'anonymized on 1 record(s), not counted in the verdict',
+    );
+    expect(lines).toContain(
+      "  - Case.Comments, to read again: holds a number that may be someone's, a phone, an " +
+        'identity or an account number on 1 record(s), not counted in the verdict',
     );
     expect(lines.join('\n')).not.toContain(COPY);
   });

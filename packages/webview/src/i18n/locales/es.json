@@ -5579,6 +5579,9 @@
     "mayBeName_one": "Para releer: {{object}}.{{field}} contiene palabras que pueden ser el nombre de una persona anonimizada, en {{formatted}} registro",
     "mayBeName_other": "Para releer: {{object}}.{{field}} contiene palabras que pueden ser el nombre de una persona anonimizada, en {{formatted}} registros",
     "mayBeNameNote": "Estas palabras pueden ser un nombre o decir otra cosa: «la luz roja sigue encendida» cuando un contacto se llama Luz Roja; o el nombre está en un enlace, que se deja como estaba. El veredicto no las cuenta. Abra estos registros y cambie a mano lo que sea un nombre.",
+    "mayBeNumber_one": "Para releer: {{object}}.{{field}} contiene un número que puede ser de una persona, de teléfono, de identidad o de cuenta, en {{formatted}} registro",
+    "mayBeNumber_other": "Para releer: {{object}}.{{field}} contiene un número que puede ser de una persona, de teléfono, de identidad o de cuenta, en {{formatted}} registros",
+    "mayBeNumberNote": "Ningún otro campo de estos registros contiene estos números: se escribieron después de la ejecución o los dejó una versión de SandForge que no los leía, y alguno puede ser un código. El veredicto no los cuenta. Abra estos registros y cambie a mano un número que sea de una persona.",
     "as": {
       "email": "una dirección de correo electrónico",
       "phone": "un número de teléfono (sus 8 últimos dígitos)",

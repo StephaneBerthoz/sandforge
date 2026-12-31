@@ -707,6 +707,7 @@ const FOUND_AS_REPORT: Readonly<Record<string, string>> = {
 const TO_READ_AS_REPORT: Readonly<Record<MaskingToReadAs, string>> = {
   sender: "a name given on a web form or by an email's sender",
   words: 'words that may be the name of someone anonymized',
+  number: "a number that may be someone's, a phone, an identity or an account number",
 };
 
 /** What the records written before the part of the run that took it up hold as the source does. */

@@ -56,6 +56,7 @@ const REFUSED_KEYS: Readonly<Record<string, string>> = {
 const TO_READ_KEYS: Readonly<Record<MaskingToReadAs, string>> = {
   sender: 'maskingVerify.clone.toReadAgain',
   words: 'maskingVerify.mayBeName',
+  number: 'maskingVerify.mayBeNumber',
 };
 
 /** The color each verdict is said in. */
@@ -328,7 +329,7 @@ export const VerificationResult: React.FC<{
               key={`${again.fieldApiName}-${again.as}`}
               data-testid={
                 `masking-verify-to-read-again-${object.objectApiName}-${again.fieldApiName}` +
-                (again.as === 'words' ? '-words' : '')
+                (again.as === 'sender' ? '' : `-${again.as}`)
               }
             >
               <p className="text-text-secondary">
@@ -429,6 +430,11 @@ export const VerificationResult: React.FC<{
       {holdsToRead('words') && (
         <p className="text-text-secondary" data-testid="masking-verify-may-be-name-note">
           {t('maskingVerify.mayBeNameNote')}
+        </p>
+      )}
+      {holdsToRead('number') && (
+        <p className="text-text-secondary" data-testid="masking-verify-may-be-number-note">
+          {t('maskingVerify.mayBeNumberNote')}
         </p>
       )}
     </div>

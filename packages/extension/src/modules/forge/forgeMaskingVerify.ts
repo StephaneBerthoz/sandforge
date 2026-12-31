@@ -415,6 +415,8 @@ interface ObjectPlan {
   sourceGone: number;
   /** How the run wrote each field, by its target name lower-cased. */
   writtenAs: Map<string, WrittenAs>;
+  /** Those it read as a text of one line. */
+  ofOneLine: Set<string>;
   /**
    * The type of each anonymized field the target requires, by its name there
    * lower-cased: a value the run writes in place of nothing — one date, one
@@ -663,6 +665,7 @@ async function verifyValues(
       changed: 0,
       sourceGone: 0,
       writtenAs: new Map(),
+      ofOneLine: new Set(),
       required: new Map(),
       picklists: new Map(),
       picklistsKept: new RequiredPicklistsKept(idsShown),
@@ -770,6 +773,7 @@ async function verifyValues(
       const target = targetName(field?.name ?? name);
       plan.columns.push({ source: field?.name ?? name, target });
       plan.writtenAs.set(target.toLowerCase(), 'redacted');
+      plan.ofOneLine.add(target.toLowerCase());
       rules.push({ objectApiName, fieldApiName: target, method: 'redact' });
     }
     plan.lookups = (described ?? []).flatMap(({ name, referenceTo }) =>
@@ -1466,6 +1470,8 @@ async function verifyValues(
           ? isKeptForFiction(kept)
           : typeof kept === 'string' && isFictionalNumber(kept)),
       readsEveryForm: clone.mode === 'everything',
+      isOneLine: (objectApiName, field) =>
+        plans.get(objectApiName)?.ofOneLine.has(field.toLowerCase()) === true,
     },
   );
 
@@ -1483,6 +1489,11 @@ async function verifyValues(
     if (!plan) return object;
     const reached = [...plan.reached.values()];
     const again = [...plan.toReadAgain.values()].map(({ found }) => found);
+    again.push(
+      ...(object.toReadAgain ?? []).filter((one) =>
+        again.every(({ fieldApiName, as }) => fieldApiName !== one.fieldApiName || as !== one.as),
+      ),
+    );
     toReadAgain += again.reduce((sum, { records }) => sum + records, 0);
     // A name of another record of the run, beside what the masking
     // verification found in the copy's own: under the same field, as the same.

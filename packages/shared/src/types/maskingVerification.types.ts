@@ -103,13 +103,14 @@ export interface MaskingFoundElsewhere {
 /**
  * What a text to read again holds: `sender`, the name whoever wrote in gave,
  * on a web form or as an email's sender; `words`, words that may be the name of
- * someone anonymized and say something else as well, or their name in a link.
+ * someone anonymized and say something else as well, or their name in a link;
+ * `number`, a number of someone, in a text a run that anonymizes everything went over.
  */
-export type MaskingToReadAs = 'sender' | 'words';
+export type MaskingToReadAs = 'sender' | 'words' | 'number';
 
 /**
- * A text field that may hold a person's name, for someone to read again: no
- * value left, and nothing the verdict counts.
+ * A text field that may hold a person's name or a number of someone, for
+ * someone to read again: no value left, and nothing the verdict counts.
  * - `sender`: in a clone's copies that are not about their message, the name
  *   whoever wrote in gave, when no address given with it says it is theirs.
  *   The run leaves it there on purpose, "Microsoft Teams" is a tool in the
@@ -118,6 +119,9 @@ export type MaskingToReadAs = 'sender' | 'words';
  *   stone", or a first or a last name alone that is a word or a town as well,
  *   on a record about its person; and a name in a link, which is left as it was,
  *   "www.lindqvist-plumbing.example".
+ * - `number`: a social security, identity, card or bank account number, or a
+ *   phone, that no field of the record held: typed since, or left there by a
+ *   version that did not read it. A run that anonymizes everything replaces it.
  */
 export interface MaskingToReadAgain {
   fieldApiName: string;

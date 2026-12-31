@@ -392,4 +392,35 @@ describe('a verification read back', () => {
     expect(lines.join('\n')).not.toContain('web form');
     expect(JSON.stringify(withoutRecordIds(masking))).not.toContain(RECORD);
   });
+
+  it('says the texts that hold a number of someone, and where it may come from', () => {
+    const RECORD = '00T000000000001AAA';
+    const lines = verificationLines({
+      ...VERIFICATION,
+      objects: [
+        {
+          ...VERIFICATION.objects[0]!,
+          objectApiName: 'Task',
+          fields: [],
+          elsewhere: [],
+          toReadAgain: [{ fieldApiName: 'Description', as: 'number', records: 1, ids: [RECORD] }],
+        },
+      ],
+      totals: { ...VERIFICATION.totals, valuesLeft: 0, foundElsewhere: 0, toReadAgain: 1 },
+      verdict: 'clean',
+    });
+
+    expect(lines).toContain(
+      "    to read again: Description holds a number that may be someone's, a phone, an identity " +
+        `or an account number, on 1 record(s) — ${RECORD}`,
+    );
+    expect(lines).toContain(
+      '  to read again: no other field of these records holds these numbers: they were typed since ' +
+        'the run, or left by a version of SandForge that did not read them, and one may be a ' +
+        'code. The verdict does not count them. Open these records, and change by hand a number ' +
+        "that is someone's",
+    );
+    expect(lines.join('\n')).not.toMatch(/Mark Stone|web form/);
+    expect(lines.at(-1)).toMatch(/^No value left/);
+  });
 });

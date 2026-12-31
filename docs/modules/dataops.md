@@ -1358,7 +1358,8 @@ mask:
     as its field, what the field left of one at its very end,
     `zquorvath@acme-indus`. What has the shape of one alone stays: a picture,
     `logo@2x.png`, one an email shows by its `cid:`, the version of a package,
-    `vue@3.min.js`, a channel of Teams, `19:…@thread.tacv2`
+    `vue@3.min.js`, a channel of Teams, `19:…@thread.tacv2`. One a line break of
+    a rich text cuts is not read, `rkessler@<br>acme.example`
 
   In the mode `everything` too, and under the automatic template, since 1.96.0,
   a number the text names goes with whatever signs part it, in a long text as
@@ -1387,7 +1388,10 @@ mask:
     `運転免許証`. Italy's tax code and Mexico's CURP need no word. A company's
     stays, `NIF B12345678`, and so does a year or a day after the word,
     `Passport 2027`. The number of any other country's
-    document, or one that no such word names, is not read: `ref 12AB34567`
+    document, or one that no such word names, is not read: `ref 12AB34567`.
+    Digits a payload gives by themselves are read by the name of their key or
+    element, `<Customer_SSN__c>219456789</Customer_SSN__c>`, and never with those
+    of the next one, `<Qty>5</Qty><OrderId>7004512345</OrderId>`
   - a phone number becomes one of the range kept for fiction after a word that
     says phone, whatever its layout, eight or nine digits run together among
     them, which stay beside any other word: `Tel: 612345679`,
@@ -1418,7 +1422,9 @@ mask:
     `EUR 45000-55000`, before `%`, or before what it counts, `1073741824 bytes`,
     `12 345 678 rows`. Digits past the first groups of a phone are more of it,
     `212 555.0123`, and in groups of three with none of these they are a phone,
-    `612 345 678`
+    `612 345 678`. A phone typed with one dot alone, `612.345678`, reads as a
+    number with decimals, and stays unless it is the record's own or a word says
+    it is a phone
   - a UUID, `550e8400-e29b-41d4-a716-446655440000`, and the id Salesforce gives
     an internal error, `1717171717-123456 (-1234567890)`
   - the coordinates of a place and any number with a decimal point, whatever its
@@ -2858,7 +2864,14 @@ those values. It writes nothing.
   listed with how many records and the Ids of the first fifty, never the words
   themselves, and `--json` gives it under `toReadAgain`, `as: "words"`. The
   verdict and the exit code do not count it. Open the records: where the words
-  are a person's name, change them by hand in the org
+  are a person's name, change them by hand in the org.
+  Listed too, since 1.96.0, after a masking under the automatic template: a text
+  it redacted that holds a number of someone, a phone, a social security, an
+  identity, a card or a bank account number, by the reading that replaces them
+  ([Redact](#masking)). No other field of the record holds it now: it was typed
+  since the run, or left there by a version that did not read it, or is a code
+  that reads as one. `as: "number"` in `--json`. A phone the record held before
+  the run is a value left
 - **Field history and feed.** For each object, the lines of its field history
   that still hold a value of a masked field for the records read back, counted
   200 records a request, as [Field history](#field-history) counts them: a

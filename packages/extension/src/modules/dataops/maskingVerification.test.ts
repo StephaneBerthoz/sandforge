@@ -942,6 +942,43 @@ describe('verifyMasking', () => {
     }
   });
 
+  it('lists to read again a number of someone that a text holds and no field of its record, after a masking of the recognized fields alone', async () => {
+    const kept: BackupRecord[] = [{ ...KEPT[0]!, Description: 'x' }, KEPT[1]!];
+    const verified = async (Description: string, id = AUTO_PERSONAL_TEMPLATE_ID) => {
+      const rows = maskedRows();
+      rows[ID_1]!.Description = Description;
+      const org = orgOf(rows, { 'run-1-snapshot': kept });
+      const redact = { objectApiName: 'Contact', fieldApiName: 'Description', method: 'redact' };
+      const masking = {
+        ...snapshotOf(kept, [...RULES, { ...redact, config: {} }]),
+        template: { id, name: 'Any' },
+      };
+      const { objects, verdict, totals } = await verifyMasking(org, masking, OPTIONS);
+      return { toReadAgain: objects[0]!.toReadAgain, verdict, again: totals.toReadAgain };
+    };
+    const again = [{ fieldApiName: 'Description', as: 'number', records: 1, ids: [ID_1] }];
+    for (const text of [
+      'His SSN is 219456789',
+      'RIB 20041 01005 0500013M026 06',
+      'Passport No: 12AB34567',
+      'Mobile: 687654329',
+    ]) {
+      expect(await verified(text), text).toEqual({
+        toReadAgain: again,
+        verdict: 'clean',
+        again: 1,
+      });
+      // Rules someone wrote replace what they did: nothing more is asked of them.
+      expect((await verified(text, 'tpl-by-hand')).toReadAgain, text).toBeUndefined();
+    }
+    for (const text of [
+      'His SSN is [SSN], call +33639981234',
+      'Order 7004512345 of 2026-12-31 14:30, 1 234 567,89 EUR',
+    ]) {
+      expect((await verified(text)).toReadAgain, text).toBeUndefined();
+    }
+  });
+
   it('lists to read again a last name that may be the one written over another in the same text', async () => {
     const CASE_1 = '500000000000001AAA';
     // A sandbox masked before: Mrs Roy is now a Hale, and the Hale of before a Park.
