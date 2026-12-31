@@ -1214,13 +1214,33 @@ export interface AnonymizerOfARun {
 }
 
 /**
+ * What a run makes values up with: its anonymizer, none of one that does not
+ * anonymize, and what neutralizes its contact points, none of one that keeps
+ * them. Both draw with the run's key, kept apart from its journal: each of its
+ * parts draws the same with it. A run that keeps no journal has none.
+ */
+export function madeUpWith(
+  deps: { anonymize?: AnonymizerOfARun['anonymize'] },
+  config: { anonymization?: unknown; keepContactPoints?: boolean; upsertMode?: string },
+  journal: Pick<ForgeRunStore, 'keepAddresses' | 'maskingKey'> | undefined,
+): { anonymizer: AnonymizerOfARun | null; contactPoints: ContactPointNeutralizer | null } {
+  const { anonymization, keepContactPoints, upsertMode } = config;
+  const key = anonymization || !keepContactPoints ? journal?.maskingKey() : undefined;
+  return {
+    anonymizer: anonymization ? anonymizerOf(deps, key, journal) : null,
+    // An upsert matches by external id: one written neutralized is drawn the
+    // same from one run to the next, or the next run matches nothing.
+    contactPoints: keepContactPoints
+      ? null
+      : new ContactPointNeutralizer(key, { upsertKeys: upsertMode === 'auto' }),
+  };
+}
+
+/**
  * The anonymizer a run uses: the one injected, or one of the run's own — so
  * the fake values and hashes of one run are keyed apart from the next.
- *
- * @param key - The run's, kept beside its journal: each of its parts draws the
- *   same with it. A run that keeps no journal has none.
  */
-export function anonymizerOf(
+function anonymizerOf(
   { anonymize: injected }: { anonymize?: AnonymizerOfARun['anonymize'] },
   key: string | undefined,
   journal?: Pick<ForgeRunStore, 'keepAddresses'>,

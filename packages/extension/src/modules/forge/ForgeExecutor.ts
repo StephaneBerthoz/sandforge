@@ -201,7 +201,7 @@ import { giveBackTheJournals, StatusRestorer } from './stages/StatusRestorer.js'
 import { firstColumns, idsPerStatement } from '../../core/common/wideRead.js';
 import { FORGE_QUERY_MAX_RECORDS } from './queryAllPages.js';
 import {
-  ContactPointNeutralizer,
+  type ContactPointNeutralizer,
   FICTIONAL_NUMBERS,
   contactPointFieldsOf,
   unreachableFieldsOf,
@@ -415,9 +415,9 @@ import {
   type FileToCopy,
 } from './stages/FileCopier.js';
 import {
-  anonymizerOf,
   fieldsAnonymizedOn,
   type ForgeAnonymizeRequest,
+  madeUpWith,
   type ForgeRunAnonymization,
 } from './ForgeAnonymizer.js';
 import {
@@ -5958,14 +5958,7 @@ export class ForgeExecutor {
     const splitting = limitSplitting();
     this.unreached.begin(onProgress, splitting.again, store?.callsOut, store);
     const bulk = await this.bulkTransportOf(config, targetOrgId);
-    const madeUp = config.anonymization !== undefined || !config.keepContactPoints;
-    const maskingKey = madeUp ? store?.maskingKey() : undefined;
-    const anonymizer = config.anonymization ? anonymizerOf(this.deps, maskingKey, store) : null;
-    // An upsert matches by external id: one written neutralized is drawn the
-    // same from one run to the next, or the next run matches nothing.
-    const contactPoints = config.keepContactPoints
-      ? null
-      : new ContactPointNeutralizer(maskingKey, { upsertKeys: config.upsertMode === 'auto' });
+    const { anonymizer, contactPoints } = madeUpWith(this.deps, config, store);
     const pricesWritten = new PricesOfTheRun();
     const state: ExecutionState = {
       ...(bulk ? { bulk } : {}),
@@ -7375,24 +7368,14 @@ export class ForgeExecutor {
       filledInByNone: (owed) => leavesTheSyncedQuote(state, owed),
       articles: () => (publishArticle ? articlesLeftToPublish(state) : new Map()),
       clock: orgTime !== undefined && (state.config.dryRun || state.store !== undefined),
-      names: () => this.namesOfTheCopies(state),
+      names: () =>
+        requestsForTheNamesOfCopies(state, this.namesRead(state), (node) =>
+          this.writtenBeforeOf(state, node, undefined),
+        ),
       rowsAPage: stream?.writeWindow ?? stream?.pageSize,
       owedAPage: stream?.secondPassPageSize ?? SECOND_PASS_PAGE,
       ...(wholeOrg ? { wholeOrg } : {}),
     });
-  }
-
-  /** The requests that read the names of its copies past the gate, in a run that writes as it reads. */
-  private async namesOfTheCopies(state: ExecutionState): Promise<number> {
-    if (!state.names || state.readsEverythingFirst) return 0;
-    const run = this.namesRead(state);
-    let requests = 0;
-    for (const node of state.graph.nodes) {
-      const written = await this.writtenBeforeOf(state, node, undefined);
-      const read = state.counted.get(node.objectApiName) ?? 0;
-      requests += await requestsForTheNamesOfCopies(node.objectApiName, { written, read }, run);
-    }
-    return requests;
   }
 
   /**

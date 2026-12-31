@@ -1548,14 +1548,41 @@ export async function namesAheadRequests(
 
 /**
  * The requests to the target of a part that takes a run up, or retries one,
- * that read what its copies of an object of people, companies or senders are named
- * ({@link NamesAlreadyWritten}), at most: two hundred copies each, those of a
- * page of the source apart from the next.
+ * that read what its copies are named ({@link NamesAlreadyWritten}), at most:
+ * past its gate, of a run that writes as it reads.
+ *
+ * @param writtenOf - How many copies of an object the run before wrote.
+ */
+export async function requestsForTheNamesOfCopies<Node extends { objectApiName: string }>(
+  state: {
+    names?: unknown;
+    readsEverythingFirst: boolean;
+    graph: { nodes: readonly Node[] };
+    /** The rows of each object this part reads. */
+    counted: ReadonlyMap<string, number>;
+  },
+  run: NamesRead,
+  writtenOf: (node: Node) => Promise<number>,
+): Promise<number> {
+  if (!state.names || state.readsEverythingFirst) return 0;
+  let requests = 0;
+  for (const node of state.graph.nodes) {
+    const { objectApiName } = node;
+    const copies = { written: await writtenOf(node), read: state.counted.get(objectApiName) ?? 0 };
+    requests += await requestsForTheCopiesOf(objectApiName, copies, run);
+  }
+  return requests;
+}
+
+/**
+ * Those that read what the copies of one object of people, companies or
+ * senders are named: two hundred copies each, those of a page of the source
+ * apart from the next.
  *
  * @param written - The copies of the object the run before wrote.
  * @param read - The rows of it this part reads.
  */
-export async function requestsForTheNamesOfCopies(
+async function requestsForTheCopiesOf(
   objectApiName: string,
   { written, read }: { written: number; read: number },
   run: NamesRead,
