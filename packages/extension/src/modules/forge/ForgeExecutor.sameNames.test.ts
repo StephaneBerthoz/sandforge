@@ -148,13 +148,15 @@ function orgsOf(people: number): Orgs {
   return { ...keptTargetOrg(FIELDS, tables(people)), statements: [] };
 }
 
-/** Clone the source into the target, up to the first write of `stopAt`. */
+/** Clone the source into the target, up to a write of `stopAt`: its first, or the one after `past`. */
 async function clone(
   orgs: Orgs,
   people: number,
   options: ExecuteOptions,
   stopAt?: string,
+  past = 0,
 ): Promise<ExecutionSummary | undefined> {
+  let wrote = 0;
   const { deps, statements } = orgs;
   const { source, plan } = orgs.copied ?? { source: tables(people), plan: graph() };
   const queryRecords = async (org: string, soql: string): Promise<Row[]> => {
@@ -181,7 +183,7 @@ async function clone(
       return selectFrom(source[statement.object] ?? [], statement).length;
     },
     insertRecords: async (org, object, rows) => {
-      if (object === stopAt) {
+      if (object === stopAt && wrote++ >= past) {
         executor.abort();
         return rows.map(() => ({ id: '', success: false, errors: ['UNABLE_TO_LOCK_ROW: busy'] }));
       }
@@ -275,6 +277,42 @@ describe('a clone in the mode everything taken up after its contacts', () => {
       expect(without.text()).not.toContain(String(last));
     },
   );
+
+  it('gives none of the people it had left the name of a copy, from a journal with no key', async () => {
+    // Hundreds to name after hundreds of copies, of ten thousand names: were
+    // those of the copies not told, some would be given twice.
+    const people = 600;
+    const orgs = orgsOf(people);
+    const journal = memoryRunFile();
+    const store = (file: typeof journal) => ({ stream: { store: ForgeRunStore.open(file) } });
+    await clone(orgs, people, store(journal), 'Contact', 1);
+    const copied = orgs.rowsOf('Contact').length;
+    expect(copied).toBeGreaterThanOrEqual(200);
+    expect(copied).toBeLessThan(people);
+
+    await clone(orgs, people, store(memoryRunFile(journal.text())));
+
+    const names = orgs
+      .rowsOf('Contact')
+      .map((row) => `${String(row['FirstName'])} ${String(row['LastName'])}`);
+    expect(names).toHaveLength(people);
+    expect(new Set(names).size).toBe(people);
+  });
+
+  it('gives a case the number of its contact in a run that keeps the contact points, from a journal with no key', async () => {
+    // Nothing draws the numbers ahead of the anonymizer there: it is told the
+    // ones the copies hold itself.
+    const orgs = orgsOf(5);
+    const journal = await stoppedAtTheCases(orgs, 5, { keepContactPoints: true });
+
+    await clone(orgs, 5, {
+      keepContactPoints: true,
+      stream: { store: ForgeRunStore.open(memoryRunFile(journal.text())) },
+    });
+
+    expect(orgs.rowsOf('Contact')[0]['Phone']).not.toBe(phoneOf(1));
+    expectTheSameNames(orgs, 5);
+  });
 
   it.each(WAYS)('does so when its failures are run again, %s', async (_way, how) => {
     const orgs = orgsOf(5);
