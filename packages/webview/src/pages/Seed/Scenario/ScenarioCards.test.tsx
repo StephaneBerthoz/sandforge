@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import type { BaseMessage, SeedScenarioPackEntry } from '@sandforge/shared';
 import { BUILT_IN_SCENARIO_PACKS, RETAIL_ORDERS_PACK } from '@sandforge/shared';
 import '../../../i18n';
@@ -90,7 +90,7 @@ describe('ScenarioCards', () => {
     );
   });
 
-  it('says why a file named as a pack is not one, with the field', () => {
+  it('says why a file named as a pack is not one, with the field', async () => {
     render(<ScenarioCards onPick={vi.fn()} onDraft={vi.fn()} />);
     answer('seed:scenario:packs', 'seed:scenario:packs:response', {
       packs: PACKS,
@@ -99,7 +99,10 @@ describe('ScenarioCards', () => {
 
     const card = screen.getByTestId('scenario-card-invalid-broken.sandforge-scenario.json');
     expect(card.textContent).toContain('Not a scenario pack');
-    expect(card.textContent).toContain('topics: Too small');
+    // In the words of the page, once those of a schema's refusals are in.
+    await waitFor(() =>
+      expect(card.textContent).toContain('topics: The list is too short. Items at least: 3.'),
+    );
   });
 
   it('opens the review of the pack picked, with where it comes from, and writes nothing', () => {

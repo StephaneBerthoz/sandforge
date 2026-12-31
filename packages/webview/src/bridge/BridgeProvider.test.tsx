@@ -670,6 +670,8 @@ describe('BridgeProvider', () => {
   it('says of each org an import left out why, and what brings it in, in the language of the page', async () => {
     // One sentence sent every org to log in again, the ones a slow CLI gave no
     // token for among them, and called each a scratch org past its date.
+    // A notice in the host's words waits for these, fetched by the first one told.
+    await loadNoticeWords();
     render(
       <BridgeProvider>
         <div />

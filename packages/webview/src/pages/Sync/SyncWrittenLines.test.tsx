@@ -430,7 +430,7 @@ describe('SyncWrittenLines', () => {
     );
   });
 
-  it('says the value written in place of one the list of a field the target requires does not hold', () => {
+  it('says the value written in place of one the list of a field the target requires does not hold', async () => {
     const refused = {
       refusedBy: 'restricted-picklist' as const,
       reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field',
@@ -456,7 +456,8 @@ describe('SyncWrittenLines', () => {
       />,
     );
 
-    expect(screen.getByTestId('lines-withoutFields-Tier__c').textContent).toMatch(
+    // Drawn by a part of its own, fetched by the first line of the kind.
+    expect((await screen.findByTestId('lines-withoutFields-Tier__c')).textContent).toMatch(
       /^Tier__c, left out of 1 record: /,
     );
     expect(screen.getByTestId('lines-withoutFields-Kind__c').textContent).toMatch(

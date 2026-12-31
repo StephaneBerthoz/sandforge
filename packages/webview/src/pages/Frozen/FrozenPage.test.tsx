@@ -13,6 +13,7 @@ import { FrozenPage } from './FrozenPage';
 import { useFrozenStore } from '../../stores/useFrozenStore';
 import type { FrozenStatusInfo } from '@sandforge/shared';
 import { loadHintWords } from '../../hooks/useHintWords';
+import { loadRunNotes } from '../../utils/useRunNotes';
 
 /* ---- Mocks ---- */
 
@@ -194,15 +195,11 @@ describe('FrozenPage', () => {
     });
 
     // After a refresh, the dataset waiting to be loaded was one tab away, and
-    // the page opened on Extract every time.
-    // The first test of this file to open Load, before its chunk is fetched:
-    // nothing at all stood under the bar while it was.
-    it('opens on Load once the status says a dataset is frozen on this machine, a skeleton standing while its chunk is fetched', async () => {
+    // the page opened on Extract every time. What stands while the tab's chunk
+    // is fetched is FrozenPage.opening.test.tsx's.
+    it('opens on Load once the status says a dataset is frozen on this machine', async () => {
       render(<FrozenPage />);
       act(() => useFrozenStore.setState({ status: statusFixture() }));
-      const fetching = screen.getByTestId('frozen-tab-loading');
-      expect(fetching.getAttribute('aria-busy')).toBe('true');
-      expect(within(fetching).getByRole('status').textContent).toBe(en.common.loading);
       await loadTabShown();
       expect(screen.queryByTestId('frozen-tab-loading')).toBeNull();
       expect(screen.getByTestId('page-tab-load').getAttribute('aria-selected')).toBe('true');
@@ -1428,6 +1425,9 @@ describe('FrozenPage', () => {
         contractPath: '/tmp/sas/counting-contract.json',
       },
     });
+    // The words of a run's lines, which the first results drawn fetch, are in.
+    await loadRunNotes();
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
     try {
       render(<FrozenPage />);

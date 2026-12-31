@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { forwardRef, useImperativeHandle } from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { PanelApp } from './PanelApp';
 import { backToOwnPage } from './bridge/backToOwnPage';
 import { useAppStore } from './stores/useAppStore';
@@ -319,11 +319,12 @@ describe('PanelApp', () => {
     reportedError.mockRestore();
   });
 
-  it('moves focus into the welcome dialog, keeps Tab inside it, and skips the wizard on Escape', () => {
+  it('moves focus into the welcome dialog, keeps Tab inside it, and skips the wizard on Escape', async () => {
     mockWelcomeSkip.mockClear();
     useAppStore.setState({ showWelcome: true });
     render(<PanelApp moduleId="monitor" />);
-    const dialog = screen.getByRole('dialog', { name: 'Welcome wizard' });
+    // The wizard is a part of its own, fetched the first time it opens.
+    const dialog = await screen.findByRole('dialog', { name: 'Welcome wizard' });
     const first = screen.getByTestId('welcome-page-stub');
     const last = screen.getByTestId('welcome-page-last');
 
@@ -343,10 +344,10 @@ describe('PanelApp', () => {
     expect(screen.queryByRole('dialog', { name: 'Welcome wizard' })).toBeNull();
   });
 
-  it("moves focus into the what's new dialog, keeps Tab inside it, and closes it on Escape", () => {
+  it("moves focus into the what's new dialog, keeps Tab inside it, and closes it on Escape", async () => {
     useAppStore.setState({ showWhatsNew: true, whatsNewVersion: '1.6.0' });
     render(<PanelApp moduleId="monitor" />);
-    const dialog = screen.getByRole('dialog', { name: "What's new" });
+    const dialog = await screen.findByRole('dialog', { name: "What's new" });
     const first = screen.getByTestId('whats-new-page-stub');
     const last = screen.getByTestId('whats-new-page-last');
 
@@ -360,7 +361,7 @@ describe('PanelApp', () => {
     expect(useAppStore.getState().showWhatsNew).toBe(false);
   });
 
-  it('closes an overlay that fails, keeps the page and the bridge up, and says what did not load', () => {
+  it('closes an overlay that fails, keeps the page and the bridge up, and says what did not load', async () => {
     // It rendered outside the page's boundary: the root boundary took down
     // the bridge and the page, and its Recover threw again on every press,
     // What's New still open in the store.
@@ -369,8 +370,9 @@ describe('PanelApp', () => {
     useAppStore.setState({ showWhatsNew: true, whatsNewVersion: 'broken' });
     render(<PanelApp moduleId="monitor" />);
 
+    // It fails once it is drawn: fetched first, the first time it opens.
+    await waitFor(() => expect(useAppStore.getState().showWhatsNew).toBe(false));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(useAppStore.getState().showWhatsNew).toBe(false);
     expect(screen.queryByTestId('error-boundary')).toBeNull();
     expect(screen.getByTestId('bridge')).toBeDefined();
     expect(screen.getByTestId('panel-router').textContent).toBe('monitor');

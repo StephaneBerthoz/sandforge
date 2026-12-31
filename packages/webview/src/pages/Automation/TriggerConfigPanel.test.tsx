@@ -197,7 +197,9 @@ describe('TriggerConfigPanel', () => {
       );
     });
 
-    it('says why it starts nothing, with what the extension found wrong', () => {
+    it('says why it starts nothing, with what the extension found wrong', async () => {
+      // In the words of the page, which the first text of a step fetches.
+      await loadStepWords();
       render(
         <TriggerConfigPanel
           triggers={[nightly]}
@@ -214,7 +216,7 @@ describe('TriggerConfigPanel', () => {
       );
       const idle = screen.getByTestId('trigger-idle-t1').textContent ?? '';
       expect(idle).toContain('SandForge cannot read this cron expression.');
-      expect(idle).toContain('got value 61');
+      expect(idle).toContain('The value 61 is out of its range, 0-59');
       expect(screen.queryByTestId('trigger-next-run-t1')).toBeNull();
     });
 

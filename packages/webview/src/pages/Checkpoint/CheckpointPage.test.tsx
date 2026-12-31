@@ -749,7 +749,7 @@ describe('CheckpointPage', () => {
       });
     });
 
-    it('asks again for a box ticked before the list was read again, a masking having ended since', () => {
+    it('asks again for a box ticked before the list was read again, a masking having ended since', async () => {
       const rewindId = 'rw-20261022-100000-beef';
       const listed = (at: string, ...fields: string[]) => [
         listEntry(
@@ -801,7 +801,7 @@ describe('CheckpointPage', () => {
           ],
         }),
       );
-      const refused = screen.getByTestId('checkpoint-run-error').textContent;
+      const refused = (await screen.findByTestId('checkpoint-run-error')).textContent;
       expect(refused).toContain('masked Contact.Title after this rewind');
       expect(refused).toContain('That came after the list you accepted');
       expect(refused).not.toContain('host words');

@@ -1,30 +1,35 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '../../i18n';
 import type { DangerConfirmProps } from '../../components/ui/DangerConfirm';
 
 /**
- * The question Stop asks, fetched as a run starts, in a file of its own: its
- * module is evaluated once a file, and a test that drew it would have it in
- * before this one asks for it.
+ * The question Stop asks, fetched as a run starts. Its module is evaluated once
+ * for as long as its registry lasts, and a test that drew it would have it in
+ * before the next one asks for it: each test has a registry of its own.
  */
-const question = vi.hoisted(() => ({ evaluated: 0, fails: false }));
+const question = { evaluated: 0, fails: false };
 
-vi.mock('../../components/ui/DangerConfirm', () => {
-  question.evaluated += 1;
-  return {
-    DangerConfirm: ({ open, onClose }: DangerConfirmProps) => {
-      if (question.fails) throw new Error('question render failed');
-      return (
-        <button data-testid="question" data-open={open} onClick={onClose}>
-          keep running
-        </button>
-      );
-    },
-  };
+let SyncRunControls: (typeof import('./SyncRunControls'))['SyncRunControls'];
+beforeEach(async () => {
+  vi.resetModules();
+  question.evaluated = 0;
+  question.fails = false;
+  vi.doMock('../../components/ui/DangerConfirm', () => {
+    question.evaluated += 1;
+    return {
+      DangerConfirm: ({ open, onClose }: DangerConfirmProps) => {
+        if (question.fails) throw new Error('question render failed');
+        return (
+          <button data-testid="question" data-open={open} onClick={onClose}>
+            keep running
+          </button>
+        );
+      },
+    };
+  });
+  ({ SyncRunControls } = await import('./SyncRunControls'));
 });
-
-import { SyncRunControls } from './SyncRunControls';
 
 describe('SyncRunControls, the question Stop asks', () => {
   it('is fetched as a run starts, never for a simulation, and is drawn the moment Stop is pressed', async () => {

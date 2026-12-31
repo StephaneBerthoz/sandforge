@@ -1260,6 +1260,13 @@ describe('useForgeForm reusing the last graph', () => {
 });
 
 describe('a built-in template clones from a record', () => {
+  // The form opens on the last run's configuration, its record included.
+  beforeEach(() => {
+    mockPostMessage.mockClear();
+    useForgeStore.setState({ config: null, history: [], templates: [] });
+    useOrgStore.setState({ selectedOrgId: null });
+  });
+
   it('will not start without one', () => {
     // The templates promise "Clone an Account with its Contacts…". Without a
     // root record the executor's scoped path never activates, so the run

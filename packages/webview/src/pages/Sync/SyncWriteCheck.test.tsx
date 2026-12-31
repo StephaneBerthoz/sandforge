@@ -397,6 +397,7 @@ describe('SyncWriteCheckCard', () => {
     unmount();
 
     // In the page's language.
+    i18n.addResourceBundle('fr', 'translation', fr);
     await act(async () => {
       await i18n.changeLanguage('fr');
     });

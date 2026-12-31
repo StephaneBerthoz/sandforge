@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 /**
@@ -8,20 +8,28 @@ import { render, screen } from '@testing-library/react';
  * of them as it is imported, which is what every panel showing Seed paid
  * for — the wizard, the CSV parser and the clone flow — before its gallery.
  */
-const evaluated = vi.hoisted(() => new Set<string>());
+const evaluated = new Set<string>();
 
 function stand(name: string) {
   evaluated.add(name);
   return { [name]: () => <div data-testid={`flow-${name}`}>{name}</div> };
 }
 
-vi.mock('./SeedGenerateFlow', () => stand('SeedGenerateFlow'));
-vi.mock('./QuickSeedFlow', () => stand('QuickSeedFlow'));
-vi.mock('./CsvUpload/CsvUploadWizard', () => stand('CsvUploadWizard'));
-vi.mock('./Clone/CloneWizard', () => stand('CloneWizard'));
-vi.mock('./SeedRunHistory', () => stand('SeedRunHistory'));
-
-import * as flows from './seedFlows';
+/*
+ * Each test starts as a panel does, none of them in yet: a module comes once
+ * for as long as its registry lasts, so each has a registry of its own.
+ */
+let flows: typeof import('./seedFlows');
+beforeEach(async () => {
+  vi.resetModules();
+  evaluated.clear();
+  vi.doMock('./SeedGenerateFlow', () => stand('SeedGenerateFlow'));
+  vi.doMock('./QuickSeedFlow', () => stand('QuickSeedFlow'));
+  vi.doMock('./CsvUpload/CsvUploadWizard', () => stand('CsvUploadWizard'));
+  vi.doMock('./Clone/CloneWizard', () => stand('CloneWizard'));
+  vi.doMock('./SeedRunHistory', () => stand('SeedRunHistory'));
+  flows = await import('./seedFlows');
+});
 
 describe('seedFlows', () => {
   it('loads no flow until one is shown, then that flow only', async () => {

@@ -1,24 +1,34 @@
 import { createElement, Suspense } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 /**
- * Which Forge steps are fetched ahead of the run, in a file of its own: each
- * stand-in notes when its module is evaluated, which happens once a file.
+ * Which Forge steps are fetched ahead of the run: each stand-in notes when its
+ * module is evaluated.
  */
-const evaluated = vi.hoisted(() => new Set<string>());
+const evaluated = new Set<string>();
 
 function stand(name: string) {
   evaluated.add(name);
   return { [name]: () => createElement('div', { 'data-testid': `step-${name}` }) };
 }
 
-vi.mock('./ForgeDiscovery', () => stand('ForgeDiscovery'));
-vi.mock('./ForgeReview', () => stand('ForgeReview'));
-vi.mock('./ForgeExecution', () => stand('ForgeExecution'));
-vi.mock('./ForgeResults', () => stand('ForgeResults'));
-
-import { ForgeExecution, ForgeResults, preloadStepsAfter } from './forgeSteps';
+/*
+ * Each test starts as a panel does, none of them in yet: a module comes once
+ * for as long as its registry lasts, so each has a registry of its own.
+ */
+let ForgeExecution: (typeof import('./forgeSteps'))['ForgeExecution'];
+let ForgeResults: (typeof import('./forgeSteps'))['ForgeResults'];
+let preloadStepsAfter: (typeof import('./forgeSteps'))['preloadStepsAfter'];
+beforeEach(async () => {
+  vi.resetModules();
+  evaluated.clear();
+  vi.doMock('./ForgeDiscovery', () => stand('ForgeDiscovery'));
+  vi.doMock('./ForgeReview', () => stand('ForgeReview'));
+  vi.doMock('./ForgeExecution', () => stand('ForgeExecution'));
+  vi.doMock('./ForgeResults', () => stand('ForgeResults'));
+  ({ ForgeExecution, ForgeResults, preloadStepsAfter } = await import('./forgeSteps'));
+});
 
 describe('preloadStepsAfter', () => {
   it('fetches the steps a run can reach from the review while it is read, and none from the input', async () => {

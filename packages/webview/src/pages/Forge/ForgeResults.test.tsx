@@ -34,6 +34,7 @@ import {
   UNMATCHED_REFERENCE_DATA,
 } from './testing/forgeRunReports';
 import { loadHintWords } from '../../hooks/useHintWords';
+import { loadRunNotes } from '../../utils/useRunNotes';
 
 /* ---- Mocks ---- */
 
@@ -341,9 +342,10 @@ function kpiCard(label: string): HTMLElement {
   return card;
 }
 
-// The words of a hint, fetched by the first one shown, are in.
+// The words of a hint and those of a run's lines, fetched by the first shown, are in.
 beforeAll(async () => {
   await loadHintWords();
+  await loadRunNotes();
 });
 
 describe('ForgeResults', () => {
@@ -357,6 +359,9 @@ describe('ForgeResults', () => {
     mockRunError = null;
     mockConfig = RUN_CONFIG;
     useForgeRunGateStore.getState().clear();
+    // No org is known by a name, nor any notice told, but those a test says.
+    useOrgStore.setState({ orgs: [], selectedOrgId: null });
+    useNotificationStore.setState({ notifications: [] });
   });
 
   it('should render with forge-results test id', () => {
@@ -4013,6 +4018,7 @@ describe('ForgeResults', () => {
         },
       ],
     });
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
     try {
       render(<ForgeResults />);

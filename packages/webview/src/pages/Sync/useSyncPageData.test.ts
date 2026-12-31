@@ -157,24 +157,25 @@ vi.mock('../../hooks/useWebviewPersistedState', () => ({
 /* Tests                                                               */
 /* ------------------------------------------------------------------ */
 
-describe('useSyncPageData', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    draft.value = null;
-    draftWrites.length = 0;
-    execution.loading = false;
-    execution.requestId = null;
-    execution.data = null;
-    execution.mutate.mockClear();
-    simulation.loading = false;
-    simulation.requestId = null;
-    simulation.data = null;
-    saving.data = null;
-    describeFields.data = null;
-    piiScan.data = null;
-    piiScan.error = null;
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
+  draft.value = null;
+  draftWrites.length = 0;
+  execution.loading = false;
+  execution.requestId = null;
+  execution.data = null;
+  execution.mutate.mockClear();
+  simulation.loading = false;
+  simulation.requestId = null;
+  simulation.data = null;
+  saving.data = null;
+  readBack.data = null;
+  describeFields.data = null;
+  piiScan.data = null;
+  piiScan.error = null;
+});
 
+describe('useSyncPageData', () => {
   it('says the personal data could not be looked for, in place of listing none', () => {
     const { result, rerender } = renderHook(() => useSyncPageData());
     expect(result.current.piiScanError).toBeNull();

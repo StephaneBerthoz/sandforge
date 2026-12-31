@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 /**
@@ -8,20 +8,28 @@ import { render, screen } from '@testing-library/react';
  * Forge parsed the past runs' removal and the Template and AI tabs before it
  * painted its Record ID field.
  */
-const evaluated = vi.hoisted(() => new Set<string>());
+const evaluated = new Set<string>();
 
 function stand(name: string) {
   evaluated.add(name);
   return { [name]: () => <div data-testid={`panel-${name}`}>{name}</div> };
 }
 
-vi.mock('./ForgeHistoryPanel', () => stand('ForgeHistoryPanel'));
-vi.mock('./ForgeTemplatePanel', () => stand('ForgeTemplatePanel'));
-vi.mock('./ForgeAIPanel', () => stand('ForgeAIPanel'));
-vi.mock('./ForgeRecordAsApex', () => stand('ForgeRecordAsApex'));
-vi.mock('../../components/ui/DangerConfirm', () => stand('DangerConfirm'));
-
-import * as panels from './forgeInputPanels';
+/*
+ * Each test starts as a panel does, none of them in yet: a module comes once
+ * for as long as its registry lasts, so each has a registry of its own.
+ */
+let panels: typeof import('./forgeInputPanels');
+beforeEach(async () => {
+  vi.resetModules();
+  evaluated.clear();
+  vi.doMock('./ForgeHistoryPanel', () => stand('ForgeHistoryPanel'));
+  vi.doMock('./ForgeTemplatePanel', () => stand('ForgeTemplatePanel'));
+  vi.doMock('./ForgeAIPanel', () => stand('ForgeAIPanel'));
+  vi.doMock('./ForgeRecordAsApex', () => stand('ForgeRecordAsApex'));
+  vi.doMock('../../components/ui/DangerConfirm', () => stand('DangerConfirm'));
+  panels = await import('./forgeInputPanels');
+});
 
 describe('forgeInputPanels', () => {
   it('loads no panel until it is drawn, then that panel only', async () => {

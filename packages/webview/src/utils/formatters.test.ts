@@ -387,16 +387,16 @@ describe('formatRelativeTimeI18n', () => {
   });
 });
 
-describe('the UI locale', () => {
-  // The language the labels are in, with a bundle registered so i18next
-  // resolves to it the way `changeLanguageLazy` leaves it after a load.
-  async function showInterfaceIn(language: string): Promise<void> {
-    if (!i18n.hasResourceBundle(language, 'translation')) {
-      i18n.addResourceBundle(language, 'translation', { probe: language });
-    }
-    await i18n.changeLanguage(language);
+// The language the labels are in, with a bundle registered so i18next
+// resolves to it the way `changeLanguageLazy` leaves it after a load.
+async function showInterfaceIn(language: string): Promise<void> {
+  if (!i18n.hasResourceBundle(language, 'translation')) {
+    i18n.addResourceBundle(language, 'translation', { probe: language });
   }
+  await i18n.changeLanguage(language);
+}
 
+describe('the UI locale', () => {
   function hostSpeaks(tag: string): void {
     vi.spyOn(window.navigator, 'language', 'get').mockReturnValue(tag);
   }
@@ -465,7 +465,7 @@ describe('a figure and its unit', () => {
       '18.9s',
       '83%',
     ]);
-    await i18n.changeLanguage('fr');
+    await showInterfaceIn('fr');
     expect([
       formatFileSize(811_725),
       formatSeconds(18_900),

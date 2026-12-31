@@ -1,13 +1,11 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 
 /**
  * Hoisted mutable webview state + VS Code API mock. The i18n module reads the
  * persisted language at boot and writes every language change back.
  */
 const vscodeApiMock = vi.hoisted(() => {
-  const state: { current: Record<string, unknown> } = {
-    current: { language: 'fr', syncDraft: { keep: 'me' } },
-  };
+  const state: { current: Record<string, unknown> } = { current: {} };
   return {
     state,
     postMessage: vi.fn(),
@@ -23,18 +21,38 @@ vi.mock('../hooks/useVSCodeApi', () => ({
   useVSCodeApi: () => vscodeApiMock,
 }));
 
-import i18n from './index';
+import i18next from 'i18next';
 import { answerCapturedLocaleRequests } from './testing/mockLocaleBridge';
 
+/**
+ * The module as a panel opened on `state` boots it. i18next is one for the
+ * file, and keeps what the boot before this one listens with.
+ */
+async function bootOn(
+  state: Record<string, unknown>,
+): Promise<(typeof import('./index'))['default']> {
+  i18next.off('languageChanged');
+  vscodeApiMock.state.current = state;
+  vi.resetModules();
+  return (await import('./index')).default;
+}
+
 describe('i18n language persistence', () => {
+  beforeEach(() => {
+    vscodeApiMock.postMessage.mockClear();
+    vscodeApiMock.setState.mockClear();
+  });
+
   it('boots with the language persisted in the webview state', async () => {
     // The boot restore requests the 'fr' bundle over the bridge at import
     // time; answer the captured request(s) and let the restore land.
+    const i18n = await bootOn({ language: 'fr', syncDraft: { keep: 'me' } });
     await answerCapturedLocaleRequests(vscodeApiMock.postMessage);
     expect(i18n.language).toBe('fr');
   });
 
   it('persists language changes to the webview state, merging existing keys', async () => {
+    const i18n = await bootOn({ syncDraft: { keep: 'me' } });
     await i18n.changeLanguage('de');
     expect(vscodeApiMock.setState).toHaveBeenCalledWith(
       expect.objectContaining({ language: 'de', syncDraft: { keep: 'me' } }),
@@ -43,9 +61,7 @@ describe('i18n language persistence', () => {
   });
 
   it('falls back to English when the persisted language is not supported', async () => {
-    vscodeApiMock.state.current = { language: 'xx' };
-    vi.resetModules();
-    const fresh = await import('./index');
-    expect(fresh.default.language).toBe('en');
+    const i18n = await bootOn({ language: 'xx' });
+    expect(i18n.language).toBe('en');
   });
 });

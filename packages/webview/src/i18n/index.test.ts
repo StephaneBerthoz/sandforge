@@ -234,9 +234,11 @@ describe('i18n editor-locale detection at boot', () => {
     vscodeApiMock.setState.mockClear();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllGlobals();
     delete (window as { __SANDFORGE_EDITOR_LANGUAGE__?: string }).__SANDFORGE_EDITOR_LANGUAGE__;
+    // i18next is one instance for the whole file: the language a boot chose would stay the next test's.
+    await i18n.changeLanguage('en');
   });
 
   it('prefers the VS Code display language the host announced over the OS locale', async () => {

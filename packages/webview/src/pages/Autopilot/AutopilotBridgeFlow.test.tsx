@@ -1614,7 +1614,7 @@ describe('Autopilot bridge flow, the fit to storage', () => {
     expect(screen.getByRole('button', { name: 'Fit to storage…' })).toBeDefined();
   });
 
-  it('says on the result and on each node what the fit kept, and what was held back since', () => {
+  it('says on the result and on each node what the fit kept, and what was held back since', async () => {
     render(<AutopilotPage />);
     reviewOfARefusedPlan();
     fireEvent.click(screen.getByRole('button', { name: 'Fit to storage…' }));
@@ -1656,7 +1656,8 @@ describe('Autopilot bridge flow, the fit to storage', () => {
     act(() => {
       useAutopilotStore.getState().selectNode('Contact');
     });
-    expect(screen.getByTestId('node-fit-kept').textContent).toBe(
+    // The detail of a node is a part of its own, fetched by the first one picked.
+    expect((await screen.findByTestId('node-fit-kept')).textContent).toBe(
       'records in the source kept: 40 of 80',
     );
     expect(screen.getByTestId('node-fit-cut-since').textContent).toContain(': 2');

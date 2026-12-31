@@ -941,6 +941,7 @@ describe('useAutomationPageData — a failed run says why', () => {
         'SandForge does not have. Remove the step, or update SandForge.',
     );
 
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await act(async () => {
       await i18n.changeLanguage('fr');
     });

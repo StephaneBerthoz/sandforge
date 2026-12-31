@@ -133,6 +133,8 @@ describe('ReportsContainer', () => {
     queryCalls.length = 0;
     mockPostMessage.mockClear();
     webviewState.value = undefined;
+    // No org picked, and so no tab of what this org holds, but where a test picks one.
+    useOrgStore.setState({ orgs: [], selectedOrgId: null });
   });
 
   it('comes back on the tab and the audit filters it showed before its panel was hidden and rebuilt', () => {

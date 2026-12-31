@@ -355,13 +355,17 @@ describe('AutopilotPage', () => {
     expect(document.activeElement).toBe(screen.getByRole('tabpanel', { name: en.common.progress }));
   });
 
-  it('leaves the focus alone when the page opens on a run already under way', () => {
+  it('leaves the focus alone when the page opens on a run already under way', async () => {
     mockAutopilotState = {
       ...defaultAutopilotState(),
       step: 'executing',
       executionStatus: 'executing',
     };
-    render(<AutopilotPage />);
+    // In a panel just opened, where nothing was pressed: what another test
+    // started would have the focus wait for how it went.
+    vi.resetModules();
+    const { AutopilotPage: OpenedPage } = await import('./AutopilotPage');
+    render(<OpenedPage />);
 
     expect(document.activeElement).toBe(document.body);
   });

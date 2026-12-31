@@ -1169,10 +1169,10 @@ describe('ControlPanel node detail — what the node came to', () => {
     );
   });
 
-  it('says apart the relations of emails nobody writes, of an address their email does not hold, and how to get them', () => {
+  it('says apart the relations of emails nobody writes, of an address their email does not hold, and how to get them', async () => {
     mockStoreState.selectedNode = () => settledOrder({ emailRelationsWithoutAddress: 1 });
     render(<ControlPanel />);
-    fireEvent.click(screen.getByTestId('control-tab-node'));
+    await openSelectedObject();
 
     // Not among those the platform writes itself: they are not in the target.
     expect(screen.queryByTestId('node-left-to-the-platform')).toBeNull();

@@ -7,6 +7,7 @@ import { useRunDeletionStore } from '../../../stores/useRunDeletionStore';
 import { useAppStore } from '../../../stores/useAppStore';
 import { developerOrg, productionOrg } from '../../Checkpoint/testing/checkpointFixtures';
 import { CloneResultsPanel } from './CloneResultsPanel';
+import { loadRunNotes } from '../../../utils/useRunNotes';
 import type { CloneExecutionResult, CloneObjectResult } from '@sandforge/shared';
 
 // The removal card is the seed's, tested with it: here, which run it is handed.
@@ -797,6 +798,8 @@ describe('CloneResultsPanel', () => {
       },
     };
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    // The words of a run's lines, which the first results drawn fetch, are in.
+    await loadRunNotes();
     await i18n.changeLanguage('fr');
     try {
       render(<CloneResultsPanel result={result} onDone={vi.fn()} />);

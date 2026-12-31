@@ -1,8 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeAll, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import { dateTimeFormat } from '../../utils/formatters';
 import { PipelineHistoryView } from './PipelineHistoryView';
+import { loadStepWords } from './stepWordsLoader';
 import { useAppStore } from '../../stores/useAppStore';
 import type { PipelineHistoryEntry } from '@sandforge/shared';
 
@@ -30,6 +31,11 @@ const entries: PipelineHistoryEntry[] = [
     errorCount: 2,
   },
 ];
+
+// What a step says is told by words the first step drawn fetches: in, whichever test comes first.
+beforeAll(async () => {
+  await loadStepWords();
+});
 
 describe('PipelineHistoryView', () => {
   it('should render the history view', () => {
@@ -145,8 +151,8 @@ describe('PipelineHistoryView', () => {
     const steps = screen.getByTestId('history-steps-run-2');
     const items = [...steps.querySelectorAll('li')].map((li) => li.textContent);
     expect(items).toEqual([
-      'SnapshotCompleted2sBacked up 4 records of 1 object from uat.',
-      'LimitsFailed300msPre-check "Limits" failed on uat: API usage at 91% (critical).',
+      'SnapshotCompleted2sBacked up from uat: 4 records, 1 object.',
+      'LimitsFailed300msThe pre-check "Limits" failed on uat: API usage at 91% (critical).',
       'Tell meSkipped',
     ]);
   });
@@ -520,7 +526,7 @@ describe('PipelineHistoryView', () => {
       expect(refused).toMatch(
         /^The refresh noticed at .+ started nothing: a step of this pipeline cannot run\./,
       );
-      expect(refused).toContain('this step type cannot run in a pipeline yet.');
+      expect(refused).toContain('Step "Mask" is of a type no pipeline runs yet.');
     });
 
     it('says a schedule fell due and started nothing, naming the step that cannot run and why', () => {
@@ -542,7 +548,10 @@ describe('PipelineHistoryView', () => {
         /^Due at .+: not started, because a step of this pipeline cannot run\./,
       );
       expect(refused).not.toContain('refresh');
-      expect(refused).toContain(detail);
+      expect(refused).toContain(
+        'Step "Archive old cases": SandForge has no such step type: the pipeline was saved by a ' +
+          'later release, or written by hand. Remove the step, or update SandForge.',
+      );
     });
 
     it('counts the starts a schedule fell due for while its pipeline could not run, gathered in one entry', () => {

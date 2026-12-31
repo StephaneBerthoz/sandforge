@@ -712,7 +712,10 @@ describe('WelcomePage step progress bar', () => {
   it('speaks the step progress as a percentage', () => {
     render(<WelcomePage onComplete={vi.fn()} />);
     const bar = screen.getByRole('progressbar', { name: 'a11y.stepProgress' });
-    expect(bar.getAttribute('aria-valuetext')).toBe(`${bar.getAttribute('aria-valuenow')}%`);
+    // Rounded, whichever step the wizard is on: a third is no whole number.
+    const share = Number(bar.getAttribute('aria-valuenow'));
+    expect(share).toBeGreaterThan(0);
+    expect(bar.getAttribute('aria-valuetext')).toBe(`${Math.round(share)}%`);
   });
 
   it('fills the bar in the accent colour', () => {

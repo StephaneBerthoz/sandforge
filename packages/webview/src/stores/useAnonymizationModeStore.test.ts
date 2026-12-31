@@ -76,7 +76,10 @@ describe('the anonymization mode of the panel', () => {
     answer(asked()[0], 'standard', 'ask');
     expect(await run).toBe('standard');
 
-    void askRunMode();
+    const next = askRunMode();
     expect(asked()).toHaveLength(2);
+    // Answered, or the next run asked for would wait on this question.
+    answer(asked()[1], 'standard', 'ask');
+    expect(await next).toBe('standard');
   });
 });

@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { SyncExecutionResult, SyncSimulationResult } from '@sandforge/shared';
 
@@ -10,54 +10,42 @@ import type { SyncExecutionResult, SyncSimulationResult } from '@sandforge/share
  * Conflicts and Real-Time tables and the virtual list under them before its
  * Sync tab, and Quick Sync's three steps for a flow its card opens.
  */
-const evaluated = vi.hoisted(() => new Set<string>());
+const evaluated = new Set<string>();
 
-vi.mock('./SyncSchedulePanel', () => {
-  evaluated.add('SyncSchedulePanel');
-  return { SyncSchedulePanel: () => <div data-testid="schedules">schedules</div> };
-});
-vi.mock('./SyncHistoryPanel', () => {
-  evaluated.add('SyncHistoryPanel');
-  return { SyncHistoryPanel: () => <div data-testid="history">history</div> };
-});
-vi.mock('./RealTimeSyncPanel', () => {
-  evaluated.add('RealTimeSyncPanel');
-  return { RealTimeSyncPanel: () => <div data-testid="realtime">realtime</div> };
-});
-vi.mock('./ConflictListPanel', () => {
-  evaluated.add('ConflictListPanel');
-  return { ConflictListPanel: () => <div data-testid="conflicts">conflicts</div> };
-});
-vi.mock('./QuickSync/QuickSyncFlow', () => {
-  evaluated.add('QuickSyncFlow');
-  return { QuickSyncFlow: () => <div data-testid="quick-sync">quick sync</div> };
-});
-vi.mock('./SyncSimulationResults', () => {
-  evaluated.add('SyncSimulationResults');
-  return { SyncSimulationResults: () => <div data-testid="simulated">simulated</div> };
-});
-vi.mock('./SyncRunResult', () => {
-  evaluated.add('SyncRunResult');
-  return { SyncRunResult: () => <div data-testid="run-result">run result</div> };
-});
-vi.mock('./ConflictResolutionPanel', () => {
-  evaluated.add('ConflictResolutionPanel');
-  return { ConflictResolutionPanel: () => <div data-testid="conflict">conflict</div> };
-});
+/** Each panel's module, by its export, and what stands for it. */
+const STAND_INS = {
+  SyncSchedulePanel: <div data-testid="schedules">schedules</div>,
+  SyncHistoryPanel: <div data-testid="history">history</div>,
+  RealTimeSyncPanel: <div data-testid="realtime">realtime</div>,
+  ConflictListPanel: <div data-testid="conflicts">conflicts</div>,
+  'QuickSync/QuickSyncFlow': <div data-testid="quick-sync">quick sync</div>,
+  SyncSimulationResults: <div data-testid="simulated">simulated</div>,
+  SyncRunResult: <div data-testid="run-result">run result</div>,
+  ConflictResolutionPanel: <div data-testid="conflict">conflict</div>,
+} as const;
 
-import {
-  ConflictListPanel,
-  ConflictResolutionPanel,
-  QuickSyncFlow,
-  RealTimeSyncPanel,
-  SyncHistoryPanel,
-  SyncRunResult,
-  SyncSchedulePanel,
-  SyncSimulationResults,
-} from './syncPanels';
+/*
+ * The panels as a page just opened has them: none in yet. A module comes once
+ * for as long as its registry lasts, so each test has a registry of its own,
+ * whichever test drew the same panel before it.
+ */
+let panels: typeof import('./syncPanels');
+beforeEach(async () => {
+  vi.resetModules();
+  evaluated.clear();
+  for (const [module, drawn] of Object.entries(STAND_INS)) {
+    const name = module.split('/').at(-1)!;
+    vi.doMock(`./${module}`, () => {
+      evaluated.add(name);
+      return { [name]: () => drawn };
+    });
+  }
+  panels = await import('./syncPanels');
+});
 
 describe('syncPanels', () => {
   it('loads the Saved tab only once it is drawn', async () => {
+    const { SyncSchedulePanel } = panels;
     expect([...evaluated]).toEqual([]);
 
     render(
@@ -72,6 +60,8 @@ describe('syncPanels', () => {
   });
 
   it('loads the History, Real-Time and Conflicts tabs only once each is drawn', async () => {
+    const { SyncHistoryPanel, RealTimeSyncPanel, ConflictListPanel, ConflictResolutionPanel } =
+      panels;
     const { unmount } = render(
       <Suspense fallback={<div data-testid="loading" />}>
         <SyncHistoryPanel />
@@ -96,6 +86,7 @@ describe('syncPanels', () => {
   });
 
   it('loads Quick Sync’s flow only once its card opens it', async () => {
+    const { QuickSyncFlow } = panels;
     expect(evaluated.has('QuickSyncFlow')).toBe(false);
 
     render(
@@ -115,6 +106,7 @@ describe('syncPanels', () => {
   });
 
   it('loads a simulation’s results only once one has answered', async () => {
+    const { SyncSimulationResults } = panels;
     expect(evaluated.has('SyncSimulationResults')).toBe(false);
 
     render(
@@ -132,6 +124,7 @@ describe('syncPanels', () => {
   });
 
   it('loads a run’s results only once one has ended', async () => {
+    const { SyncRunResult } = panels;
     expect(evaluated.has('SyncRunResult')).toBe(false);
 
     render(

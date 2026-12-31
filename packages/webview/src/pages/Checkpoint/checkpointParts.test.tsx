@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import '../../i18n';
 import {
@@ -16,82 +16,96 @@ import {
  * front would parse what a take asks, a preview shows or a rewind says it did
  * before its list painted.
  */
-const evaluated = vi.hoisted(() => new Set<string>());
+const evaluated = new Set<string>();
 
 /** The take's chunk could not be fetched, as on a remote window that dropped. */
-const takeUnreadable = vi.hoisted(() => ({ value: false }));
+const takeUnreadable = { value: false };
 
-vi.mock('./TakeCheckpoint', () => {
-  evaluated.add('TakeCheckpoint');
-  return {
-    TakeCheckpoint: ({ org }: { org: { alias: string } }) => {
-      if (takeUnreadable.value) {
-        throw new TypeError(
-          'Failed to fetch dynamically imported module: https://file+.vscode-resource.vscode-cdn.net/x/assets/chunks/TakeCheckpoint-a1.js',
-        );
-      }
-      return <div data-testid="take-stand-in">{org.alias}</div>;
-    },
-  };
+/*
+ * Each test starts as a panel does, none of them in yet: a module comes once
+ * for as long as its registry lasts, so each has a registry of its own.
+ */
+let ExportCheckpoint: (typeof import('./checkpointParts'))['ExportCheckpoint'];
+let ImportCheckpoint: (typeof import('./checkpointParts'))['ImportCheckpoint'];
+let ReplayCheckpoint: (typeof import('./checkpointParts'))['ReplayCheckpoint'];
+let RewindPreview: (typeof import('./checkpointParts'))['RewindPreview'];
+let RewindRun: (typeof import('./checkpointParts'))['RewindRun'];
+let StopComparingFields: (typeof import('./checkpointParts'))['StopComparingFields'];
+let TakeCheckpoint: (typeof import('./checkpointParts'))['TakeCheckpoint'];
+beforeEach(async () => {
+  vi.resetModules();
+  evaluated.clear();
+  vi.doMock('./TakeCheckpoint', () => {
+    evaluated.add('TakeCheckpoint');
+    return {
+      TakeCheckpoint: ({ org }: { org: { alias: string } }) => {
+        if (takeUnreadable.value) {
+          throw new TypeError(
+            'Failed to fetch dynamically imported module: https://file+.vscode-resource.vscode-cdn.net/x/assets/chunks/TakeCheckpoint-a1.js',
+          );
+        }
+        return <div data-testid="take-stand-in">{org.alias}</div>;
+      },
+    };
+  });
+
+  vi.doMock('./RewindPreview', () => {
+    evaluated.add('RewindPreview');
+    return {
+      RewindPreview: ({ checkpoint }: { checkpoint: { name: string } }) => (
+        <div data-testid="preview-stand-in">{checkpoint.name}</div>
+      ),
+    };
+  });
+
+  vi.doMock('./RewindRun', () => {
+    evaluated.add('RewindRun');
+    return {
+      RewindRun: ({ orgName }: { orgName: string }) => (
+        <div data-testid="run-stand-in">{orgName}</div>
+      ),
+    };
+  });
+
+  vi.doMock('./StopComparingFields', () => {
+    evaluated.add('StopComparingFields');
+    return {
+      StopComparingFields: ({ checkpoint }: { checkpoint: { name: string } }) => (
+        <div data-testid="stop-comparing-stand-in">{checkpoint.name}</div>
+      ),
+    };
+  });
+
+  vi.doMock('./ReplayCheckpoint', () => {
+    evaluated.add('ReplayCheckpoint');
+    return {
+      ReplayCheckpoint: ({ entry }: { entry: { checkpoint: { name: string } } }) => (
+        <div data-testid="replay-stand-in">{entry.checkpoint.name}</div>
+      ),
+    };
+  });
+
+  vi.doMock('./CheckpointTransfer', () => {
+    evaluated.add('CheckpointTransfer');
+    return {
+      ExportCheckpoint: ({ name }: { name: string }) => (
+        <div data-testid="export-stand-in">{name}</div>
+      ),
+      ImportCheckpoint: ({ read }: { read: { fileName: string } }) => (
+        <div data-testid="import-stand-in">{read.fileName}</div>
+      ),
+    };
+  });
+  ({
+    ExportCheckpoint,
+    ImportCheckpoint,
+    ReplayCheckpoint,
+    RewindPreview,
+    RewindRun,
+    StopComparingFields,
+    TakeCheckpoint,
+  } = await import('./checkpointParts'));
 });
-
-vi.mock('./RewindPreview', () => {
-  evaluated.add('RewindPreview');
-  return {
-    RewindPreview: ({ checkpoint }: { checkpoint: { name: string } }) => (
-      <div data-testid="preview-stand-in">{checkpoint.name}</div>
-    ),
-  };
-});
-
-vi.mock('./RewindRun', () => {
-  evaluated.add('RewindRun');
-  return {
-    RewindRun: ({ orgName }: { orgName: string }) => (
-      <div data-testid="run-stand-in">{orgName}</div>
-    ),
-  };
-});
-
-vi.mock('./StopComparingFields', () => {
-  evaluated.add('StopComparingFields');
-  return {
-    StopComparingFields: ({ checkpoint }: { checkpoint: { name: string } }) => (
-      <div data-testid="stop-comparing-stand-in">{checkpoint.name}</div>
-    ),
-  };
-});
-
-vi.mock('./ReplayCheckpoint', () => {
-  evaluated.add('ReplayCheckpoint');
-  return {
-    ReplayCheckpoint: ({ entry }: { entry: { checkpoint: { name: string } } }) => (
-      <div data-testid="replay-stand-in">{entry.checkpoint.name}</div>
-    ),
-  };
-});
-
-vi.mock('./CheckpointTransfer', () => {
-  evaluated.add('CheckpointTransfer');
-  return {
-    ExportCheckpoint: ({ name }: { name: string }) => (
-      <div data-testid="export-stand-in">{name}</div>
-    ),
-    ImportCheckpoint: ({ read }: { read: { fileName: string } }) => (
-      <div data-testid="import-stand-in">{read.fileName}</div>
-    ),
-  };
-});
-
-import {
-  ExportCheckpoint,
-  ImportCheckpoint,
-  ReplayCheckpoint,
-  RewindPreview,
-  RewindRun,
-  StopComparingFields,
-  TakeCheckpoint,
-} from './checkpointParts';
 
 describe('the parts of the Checkpoints page loaded on demand', () => {
   it('loads the take the first time it is shown, with the props it was given', async () => {
