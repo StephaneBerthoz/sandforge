@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ForgeRunVerification } from '@sandforge/shared';
+import type { ForgeRunVerification, ForgeVerificationObject } from '@sandforge/shared';
 import { lookup, readBackOrg } from '../../test/readBackOrg.js';
 import {
   lookupsLeftEmptyByTheRun,
   RunVerifier,
   verificationTotals,
   writtenWithoutByObject,
+  type LeftEmptyCount,
   type RunToVerify,
+  type RunVerifyOptions,
   type SourceOrg,
   type VerifiedOrg,
 } from './RunVerifier.js';
@@ -454,22 +456,38 @@ describe('RunVerifier', () => {
     expect(objectOf(known, 'Contact')).not.toHaveProperty('emptyPerhapsByTheRun');
   });
 
-  it('counts as left by the run as many empty lookups as it said it wrote records without, and those past them as broken', async () => {
+  it('counts as left by the run the empty lookups of an object read whole, as many as it said, and any other count as broken, the field named', async () => {
     const { source, run } = scenario();
     const emptied = contactsPointing([null, null], [null, tid('003', 1)]);
+    const verified = async (
+      AccountId: LeftEmptyCount,
+      options: Partial<RunVerifyOptions> = {},
+    ): Promise<ForgeVerificationObject> =>
+      objectOf(
+        await new RunVerifier({ target: emptied, source }).verify(
+          {
+            ...run,
+            records: [run.records[0]],
+            leftEmptyOnSome: { Contact: { AccountId } },
+          },
+          { ...NO_WAIT, ...options },
+        ),
+        'Contact',
+      );
 
-    const verification = await new RunVerifier({ target: emptied, source }).verify(
-      {
-        ...run,
-        records: [run.records[0]],
-        leftEmptyOnSome: { Contact: { AccountId: 1 } },
-      },
-      NO_WAIT,
-    );
+    const whole = await verified(2);
+    expect(whole).toMatchObject({ linksLeftEmptyByTheRun: 2, linksBroken: 0 });
+    expect(whole).not.toHaveProperty('emptyPerhapsByTheRun');
 
-    expect(objectOf(verification, 'Contact')).toMatchObject({
-      linksLeftEmptyByTheRun: 1,
+    for (const said of [1, 3, 'some'] as const) {
+      const counted = await verified(said);
+      expect(counted).toMatchObject({ linksBroken: 2, emptyPerhapsByTheRun: ['AccountId'] });
+      expect(counted).not.toHaveProperty('linksLeftEmptyByTheRun');
+    }
+    // One record of the two read: the count is of both.
+    expect(await verified(1, { linkSample: 1 })).toMatchObject({
       linksBroken: 1,
+      emptyPerhapsByTheRun: ['AccountId'],
     });
   });
 

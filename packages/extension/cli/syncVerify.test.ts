@@ -289,6 +289,38 @@ describe('sandforge-sync --verify', () => {
     );
   });
 
+  it('hands the verifier on how many records the summary says the run could not set a lookup it had the parent of', async () => {
+    const summary = runSummary();
+    const without = (records: number, fields: string[], reason: string) => ({
+      records,
+      fields,
+      reason,
+    });
+    const path = file({
+      ...summary,
+      result: {
+        ...(summary.result as Record<string, unknown>),
+        objectResults: [
+          {
+            objectApiName: 'Contact',
+            lookupsLeftOut: [
+              without(5, ['AccountId'], 'notInTarget'),
+              without(2, ['AccountId'], 'notSet'),
+              without(1, ['AccountId'], 'notReached'),
+              without(4, ['ReportsToId', 'OwnerId'], 'notSet'),
+            ],
+          },
+        ],
+      },
+    });
+
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
+
+    expect(verifierCalls[0]?.input.lookupsLeftOut).toEqual({
+      Contact: { AccountId: 3, ReportsToId: 'some', OwnerId: 'some' },
+    });
+  });
+
   it('leaves out of the comparison the fields a run anonymized, as its summary names them', async () => {
     const summary = runSummary();
     const path = file({

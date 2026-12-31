@@ -7940,7 +7940,7 @@
       "linkEmpty": "{{record}}: {{field}} is empty; the run set it to {{expected}}",
       "linkElsewhere": "{{record}}: {{field}} points at {{found}}; the run set it to {{expected}}",
       "linkLeftEmptyByTheRun": "{{record}}: {{field}} is empty: left empty by the run, as it said, rather than set to {{expected}}",
-      "emptyPerhapsByTheRun": "Found empty: {{fields}}. What was read of this run does not say every lookup it left out by choice or the target refused: one of them left empty on purpose is counted among those that do not hold.",
+      "emptyPerhapsByTheRun": "Found empty: {{fields}}. The run may have left some of them empty itself: by choice, because the target refused them, or because it was stopped first. What was read of the run does not say which, so all of them are counted among those that do not hold.",
       "linkLeftEmptyByFilter": "{{record}}: {{field}} is empty: the target's lookup filter refused {{expected}}, and the run left it empty",
       "linkSetByAutomation": "{{record}}: {{field}} points at {{found}}, which the target's automation created during the run; the run set it to {{expected}}",
       "recycleBinUnread": "The recycle bin could not be read: {{reason}}",

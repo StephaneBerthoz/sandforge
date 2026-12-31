@@ -7940,7 +7940,7 @@
       "linkEmpty": "{{record}} : {{field}} est vide ; l'exécution l'avait fixé à {{expected}}",
       "linkElsewhere": "{{record}} : {{field}} pointe vers {{found}} ; l'exécution l'avait fixé à {{expected}}",
       "linkLeftEmptyByTheRun": "{{record}} : {{field}} est vide : laissé vide par l'exécution, comme elle l'a dit, au lieu d'être fixé à {{expected}}",
-      "emptyPerhapsByTheRun": "Trouvés vides : {{fields}}. Ce qui a été lu de cette exécution ne dit pas tous les champs de référence qu'elle a écartés par choix ou que la cible a refusés : l'un d'eux laissé vide exprès est compté parmi ceux qui ne sont pas justes.",
+      "emptyPerhapsByTheRun": "Trouvés vides : {{fields}}. L'exécution en a peut-être laissé certains vides elle-même : par choix, parce que la cible les a refusés, ou parce qu'elle s'est arrêtée avant. Ce qui a été lu de cette exécution ne dit pas lesquels : tous sont donc comptés parmi ceux qui ne sont pas justes.",
       "linkLeftEmptyByFilter": "{{record}} : {{field}} est vide : le filtre de recherche de la cible a refusé {{expected}}, et l'exécution l'a laissé vide",
       "linkSetByAutomation": "{{record}} : {{field}} pointe vers {{found}}, que l'automatisation de la cible a créé pendant l'exécution ; l'exécution l'avait fixé à {{expected}}",
       "recycleBinUnread": "La corbeille n'a pas pu être lue : {{reason}}",

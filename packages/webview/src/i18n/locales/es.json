@@ -7940,7 +7940,7 @@
       "linkEmpty": "{{record}}: {{field}} está vacío; la ejecución lo fijó en {{expected}}",
       "linkElsewhere": "{{record}}: {{field}} apunta a {{found}}; la ejecución lo fijó en {{expected}}",
       "linkLeftEmptyByTheRun": "{{record}}: {{field}} está vacío: la ejecución lo dejó vacío, como dijo, en lugar de fijarlo en {{expected}}",
-      "emptyPerhapsByTheRun": "Encontrados vacíos: {{fields}}. Lo que se leyó de esta ejecución no indica todos los campos de búsqueda que dejó fuera por elección o que el destino rechazó: uno de ellos dejado vacío a propósito se cuenta entre los que no son correctos.",
+      "emptyPerhapsByTheRun": "Encontrados vacíos: {{fields}}. Puede que la propia ejecución dejara vacíos algunos de ellos: por elección, porque el destino los rechazó o porque se detuvo antes. Lo que se leyó de la ejecución no indica cuáles, así que todos se cuentan entre los que no son correctos.",
       "linkLeftEmptyByFilter": "{{record}}: {{field}} está vacío: el filtro de búsqueda del destino rechazó {{expected}}, y la ejecución lo dejó vacío",
       "linkSetByAutomation": "{{record}}: {{field}} apunta a {{found}}, que la automatización del destino creó durante la ejecución; la ejecución lo fijó en {{expected}}",
       "recycleBinUnread": "No se pudo leer la papelera de reciclaje: {{reason}}",

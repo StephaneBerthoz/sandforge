@@ -107,8 +107,8 @@ export async function leftOutOf(
 }
 
 /**
- * The lookups found empty that the run may have left out on purpose, each by
- * its object and field, when what was read of the run does not say. Nothing
+ * The lookups found empty that the run may have left so, each by its object
+ * and field, when what was read of the run does not say which it did. Nothing
  * when it does, or when none was found empty.
  */
 export function perhapsLeftOutLines({ objects }: Pick<ForgeRunVerification, 'objects'>): string[] {
@@ -117,8 +117,8 @@ export function perhapsLeftOutLines({ objects }: Pick<ForgeRunVerification, 'obj
   );
   if (fields.length === 0) return [];
   return [
-    `found empty: ${fields.join(', ')}. What was read of this run does not say every lookup it ` +
-      'left out by choice or the target refused: one of them left empty on purpose is counted ' +
-      'among those that do not hold',
+    `found empty: ${fields.join(', ')}. The run may have left some of them empty itself: by ` +
+      'choice, because the target refused them, or because it was stopped first. What was read of ' +
+      'the run does not say which, so all of them are counted among those that do not hold',
   ];
 }

@@ -4016,11 +4016,12 @@ export interface ForgeVerificationObject {
   /** The first few of them. */
   brokenLinks: ForgeVerificationLink[];
   /**
-   * The lookups found empty, by their fields, when what was read of the run
-   * does not say every one it left empty on purpose: the summary of an
-   * earlier version, a journal, a configuration no longer kept. One of them
-   * left out by choice is counted in `linksBroken` all the same. Absent when
-   * the run says them, or no lookup was found empty.
+   * The lookups found empty, by their fields, that the run may have left so,
+   * what was read of it not saying which: the summary of an earlier version,
+   * a journal, a configuration no longer kept, or a count of the records it
+   * could not set one on, which names none of them. Each is counted in
+   * `linksBroken` all the same. Absent when the run says them, or no lookup
+   * was found empty.
    */
   emptyPerhapsByTheRun?: string[];
   /**

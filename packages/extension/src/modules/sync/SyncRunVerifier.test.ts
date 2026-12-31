@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { SyncObjectConfig, SyncRunVerification } from '@sandforge/shared';
+import type { SyncLookupsLeftOut, SyncObjectConfig, SyncRunVerification } from '@sandforge/shared';
 import { lookup, readBackOrg } from '../../test/readBackOrg.js';
 import type { SourceOrg, VerifiedOrg } from '../forge/RunVerifier.js';
 import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
@@ -644,31 +644,143 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
       expect(verification.objects.find((o) => o.objectApiName === 'Contact')?.linksBroken).toBe(0);
     });
 
-    it('counts apart as many empty lookups as the run said it wrote records without', async () => {
+    /** What the run's results say of the contacts it wrote without a lookup. */
+    const saidWithout = (...entries: Array<[number, SyncLookupsLeftOut['reason'], string[]?]>) =>
+      lookupsLeftOutByObject([
+        {
+          objectApiName: 'Contact',
+          lookupsLeftOut: entries.map(([records, reason, fields = ['AccountId']]) => ({
+            records,
+            fields,
+            reason,
+          })),
+        },
+      ]);
+    const contactOf = (v: SyncRunVerification) =>
+      v.objects.find((o) => o.objectApiName === 'Contact');
+
+    it('counts apart the empty lookups of an object read whole, as many as the run said it could not set', async () => {
       const verification = await verify(
         { target: empty },
-        {
-          objects: [contacts({})],
-          lookupsLeftOut: lookupsLeftOutByObject([
-            {
-              objectApiName: 'Contact',
-              lookupsLeftOut: [{ records: 1, fields: ['AccountId'] }],
-            },
-          ]),
-        },
+        { objects: [contacts({})], lookupsLeftOut: saidWithout([1, 'notSet'], [1, 'notReached']) },
+      );
+
+      expect(verification.verdict).toBe('verified');
+      expect(contactOf(verification)).toMatchObject({
+        linksBroken: 0,
+        linksLeftEmptyByTheRun: 2,
+      });
+      expect(contactOf(verification)).not.toHaveProperty('emptyPerhapsByTheRun');
+    });
+
+    it.each(['notInTarget', 'ownerRefusedEarlier', 'parentRefused', 'whoseNotKnown'] as const)(
+      'does not take lookups emptied since for those of other records the run wrote without theirs (%s)',
+      async (reason) => {
+        // Of those records, the parent was not copied: their lookup is none it checks.
+        const verification = await verify(
+          { target: empty },
+          { objects: [contacts({})], lookupsLeftOut: saidWithout([2, reason]) },
+        );
+
+        expect(verification.verdict).toBe('partial');
+        expect(contactOf(verification)).toMatchObject({ linksBroken: 2 });
+        expect(contactOf(verification)).not.toHaveProperty('linksLeftEmptyByTheRun');
+      },
+    );
+
+    it.each<[string, Parameters<typeof saidWithout>]>([
+      ['fewer than are empty', [[1, 'notSet']]],
+      ['more than are empty', [[3, 'notReached']]],
+      ['as many, counted with another field', [[2, 'notSet', ['AccountId', 'ReportsToId']]]],
+    ])(
+      'is partial where the run said %s, and names the field as one it may have left',
+      async (_, entries) => {
+        const verification = await verify(
+          { target: empty },
+          { objects: [contacts({})], lookupsLeftOut: saidWithout(...entries) },
+        );
+
+        expect(verification.verdict).toBe('partial');
+        expect(contactOf(verification)).toMatchObject({
+          linksBroken: 2,
+          emptyPerhapsByTheRun: ['AccountId'],
+        });
+        expect(contactOf(verification)).not.toHaveProperty('linksLeftEmptyByTheRun');
+      },
+    );
+
+    it('is partial where one of them was changed since the run, set by a later one and emptied perhaps', async () => {
+      const verification = await verify(
+        { target: { ...empty, [C2.t]: { AccountId: null, LastModifiedDate: AFTER } } },
+        { objects: [contacts({})], lookupsLeftOut: saidWithout([2, 'notReached']) },
       );
 
       expect(verification.verdict).toBe('partial');
-      expect(verification.objects.find((o) => o.objectApiName === 'Contact')).toMatchObject({
-        linksBroken: 1,
-        linksLeftEmptyByTheRun: 1,
+      expect(contactOf(verification)).toMatchObject({
+        linksBroken: 2,
+        emptyPerhapsByTheRun: ['AccountId'],
       });
     });
 
-    it('names the lookups found empty of a run whose configuration is not known, and of none that says it', async () => {
-      const contactsOf = (v: SyncRunVerification) =>
-        v.objects.find((o) => o.objectApiName === 'Contact');
+    it('is partial once a removal took records of the run, those it counted perhaps among them', async () => {
+      const verification = await verify(
+        { target: empty, run: { removal: { removalStamps: {} } } },
+        { objects: [contacts({})], lookupsLeftOut: saidWithout([2, 'notSet']) },
+      );
 
+      expect(verification.verdict).toBe('partial');
+      expect(contactOf(verification)).toMatchObject({
+        linksBroken: 2,
+        emptyPerhapsByTheRun: ['AccountId'],
+      });
+    });
+
+    it.each([20, 25, 60])(
+      'is partial on an object larger than its sample whose lookups were all emptied, %i of them said by the run',
+      async (said) => {
+        const pairs = Array.from({ length: 60 }, (_, n) => ({
+          s: sid('003', n + 1),
+          t: tid('003', n + 1),
+        }));
+        const source = fakeOrg({
+          Account: table({ Id: A1.s, Name: 'Acme', ...unchanged }),
+          Contact: table(
+            ...pairs.map(({ s }) => ({ Id: s, LastName: 'Doe', AccountId: A1.s, ...unchanged })),
+          ),
+        });
+        const target = fakeOrg({
+          Account: table({ Id: A1.t, Name: 'Acme', ...byTheRun }),
+          Contact: table(
+            ...pairs.map(({ t }) => ({ Id: t, LastName: 'Doe', AccountId: null, ...byTheRun })),
+          ),
+        });
+
+        const verification = await new SyncRunVerifier({ target, source }).verify(
+          {
+            run: runKept({
+              created: [
+                { objectApiName: 'Account', ids: [A1.t] },
+                { objectApiName: 'Contact', ids: pairs.map(({ t }) => t) },
+              ],
+              overwritten: [],
+              copies: Object.fromEntries([A1, ...pairs].map(({ s, t }) => [s, t])),
+            }),
+            objects: [contacts({})],
+            lookupsLeftOut: saidWithout([said, 'notSet']),
+          },
+          NO_WAIT,
+        );
+
+        expect(verification.verdict).toBe('partial');
+        expect(contactOf(verification)).toMatchObject({
+          linksChecked: 20,
+          linksBroken: 20,
+          emptyPerhapsByTheRun: ['AccountId'],
+        });
+      },
+    );
+
+    it('names the lookups found empty of a run whose configuration is not known, and of none that says it', async () => {
       const unknown = await verify(
         { target: empty },
         { lookupsLeftOut: {}, configurationUnknown: 'it is not kept' },
@@ -678,12 +790,12 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
         { lookupsLeftOut: {}, objects: [contacts({})] },
       );
 
-      expect(contactsOf(unknown)).toMatchObject({
+      expect(contactOf(unknown)).toMatchObject({
         linksBroken: 2,
         emptyPerhapsByTheRun: ['AccountId'],
       });
-      expect(contactsOf(known)?.linksBroken).toBe(2);
-      expect(contactsOf(known)).not.toHaveProperty('emptyPerhapsByTheRun');
+      expect(contactOf(known)?.linksBroken).toBe(2);
+      expect(contactOf(known)).not.toHaveProperty('emptyPerhapsByTheRun');
     });
   });
 

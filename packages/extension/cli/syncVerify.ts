@@ -150,7 +150,15 @@ const summaryResultSchema = z
                   .loose()
                   .optional(),
                 lookupsLeftOut: z
-                  .array(z.object({ records: z.number(), fields: z.array(z.string()) }).loose())
+                  .array(
+                    z
+                      .object({
+                        records: z.number(),
+                        fields: z.array(z.string()),
+                        reason: z.string().optional(),
+                      })
+                      .loose(),
+                  )
                   .optional(),
               })
               .loose(),
@@ -175,7 +183,7 @@ interface VerifySubject {
   source: string;
   /** Per object, the fields its rows were written again without. */
   writtenWithout?: Readonly<Record<string, readonly string[]>>;
-  /** Per object and lookup, how many records it wrote without it, when its summary says. */
+  /** Per object and lookup, on how many records it could not set it, when its summary says. */
   lookupsLeftOut?: SyncRunToVerify['lookupsLeftOut'];
   /** Whether it kept the emails and phone numbers as read, when its summary says. */
   keptContactPoints?: boolean;
@@ -571,6 +579,7 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
     ...(objects ? { objects } : {}),
     ...(earlierCopies ? { earlierCopies } : {}),
     ...(subject.writtenWithout ? { writtenWithout: subject.writtenWithout } : {}),
+    ...(subject.lookupsLeftOut ? { lookupsLeftOut: subject.lookupsLeftOut } : {}),
     ...(subject.anonymized ? { anonymized: subject.anonymized } : {}),
     ...(subject.anonymizationUnknown ? { anonymizationUnknown: true } : {}),
     ...(configurationUnknown !== undefined ? { configurationUnknown } : {}),

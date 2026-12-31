@@ -7171,7 +7171,7 @@
       "linkEmpty": "{{record}}: {{field}} は空です。実行は {{expected}} を設定しました",
       "linkElsewhere": "{{record}}: {{field}} は {{found}} を指しています。実行は {{expected}} を設定しました",
       "linkLeftEmptyByTheRun": "{{record}}: {{field}} は空です: 実行が報告したとおり空のままにしました。{{expected}} には設定していません",
-      "emptyPerhapsByTheRun": "空だった参照項目: {{fields}}。この実行について読み取った内容には、実行が意図的に除外した参照項目や、ターゲットが拒否した参照項目がすべて記されているわけではありません。意図的に空のままにしたものも、保たれていないものとして数えられます。",
+      "emptyPerhapsByTheRun": "空だった参照項目: {{fields}}。この中には、実行自体が空のままにしたものが含まれている可能性があります（意図的に除外した、ターゲットが拒否した、または設定する前に実行が停止した場合）。どれがそうなのかは、この実行について読み取った内容からは分からないため、すべて保たれていないものとして数えています。",
       "linkLeftEmptyByFilter": "{{record}}: {{field}} は空です: ターゲットのルックアップ検索条件が {{expected}} を拒否したため、実行は空のままにしました",
       "linkSetByAutomation": "{{record}}: {{field}} は {{found}} を指しています。これは実行中にターゲットの自動化が作成したレコードです。実行が設定したのは {{expected}} です",
       "recycleBinUnread": "ごみ箱を読み取れませんでした: {{reason}}",

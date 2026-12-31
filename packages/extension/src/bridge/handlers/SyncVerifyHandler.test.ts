@@ -192,6 +192,10 @@ describe('SyncVerifyHandler — sync:verify', () => {
                 rows: 1,
                 fields: [{ field: 'Title', refusedBy: 'validation' }],
               },
+              lookupsLeftOut: [
+                { records: 5, fields: ['AccountId'], reason: 'notInTarget' },
+                { records: 1, fields: ['AccountId'], reason: 'notReached' },
+              ],
             },
           ],
         },
@@ -206,6 +210,7 @@ describe('SyncVerifyHandler — sync:verify', () => {
       { sourceField: 'Title', targetField: 'Department', type: 'rename' },
     ]);
     expect(input.writtenWithout).toEqual({ Contact: ['Title'] });
+    expect(input.lookupsLeftOut).toEqual({ Contact: { AccountId: 1 } });
     expect(input.keepContactPoints).toBe(true);
     expect(
       posted<BaseMessage & { payload: { verification: SyncRunVerification } }>(

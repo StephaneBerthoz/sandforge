@@ -136,6 +136,12 @@ export function verifiedOrg(conn: Connection, context: string): VerifiedOrg {
   };
 }
 
+/**
+ * On how many records a run said it left one lookup empty; `'some'` where it
+ * counted them with those of other lookups, or some of them are gone since.
+ */
+export type LeftEmptyCount = number | 'some';
+
 /** What a verification needs of the run it verifies. */
 export interface RunToVerify {
   /**
@@ -172,10 +178,9 @@ export interface RunToVerify {
   fieldMappings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /**
    * Set when what was read of the run does not say every lookup it left
-   * empty on purpose: the summary of an earlier version, a journal, a
-   * configuration no longer kept. A lookup found empty is then counted as any
-   * other, and its field named as one the run may have left so
-   * (`emptyPerhapsByTheRun`).
+   * empty: the summary of an earlier version, a journal, a configuration no
+   * longer kept. A lookup found empty is then counted as any other, and its
+   * field named as one the run may have left so (`emptyPerhapsByTheRun`).
    */
   leftOutUnknown?: true;
   /**
@@ -186,11 +191,14 @@ export interface RunToVerify {
    */
   writtenAs?: (objectApiName: string, row: Record<string, unknown>) => Record<string, unknown>;
   /**
-   * Per object and field, how many records the run said it wrote without that
-   * lookup: as many found empty are left so by the run, and those past them
-   * are broken.
+   * Per object and field, on how many records the run said it left that
+   * lookup empty, though it had copied the record it names: see
+   * {@link LeftEmptyCount}. Which ones it did not say, so the count answers
+   * for the lookups found empty of an object read whole, as many as it said,
+   * on records unchanged since, and for no others: those are broken, their
+   * field named as one the run may have left so (`emptyPerhapsByTheRun`).
    */
-  leftEmptyOnSome?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  leftEmptyOnSome?: Readonly<Record<string, Readonly<Record<string, LeftEmptyCount>>>>;
   /**
    * Per object, the fields rows were written again without, the target
    * having refused them: empty on purpose in those rows, which the run said.
@@ -320,6 +328,8 @@ interface LinkPlan {
   expected: Map<string, ExpectedLink[]>;
   /** The sample, by target id. */
   sample: string[];
+  /** Set when the sample is every record of the object, the source's read for each. */
+  whole?: true;
   /** Why the lookups could not be checked, when they could not. */
   unchecked?: string;
   /** The objects each lookup read may point at, as the target describes it. */
@@ -341,7 +351,7 @@ interface Explaining {
   /** The lookups the run leaves empty on every record, by object and field: see {@link fieldKey}. */
   emptiedByTheRun: ReadonlySet<string>;
   /** On how many records the run left a lookup empty, by object and field: see {@link fieldKey}. */
-  emptiedOnSome: ReadonlyMap<string, number>;
+  emptiedOnSome: ReadonlyMap<string, LeftEmptyCount>;
   /** The records the run created, by their first fifteen characters. */
   createdByRun: ReadonlySet<string>;
   /** The records the platform wrote with the run's, by their ids in the target. */
@@ -394,7 +404,7 @@ interface ObjectReading {
   broken: ForgeVerificationLink[];
   /** The lookups that do not point where the run set them, the target explaining why. */
   explained: ForgeVerificationLink[];
-  /** The lookups found empty of a run that does not say all it left out: see `ForgeVerificationObject.emptyPerhapsByTheRun`. */
+  /** The lookups found empty that the run may have left so: see `ForgeVerificationObject.emptyPerhapsByTheRun`. */
   emptyPerhapsByTheRun?: string[];
   error?: string;
   recycleBinUnread?: string;
@@ -881,6 +891,9 @@ export class RunVerifier {
         fields,
         expected,
         sample: fields.length > 0 ? sample : [],
+        ...(sample.length === object.ids.length && rows.length === sample.length
+          ? { whole: true }
+          : {}),
         referenceTo,
         createdBy: target.fields.some((f) => f.name === CREATED_BY),
       };
@@ -1503,7 +1516,6 @@ export class RunVerifier {
           return reading;
         }
         const leftOut = new Set(run.writtenWithout?.[name] ?? []);
-        const emptiedOnSome = new Map(explaining.emptiedOnSome);
         /** Pointing elsewhere: broken, unless the target's automation set it. */
         const elsewhere: LinkFound[] = [];
         for (const row of sampled) {
@@ -1540,15 +1552,6 @@ export class RunVerifier {
             // Written again without the field, the target having refused it:
             // empty on purpose, as the run said.
             if (found === null && leftOut.has(field)) continue;
-            // Left empty by the run on as many records as it said, which it
-            // did not name: those past them are broken.
-            const said = found === null ? (emptiedOnSome.get(fieldKey(name, field)) ?? 0) : 0;
-            if (said > 0) {
-              emptiedOnSome.set(fieldKey(name, field), said - 1);
-              reading.linksChecked++;
-              reading.explained.push({ recordId: id, field, expected, found, cause: 'run' });
-              continue;
-            }
             reading.linksChecked++;
             const link: ForgeVerificationLink = { recordId: id, field, expected, found };
             if (found === null && !namesATask(name, field)) reading.broken.push(link);
@@ -1556,10 +1559,9 @@ export class RunVerifier {
           }
         }
         await this.judgeElsewhere(elsewhere, plan, explaining, reading);
-        const empty = reading.broken.filter(({ found }) => found === null);
-        if (run.leftOutUnknown && empty.length > 0) {
-          reading.emptyPerhapsByTheRun = [...new Set(empty.map(({ field }) => field))].sort();
-        }
+        const dated = columns.modified !== undefined && Number.isFinite(runEnd);
+        const whole = plan.whole === true && sampled.length === plan.sample.length;
+        judgeEmpty(reading, explaining, whole && dated, run.leftOutUnknown === true);
       } catch (err: unknown) {
         reading.linksUnchecked = extractErrorMessage(err);
       }
@@ -1600,7 +1602,41 @@ export class RunVerifier {
   }
 }
 
-/** One object's result, from the reading the verdict stands on, its lists cut short. */
+/**
+ * The lookups found empty that nothing explained yet, against what the run
+ * said it left so without naming the records. Every record of the object read
+ * and dated (`whole`), as many empty as it said, and none of those changed
+ * since: they are the run's. Otherwise the count answers for none of them —
+ * on a sample of a larger object it covered the lookups someone had emptied
+ * since, all of them at times, and the run read as verified —: they stay
+ * broken, and the reading names the fields the run may have left empty; every
+ * one found so, of a run that does not say all it left out (`unsaid`).
+ */
+function judgeEmpty(
+  reading: ObjectReading,
+  explaining: Pick<Explaining, 'emptiedOnSome'>,
+  whole: boolean,
+  unsaid: boolean,
+): void {
+  const empty = new Map<string, ForgeVerificationLink[]>();
+  for (const link of reading.broken) {
+    if (link.found === null) empty.set(link.field, [...(empty.get(link.field) ?? []), link]);
+  }
+  const changed = new Set(reading.changed.map(({ recordId }) => recordKey(recordId)));
+  const perhaps: string[] = [];
+  for (const [field, links] of empty) {
+    const said = explaining.emptiedOnSome.get(fieldKey(reading.objectApiName, field));
+    const asLeft = links.every(({ recordId }) => !changed.has(recordKey(recordId)));
+    if (whole && asLeft && said === links.length) {
+      reading.broken = reading.broken.filter((link) => !links.includes(link));
+      reading.explained.push(...links.map((link) => ({ ...link, cause: 'run' as const })));
+    } else if (unsaid || said !== undefined) {
+      perhaps.push(field);
+    }
+  }
+  if (perhaps.length > 0) reading.emptyPerhapsByTheRun = perhaps.sort();
+}
+
 /**
  * Of a clone from records, its roots the run wrote or linked to (`of`), and
  * of them those the target holds: a root it created and the last reading
@@ -1650,6 +1686,7 @@ function ofTheRunIn(reading: ObjectReading): number {
   );
 }
 
+/** One object's result, from the reading the verdict stands on, its lists cut short. */
 function objectResult(reading: ObjectReading): ForgeVerificationObject {
   const leftByTheRun = reading.explained.filter((l) => l.cause === 'run').length;
   const withTheirRecord =

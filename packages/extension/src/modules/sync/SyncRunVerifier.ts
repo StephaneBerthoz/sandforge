@@ -45,6 +45,7 @@ import type {
   ForgeRunObjectRecords,
   ForgeRunVerification,
   SyncContactPointsVerified,
+  SyncLookupsLeftOut,
   SyncObjectConfig,
   SyncReachableField,
   SyncRewrittenObject,
@@ -66,6 +67,7 @@ import {
   RunVerifier,
   linkSampleOf,
   verificationTotals,
+  type LeftEmptyCount,
   type RunToVerify,
   type RunVerifierDeps,
   type RunVerifyOptions,
@@ -115,12 +117,13 @@ export interface SyncRunToVerify {
   /** Per object, the fields the run wrote rows again without, the target having refused them. */
   writtenWithout?: Readonly<Record<string, readonly string[]>>;
   /**
-   * Per object, the lookups the run said it wrote records without, and on
-   * how many (`lookupsLeftOutByObject`): as many found empty are the run's
-   * doing, never a lookup that broke. Absent when nothing read of the run
-   * says it: a lookup found empty may then be one of them.
+   * Per object, the lookups the run said it could not set though it had
+   * copied the record they name, and on how many records
+   * (`lookupsLeftOutByObject`, `RunToVerify.leftEmptyOnSome`). Absent when
+   * nothing read of the run says it: a lookup found empty may then be one of
+   * them.
    */
-  lookupsLeftOut?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  lookupsLeftOut?: LookupsNotSet;
   /**
    * Per object, the fields the run anonymized before it wrote them, by the
    * target's names (`SyncAnonymizationReport.fields`): left out of the
@@ -309,24 +312,55 @@ function linkMapping(objectConfig: SyncObjectConfig | undefined): {
 /** What an object's result says of the lookups its records were written without. */
 interface LookupsLeftOutOf {
   objectApiName: string;
-  lookupsLeftOut?: ReadonlyArray<{ records: number; fields: readonly string[] }>;
+  lookupsLeftOut?: ReadonlyArray<{ records: number; fields: readonly string[]; reason?: string }>;
 }
 
+/** Per object and lookup, on how many records a run left it empty: `RunToVerify.leftEmptyOnSome`. */
+type LookupsNotSet = Readonly<Record<string, Readonly<Record<string, LeftEmptyCount>>>>;
+
 /**
- * Per object and lookup, how many records the run said it wrote without it:
- * what {@link SyncRunToVerify.lookupsLeftOut} takes, from the run's results.
+ * Why a run leaves empty a lookup whose parent it copied. For any other
+ * reason the parent has no copy, and the verification judges no such lookup:
+ * their count said nothing of those it finds empty, and took in as many.
  */
-export function lookupsLeftOutByObject(
-  results: readonly LookupsLeftOutOf[],
-): Record<string, Record<string, number>> {
-  const byObject: Record<string, Record<string, number>> = {};
+const PARENT_COPIED: ReadonlySet<string> = new Set<SyncLookupsLeftOut['reason']>([
+  'notSet',
+  'notReached',
+]);
+
+/**
+ * Per object and lookup, on how many records the run said it could not set it
+ * though it had copied the record it names: what
+ * {@link SyncRunToVerify.lookupsLeftOut} takes, from the run's results. An
+ * entry of several lookups counts the records of them all, and says of none
+ * how many are its own.
+ */
+export function lookupsLeftOutByObject(results: readonly LookupsLeftOutOf[]): LookupsNotSet {
+  const byObject: Record<string, Record<string, LeftEmptyCount>> = {};
   for (const { objectApiName, lookupsLeftOut } of results) {
-    for (const { records, fields } of lookupsLeftOut ?? []) {
+    for (const { records, fields, reason } of lookupsLeftOut ?? []) {
+      if (reason === undefined || !PARENT_COPIED.has(reason)) continue;
       const counts = (byObject[objectApiName] ??= {});
-      for (const field of fields) counts[field] = (counts[field] ?? 0) + records;
+      for (const field of fields) {
+        const before = counts[field] ?? 0;
+        counts[field] = before === 'some' || fields.length > 1 ? 'some' : before + records;
+      }
     }
   }
   return byObject;
+}
+
+/**
+ * The same once a removal of the run ran: the records it took may be among
+ * those counted, and no count says how many are left.
+ */
+function onSome(notSet: LookupsNotSet): LookupsNotSet {
+  return Object.fromEntries(
+    Object.entries(notSet).map(([objectApiName, counts]) => [
+      objectApiName,
+      Object.fromEntries(Object.keys(counts).map((field) => [field, 'some' as const])),
+    ]),
+  );
 }
 
 /**
@@ -525,7 +559,9 @@ export class SyncRunVerifier {
         ? { leftOutUnknown: true }
         : {}),
       ...(input.writtenWithout ? { writtenWithout: input.writtenWithout } : {}),
-      ...(input.lookupsLeftOut ? { leftEmptyOnSome: input.lookupsLeftOut } : {}),
+      ...(input.lookupsLeftOut
+        ? { leftEmptyOnSome: run.removal ? onSome(input.lookupsLeftOut) : input.lookupsLeftOut }
+        : {}),
       ...(runUserId ? { runUserId } : {}),
     };
     const verification: ForgeRunVerification = await new RunVerifier(this.deps).verify(

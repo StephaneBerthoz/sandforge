@@ -997,9 +997,9 @@ describe('sandforge-clone verification lines', () => {
     );
 
     expect(lines).toContain(
-      'found empty: Contact.AccountId. What was read of this run does not say every lookup it ' +
-        'left out by choice or the target refused: one of them left empty on purpose is counted ' +
-        'among those that do not hold',
+      'found empty: Contact.AccountId. The run may have left some of them empty itself: by ' +
+        'choice, because the target refused them, or because it was stopped first. What was read ' +
+        'of the run does not say which, so all of them are counted among those that do not hold',
     );
   });
 

@@ -326,7 +326,7 @@ describe('ForgeVerificationView', () => {
     );
 
     expect(screen.getByTestId('forge-verification-Contact').textContent).toContain(
-      'Found empty: AccountId, ReportsToId. What was read of this run does not say every lookup it left out by choice',
+      'Found empty: AccountId, ReportsToId. The run may have left some of them empty itself: by choice,',
     );
   });
 

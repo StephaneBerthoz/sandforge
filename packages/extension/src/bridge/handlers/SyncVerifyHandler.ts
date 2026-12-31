@@ -206,7 +206,7 @@ export class SyncVerifyHandler implements DomainHandler {
         ...(earlierCopies ? { earlierCopies } : {}),
         ...(Object.keys(writtenWithout).length > 0 ? { writtenWithout } : {}),
         ...(anonymized && Object.keys(anonymized).length > 0 ? { anonymized } : {}),
-        // The lookups it wrote records without, as its history entry counts them.
+        // The lookups it could not set, as its history entry counts them.
         ...(entry ? { lookupsLeftOut: lookupsLeftOutByObject(entry.result.objectResults) } : {}),
         ...(told?.writtenWithout ? { writtenWithout: told.writtenWithout } : {}),
         ...(told?.anonymized ? { anonymized: told.anonymized } : {}),
