@@ -370,6 +370,7 @@ import {
   RunVerifier,
   verificationTotals,
   verifiedOrg,
+  refusedOtherThanByFilter,
   rowsCreated,
   writtenWithoutByObject,
   type SourceOrg,
@@ -7459,6 +7460,7 @@ export class ForgeHandler implements DomainHandler {
           entry.writtenWithoutFields ?? [],
           rowsCreated(forgeRunCountsCreated(entry), entry.updatedCount ?? 0),
         ),
+        writtenWithoutUnnamed: refusedOtherThanByFilter(entry.writtenWithoutFields ?? []),
         // A lookup the run left empty on a lookup filter's refusal is no
         // broken lookup, nor one the target's automation set during the run.
         ...(entry.lookupsLeftEmptyByFilter

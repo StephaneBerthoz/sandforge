@@ -331,6 +331,22 @@ describe('forge:verify:request', () => {
     expect(verifierCalls[0].run.leftEmptyByFilter).toEqual(leftEmpty);
   });
 
+  it('hands it apart the rows another refusal left without a field, which the run names nowhere', async () => {
+    const fields = (['validation-rule', 'lookup-filter'] as const).map((refusedBy) => ({
+      field: 'ReportsToId',
+      reason: 'refused',
+      rows: 1,
+      refusedBy,
+    }));
+    data.set('forge:history', [
+      pastRun({ writtenWithoutFields: [{ objectApiName: 'Contact', rows: 2, fields }] }),
+    ]);
+
+    await handler.handle(request({ forgeId: 'forge-run' }));
+
+    expect(verifierCalls[0].run.writtenWithoutUnnamed).toEqual({ Contact: { ReportsToId: 1 } });
+  });
+
   it('hands the verification what a clone of the whole org leaves empty, and what the platform wrote with its records', async () => {
     const run = pastRun();
     data.set('forge:history', [

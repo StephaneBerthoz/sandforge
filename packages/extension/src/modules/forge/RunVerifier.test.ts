@@ -3,6 +3,7 @@ import type { ForgeRunVerification, ForgeVerificationObject } from '@sandforge/s
 import { lookup, readBackOrg } from '../../test/readBackOrg.js';
 import {
   lookupsLeftEmptyByTheRun,
+  refusedOtherThanByFilter,
   rowsCreated,
   RunVerifier,
   verificationTotals,
@@ -431,6 +432,7 @@ describe('RunVerifier', () => {
       changed: readonly number[],
       writtenWithout: RunToVerify['writtenWithout'],
       refused: string[] = [],
+      said: Partial<RunToVerify> = {},
     ): Promise<ForgeRunVerification> {
       const numbers = [1, 2, 3];
       const target = fakeOrg({
@@ -465,6 +467,7 @@ describe('RunVerifier', () => {
           ]),
           runEndedAt: new Date(RUN_END),
           ...(writtenWithout ? { writtenWithout } : {}),
+          ...said,
         },
         NO_WAIT,
       );
@@ -497,6 +500,69 @@ describe('RunVerifier', () => {
         linksChecked: 3,
         linksBroken: 2,
         emptyPerhapsByTheRun: ['AccountId'],
+      });
+    });
+
+    it.each([
+      ['its date unmoved', []],
+      ['changed since', [2]],
+    ])(
+      'counts one emptied since, %s, beside the one a lookup filter refused, which the run names',
+      async (_, changed) => {
+        const verification = await verified([1, 2], changed, onOne, [], {
+          leftEmptyByFilter: [
+            { objectApiName: 'Contact', field: 'AccountId', recordIds: [tid('003', 1)] },
+          ],
+        });
+
+        expect(verification.verdict).toBe('partial');
+        expect(objectOf(verification, 'Contact')).toMatchObject({
+          linksChecked: 3,
+          linksBroken: 1,
+          brokenLinks: [{ recordId: tid('003', 2) }],
+          linksLeftEmptyByFilter: 1,
+        });
+        // The run says which it left empty: it left no other.
+        expect(objectOf(verification, 'Contact')).not.toHaveProperty('emptyPerhapsByTheRun');
+      },
+    );
+
+    it('takes off what it names of records that are not empty any more, or are not read', async () => {
+      const verification = await verified([2], [], onOne, [], {
+        leftEmptyByFilter: [
+          { objectApiName: 'Contact', field: 'AccountId', recordIds: [tid('003', 9)] },
+        ],
+      });
+
+      expect(verification.verdict).toBe('partial');
+      expect(objectOf(verification, 'Contact')).toMatchObject({ linksBroken: 1 });
+    });
+
+    it('leaves out one a rule refused, which the run names nowhere, beside those a filter refused once every record was there', async () => {
+      const fields = [
+        { field: 'AccountId', rows: 1, refusedBy: 'validation-rule' as const },
+        { field: 'AccountId', rows: 1, refusedBy: 'lookup-filter' as const },
+      ];
+      const results = [{ objectApiName: 'Contact', fields }];
+      const said: Partial<RunToVerify> = {
+        writtenWithoutUnnamed: refusedOtherThanByFilter(results),
+        // The third was written with its account owed, which the filter refused later.
+        leftEmptyByFilter: [
+          {
+            objectApiName: 'Contact',
+            field: 'AccountId',
+            recordIds: [tid('003', 2), tid('003', 3)],
+          },
+        ],
+      };
+      expect(said.writtenWithoutUnnamed).toEqual({ Contact: { AccountId: 1 } });
+
+      const verification = await verified([1, 2, 3], [], writtenWithoutByObject(results), [], said);
+
+      expect(verification.verdict).toBe('verified');
+      expect(objectOf(verification, 'Contact')).toMatchObject({
+        linksBroken: 0,
+        linksLeftEmptyByFilter: 2,
       });
     });
 

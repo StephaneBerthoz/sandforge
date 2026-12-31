@@ -15,6 +15,7 @@ import type { ForgeRunVerification } from '@sandforge/shared';
 import { nodeRunJournal, type ForgeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
 import {
   lookupsLeftEmptyByTheRun,
+  refusedOtherThanByFilter,
   rowsCreated,
   writtenWithoutByObject,
   type RunToVerify,
@@ -58,6 +59,7 @@ type LeftOut = Pick<
   | 'fieldMappings'
   | 'leftOutUnknown'
   | 'writtenWithout'
+  | 'writtenWithoutUnnamed'
   | 'leftEmptyByFilter'
   | 'leftEmptyByTheRun'
 >;
@@ -112,6 +114,7 @@ export async function leftOutOf(
                 result.updatedSourceIds.length,
               ),
           ),
+          writtenWithoutUnnamed: refusedOtherThanByFilter(written.data.result.writtenWithoutFields),
         }
       : {}),
     ...(leftEmpty.success

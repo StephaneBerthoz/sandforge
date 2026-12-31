@@ -91,6 +91,19 @@ describe('what a clone was told to leave out, told to its verification', () => {
     ).toEqual({ fieldMappings, leftOutUnknown: true, leftEmptyByTheRun: {} });
   });
 
+  it('counts the rows written without a field, and apart those no lookup filter refused, whose records it does not name', async () => {
+    const fields = [
+      { field: 'AccountId', refusedBy: 'validation-rule', rows: 1 },
+      { field: 'AccountId', refusedBy: 'lookup-filter', rows: 2 },
+    ];
+    const result = { writtenWithoutFields: [{ objectApiName: 'Contact', rows: 3, fields }] };
+
+    expect(await leftOutOf({ result }, {}, journals)).toMatchObject({
+      writtenWithout: { Contact: { AccountId: 3 } },
+      writtenWithoutUnnamed: { Contact: { AccountId: 1 } },
+    });
+  });
+
   it('names the lookups found empty that it may have left out, and nothing when none is', () => {
     const contact: ForgeVerificationObject = {
       objectApiName: 'Contact',
