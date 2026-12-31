@@ -454,6 +454,31 @@ describe('FrozenDatasetLoader — the tasks of an email tied to its contacts', (
     expect(relations).not.toHaveProperty('emailRelationsWithoutAddress');
   });
 
+  it('plans none of the relations of the contacts the target lets the load create none of, which it leaves out', async () => {
+    const target = new EmailTarget();
+    const { loader, options, deps } = setup(datasetOf(tiedEmail()), target);
+    const describe = deps.orgAccess.describe;
+    deps.orgAccess.describe = async (org, objectApiName) => ({
+      ...(await describe(org, objectApiName)),
+      ...(objectApiName === 'Contact' ? { createable: false } : {}),
+    });
+
+    const plan = await loader.planLoad(options());
+    const report = await loader.load(options());
+
+    expect(ofObject(report.perObject, 'EmailMessageRelation')).toMatchObject({ inserted: 0 });
+    expect(report.leftToThePlatform).toContainEqual(
+      expect.objectContaining({ untied: 'target', count: 2 }),
+    );
+    // Planned to insert, they were in the count of a load that sent none of them.
+    expect(ofObject(plan.perObject, 'EmailMessageRelation')).toMatchObject({
+      fromFiles: 3,
+      toInsert: 0,
+      notSent: 3,
+      emailRelationsTiedToNobody: 2,
+    });
+  });
+
   it('stops on a refusal of the guard, as before any other write', async () => {
     const target = new EmailTarget();
     const { loader, options, deps } = setup(datasetOf(tiedEmail()), target);

@@ -1400,6 +1400,12 @@ export interface FrozenLoadPlanObject {
    * Absent when none.
    */
   emailRelationsWithoutAddress?: number;
+  /**
+   * Of those, the relations of emails that name a contact or a lead the load
+   * neither sends nor links: the platform writes them from the email's
+   * addresses, tied to nobody. Absent when none.
+   */
+  emailRelationsTiedToNobody?: number;
   /** On a reload, records earlier loads created that its purge would delete. */
   toPurge: number;
   /** On a reload, records earlier loads created that its purge would deactivate, undeletable. */

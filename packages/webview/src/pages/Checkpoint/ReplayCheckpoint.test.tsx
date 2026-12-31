@@ -559,16 +559,20 @@ describe('ReplayCheckpoint', () => {
     plan.plan.perObject.push({
       ...plan.plan.perObject[0],
       objectApiName: 'EmailMessageRelation',
-      fromFiles: 3,
+      fromFiles: 4,
       toInsert: 1,
-      notSent: 2,
+      notSent: 3,
       emailRelationsWithoutAddress: 2,
+      emailRelationsTiedToNobody: 1,
     });
     answerPlan(plan);
 
     expect(screen.getByTestId('checkpoint-replay-plan-email-relations').textContent).toMatch(
       /^Email relations not written, .*: 2\. /,
     );
+    expect(
+      screen.getByTestId('checkpoint-replay-plan-relations-tied-to-nobody').textContent,
+    ).toMatch(/no match being found in the target.*1/);
   });
 
   it('says what the replay would give the relations the other org makes with their contact, and what it refused', () => {

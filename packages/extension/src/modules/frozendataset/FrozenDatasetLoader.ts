@@ -220,6 +220,7 @@ import { writtenWithLoads } from './loadRecords.js';
 import {
   leaveOutUntypedRelation,
   relationsLeftWithoutAddress,
+  relationsTiedToNobody,
   tiesToSend,
   takeAsSettled,
 } from './datasetEmailRelations.js';
@@ -6784,6 +6785,8 @@ function loadPlanOf(
   );
   // The relations of emails of an address their email goes in without: not sent.
   const withoutAddress = relationsLeftWithoutAddress(sent, reused);
+  // Nor those of somebody who does not go in.
+  const tiedToNobody = relationsTiedToNobody(sent, reused);
   const perObject: FrozenLoadPlanObject[] = [];
   for (const objectApiName of order) {
     const fromFiles =
@@ -6798,9 +6801,10 @@ function loadPlanOf(
     const linked = considered.filter((r) => reused.has(r.referenceId));
     const byKeys = linked.filter((r) => reusedByKeys.has(r.referenceId)).length;
     const toWrite = (sent.get(objectApiName) ?? []).filter(
-      (r) => !reused.has(r.referenceId) && !withoutAddress.has(r.referenceId),
+      ({ referenceId: id }) => !reused.has(id) && !withoutAddress.has(id) && !tiedToNobody.has(id),
     );
-    const lacking = objectApiName === EMAIL_RELATION ? withoutAddress.size : 0;
+    const [lacking, unnamed] =
+      objectApiName === EMAIL_RELATION ? [withoutAddress.size, tiedToNobody.size] : [0, 0];
     const ofTheirAccount = toWrite.filter((r) => withTheirAccount.has(r.referenceId)).length;
     personContacts += ofTheirAccount;
     const ofThePlatform = toWrite.filter(
@@ -6836,8 +6840,9 @@ function loadPlanOf(
       fieldsDropped: alignment.removals.filter((r) => r.objectApiName === objectApiName).length,
       picklistsRewritten: alignment.adjustments.filter((a) => a.objectApiName === objectApiName)
         .length,
-      notSent: fromFiles - (aligned ? aligned.length : linked.length) + lacking,
+      notSent: fromFiles - (aligned ? aligned.length : linked.length) + lacking + unnamed,
       ...(lacking > 0 ? { emailRelationsWithoutAddress: lacking } : {}),
+      ...(unnamed > 0 ? { emailRelationsTiedToNobody: unnamed } : {}),
       toPurge: deactivates ? 0 : purged,
       toDeactivate: deactivates ? purged : 0,
       ...(lookupFilters.length > 0 ? { lookupFilters } : {}),

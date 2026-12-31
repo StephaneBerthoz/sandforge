@@ -1265,10 +1265,11 @@ describe('FrozenLoadTab', () => {
               {
                 ...PLAN.perObject[0],
                 objectApiName: 'EmailMessageRelation',
-                fromFiles: 10,
+                fromFiles: 11,
                 toInsert: 5,
-                notSent: 5,
+                notSent: 6,
                 emailRelationsWithoutAddress: 5,
+                emailRelationsTiedToNobody: 1,
               },
             ],
           },
@@ -1280,6 +1281,9 @@ describe('FrozenLoadTab', () => {
       expect(
         screen.getByTestId('frozen-preview-email-relations-without-address').textContent,
       ).toMatch(/^Email relations not written, .*: 5\. /);
+      expect(
+        screen.getByTestId('frozen-preview-email-relations-tied-to-nobody').textContent,
+      ).toMatch(/no match being found in the target.*1/);
     });
 
     it('says what the load would give the relations the target makes with their contact, and what it gave them', () => {

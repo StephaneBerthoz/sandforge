@@ -1557,6 +1557,11 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     testId="frozen-preview-email-relations-without-address"
                     className="text-[11px] text-text-secondary"
                   />
+                  <EmailRelationsUntied
+                    count={o.emailRelationsTiedToNobody}
+                    testId="frozen-preview-email-relations-tied-to-nobody"
+                    className="text-[11px] text-text-secondary"
+                  />
                 </React.Fragment>
               ))}
               {plan.perObject.map((o) => (

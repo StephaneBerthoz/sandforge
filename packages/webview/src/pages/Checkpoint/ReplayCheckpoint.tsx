@@ -1114,6 +1114,10 @@ const ObjectsTable: React.FC<{ plan: FrozenLoadPlanInfo }> = ({ plan }) => {
             missing="address"
             testId="checkpoint-replay-plan-email-relations"
           />
+          <EmailRelationsUntied
+            count={object.emailRelationsTiedToNobody}
+            testId="checkpoint-replay-plan-relations-tied-to-nobody"
+          />
         </React.Fragment>
       ))}
     </div>

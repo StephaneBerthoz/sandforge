@@ -73,19 +73,51 @@ export function relationsWithoutAddress(
     .filter(({ fields }) => holds(fields[TIED_TO]) && !holds(fields[RELATION_ADDRESS])).length;
 }
 
+/** The rows of an object a load would send, by referenceId, and those it links to what the target holds. */
+type RowsOfALoad = readonly [
+  records: ReadonlyMap<string, readonly DatasetRecord[]>,
+  reused: { has(referenceId: string): boolean },
+];
+
+/** Whom the relations of a load may name in the target: a record it sends, or one it links. */
+function namedInTheTarget(...[records, reused]: RowsOfALoad): (referenceId: unknown) => boolean {
+  const sent = new Set([...records.values()].flat().map(({ referenceId }) => referenceId));
+  return (id) => sent.has(String(id)) || reused.has(String(id));
+}
+
+/**
+ * The relations of emails, by referenceId, a load would leave to the platform
+ * as nobody they name goes in: the target takes no insert of contacts from the
+ * user of the load, or has none. `tiesToSend` leaves them out as the load
+ * comes to them, where its plan counted them to insert.
+ *
+ * @param rows - The records as the load would send them, by object, and those it links.
+ */
+export function relationsTiedToNobody(...rows: RowsOfALoad): ReadonlySet<string> {
+  const [records, reused] = rows;
+  const inTheTarget = namedInTheTarget(...rows);
+  return new Set(
+    (records.get(EMAIL_RELATION) ?? [])
+      .filter(
+        ({ referenceId, fields }) => !reused.has(referenceId) && !inTheTarget(fields[TIED_TO]),
+      )
+      .map(({ referenceId }) => referenceId),
+  );
+}
+
 /**
  * The relations of emails, by referenceId, a load would leave out as the email
  * it inserts goes in without their address: the rules emptied it, or the target
  * lets the load write none. One that gives no address goes by that of whom it
  * names. Of an email or somebody the target holds already, the load asks it.
  *
- * @param records - The records as the load would send them, by object.
- * @param reused - Those it links to what the target holds.
+ * One tied to nobody that goes in is told apart: see {@link relationsTiedToNobody}.
+ *
+ * @param rows - The records as the load would send them, by object, and those it links.
  */
-export function relationsLeftWithoutAddress(
-  records: ReadonlyMap<string, readonly DatasetRecord[]>,
-  reused: { has(referenceId: string): boolean },
-): ReadonlySet<string> {
+export function relationsLeftWithoutAddress(...rows: RowsOfALoad): ReadonlySet<string> {
+  const [records, reused] = rows;
+  const inTheTarget = namedInTheTarget(...rows);
   const sent = (...objects: string[]): Map<string, Record<string, unknown>> =>
     new Map(
       objects
@@ -101,6 +133,7 @@ export function relationsLeftWithoutAddress(
     const named = people.get(String(fields[TIED_TO]));
     const gives = holds(fields[RELATION_ADDRESS]);
     if (email === undefined || (!gives && named === undefined)) continue;
+    if (!inTheTarget(fields[TIED_TO])) continue;
     const address = gives ? fields[RELATION_ADDRESS] : named?.['Email'];
     if (goesInWithoutItsAddress({ ...fields, [RELATION_ADDRESS]: address }, email)) {
       left.add(referenceId);

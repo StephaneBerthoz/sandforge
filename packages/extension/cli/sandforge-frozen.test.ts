@@ -1249,14 +1249,15 @@ describe('messageLines', () => {
           perObject: [
             {
               objectApiName: 'EmailMessageRelation',
-              fromFiles: 10,
+              fromFiles: 11,
               toInsert: 5,
               reusedByKeys: 0,
               reusedFromCatalog: 0,
               fieldsDropped: 0,
               picklistsRewritten: 0,
-              notSent: 5,
+              notSent: 6,
               emailRelationsWithoutAddress: 5,
+              emailRelationsTiedToNobody: 1,
               toPurge: 0,
               toDeactivate: 0,
             },
@@ -1271,8 +1272,9 @@ describe('messageLines', () => {
       },
     });
 
-    expect(lines[1]).toBe('  EmailMessageRelation: 5 to insert, 5 not sent of 10');
+    expect(lines[1]).toBe('  EmailMessageRelation: 5 to insert, 6 not sent of 11');
     expect(lines[2]).toMatch(/^ {6}5 email relations not written: their email in the target does/);
+    expect(lines[3]).toMatch(/^ {6}1 email relation tied to nobody: no match was found/);
   });
 
   it("says in a load's dry run the data storage with what the target's automation creates under its records, as a clone's and a seed's say it", () => {

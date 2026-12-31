@@ -2606,6 +2606,7 @@ export function messageLines(
           picklistsRewritten: number;
           notSent: number;
           emailRelationsWithoutAddress?: number;
+          emailRelationsTiedToNobody?: number;
           toPurge: number;
           toDeactivate: number;
           validationRules?: Array<{ name: string; message: string; field?: string }>;
@@ -2678,9 +2679,13 @@ export function messageLines(
         }
         for (const line of listPricesLeftOutLines(o.listPricesLeftOut)) lines.push(`      ${line}`);
         for (const line of pricesAtStandardLines(o.pricesAtStandard)) lines.push(`      ${line}`);
-        if (o.emailRelationsWithoutAddress) {
-          const why = emailRelationUntied('address');
-          lines.push(`      ${leftToThePlatformNote(o.emailRelationsWithoutAddress, why)}`);
+        for (const [count, missing] of [
+          [o.emailRelationsWithoutAddress, 'address'],
+          [o.emailRelationsTiedToNobody, 'target'],
+        ] as const) {
+          if (count) {
+            lines.push(`      ${leftToThePlatformNote(count, emailRelationUntied(missing))}`);
+          }
         }
       }
       for (const excluded of plan.excludedObjects) {

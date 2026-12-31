@@ -5,6 +5,7 @@ import {
   leaveOutUntiedRelations,
   leaveOutUntypedRelation,
   relationsLeftWithoutAddress,
+  relationsTiedToNobody,
   tiesToSend,
   relationsWithoutAddress,
   takeAsSettled,
@@ -116,6 +117,45 @@ describe('relationsLeftWithoutAddress', () => {
 
     expect(left([relation(1, kim)], emails, ['EmailMessage-000001'])).toEqual([]);
     expect(left([relation(1, { ...kim, RelationType: 'OtherAddress' })], emails)).toEqual([]);
+  });
+});
+
+describe('relationsTiedToNobody', () => {
+  const relation = (n: number, RelationId: string) => ({
+    referenceId: `${RELATION}-00000${n}`,
+    fields: {
+      EmailMessageId: 'EmailMessage-000001',
+      RelationId,
+      RelationType: 'CcAddress',
+      RelationAddress: 'kim@example.com',
+    },
+  });
+  /** A load of an email that goes in without its addresses copied to, and of one contact. */
+  const sent = new Map([
+    ['EmailMessage', [{ referenceId: 'EmailMessage-000001', fields: {} }]],
+    ['Contact', [{ referenceId: 'Contact-000001', fields: {} }]],
+    [
+      RELATION,
+      [
+        relation(1, 'Contact-000001'),
+        relation(2, 'Contact-000002'),
+        relation(3, 'Contact-000003'),
+        relation(4, 'Contact-000003'),
+      ],
+    ],
+  ]);
+  const reused = new Set(['Contact-000002', `${RELATION}-000004`]);
+
+  it('names those of somebody the load neither sends nor links', () => {
+    expect([...relationsTiedToNobody(sent, reused)]).toEqual([`${RELATION}-000003`]);
+    expect([...relationsTiedToNobody(new Map(), reused)]).toEqual([]);
+  });
+
+  it('tells them apart from those of an address their email goes in without', () => {
+    expect([...relationsLeftWithoutAddress(sent, reused)]).toEqual([
+      `${RELATION}-000001`,
+      `${RELATION}-000002`,
+    ]);
   });
 });
 
