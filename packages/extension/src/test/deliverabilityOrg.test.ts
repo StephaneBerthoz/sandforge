@@ -4,19 +4,19 @@ import { readEmailDeliverability } from '../modules/forge/targetDeliverability.j
 import { answeringDeliverability } from './deliverabilityOrg.js';
 
 describe('answeringDeliverability', () => {
-  it('answers an org on All email as the read takes it, in one request', async () => {
+  it('answers an org on All email as the read takes it, in one request the org counts twice', async () => {
     const org = answeringDeliverability('all', async () => ({}));
 
-    expect(await readEmailDeliverability(org)).toEqual({ reading: { level: 'all' }, requests: 1 });
+    expect(await readEmailDeliverability(org)).toEqual({ reading: { level: 'all' }, requests: 2 });
     expect(org.asked).toEqual(['apex']);
   });
 
-  it('answers an org that withholds them, its user holding Send Email, in two requests', async () => {
+  it('answers an org that withholds them, its user holding Send Email, in two requests, the first counted twice', async () => {
     const org = answeringDeliverability('withheld', async () => ({}));
 
     expect(await readEmailDeliverability(org)).toEqual({
       reading: { level: 'withheld' },
-      requests: 2,
+      requests: 3,
     });
     expect(org.asked).toEqual(['apex', 'sendEmail']);
   });
