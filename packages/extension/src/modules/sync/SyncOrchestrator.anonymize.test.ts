@@ -445,10 +445,10 @@ describe('SyncOrchestrator, anonymizing the personal data it writes', () => {
       });
       return { orchestrator, written };
     };
-    const run = async (fieldMappings: SyncObjectConfig['fieldMappings']) => {
+    const run = async (asks: Partial<SyncObjectConfig> = {}) => {
       const { orchestrator, written } = over();
       const { anonymization } = await orchestrator.execute(
-        config({ objects: [objectConfig({ fieldMappings })] }),
+        config({ objects: [objectConfig(asks)] }),
       );
       return [written[0][0].Home_Country__c, anonymization?.picklistValuesChanged];
     };
@@ -464,13 +464,20 @@ describe('SyncOrchestrator, anonymizing the personal data it writes', () => {
         replacement: 'first',
       },
     ];
-    expect(await run([])).toEqual(['Italy', given]);
+    expect(await run()).toEqual(['Italy', given]);
     expect((await over().orchestrator.simulate(config())).anonymization).toMatchObject({
       picklistValuesChanged: given,
     });
     // What the configuration writes there itself is none of the anonymization's.
     expect(
-      await run([{ sourceField: 'Spain', targetField: 'Home_Country__c', type: 'constant' }]),
+      await run({
+        fieldMappings: [{ sourceField: 'Spain', targetField: 'Home_Country__c', type: 'constant' }],
+      }),
+    ).toEqual(['Spain', undefined]);
+    expect(
+      await run({
+        addOnFields: [{ fieldApiName: 'Home_Country__c', value: 'Spain', overwriteExisting: true }],
+      }),
     ).toEqual(['Spain', undefined]);
 
     // The value an earlier run gave the target's copy is no conflict of a later
