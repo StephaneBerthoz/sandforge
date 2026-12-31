@@ -826,6 +826,8 @@ export class ForgeRunStore {
   private readonly foundAfterStop = new Set<string>();
   /** Of those, the rows whose call never said what they went in without: see `owesUntold`. */
   private readonly foundOwingUntold = new Set<string>();
+  /** The lookups {@link namesAnother} was told of. */
+  private readonly namingAnother = new Set<string>();
   /** The plan of the sample the run writes, the last the journal named. */
   private plan?: StoredSamplePlan;
   private rootsNamed?: StoredRoots;
@@ -1351,6 +1353,20 @@ export class ForgeRunStore {
   /** Whether a part of the run, this one or an earlier one, filled in the lookup `fieldName` of `recordId`. */
   wasPatched(recordId: string, fieldName: string): boolean {
     return this.hasMark(filledKey(recordId, fieldName));
+  }
+
+  /**
+   * Hold, as long as the run is under way, that the second pass came to the
+   * lookup `fieldName` of `recordId`, which names another record nothing says
+   * whose (`WHOSE_NOT_KNOWN`): owed still, it is said so already.
+   */
+  namesAnother(recordId: string, fieldName: string): void {
+    this.namingAnother.add(filledKey(recordId, fieldName));
+  }
+
+  /** Whether the second pass of this part came to it so. */
+  saidToNameAnother(recordId: string, fieldName: string): boolean {
+    return this.namingAnother.has(filledKey(recordId, fieldName));
   }
 
   /**

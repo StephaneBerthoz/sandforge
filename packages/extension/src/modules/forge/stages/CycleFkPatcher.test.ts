@@ -525,6 +525,21 @@ describe('patchCycleFkUpdates', () => {
     ]);
   });
 
+  it('says of those not sent of records the target held before that they stay as they were, not empty', async () => {
+    const { pending, remapper } = fourHundredFiftyOwed();
+    remapper.addUpdated('003OLD449', '003NEW449', 'Contact');
+    const input = makeInput({ pendingFkUpdates: pending, remapper, stopped: () => true });
+
+    const error = await patchCycleFkUpdates(input);
+
+    expect(error?.samples).toEqual([
+      {
+        recordSummary: 'Contact: 450 lookups not sent',
+        messages: ['The run was cancelled before they were set: they stay as they were.'],
+      },
+    ]);
+  });
+
   it('sends nothing once the run is cancelled before its first call', async () => {
     const { pending, remapper } = fourHundredFiftyOwed();
     const input = makeInput({ pendingFkUpdates: pending, remapper, stopped: () => true });

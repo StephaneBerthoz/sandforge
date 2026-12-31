@@ -28,6 +28,16 @@ describe('the lookups someone set since the run left them empty', () => {
     expect(again.owedLeftByEarlierParts().map(({ fieldName }) => fieldName)).toEqual(['Second__c']);
   });
 
+  it('are held apart from those that name another record nothing says whose, which stay owed', () => {
+    const store = ForgeRunStore.open(memoryRunFile());
+
+    leftAsSetIn(store).onWhoseNotKnown?.(CHILD, 'ParentId');
+
+    expect(store.saidToNameAnother(CHILD, 'ParentId')).toBe(true);
+    expect(store.saidToNameAnother(CHILD, 'Second__c')).toBe(false);
+    expect(store.wasPatched(CHILD, 'ParentId')).toBe(false);
+  });
+
   it('are kept nowhere by a run that has no journal', () => {
     expect(leftAsSetIn(undefined)).toEqual({});
   });

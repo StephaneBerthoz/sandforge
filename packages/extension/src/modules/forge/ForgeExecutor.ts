@@ -291,7 +291,7 @@ import {
   type StatusOwed,
 } from './stages/DraftStatuses.js';
 import { owedAsRead } from './stages/LookupsAsRead.js';
-import { leftAsSetIn, valueSetByOthersNote } from './stages/LookupsLeftOwed.js';
+import { leftAsSetIn, valueSetByOthersNote, type ToldOfRefused } from './stages/LookupsLeftOwed.js';
 import { isToBeSet, nameLookupsLeft } from './stages/lookupsAtTheStop.js';
 import type { LookedAtIn } from './stages/RetriedRows.js';
 import { withoutThoseFilledInSince } from './stages/InsertOnlyLookups.js';
@@ -18110,12 +18110,7 @@ export class ForgeExecutor {
    * record a lookup left empty names was not written. With them, the target
    * the pass reads before each call.
    */
-  private toldOfRefusedLookups(
-    state: ExecutionState,
-  ): Pick<
-    CycleFkPatchInput,
-    'onRefusedByFilter' | 'onRefused' | 'leftOut' | 'target' | 'onSetSince' | 'onLeftAsSet'
-  > {
+  private toldOfRefusedLookups(state: ExecutionState): ToldOfRefused {
     return {
       ...leftAsSetIn(state.store),
       target: this.ownRecords(state).org,

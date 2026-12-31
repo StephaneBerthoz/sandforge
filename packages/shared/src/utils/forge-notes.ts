@@ -891,6 +891,14 @@ const CALL_SENTENCES: readonly Wording[] = [
       'them in.',
   ),
   wording(
+    'runNotes.forge.lookup.cancelledAsTheyWere',
+    'The run was cancelled before they were set: they stay as they were.',
+  ),
+  wording(
+    'runNotes.forge.lookup.stoppedAsTheyWere',
+    'The run stopped before they were set: they stay as they were until it is taken up.',
+  ),
+  wording(
     'runNotes.forge.lookup.untold',
     'The target did not say which lookups the run retried left empty ({{why}}): none of these ' +
       'was filled in. Retry once it answers.',

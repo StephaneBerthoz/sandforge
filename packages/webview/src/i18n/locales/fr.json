@@ -12327,6 +12327,8 @@
         "jobUnsaid": "Le job Bulk API a peut-être écrit cette mise à jour sans le dire.",
         "cancelled": "L'exécution a été annulée avant de les remplir : ils restent vides.",
         "stopped": "L'exécution s'est arrêtée avant de les remplir : ils restent vides jusqu'à ce qu'elle soit reprise, ce qui les remplit.",
+        "cancelledAsTheyWere": "L'exécution a été annulée avant de les renseigner : ils restent tels qu'ils étaient.",
+        "stoppedAsTheyWere": "L'exécution s'est arrêtée avant de les renseigner : ils restent tels qu'ils étaient jusqu'à ce qu'elle soit reprise.",
         "untold": "La cible n'a pas dit quels champs de référence l'exécution relancée a laissés vides ({{why}}) : aucun de ceux-ci n'a été rempli. Relancez quand elle répondra.",
         "retryFillsIn": "Laissés vides par l'exécution relancée sur des enregistrements qu'elle a écrits : une relance met à jour ces enregistrements pour les remplir.",
         "nothingSays": "Vides dans la cible, ou non lus, sur des enregistrements écrits par une exécution qui n'est plus dans l'historique, ou que la cible contenait avant : rien ne dit lesquels, et la relance n'en remplit aucun. Remplissez dans la cible ceux que le clone devait remplir.",

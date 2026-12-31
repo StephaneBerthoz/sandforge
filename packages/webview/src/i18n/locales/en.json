@@ -12327,6 +12327,8 @@
         "jobUnsaid": "The Bulk API job may have written this update without saying so.",
         "cancelled": "The run was cancelled before they were filled in: they stay empty.",
         "stopped": "The run stopped before they were filled in: they stay empty until it is taken up, which fills them in.",
+        "cancelledAsTheyWere": "The run was cancelled before they were set: they stay as they were.",
+        "stoppedAsTheyWere": "The run stopped before they were set: they stay as they were until it is taken up.",
         "untold": "The target did not say which lookups the run retried left empty ({{why}}): none of these was filled in. Retry once it answers.",
         "retryFillsIn": "Left empty by the run retried on records it wrote: a retry updates those records to fill them in.",
         "nothingSays": "Empty in the target, or not read there, on records a run no longer in the history wrote, or that the target held before: nothing says which, and the retry fills in none. Set in the target those the clone was to fill in.",

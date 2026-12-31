@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ExecutionObjectError } from '../ForgeExecutor.js';
+import { WHOSE_NOT_KNOWN } from '../../../core/common/fillWhereLeft.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
 import {
+  CANCELLED_AS_THEY_WERE,
   CANCELLED_BEFORE_THEM,
+  STOPPED_AS_THEY_WERE,
   STOPPED_BEFORE_THEM,
   isToBeSet,
   nameLookupsLeft,
@@ -128,6 +131,83 @@ describe('nameLookupsLeft', () => {
     const unkept = [cancelled()];
     nameLookupsLeft({ ...run, store: undefined, errors: unkept }, every);
     expect(unkept).toEqual([cancelled()]);
+  });
+
+  it('calls none empty of a record the target held before, which keeps what it named then', () => {
+    const run = {
+      ...stopping([
+        reportsTo(1, 9),
+        reportsTo(2, 9, { found: id('003', 77) }),
+        reportsTo(3, 9),
+        reportsTo(4, 9, { found: null }),
+      ]),
+      remapper: {
+        get: (sourceId: string): string => `there-${sourceId}`,
+        wasUpdated: (sourceId: string): boolean => sourceId !== id('003', 1),
+      },
+    };
+    run.errors.push({
+      objectApiName: '__pass2__',
+      stage: 'insert',
+      failedCount: 4,
+      attemptedCount: 4,
+      samples: [
+        { recordSummary: 'Contact: 4 lookups not sent', messages: [CANCELLED_AS_THEY_WERE] },
+      ],
+    });
+
+    nameLookupsLeft(run, every);
+
+    expect(run.errors.map(({ samples }) => samples)).toEqual([
+      [{ recordSummary: 'Contact: 4 lookups not sent', messages: [STOPPED_AS_THEY_WERE] }],
+      [
+        {
+          recordSummary: `${id('003', 901)}, ${id('003', 904)}: ReportsToId`,
+          messages: [STOPPED_BEFORE_THEM],
+        },
+      ],
+      [
+        {
+          recordSummary: `${id('003', 902)}, ${id('003', 903)}: ReportsToId`,
+          messages: [STOPPED_AS_THEY_WERE],
+        },
+      ],
+    ]);
+  });
+
+  it('says once, as its pass did, of one that names another record that nothing says whose', () => {
+    const said: ExecutionObjectError = {
+      objectApiName: '__pass2__',
+      stage: 'insert',
+      failedCount: 1,
+      attemptedCount: 2,
+      samples: [{ recordSummary: 'Contact: ReportsToId not set', messages: [WHOSE_NOT_KNOWN] }],
+    };
+    const run = {
+      ...stopping([reportsTo(1, 9), reportsTo(2, 9)], [{ ...said }]),
+      remapper: { get: () => 'there', wasUpdated: () => true },
+    };
+    run.store.namesAnother(id('003', 901), 'ReportsToId');
+    const lookup = { objectApiName: 'Contact', field: 'ReportsToId', count: 1 };
+
+    nameLookupsLeft(run, every);
+
+    expect(run.errors).toEqual([
+      { ...said, lookupsOwed: [{ ...lookup, recordIds: [id('003', 901)] }] },
+      expect.objectContaining({
+        samples: [
+          { recordSummary: `${id('003', 902)}: ReportsToId`, messages: [STOPPED_AS_THEY_WERE] },
+        ],
+        lookupsOwed: [{ ...lookup, recordIds: [id('003', 902)] }],
+      }),
+    ]);
+
+    // Its pass had no room left to say it: said here, in the same words.
+    run.errors.length = 0;
+    nameLookupsLeft(run, ({ newId }) => newId === id('003', 901));
+    expect(run.errors.map(({ samples }) => samples)).toEqual([
+      [{ recordSummary: `${id('003', 901)}: ReportsToId`, messages: [WHOSE_NOT_KNOWN] }],
+    ]);
   });
 
   it('leaves out what no run sets: one only an insert sets, one at a record left out, one someone set since', () => {

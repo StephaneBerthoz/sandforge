@@ -11,13 +11,26 @@ import type { ForgeRunStore } from '../ForgeRunStore.js';
 import type { CycleFkPatchInput } from './CycleFkPatcher.js';
 import { recordsOwing } from './lookupsOwed.js';
 
+/** What a second pass tells the run of the lookups refused it, or set by someone since. */
+export type ToldOfRefused = Pick<
+  CycleFkPatchInput,
+  | 'onRefusedByFilter'
+  | 'onRefused'
+  | 'leftOut'
+  | 'target'
+  | 'onSetSince'
+  | 'onLeftAsSet'
+  | 'onWhoseNotKnown'
+>;
+
 /**
  * What a second pass has `store` keep of the lookups someone set since, owed
- * no more. Nothing of a run that keeps no journal.
+ * no more, and of those that name another record nothing says whose, still
+ * owed. Nothing of a run that keeps no journal.
  */
 export function leftAsSetIn(
-  store: Pick<ForgeRunStore, 'leftAsSet'> | undefined,
-): Pick<CycleFkPatchInput, 'onLeftAsSet'> {
+  store: Pick<ForgeRunStore, 'leftAsSet' | 'namesAnother'> | undefined,
+): Pick<CycleFkPatchInput, 'onLeftAsSet' | 'onWhoseNotKnown'> {
   if (!store) return {};
   return {
     onLeftAsSet: (_objectApiName, update) => {
@@ -25,6 +38,7 @@ export function leftAsSetIn(
         if (field !== 'Id') store.leftAsSet(String(update['Id']), field);
       }
     },
+    onWhoseNotKnown: (id, field) => store.namesAnother(id, field),
   };
 }
 

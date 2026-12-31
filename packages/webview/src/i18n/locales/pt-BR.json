@@ -12327,6 +12327,8 @@
         "jobUnsaid": "O trabalho da Bulk API pode ter gravado esta atualização sem dizer.",
         "cancelled": "A execução foi cancelada antes de preenchê-los: eles continuam vazios.",
         "stopped": "A execução parou antes de preenchê-los: eles continuam vazios até que ela seja retomada, o que os preenche.",
+        "cancelledAsTheyWere": "A execução foi cancelada antes de defini-los: eles continuam como estavam.",
+        "stoppedAsTheyWere": "A execução parou antes de defini-los: eles continuam como estavam até que ela seja retomada.",
         "untold": "O destino não disse quais campos de pesquisa a execução repetida deixou vazios ({{why}}): nenhum destes foi preenchido. Repita quando ele responder.",
         "retryFillsIn": "A execução repetida os deixou vazios em registros que gravou: uma repetição atualiza esses registros para preenchê-los.",
         "nothingSays": "Vazios no destino, ou não lidos lá, em registros que uma execução que não está mais no histórico gravou, ou que o destino tinha antes: nada diz quais, e a repetição não preenche nenhum. Preencha no destino os que o clone deveria preencher.",

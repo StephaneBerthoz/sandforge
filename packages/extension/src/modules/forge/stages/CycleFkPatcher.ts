@@ -105,7 +105,7 @@ import {
 } from './BatchWriter.js';
 import type { LockedRowAnswer, LockedSends } from './lockedSends.js';
 import { setByOthersNote } from './LookupsLeftOwed.js';
-import { CANCELLED_BEFORE_THEM } from './lookupsAtTheStop.js';
+import { CANCELLED_AS_THEY_WERE, CANCELLED_BEFORE_THEM } from './lookupsAtTheStop.js';
 import { LookupsOwed, recordToName, recordsOwing } from './lookupsOwed.js';
 import { UPDATE_SENDS, UpdateResends, refusedForALock } from './UpdateResends.js';
 
@@ -171,6 +171,8 @@ export interface CycleFkPatchInput {
   onSetSince?: (note: ExecutionObjectError) => void;
   /** Told of each such lookup as it is read, by the update that would have set it: the run owes it no more. */
   onLeftAsSet?: (objectApiName: string, update: Readonly<Record<string, unknown>>) => void;
+  /** Told of each lookup left as it is, still owed, for naming another record nothing says whose: see `WHOSE_NOT_KNOWN`. */
+  onWhoseNotKnown?: (recordId: string, field: string) => void;
   /**
    * Told of each lookup of an update a lookup filter of the target refused,
    * which stays empty: the record, by its id in the target, and the field.
@@ -516,6 +518,8 @@ export class CycleFkPass {
   /** The lookups of the calls a cancel kept from being sent, and their objects. */
   private notSent = 0;
   private readonly notSentObjects = new Set<string>();
+  /** Whether one of those is of a record the target held before the run, whose lookup may not be empty. */
+  private notSentOfOld = false;
   private cancelled = false;
   /** Lookups handed to the pass, in every part. */
   private handed = 0;
@@ -716,7 +720,10 @@ export class CycleFkPass {
 
   /** Count the lookups of updates a cancel kept from being sent. */
   private leaveNotSent(objectApiName: string, records: readonly Record<string, unknown>[]): void {
-    for (const record of records) this.notSent += lookupsIn(record);
+    for (const record of records) {
+      this.notSent += lookupsIn(record);
+      this.notSentOfOld ||= !this.sending.created(String(record['Id']));
+    }
     if (records.length > 0) this.notSentObjects.add(objectApiName);
   }
 
@@ -801,8 +808,10 @@ export class CycleFkPass {
     return {
       matched: ({ Id }) => !this.sending.created(String(Id)),
       heldThen: ({ Id }, field) => this.sending.foundIn(String(Id), field),
-      unsure: ({ Id, ...values }, field) =>
-        this.countOwed(objectApiName, [{ Id, [field]: values[field] }], [WHOSE_NOT_KNOWN]),
+      unsure: ({ Id, ...values }, field) => {
+        input.onWhoseNotKnown?.(String(Id), field);
+        this.countOwed(objectApiName, [{ Id, [field]: values[field] }], [WHOSE_NOT_KNOWN]);
+      },
       already: ({ Id, ...values }, field) =>
         input.onPatched?.(objectApiName, { Id, [field]: values[field] }),
       kept: ({ Id, ...values }, field) => {
@@ -1315,7 +1324,7 @@ export class CycleFkPass {
           ? [
               {
                 recordSummary: `${[...this.notSentObjects].join(', ')}: ${notSent} lookup${notSent === 1 ? '' : 's'} not sent`,
-                messages: [CANCELLED_BEFORE_THEM],
+                messages: [this.notSentOfOld ? CANCELLED_AS_THEY_WERE : CANCELLED_BEFORE_THEM],
               },
             ]
           : [];

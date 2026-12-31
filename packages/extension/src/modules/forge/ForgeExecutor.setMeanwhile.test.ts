@@ -12,8 +12,10 @@ import {
 } from '../../test/keptTargetOrg.js';
 import { ForgeExecutor, type ExecuteOptions } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile, type RunFile } from './ForgeRunStore.js';
+import { partialSummaryOf } from './interruptedRun.js';
 import { finishedRunStatus } from './runResult.js';
 import { whatTheLineLeft } from './runRetried.js';
+import { STOPPED_AS_THEY_WERE } from './stages/lookupsAtTheStop.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -75,12 +77,16 @@ const READS: ReadonlyArray<readonly [string, ExecuteOptions]> = [
 async function clone(
   org: Org,
   options: ExecuteOptions,
-  { file = memoryRunFile(), takesUp = false }: { file?: RunFile; takesUp?: boolean } = {},
+  {
+    file = memoryRunFile(),
+    takesUp = false,
+    executor = new ForgeExecutor(org.deps),
+  }: { file?: RunFile; takesUp?: boolean; executor?: ForgeExecutor } = {},
 ) {
   const store = ForgeRunStore.open(file);
   if (takesUp) store.beginPart(new Date());
   const said: string[] = [];
-  const summary = await new ForgeExecutor(org.deps).execute(
+  const summary = await executor.execute(
     graphOf(
       [graphNode('Account', 0), graphNode('Contact', 1)],
       [graphEdge('Account', 'Contact'), graphEdge('Contact', 'Contact')],
@@ -405,6 +411,40 @@ describe.each(READS)(
       org.edit('Contact', idOf(org, 2), { ReportsToId: null });
       await clone(org, upserting, { file, takesUp: true });
       expect(managers(org)).toEqual([OF_OLD, idOf(org, 3), OF_OLD]);
+    });
+
+    it.each([
+      ['as it looks at them', 2],
+      ['before it comes to them', 1],
+    ])('says it once of them, and calls none empty, stopped %s', async (_when, at) => {
+      const org = overHeldContacts();
+      const { queryRecords } = org.deps;
+      const executor = new ForgeExecutor(org.deps);
+      let reads = 0;
+      org.deps.queryRecords = async (orgId, soql) => {
+        if (orgId === 'tgt' && soql.includes('ReportsToId')) {
+          if (++reads === at) executor.abort();
+          if (reads === 1) throw new Error('QUERY_TIMEOUT: no');
+        }
+        return queryRecords(orgId, soql);
+      };
+
+      const summary = partialSummaryOf(
+        await clone(org, upserting, { executor }).then(
+          () => undefined,
+          (stopped: unknown) => stopped,
+        ),
+      );
+
+      expect(managers(org)).toEqual([OF_OLD, OF_OLD, OF_OLD]);
+      const naming = summary?.errors.filter(({ lookupsOwed }) => lookupsOwed) ?? [];
+      expect(naming.map(({ lookupsOwed }) => lookupsOwed)).toEqual([
+        [expect.objectContaining({ field: 'ReportsToId', count: 3 })],
+      ]);
+      const said = summary?.errors.flatMap(({ samples }) =>
+        samples.flatMap(({ messages }) => messages),
+      );
+      expect(new Set(said)).toEqual(new Set([at === 2 ? WHOSE_NOT_KNOWN : STOPPED_AS_THEY_WERE]));
     });
   },
 );

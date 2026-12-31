@@ -54,7 +54,11 @@ import {
 } from '../../modules/forge/stages/LeftOutOfScope.js';
 import { sayWhatIsPastTheGraph } from '../../modules/forge/stages/PastTheGraph.js';
 import { recordTypeReadSample } from '../../modules/forge/stages/RecordTypePicklists.js';
-import { STOPPED_BEFORE_THEM } from '../../modules/forge/stages/lookupsAtTheStop.js';
+import {
+  CANCELLED_AS_THEY_WERE,
+  STOPPED_AS_THEY_WERE,
+  STOPPED_BEFORE_THEM,
+} from '../../modules/forge/stages/lookupsAtTheStop.js';
 import {
   LookupsOwed,
   RECORDS_NAMED,
@@ -209,6 +213,8 @@ const SAID: ReadonlyArray<readonly [said: string, keys: readonly string[]]> = [
     ['type.inactiveInSource', 'type.activateInBoth'],
   ],
   [STOPPED_BEFORE_THEM, ['forge.lookup.stopped']],
+  [STOPPED_AS_THEY_WERE, ['forge.lookup.stoppedAsTheyWere']],
+  [CANCELLED_AS_THEY_WERE, ['forge.lookup.cancelledAsTheyWere']],
   [rolesMadeAlikeWords(2, 'generated'), ['seed.rolesAlike']],
   [rolesNotLookedUpNote('A: b.'), ['seed.rolesNotLookedUpWhy']],
   [relationsNotLookedUpNote('A: b.'), ['seed.relationsNotLookedUp']],
