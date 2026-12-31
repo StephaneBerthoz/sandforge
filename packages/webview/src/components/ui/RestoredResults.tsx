@@ -8,6 +8,7 @@ import {
   type SyncUndeleteObjectResult,
 } from '@sandforge/shared';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { withColon } from '../../i18n/typography';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { removalReasonText } from '../../utils/removalReason';
 import { RedatedByAutomationLine, type WrittenBy } from './RedatedByAutomationLine';
@@ -245,7 +246,7 @@ function alongSaid(
             along: read
               .map(
                 ({ objectApiName, back, planned }) =>
-                  `${objectApiName}: ${formatNumber(back)}/${formatNumber(planned)}`,
+                  `${withColon(objectApiName)} ${formatNumber(back)}/${formatNumber(planned)}`,
               )
               .join(', '),
           }),

@@ -28,6 +28,7 @@ import {
   ALIAS_PLACEHOLDER,
   commandLineOf,
 } from '@sandforge/shared';
+import { withColon } from '../../i18n/typography';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useNoteRunDeletion, type RunDeletion } from '../../stores/useRunDeletionStore';
@@ -1432,7 +1433,10 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
                         object,
                         org,
                         along: along
-                          .map((went) => `${went.objectApiName}: ${formatNumber(went.records)}`)
+                          .map(
+                            (went) =>
+                              `${withColon(went.objectApiName)} ${formatNumber(went.records)}`,
+                          )
                           .join(', '),
                       })}
                     </li>
