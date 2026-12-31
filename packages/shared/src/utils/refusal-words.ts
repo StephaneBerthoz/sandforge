@@ -73,11 +73,11 @@ const COMPARE: readonly Wording[] = [
   ),
   wording(
     'refusals.deploymentRunning',
-    'Deployment {{quoted}} was still {{type}} after {{number}} min; it goes on in the target org, and Setup › Deployment Status follows it.',
+    'Deployment {{quoted}} was still {{deployState}} after {{number}} min; it goes on in the target org, and Setup › Deployment Status follows it.',
   ),
   wording(
     'refusals.retrievalRunning',
-    'Retrieval {{quoted}} was still {{type}} after {{number}} min; nothing was deployed.',
+    'Retrieval {{quoted}} was still {{deployState}} after {{number}} min; nothing was deployed.',
   ),
   wording('refusals.retrievalFailed', 'Retrieval {{_}} from the source failed: {{why}}'),
   wording(

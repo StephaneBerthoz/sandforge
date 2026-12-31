@@ -17,6 +17,8 @@ describe('orgStatusWord', () => {
     ['a job', 'Holding', 'En attente'],
     ['a deployment', 'InProgress', 'En cours'],
     ['a deployment', 'Succeeded', 'Réussi'],
+    ['a deployment', 'Canceling', 'Annulation en cours'],
+    ['a deployment', 'FinalizingDeploy', 'Finalisation en cours'],
     ['a sandbox copy', 'Pending Activation', "En attente d'activation"],
     ['a copy SandForge noticed', 'Unknown', 'Inconnu'],
   ])('says the status of %s, %s, in the language of the page', (_of, status, word) => {

@@ -50,6 +50,7 @@ const FREE_TEXT: ReadonlySet<string> = new Set([
   'why',
   'refusal',
   'type',
+  'deployState',
   'label',
   'name',
   'pipeline',

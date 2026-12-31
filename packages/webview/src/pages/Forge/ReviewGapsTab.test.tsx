@@ -172,7 +172,7 @@ describe('ReviewGapsTab', () => {
       render(<ReviewGapsTab />);
 
       expect(screen.getByTestId('gaps-unread').textContent).toContain(
-        "Not read by the target's metadata",
+        "Not read by the target's metadata: the daily API requests left — INSUFFICIENT_ACCESS",
       );
       expect(screen.getByTestId('gaps-unread').textContent).toContain('INSUFFICIENT_ACCESS');
     });

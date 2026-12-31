@@ -385,12 +385,12 @@ describe('ForgeResults', () => {
     render(<ForgeResults />);
 
     expect(screen.getByTestId('forge-results-stopped-message').textContent).toBe(
-      'The run stopped before its end: INVALID_SESSION_ID: Session expired or invalid',
+      'The run stopped before its end: INVALID_SESSION_ID: Session expired or invalid.',
     );
     const title = screen.getByTestId('forge-results-outcome-sentence').textContent;
     expect(title).toMatch(/^Stopped after copying 28 records into /);
     expect(screen.getByTestId('forge-results-status').textContent).toBe(
-      `${title} The run stopped before its end: INVALID_SESSION_ID: Session expired or invalid`,
+      `${title} The run stopped before its end: INVALID_SESSION_ID: Session expired or invalid.`,
     );
   });
 
@@ -1647,7 +1647,7 @@ describe('ForgeResults', () => {
 
       expect(screen.getByTestId('forge-results-status').textContent).toBe(
         'Simulation: nothing was written. A real run would copy 7 records into the target org. ' +
-          'The run stopped before its end: INVALID_SESSION_ID: Session expired or invalid',
+          'The run stopped before its end: INVALID_SESSION_ID: Session expired or invalid.',
       );
     });
 

@@ -24,6 +24,16 @@ describe('refusalText', () => {
     );
   });
 
+  it('says where a deployment stands in words, not by the code of the Metadata API', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      refusalText(
+        i18n.t,
+        'Deployment 0Af000000000002 was still InProgress after 30 min; it goes on in the target org, and Setup › Deployment Status follows it.',
+      ),
+    ).toContain("n'était pas terminé après 30 min (En cours).");
+  });
+
   it('says a draw refused, its window in UTC, its figures and the days they count', async () => {
     await i18n.changeLanguage('fr');
     const said = (text: string) => refusalText(i18n.t, text).replace(/[\u00a0\u202f]/g, ' ');

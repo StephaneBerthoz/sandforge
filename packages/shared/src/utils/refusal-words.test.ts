@@ -107,6 +107,7 @@ describe('refusalWords', () => {
       windowTo: '2025-01-01T00:00:00Z',
       chosenBy: 'roots made to before 2025-01-01T00:00:00Z',
       rootsOutside: 'Account 150',
+      deployState: 'InProgress',
       _: 'Account',
       leftOut: 'The case a the test is about was not written by the run: the test is left out',
       leaves: 'Contact (2: 1 changed since the load; 1 that could not be read)',

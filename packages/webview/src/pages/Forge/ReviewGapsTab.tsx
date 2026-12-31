@@ -40,7 +40,7 @@ import {
 } from '../../utils/forgeGapDecisions';
 import { BypassAssistant, type BypassTarget } from './BypassAssistant';
 import { ForgeSaveTemplate } from './ForgeSaveTemplate';
-import { formatNumber } from '../../utils/formatters';
+import { formatNumber, uiLocale } from '../../utils/formatters';
 
 /** The reads of the gaps, in the order the tab names them. */
 const SOURCES: readonly ForgeGapSource[] = ['metadata', 'simulation', 'rehearsal'];
@@ -781,10 +781,15 @@ export const ReviewGapsTab: React.FC<{
   const unread = SOURCES.flatMap((source) =>
     (gapReads[source] ?? []).map((part) => ({ source, ...part })),
   );
-  /** A part a read could not read, in the words the line of Review's read gives it. */
+  /**
+   * A part a read could not read, in the words the line of Review's read
+   * gives it: they open that line, and stand within a sentence here.
+   */
   const partLabel = (part: string): string => {
     const key = `forgeRun.review.gapsRead.part.${part}`;
-    return i18n.exists(key) ? t(key) : part;
+    if (!i18n.exists(key)) return part;
+    const label = t(key);
+    return label.charAt(0).toLocaleLowerCase(uiLocale()) + label.slice(1);
   };
   const answeringNoGap = useMemo(() => decisionsAnsweringNoGap(config, shown), [config, shown]);
 

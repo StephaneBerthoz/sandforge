@@ -84,7 +84,7 @@ export const ForgeCurrenciesResult: React.FC<ForgeCurrenciesResultProps> = ({
             >
               <span className="font-mono text-text-primary">{entry.objectApiName}</span>
               {` — ${t('runResults.currencies.rows', { count: entry.rows, from: entry.from })}, `}
-              {`${t(CHOSEN_KEYS[entry.chosenBy], values)} — ${amounts}${dated}`}
+              {`${t(CHOSEN_KEYS[entry.chosenBy], { ...values, count: entry.rows })} — ${amounts}${dated}`}
             </li>
           );
         })}

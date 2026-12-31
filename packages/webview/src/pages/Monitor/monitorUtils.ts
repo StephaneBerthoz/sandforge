@@ -89,6 +89,8 @@ const ORG_STATUS_KEYS: ReadonlyMap<string, string> = new Map([
   ['InProgress', 'monitor.orgStatus.inProgress'],
   ['Succeeded', 'monitor.orgStatus.succeeded'],
   ['Canceled', 'monitor.orgStatus.canceled'],
+  ['Canceling', 'monitor.orgStatus.canceling'],
+  ['FinalizingDeploy', 'monitor.orgStatus.finalizing'],
   ['Sampling', 'monitor.orgStatus.sampling'],
   ['Suspended', 'monitor.orgStatus.suspended'],
   ['Stopped', 'monitor.orgStatus.stopped'],

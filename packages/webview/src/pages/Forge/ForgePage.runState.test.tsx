@@ -215,7 +215,7 @@ describe('ForgePage — a run that stops on an error', () => {
     const results = await screen.findByTestId('forge-results');
     expect(within(results).getAllByTestId('kpi-value')[0].textContent).toBe('2');
     expect(within(results).getByTestId('forge-results-stopped-message').textContent).toBe(
-      `The run stopped before its end: ${SESSION_EXPIRED}`,
+      `The run stopped before its end: ${SESSION_EXPIRED}.`,
     );
     expect(within(results).getAllByTestId('forge-id-mapping-row')).toHaveLength(2);
     expect(useForgeStore.getState().result).toEqual(STOPPED_RUN);
