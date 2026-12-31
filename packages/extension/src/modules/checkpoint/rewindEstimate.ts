@@ -58,6 +58,7 @@ import type {
 import * as z from 'zod';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { keyOf } from '../../core/connection/seenInTheOrg.js';
+import { TOOLING_REQUEST_WEIGHT } from '../../core/precheck/orgKindLive.js';
 import { EMAIL_RELATION, settlingReads } from '../../core/common/emailRelations.js';
 import {
   ACCOUNT,
@@ -144,10 +145,11 @@ const TAKE_GUARD_REQUESTS = 4;
 
 /**
  * Requests a take's scope sends beside its object describes: the two global
- * describes, the data API's and the Tooling API's, and the user's View
- * Encrypted Data permission.
+ * describes, the data API's and the Tooling API's, which the org counts
+ * twice, and the user's View Encrypted Data permission. Counted once, it left
+ * each take of an org one request under what it sent.
  */
-const TAKE_SCOPE_REQUESTS = 3;
+const TAKE_SCOPE_REQUESTS = 1 + TOOLING_REQUEST_WEIGHT + 1;
 
 /**
  * Requests a take sends once its scope is read: the user it reads as and T0
@@ -459,11 +461,13 @@ export interface TakeEstimateInput {
   /** Of them, those whose count a composite did not answer, each asked again alone. */
   countedAlone?: number;
   /**
-   * The counts asked once the records are, five a call: of each object, its
-   * recycle bin at T0; of each holding records, its records stamped since
-   * the change reads' start, and its links to files when they are read.
+   * The calls of the counts asked once the records are, five a call: of each
+   * object, its recycle bin at T0; of each holding records, its records
+   * stamped since the change reads' start, and its links to files when they
+   * are read; then, of each that holds none but in its bin, what was stamped
+   * since.
    */
-  recounted?: number;
+  recountCalls?: number;
   /** Per object the take holds, its records and how its other column groups are read. */
   objects: readonly TakenObject[];
   /** Rows a page of the snapshot reads: what the org's kind reads at a time. */
@@ -588,9 +592,9 @@ function snapshotCallsOf(object: TakenObject, pageRows: number): { pages: number
  *
  * - `guard`: the org, its edition and the user's permissions, then the day's
  *   limits;
- * - `scope`: the two global describes, the objects' describes 25 a call and
- *   again alone each one a call did not answer, the View Encrypted Data
- *   permission;
+ * - `scope`: the two global describes, the Tooling API's counted twice, the
+ *   objects' describes 25 a call and again alone each one a call did not
+ *   answer, the View Encrypted Data permission;
  * - `start`: the user, the Automated Process user and T0;
  * - `counts`: every object kept once described, five a call, three calls in
  *   flight, and again alone each count a call did not answer — an object
@@ -598,7 +602,8 @@ function snapshotCallsOf(object: TakenObject, pageRows: number): { pages: number
  *   one object may, was counted all the same — then, five a call and three
  *   calls in flight too, what the next phases' reads hold of each object: its
  *   recycle bin at T0, and of one holding records, its records stamped since
- *   the change reads' start, and its links to files;
+ *   the change reads' start, and its links to files; then, of those that hold
+ *   none but in the bin, what was stamped since too;
  * - `bin`: the recycle bin at T0, five objects at a time, each page of ids a
  *   call for the longest of the five;
  * - `snapshot`: a page a call, of {@link SNAPSHOT_PAGE_ROWS} rows at most
@@ -609,7 +614,9 @@ function snapshotCallsOf(object: TakenObject, pageRows: number): { pages: number
  *   the files they name, read by lists of 200 ids, five lists a call; then
  *   the replay annex, five statements a call: the record types, the queues
  *   and the objects they take, the standard price book of a checkpoint that
- *   holds the catalog, and the users the records name, 200 a statement;
+ *   holds the catalog, and the users the records name, 200 a statement; and
+ *   of an org that may hold real data, how it classifies the fields, read
+ *   through the Tooling API, each statement counted twice;
  * - `stability`: T1, each object's newest stamp, five a call, three calls in
  *   flight, and, for each object stamped since the change reads' start, its
  *   records stamped since and those deleted since, read as the bin is, then
@@ -624,9 +631,7 @@ function snapshotCallsOf(object: TakenObject, pageRows: number): { pages: number
  * page, and are priced so.
  *
  * Not known before the take reads them, and left out: what moves while the
- * take runs, and what the five minutes before T0 moved of an object that
- * held no record when it was counted; the users the records name past the
- * first 200, a statement each 200 more; the files a link names that another
+ * take runs; the users the records name past the first 200, a statement each 200 more; the files a link names that another
  * link of the same file names too, which the estimate takes for one each;
  * and the rows a write moved between two column groups, read again.
  *
@@ -644,7 +649,7 @@ export function takeEstimate(
   // other: how much sooner three of them answer was not timed on an org.
   const countedTogether = sum(
     oneRowCalls(callsFor(input.counted ?? kept, QUERIES_PER_COMPOSITE)),
-    oneRowCalls(callsFor(input.recounted ?? 0, QUERIES_PER_COMPOSITE)),
+    oneRowCalls(input.recountCalls ?? 0),
   );
   const countedApart = input.countedAlone ?? 0;
   const counts = countedTogether.apiRequests + countedApart;

@@ -963,6 +963,10 @@ function compositeEndpoint(
  * alone in `starts`, a whole definition in `metadata`. What it was asked is
  * recorded, and how many requests were in flight at most.
  */
+/** What the org counts of the requests sent it one by one: each of the Tooling API twice. */
+const requestsOf = ({ asked, tooling }: Record<'asked' | 'tooling', readonly string[]>): number =>
+  asked.length + tooling.length;
+
 function fakeTarget({
   flows = [],
   triggers = [],
@@ -1287,8 +1291,8 @@ describe('TargetAutomationReader', () => {
       bypassGrants: [{ permission: 'Case_BypassFlow', permissionSets: [] }],
       // Six parts and what Change Data Capture publishes, one start condition
       // per flow of the run, the permissions of the user the read runs as,
-      // and the custom permission it does not hold.
-      requests: 12,
+      // and the custom permission it does not hold; each of the Tooling API two.
+      requests: 18,
     });
     // The Lead flow's condition was never asked: Lead is not written.
     expect(target.asked).not.toContain(conditionSoql('301000000000004AAA'));
@@ -1357,7 +1361,7 @@ describe('TargetAutomationReader', () => {
     expect(read.every((f) => f.startsOn === 'create')).toBe(true);
     expect(notRead).toHaveLength(10);
     expect(automation.conditionsNotRead).toBe(10);
-    expect(automation.requests).toBe(7 + CONDITIONS_BOUND);
+    expect(automation.requests).toBe(7 + 3 + 2 * CONDITIONS_BOUND);
     // Four at a time, beside the two describes of the metadata diff.
     expect(target.mostInFlight()).toBeLessThanOrEqual(4);
     expect(target.mostInFlight()).toBeGreaterThan(1);
@@ -1548,8 +1552,8 @@ describe('TargetAutomationReader', () => {
       { part: 'conditions', reason: 'INSUFFICIENT_ACCESS: no access' },
     ]);
     // Six parts, what Change Data Capture publishes, two conditions, the
-    // user's permissions, the bypass not held.
-    expect(automation.requests).toBe(11);
+    // user's permissions, the bypass not held; the Tooling ones counted twice.
+    expect(automation.requests).toBe(11 + 3 + 2);
   });
 
   it('sends no request for a flow version that is not an id, and says its condition unreadable', async () => {
@@ -1650,13 +1654,15 @@ describe('TargetAutomationReader', () => {
           { objectApiName: 'Task', limit: 'SingleEmail', perRecord: 1, sentBy: ['On task'] },
         ]);
         expect(emailsUncountedOf(automation, insertsOf(plan))).toBeUndefined();
-        // The definition view, then the one version: no more requests than that.
+        // The definition view, then the one version, of the Tooling API: no more requests than that.
         expect(automation.requests).toBe(
           (
             await new TargetAutomationReader(
               target({ ...how, metadata: { [CALLER]: { start: {} } } }).deps,
             ).read('tgt', ['Task'])
-          ).requests + 2,
+          ).requests +
+            1 +
+            2,
         );
         expect(asked.filter((soql) => soql.includes(' AND ApiName IN ('))).toHaveLength(1);
       },
@@ -2627,7 +2633,7 @@ describe('TargetAutomationReader', () => {
       expect(automation.cannotAssign).toBe(true);
       // The lease's own question, asked once, and counted.
       expect(target.regular.filter((soql) => soql === ASSIGN_RIGHT_SOQL)).toHaveLength(1);
-      expect(automation.requests).toBe(target.asked.length);
+      expect(automation.requests).toBe(requestsOf(target));
       expect(mutePlanOf(automation).cannotAssign).toBe(true);
     });
 
@@ -2655,7 +2661,7 @@ describe('TargetAutomationReader', () => {
 
       expect(automation.cannotAssign).toBeUndefined();
       expect(automation.unread).toEqual([]);
-      expect(automation.requests).toBe(target.asked.length);
+      expect(automation.requests).toBe(requestsOf(target));
     });
 
     it('asks nothing of the right to assign where no set holds a bypass: nothing would be assigned', async () => {
@@ -2924,7 +2930,7 @@ describe('what Change Data Capture publishes as a run writes', () => {
     ]);
     expect(target.tooling).toContain(CHANNEL_MEMBERS_QUERY);
     expect(target.regular).toContain(CHANGE_EVENT_FLOWS_SOQL);
-    expect(automation.requests).toBe(target.asked.length);
+    expect(automation.requests).toBe(requestsOf(target));
   });
 
   it('is absent when no object of the run is selected, and sends no request for the flows events start', async () => {
@@ -2937,7 +2943,7 @@ describe('what Change Data Capture publishes as a run writes', () => {
 
     expect(automation.changeEvents).toBeUndefined();
     expect(target.regular).not.toContain(CHANGE_EVENT_FLOWS_SOQL);
-    expect(automation.requests).toBe(target.asked.length);
+    expect(automation.requests).toBe(requestsOf(target));
   });
 
   it('says why what the org publishes could not be read, apart from what fires, and stops nothing', async () => {
@@ -2998,8 +3004,8 @@ describe('start conditions read in composites', () => {
     expect(automation.conditionsBound).toBe(CONDITION_REQUESTS_BOUND * TOOLING_QUERIES_PER_REQUEST);
     expect(target.composite).toEqual(Array.from({ length: 60 }, () => 5));
     // Five parts (no Case or Lead: no assignment rules), what Change Data
-    // Capture publishes, then sixty composites.
-    expect(automation.requests).toBe(6 + 60);
+    // Capture publishes, then sixty composites: two each of the Tooling API.
+    expect(automation.requests).toBe(6 + 3 + 2 * 60);
     expect(target.mostInFlight()).toBeLessThanOrEqual(4);
   });
 
@@ -3028,8 +3034,8 @@ describe('start conditions read in composites', () => {
     expect(target.composite.slice(4).every((size) => size <= 2)).toBe(true);
     expect(target.composite.reduce((sum, size) => sum + size, 0)).toBe(30 + 4 * 3);
     // Six parts (Case: its assignment rules), what Change Data Capture
-    // publishes, then each composite.
-    expect(automation.requests).toBe(7 + target.composite.length);
+    // publishes, then each composite: two each of the Tooling API.
+    expect(automation.requests).toBe(7 + 3 + 2 * target.composite.length);
   });
 
   it('keeps to its bound of requests when the org halts most queries, and says what it could not read', async () => {
@@ -3047,7 +3053,7 @@ describe('start conditions read in composites', () => {
     expect(automation.unread).toEqual([
       { part: 'conditions', reason: `PROCESSING_HALTED: ${HALTED}` },
     ]);
-    expect(automation.requests).toBe(7 + CONDITION_REQUESTS_BOUND);
+    expect(automation.requests).toBe(7 + 3 + 2 * CONDITION_REQUESTS_BOUND);
   });
 
   it('past its bound of requests, says how many conditions it left unread and on which objects', async () => {
@@ -3122,7 +3128,7 @@ describe('start conditions read in composites', () => {
     expect(automation.unread).toEqual([
       { part: 'conditions', reason: 'REQUEST_LIMIT_EXCEEDED: too many' },
     ]);
-    expect(automation.requests).toBe(7 + 6);
+    expect(automation.requests).toBe(7 + 3 + 2 * 6);
   });
 
   it('reads the definitions of processes and rules in composites too', async () => {
@@ -3163,8 +3169,8 @@ describe('flow versions and rules retrieved by id in composites', () => {
     expect(target.retrievedAs.every((asked) => asked.startsWith('Flow/301'))).toBe(true);
     expect(target.composite).toEqual([]);
     // Five parts, what Change Data Capture publishes, then twenty
-    // composites, where queries took a hundred.
-    expect(automation.requests).toBe(6 + 20);
+    // composites, where queries took a hundred: two each of the Tooling API.
+    expect(automation.requests).toBe(6 + 3 + 2 * 20);
     expect(target.mostInFlight()).toBeLessThanOrEqual(4);
   });
 
@@ -3183,7 +3189,7 @@ describe('flow versions and rules retrieved by id in composites', () => {
     // Refused whole, the route is not tried again: the rest goes by query.
     expect(target.retrieved.length).toBeLessThanOrEqual(4);
     expect(target.composite).toEqual([5, 5, 5, 5, 5, 5]);
-    expect(automation.requests).toBe(7 + target.retrieved.length + 6);
+    expect(automation.requests).toBe(7 + 3 + 2 * (target.retrieved.length + 6));
   });
 
   it('reads by query what each retrieve of a composite refused, and retrieves no more', async () => {

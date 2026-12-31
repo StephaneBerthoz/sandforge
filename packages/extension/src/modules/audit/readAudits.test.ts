@@ -188,10 +188,10 @@ describe('the audits asked', () => {
   });
 
   it('cost, at fewest and at most, the requests each audit sends', () => {
-    expect(auditRequestsOf(EVERY)).toEqual({ fewest: 6, most: 25 });
+    expect(auditRequestsOf(EVERY)).toEqual({ fewest: 10, most: 29 });
     expect(auditRequestsOf({ deliverability: true, schedules: false, endpoints: false })).toEqual({
-      fewest: 1,
-      most: 2,
+      fewest: 2,
+      most: 3,
     });
   });
 });
@@ -228,7 +228,9 @@ describe('the audits of a sandbox the morning after its refresh', () => {
     // A job gone, a job frozen and three endpoints: a new job is no finding.
     expect(read.result.findings).toBe(5);
     expect(findingsOf(read.result)).toBe(5);
-    expect(read.result.apiRequests).toBe(requests.length);
+    expect(read.result.apiRequests).toBe(
+      requests.length + requests.filter((one) => one.includes('/tooling/')).length,
+    );
     expect(read.notes).toEqual([]);
     expect(read.saveFailed).toBeUndefined();
   });
@@ -264,7 +266,7 @@ describe('the audits of a sandbox the morning after its refresh', () => {
       /^Named Credentials: .*socket hang up.*; Remote Sites: .*; outbound messages: .*socket hang up/,
     );
     expect(outcome.result.findings).toBe(0);
-    expect(outcome.result.apiRequests).toBe(5);
+    expect(outcome.result.apiRequests).toBe(5 + 4);
   });
 
   it('read an open deliverability as a finding', async () => {

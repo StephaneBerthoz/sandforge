@@ -55,6 +55,7 @@
  */
 
 import type { EnvAuditEndpoint, EnvAuditResult } from '@sandforge/shared';
+import { TOOLING_REQUEST_WEIGHT } from '../../core/precheck/orgKindLive.js';
 import {
   METADATA_NAMES_PER_CALL,
   booleanOf,
@@ -219,7 +220,8 @@ const RECORD_ID = /^[0-9A-Za-z]{15}(?:[0-9A-Za-z]{3})?$/;
 
 /**
  * The requests the endpoints audit sends, at fewest and at most: three
- * queries and one an object of the file's fields; at most, besides, the
+ * queries of the Tooling API, which the org counts twice, and one an object of
+ * the file's fields; at most, besides, the
  * listing of the outbound messages' names, a `readMetadata` call a ten of
  * them, and one a ten Named Credentials Tooling answers no endpoint for.
  */
@@ -227,7 +229,7 @@ export function endpointsRequestsOf(fields: readonly string[] = []): {
   fewest: number;
   most: number;
 } {
-  const fewest = 3 + fieldsByObject(fields).length;
+  const fewest = 3 * TOOLING_REQUEST_WEIGHT + fieldsByObject(fields).length;
   const most =
     fewest +
     1 +

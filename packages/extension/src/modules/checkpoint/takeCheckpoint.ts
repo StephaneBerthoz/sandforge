@@ -114,7 +114,11 @@ import { getQueryLimits, resolveOrgTier } from '../../core/common/queryLimits.js
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
-import { countRequests, type TypedTarget } from '../../core/precheck/orgKindLive.js';
+import {
+  countRequests,
+  TOOLING_REQUEST_WEIGHT,
+  type TypedTarget,
+} from '../../core/precheck/orgKindLive.js';
 import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { ConfigEntry } from '../../core/storage/ConfigStoreBackend.js';
@@ -170,6 +174,7 @@ import {
 } from './checkpointScope.js';
 import {
   OrgReadStopped,
+  QUERIES_PER_COMPOSITE,
   SUBREQUESTS_PER_COMPOSITE,
   compositeConnectionOf,
   compositeReader,
@@ -918,9 +923,11 @@ function readsLinksOf(objectApiName: string, linkable: ReadonlySet<string> | und
  * object's, and keeps each id. Seen on a scratch org whose bin held 64,792
  * contacts and 11,739 products, none of either live: their pages of ids were
  * 37 requests more than estimated, and 2.1 MB of the checkpoint left out of
- * its size.
+ * its size. One emptied just before the take moved too, as its last phase
+ * reads it: of an object that holds nothing but records in the bin, what was
+ * stamped since is counted next, and of no other that holds nothing.
  *
- * @returns Per object, what was counted, and how many counts were asked.
+ * @returns Per object, what was counted, and how many calls counted it.
  */
 async function recountsOf(
   reader: CompositeReader,
@@ -928,8 +935,15 @@ async function recountsOf(
   linkable: ReadonlySet<string> | undefined,
   readFrom: string,
   signal: AbortSignal | undefined,
-): Promise<{ asked: number; of: Map<string, Recount> }> {
-  const reads: Array<ObjectRead & { counts: keyof Recount }> = [];
+): Promise<{ calls: number; of: Map<string, Recount> }> {
+  type Counted = ObjectRead & { counts: keyof Recount };
+  const stampedSince = (object: string): Counted => ({
+    objectApiName: object,
+    soql: `SELECT COUNT() FROM ${object} WHERE SystemModstamp >= ${changeReadsFrom(readFrom)}`,
+    scanAll: true,
+    counts: 'stampedSince',
+  });
+  const reads: Counted[] = [];
   for (const { objectApiName, records } of objects) {
     const object = sanitizeSoqlObjectName(objectApiName);
     reads.push({
@@ -939,27 +953,30 @@ async function recountsOf(
       counts: 'inBin',
     });
     if (records === 0) continue;
-    reads.push({
-      objectApiName: object,
-      soql: `SELECT COUNT() FROM ${object} WHERE SystemModstamp >= ${changeReadsFrom(readFrom)}`,
-      scanAll: true,
-      counts: 'stampedSince',
-    });
+    reads.push(stampedSince(object));
     if (readsLinksOf(object, linkable)) reads.push({ ...linksCountRead(object), counts: 'links' });
   }
+  const of = new Map<string, Recount>();
   // Each answers in one row, so three calls go at a time: one after the other,
   // a wide org's page waited on these longest of all.
-  const outcomes = await readStreams(reader, reads, () => undefined, signal, { oneRow: true });
-  const of = new Map<string, Recount>();
-  outcomes.forEach((outcome, at) => {
-    const { objectApiName, counts } = reads[at];
-    const counted = outcome.read ? outcome.totalSize : undefined;
-    const recount = of.get(objectApiName) ?? {};
-    if (counts === 'links') recount.links = counted ?? null;
-    else if (counted !== undefined) recount[counts] = counted;
-    of.set(objectApiName, recount);
-  });
-  return { asked: reads.length, of };
+  const count = async (asked: readonly Counted[]): Promise<number> => {
+    const outcomes = await readStreams(reader, asked, () => undefined, signal, { oneRow: true });
+    outcomes.forEach((outcome, at) => {
+      const { objectApiName, counts } = asked[at];
+      const counted = outcome.read ? outcome.totalSize : undefined;
+      const recount = of.get(objectApiName) ?? {};
+      if (counts === 'links') recount.links = counted ?? null;
+      else if (counted !== undefined) recount[counts] = counted;
+      of.set(objectApiName, recount);
+    });
+    return Math.ceil(asked.length / QUERIES_PER_COMPOSITE);
+  };
+  const calls = await count(reads);
+  const emptied = objects
+    .filter(({ records }) => records === 0)
+    .map(({ objectApiName }) => sanitizeSoqlObjectName(objectApiName))
+    .filter((object) => (of.get(object)?.inBin ?? 0) > 0);
+  return { calls: calls + (await count(emptied.map(stampedSince))), of };
 }
 
 /**
@@ -1113,7 +1130,7 @@ async function planOf(
       describedAlone: scope.describedAlone,
       counted: scope.objects.length,
       countedAlone: alone,
-      recounted: recounts.asked,
+      recountCalls: recounts.calls,
       objects: objects.map((object): TakenObject => ({
         records: object.records,
         otherGroups: object.otherGroups,
@@ -1128,7 +1145,8 @@ async function planOf(
       annexCalls:
         annexCalls(annexAskOf(objects)) +
         (classifies
-          ? classificationCalls(
+          ? TOOLING_REQUEST_WEIGHT *
+            classificationCalls(
               objects.map(({ scoped }) => scoped.objectApiName),
               annexAskOf(objects).personAccounts,
             )

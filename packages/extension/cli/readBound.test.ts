@@ -52,6 +52,18 @@ function contactsOf(count: number, of = 'AAA'): SlicedRow[] {
   }));
 }
 
+/** The plan a dry run answers, wherever it is: the requests of the run, and those of its verification. */
+function planIn(answer: unknown): { requests: number; verify: number } | undefined {
+  if (typeof answer !== 'object' || answer === null) return undefined;
+  const { requests, verify } = answer as Record<string, unknown>;
+  if (typeof requests === 'number' && typeof verify === 'number') return { requests, verify };
+  for (const each of Object.values(answer)) {
+    const plan = planIn(each);
+    if (plan) return plan;
+  }
+  return undefined;
+}
+
 /** Thrown in place of `process.exit`, which would end the test's process. */
 class Exited extends Error {
   constructor(readonly code: number | undefined) {
@@ -191,6 +203,42 @@ describe('what a command that reads under a bound sends', () => {
       expect((await verify('--max-requests', '8')).reads!.totals.verified).toBeGreaterThan(0);
     });
   });
+
+  it.each([
+    ['in slices', 1],
+    ['in slices', 101],
+    ['in slices', 450],
+    ['whole', 1],
+    ['whole', 450],
+  ])(
+    'says of a masking %s of %i contact(s), by its dry run, no fewer requests than it sends, nor than its --verify does',
+    async (how, count) => {
+      const ran = async (...more: string[]) => {
+        rmSync(join(dir, 'store'), { recursive: true, force: true });
+        return run([new WiredOrg([new SlicedOrg(contactsOf(count))])], () =>
+          dataops([
+            ...['node', 'sandforge-dataops.ts', 'anonymize', '--org', 'ORG', '--object', 'Contact'],
+            ...['--template', 'tpl-gdpr-standard', '--store', join(dir, 'store'), '--json'],
+            ...(how === 'whole' ? ['--max-records', '2000'] : ['--slices', '--max-records', '100']),
+            ...more,
+          ]),
+        );
+      };
+      const dry = await ran('--dry-run');
+      // The plan of the run: its requests, and those of its verification.
+      const { requests, verify } = planIn(JSON.parse(dry.stdout))!;
+
+      const alone = await ran('--yes');
+      const verified = await ran('--yes', '--verify');
+
+      expect([alone.code, verified.code]).toEqual([undefined, undefined]);
+      expect(requests).toBeGreaterThanOrEqual(alone.counted);
+      expect(requests + verify).toBeGreaterThanOrEqual(verified.counted);
+      // Above what is sent by little: a bound given as it says it is no guess.
+      expect(requests - alone.counted).toBeLessThanOrEqual(3);
+      expect(requests + verify - verified.counted).toBeLessThanOrEqual(5);
+    },
+  );
 
   it('holds a masking and its --verify to one --max-requests, and says a verification it left no room for', async () => {
     const contacts = () => new WiredOrg([new SlicedOrg(contactsOf(450))]);

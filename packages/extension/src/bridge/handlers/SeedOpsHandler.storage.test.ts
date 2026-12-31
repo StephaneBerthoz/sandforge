@@ -326,9 +326,10 @@ describe('SeedOpsHandler — storage and locale', () => {
       // Contact, who the run writes as and the limits from its gate on, read
       // as it writes; the seven queries of the read of its automation — what
       // Change Data Capture publishes, refused on a bare connection, and so
-      // the flows its events start, among them — and the describe of Contact
-      // its gate read just before, for its slices. The read of whether the
-      // org delivers the contacts' emails besides.
+      // the flows its events start, among them, three of the Tooling API,
+      // which the org counts twice — and the describe of Contact its gate
+      // read just before, for its slices. The read of whether the org
+      // delivers the contacts' emails besides, two more.
       orgWithRules(['Account']);
       const template = contactsOf(25_000);
 
@@ -339,7 +340,7 @@ describe('SeedOpsHandler — storage and locale', () => {
         seedRequestsEstimate(template, { duplicateRules: new Map([['Contact', false]]) }),
       ).toBe(50 + 50 + 29 + 1 + (1 + 1 + 1 + 3));
       expect(refusal()).toContain(
-        'The run takes about 145 API requests (1 of them to read whether the target delivers its emails)',
+        'The run takes about 149 API requests (2 of them to read whether the target delivers its emails)',
       );
     });
 
@@ -352,7 +353,7 @@ describe('SeedOpsHandler — storage and locale', () => {
 
       await execute(contactsOf(600));
 
-      expect(refusal()).toContain('The run takes about 19 API requests (1 of them');
+      expect(refusal()).toContain('The run takes about 23 API requests (2 of them');
     });
 
     it('prices an object the org requires more fields of in the slices its run cuts it in', async () => {
@@ -427,7 +428,7 @@ describe('SeedOpsHandler — storage and locale', () => {
 
       await execute(contactsOf(25_000));
 
-      expect(refusal()).toContain('The run takes about 160 API requests (1 of them');
+      expect(refusal()).toContain('The run takes about 164 API requests (2 of them');
     });
   });
 

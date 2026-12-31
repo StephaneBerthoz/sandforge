@@ -674,11 +674,12 @@ JSON (--json), one value on stdout:
   take               {checkpoint, requests?, estimate}: the checkpoint as kept (its
                      checkpoint.json; files?, {documents, links, anchored, readByIds?}, for one
                      that holds files); requests, {total, byPhase}, the API requests the take sent
-                     the org, SOAP calls among them, byPhase.connection those that connected it,
-                     which its estimate leaves out; estimate, what it said before reading a record
+                     the org, SOAP calls among them, byPhase.connection those that connected it;
+                     estimate, what it said before reading a record
   take --estimate    {mode, objects, leftOut, estimate, refusal?, files?, customSettings?}:
                      estimate.requestsByPhase splits the requests over a take's phases as
-                     requests.byPhase does: guard, scope, start, counts, bin, snapshot, stability;
+                     requests.byPhase does: connection, guard, scope, start, counts, bin, snapshot,
+                     stability;
                      files, {held, queryAllFiles, addedToPicked}; customSettings, every custom
                      setting of the org, kept or not, [{objectApiName, label, kind?, records?}],
                      kind hierarchy or list, and objects[].customSetting for one kept; {mode,
@@ -1748,7 +1749,7 @@ function withParentLine(objects: ReadonlyArray<{ objectApiName: string; undeleta
 }
 
 /** What a take, a preview or a rewind would cost, in one line. */
-function estimateLine(estimate: CheckpointEstimate): string {
+function estimateLine(estimate: Omit<CheckpointEstimate, 'requestsByPhase'>): string {
   return (
     `  about ${count(estimate.seconds)} s · about ${count(estimate.apiRequests)} API requests of ` +
     `the ${count(estimate.apiRequestsLeft)} left today` +
@@ -1870,7 +1871,7 @@ export interface ScopeAnswer {
   mode: CheckpointScopeMode;
   objects: CheckpointScopeObject[];
   leftOut: CheckpointLeftOutObject[];
-  estimate: CheckpointEstimate;
+  estimate: CommandTakeEstimate;
   refusal?: CheckpointRefusal;
   files?: CheckpointScopeFiles;
   customSettings?: CheckpointScopeCustomSetting[];
@@ -2145,16 +2146,38 @@ function withItsConnection(
   return { total: requests.total + connection, byPhase: { connection, ...requests.byPhase } };
 }
 
+/** A take's estimate, as its command says it. */
+type CommandTakeEstimate = Omit<CheckpointEstimate, 'requestsByPhase'> & {
+  requestsByPhase?: CommandTakeRequests['byPhase'];
+};
+
+/**
+ * A take's estimate with the requests that connected the org for it: the
+ * line sends them too. Said without them, 44 requests were 50.
+ */
+function estimateWithItsConnection(
+  estimate: CommandTakeEstimate,
+  connection: number,
+): CommandTakeEstimate {
+  if (connection <= 0) return estimate;
+  const { apiRequests, requestsByPhase } = estimate;
+  return {
+    ...estimate,
+    apiRequests: apiRequests + connection,
+    ...(requestsByPhase ? { requestsByPhase: { connection, ...requestsByPhase } } : {}),
+  };
+}
+
 /**
  * The line a take prints of the API requests it sent the org, phase by phase,
  * each beside what its estimate said when they differ.
  */
 export function requestsLine(
   requests: CommandTakeRequests,
-  estimate: Pick<CheckpointEstimate, 'apiRequests' | 'requestsByPhase'> | undefined,
+  estimate: Pick<CommandTakeEstimate, 'apiRequests' | 'requestsByPhase'> | undefined,
 ): string {
   const phases = Object.entries(requests.byPhase).map(([phase, sent]) => {
-    const said = estimate?.requestsByPhase?.[phase as keyof CheckpointTakeRequests['byPhase']];
+    const said = estimate?.requestsByPhase?.[phase as keyof CommandTakeRequests['byPhase']];
     return said === undefined || said === sent ? `${phase} ${sent}` : `${phase} ${sent} (${said})`;
   });
   const said = estimate ? `, about ${count(estimate.apiRequests)} estimated` : '';
@@ -4932,6 +4955,7 @@ async function take(
   answerJson: (value: unknown) => void,
 ): Promise<void> {
   const { take: asked } = args;
+  const connection = commandRequests().sent();
   if (args.estimate) {
     const payload = {
       orgId: org.id,
@@ -4954,7 +4978,7 @@ async function take(
       mode: answered.mode,
       objects: answered.objects,
       leftOut: answered.leftOut,
-      estimate: answered.estimate,
+      estimate: estimateWithItsConnection(answered.estimate, connection),
       ...(answered.refusal ? { refusal: takeRefusalWords(answered.refusal) } : {}),
       ...(answered.files ? { files: answered.files } : {}),
       ...(answered.customSettings ? { customSettings: answered.customSettings } : {}),
@@ -4992,7 +5016,8 @@ async function take(
   const taken = payloadOf(answer);
   const checkpoint = taken.checkpoint as OrgCheckpoint;
   const requests = withItsConnection(taken.requests as CheckpointTakeRequests | undefined);
-  const estimate = taken.estimate as CheckpointEstimate | undefined;
+  const estimated = taken.estimate as CheckpointEstimate | undefined;
+  const estimate = estimated && estimateWithItsConnection(estimated, connection);
   const folder = store.folderOf(checkpoint.org.organizationId, checkpoint.checkpointId).dir;
   for (const line of takeLines(checkpoint, folder, asked.objects ?? [])) say(line);
   if (requests) say(requestsLine(requests, estimate));

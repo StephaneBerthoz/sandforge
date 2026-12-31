@@ -571,7 +571,7 @@ describe('forge:execute, the emails of what still runs', () => {
     const error = posted('forge:execute:error')[0]?.payload;
     expect(error).toMatchObject({ code: 'API_BUDGET_EXCEEDED' });
     expect(String(error?.message)).toContain(
-      '2 of them to read whether the target delivers its emails',
+      '3 of them to read whether the target delivers its emails',
     );
     expect(calls).not.toContain('written');
   });
@@ -693,7 +693,7 @@ describe('forge:execute, the emails of what still runs', () => {
 
       expect(posted('forge:automation:response')[0]?.payload.automation).toMatchObject({
         deliverability: { level: 'all' },
-        requests: 4,
+        requests: 5,
       });
     });
 

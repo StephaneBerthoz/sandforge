@@ -553,7 +553,7 @@ describe('sandforge-seed --accept-emails', () => {
     fakeOrg(CLOSED, 3);
 
     await expect(main(argv())).rejects.toThrow(
-      /2 of them to read whether the target delivers its emails/,
+      /3 of them to read whether the target delivers its emails/,
     );
     expect(writes()).toEqual([]);
   });

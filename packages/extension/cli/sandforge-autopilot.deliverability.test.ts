@@ -386,7 +386,7 @@ describe('sandforge-autopilot --accept-emails', () => {
     ]);
     expect(printed.writeGate.refusalCodes).toEqual(['EMAILS_NOT_ACCEPTED']);
     // A read back of the leads' record types, and the read of the deliverability.
-    expect(printed.writeGate.apiRequests.parts).toMatchObject({ readBack: 1, deliverability: 1 });
+    expect(printed.writeGate.apiRequests.parts).toMatchObject({ readBack: 1, deliverability: 2 });
   });
 
   it('says with the plan what Change Data Capture publishes as it writes and what subscribes to it, carries it in --json, and refuses nothing for it', async () => {

@@ -229,7 +229,7 @@ describe('a rewind on the emails what still runs sends', () => {
       refusal: {
         code: 'API_BUDGET',
         message: expect.stringMatching(
-          /^This rewind takes about \d+ API requests \(1 of them to read whether DEV-ED delivers its emails\); DEV-ED has 30/,
+          /^This rewind takes about \d+ API requests \(2 of them to read whether DEV-ED delivers its emails\); DEV-ED has 30/,
         ) as unknown,
       },
     });
@@ -519,7 +519,7 @@ describe('an undo on the emails what still runs sends', () => {
       refusal: {
         code: 'API_BUDGET',
         message: expect.stringMatching(
-          /^This undo takes about \d+ API requests \(1 of them to read whether DEV-ED delivers its emails\); DEV-ED has 8/,
+          /^This undo takes about \d+ API requests \(2 of them to read whether DEV-ED delivers its emails\); DEV-ED has 8/,
         ) as unknown,
       },
     });

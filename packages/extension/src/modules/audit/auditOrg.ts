@@ -20,6 +20,7 @@ import type { Connection } from 'jsforce';
 import * as z from 'zod';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { TimeoutError, TimeoutManager } from '../../core/engine/TimeoutManager.js';
+import { isTooling, TOOLING_REQUEST_WEIGHT } from '../../core/precheck/orgKindLive.js';
 
 /** The part of a connection the audits need: a GET, answered with the body. */
 export interface AuditTransport {
@@ -118,7 +119,7 @@ export class AuditOrg {
     this.timeoutMs = options.timeoutMs ?? AUDIT_TIMEOUT_MS;
   }
 
-  /** The requests sent so far, those refused or unanswered included. */
+  /** The requests sent so far, those refused or unanswered included, as the org counts them: a Tooling one twice. */
   get requests(): number {
     return this.sent;
   }
@@ -130,7 +131,7 @@ export class AuditOrg {
 
   /** One GET, counted, waited for {@link timeout} at most. */
   async get(url: string): Promise<unknown> {
-    this.sent++;
+    this.sent += isTooling(url.split('?')[0] ?? url) ? TOOLING_REQUEST_WEIGHT : 1;
     return new TimeoutManager(this.timeoutMs).withTimeout('env:audit', () =>
       this.transport.request({ method: 'GET', url }),
     );

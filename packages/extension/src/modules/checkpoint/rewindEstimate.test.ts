@@ -122,14 +122,15 @@ describe('takeEstimate', () => {
     });
 
     // The guard, the org, its edition, the permissions and the limits; the
-    // two global describes, 2 calls of describes and the encryption right;
+    // two global describes, the Tooling API's counted twice, 2 calls of
+    // describes and the encryption right;
     // the user, the Automated Process user and T0; a call of counts, one of
     // the bin's first pages; 5 pages of 1,000 rows of the first object and 2
     // of the wide one, each read again by its ids, 268 then 500 a statement,
     // and which org the snapshot is of; T1 and a call of checks.
     expect(estimate.requestsByPhase).toEqual({
       guard: 4,
-      scope: 3 + 2,
+      scope: 4 + 2,
       start: 3,
       counts: 1,
       bin: 1,
@@ -138,7 +139,7 @@ describe('takeEstimate', () => {
     });
     expect(estimate).toEqual({
       records: 6_500,
-      apiRequests: 4 + 5 + 3 + 1 + 1 + 20 + 2,
+      apiRequests: 4 + 6 + 3 + 1 + 1 + 20 + 2,
       requestsByPhase: estimate.requestsByPhase,
       seconds: Math.ceil(2 * 2.5 + 3 * 0.35 + 7 + 12 * 0.5),
       // The rows, compressed, their index and their DataOps metadata; and
@@ -173,15 +174,15 @@ describe('takeEstimate', () => {
   });
 
   it('prices what it counts of each object beside its records three calls at a time, as they go', () => {
-    const take = (recounted: number): { apiRequests: number; seconds: number } =>
-      takeEstimate({ described: 1, objects: [], recounted, pageRows: 2_000 });
+    const take = (recountCalls: number): { apiRequests: number; seconds: number } =>
+      takeEstimate({ described: 1, objects: [], recountCalls, pageRows: 2_000 });
 
-    // Two hundred and seventy counts, five a call: 54 requests, three by three,
-    // and not 54 calls one after the other.
-    expect(take(270).apiRequests - take(0).apiRequests).toBe(54);
+    // Fifty-four requests, of five counts each, three by three, and not one
+    // after the other.
+    expect(take(54).apiRequests - take(0).apiRequests).toBe(54);
     const alone = take(0).seconds;
-    expect(take(270).seconds).toBeGreaterThan(alone);
-    expect(take(270).seconds).toBeLessThanOrEqual(alone + Math.ceil(18 * 0.35));
+    expect(take(54).seconds).toBeGreaterThan(alone);
+    expect(take(54).seconds).toBeLessThanOrEqual(alone + Math.ceil(18 * 0.35));
   });
 
   it('says what the take of 60,000 contacts sent, phase by phase, but for the one composite of counts it sends now to know it (P-D2)', () => {
@@ -193,13 +194,13 @@ describe('takeEstimate', () => {
     const estimate = takeEstimate({
       described: 1,
       objects: [{ records: 60_000, inBin: 4_791, stampedSince: 60_000 }],
-      recounted: 2,
+      recountCalls: 1,
       pageRows: 2_000,
     });
 
     expect(estimate.requestsByPhase).toEqual({
       guard: 4,
-      scope: 4,
+      scope: 5,
       start: 3,
       // The count, then the bin's and what was stamped since, in one call.
       counts: 1 + 1,
@@ -209,14 +210,15 @@ describe('takeEstimate', () => {
       // first pages in one call, then 29 more of 2,000 ids — and the count.
       stability: 1 + 1 + (1 + 29) + 1,
     });
-    expect(estimate.apiRequests).toBe(109 + 1);
+    // And the Tooling API's describe, which the org counts twice.
+    expect(estimate.apiRequests).toBe(109 + 1 + 1);
   });
 
   it('prices nothing past the first page of an object’s bin and no read of what moved when its counts did not say otherwise', () => {
     const counted = takeEstimate({
       described: 1,
       objects: [{ records: 10, inBin: 0, stampedSince: 0 }],
-      recounted: 2,
+      recountCalls: 1,
       pageRows: 2_000,
     });
     const uncounted = takeEstimate({ described: 1, objects: [{ records: 10 }], pageRows: 2_000 });
@@ -267,7 +269,7 @@ describe('takeEstimate', () => {
 
     expect(estimate.requestsByPhase).toEqual({
       guard: 4,
-      scope: 3 + 2 + 2,
+      scope: 4 + 2 + 2,
       start: 3,
       counts: 2 + 1,
       bin: 1,
@@ -275,7 +277,7 @@ describe('takeEstimate', () => {
       snapshot: 0,
       stability: 1 + 1,
     });
-    expect(estimate.apiRequests).toBe(4 + 7 + 3 + 3 + 1 + 0 + 2);
+    expect(estimate.apiRequests).toBe(4 + 8 + 3 + 3 + 1 + 0 + 2);
   });
 
   it('tells, of a snapshot’s object, the ids a read by id of each column group after the first names, fewer through the recycle bin', () => {

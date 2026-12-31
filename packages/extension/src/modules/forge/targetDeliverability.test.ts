@@ -81,7 +81,7 @@ describe('readEmailDeliverability', () => {
 
     expect(await readEmailDeliverability(org)).toEqual({
       reading: { level: 'all' },
-      requests: 1,
+      requests: 2,
     });
     expect(org.urls).toHaveLength(1);
     expect(bodyOf(org.urls[0])).toBe('Messaging.reserveSingleEmailCapacity(1);');
@@ -93,7 +93,7 @@ describe('readEmailDeliverability', () => {
 
     expect(await readEmailDeliverability(org)).toEqual({
       reading: { level: 'withheld' },
-      requests: 2,
+      requests: 3,
     });
     expect(decodeURIComponent(org.urls[1])).toBe(
       '/query?q=SELECT PermissionsEmailSingle FROM UserPermissionAccess',
@@ -116,7 +116,7 @@ describe('readEmailDeliverability', () => {
 
     expect(await readEmailDeliverability(org)).toEqual({
       reading: { unread: `the org answered: ${limit}` },
-      requests: 1,
+      requests: 2,
     });
     expect(org.urls).toHaveLength(1);
     // The same exception, other words: not the closed org's answer.
@@ -151,13 +151,13 @@ describe('readEmailDeliverability', () => {
     );
     expect(await readEmailDeliverability(refused)).toEqual({
       reading: { unread: 'the org refused it: INSUFFICIENT_ACCESS: user lacks Author Apex' },
-      requests: 1,
+      requests: 2,
     });
 
     const silent = orgAnswering(() => new Promise<unknown>(() => undefined));
     expect(await readEmailDeliverability(silent, { timeoutMs: 5 })).toEqual({
       reading: { unread: 'the org did not answer within 5 ms' },
-      requests: 1,
+      requests: 2,
     });
   });
 
@@ -337,7 +337,7 @@ describe('deliverabilityOfRun', () => {
         { objectApiName: 'Contact', kind: 'workflowRule', name: 'Welcome rule', why: 'email' },
         { objectApiName: 'Contact', kind: 'flow', name: 'Welcome email', why: 'email' },
       ],
-      read: { reading: { level: 'all' }, requests: 1 },
+      read: { reading: { level: 'all' }, requests: 2 },
     });
     expect(counter.reads).toBe(1);
   });
@@ -351,7 +351,7 @@ describe('deliverabilityOfRun', () => {
     expect(await deliverabilityOfRun({ running: stillRunningOf(blind, undefined), read })).toEqual({
       senders: [],
       sendersUnread: "the target's flows: INSUFFICIENT_ACCESS: View Setup",
-      read: { reading: { level: 'all' }, requests: 1 },
+      read: { reading: { level: 'all' }, requests: 2 },
     });
     expect(counter.reads).toBe(1);
   });
@@ -364,7 +364,7 @@ describe('deliverabilityOfRun', () => {
 
     expect(result.read).toEqual({
       reading: { unread: 'the connection to the target could not be opened' },
-      requests: 1,
+      requests: 2,
     });
   });
 });
@@ -833,6 +833,6 @@ describe('emailsJudgeOf', () => {
     expect(again.gate.stop?.message).toContain('Lead notice');
     expect(again.ofRun.read).toEqual(first.ofRun.read);
     expect(org.urls).toHaveLength(1);
-    expect(sent).toEqual([1]);
+    expect(sent).toEqual([2]);
   });
 });

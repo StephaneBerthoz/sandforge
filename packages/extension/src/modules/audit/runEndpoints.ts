@@ -31,6 +31,7 @@ import type {
   ForgeTargetFlow,
   ProductionEndpoints,
 } from '@sandforge/shared';
+import { TOOLING_REQUEST_WEIGHT } from '../../core/precheck/orgKindLive.js';
 import { AuditOrg, METADATA_NAMES_PER_CALL, type AuditTransport } from './auditOrg.js';
 import {
   ENDPOINT_SOURCE_WORDS,
@@ -45,10 +46,11 @@ import {
  * The most requests a run's read of the integrations sends: the Named
  * Credentials and the Remote Sites, then a `readMetadata` call each ten
  * outbound messages and each ten Named Credentials Tooling answers no
- * endpoint for, within their bounds.
+ * endpoint for, within their bounds. The first two are of the Tooling API,
+ * which the org counts twice.
  */
 export const RUN_ENDPOINTS_READ_MOST =
-  2 +
+  2 * TOOLING_REQUEST_WEIGHT +
   Math.ceil(OUTBOUND_MESSAGES_READ_MOST / METADATA_NAMES_PER_CALL) +
   Math.ceil(NAMED_CREDENTIALS_READ_AGAIN_MOST / METADATA_NAMES_PER_CALL);
 

@@ -1434,7 +1434,7 @@ describe('the audits an apply reads and the note it writes', () => {
 
     const planned = await run(['plan', '--org', 'TGT'], { reach: reachAudited() });
     expect(planned.out).toContain(
-      'audits after the apply: deliverability, scheduled jobs, endpoints, about 5 to 24 API ' +
+      'audits after the apply: deliverability, scheduled jobs, endpoints, about 9 to 28 API ' +
         'requests; then the handoff note\n',
     );
 

@@ -217,20 +217,22 @@ describe('what the audits cost', () => {
     const asked = auditsAskedOf(AUDITS, 'apply');
     if (asked === undefined) throw new Error('the file asks audits');
     expect(auditPlanLine(asked)).toBe(
-      'audits after the apply: deliverability, scheduled jobs, endpoints, about 6 to 25 API requests',
+      'audits after the apply: deliverability, scheduled jobs, endpoints, about 10 to 29 API requests',
     );
     expect(auditPlanLine({ deliverability: true, schedules: false, endpoints: false })).toBe(
-      'audits after the apply: deliverability, about 1 to 2 API requests',
+      'audits after the apply: deliverability, about 2 to 3 API requests',
     );
   });
 
   it('is counted as the audits read, every request the org saw, and said in the first line', async () => {
     const { outcome, requests } = await run(uat(), journal());
     if (!('result' in outcome)) throw new Error(outcome.refusal.message);
-    expect(outcome.result.apiRequests).toBe(11);
     expect(requests).toHaveLength(11);
+    // Four of them go to the Tooling API, which the org counts twice.
+    expect(requests.filter((one) => one.includes('/tooling/'))).toHaveLength(4);
+    expect(outcome.result.apiRequests).toBe(11 + 4);
     expect(outcome.lines[0]).toBe(
-      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 11 API requests`,
+      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 15 API requests`,
     );
   });
 });
@@ -242,7 +244,7 @@ describe('env audit the morning after a refresh', () => {
     const { outcome } = await run(uat(), dir);
     if (!('result' in outcome)) throw new Error(outcome.refusal.message);
     expect(outcome.lines).toEqual([
-      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 11 API requests`,
+      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 15 API requests`,
       'deliverability: closed — System email only or No access: what runs there emails nobody. ' +
         'Which of the two, no API says.',
       `scheduled jobs: 5 now, against the inventory saved on 2026-11-18 UTC from ${BEFORE}, this ` +
@@ -342,7 +344,7 @@ describe('env audit the morning after a refresh', () => {
     );
     if (!('result' in outcome)) throw new Error(outcome.refusal.message);
     expect(outcome.lines[0]).toBe(
-      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 7 API requests`,
+      `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 11 API requests`,
     );
     expect(outcome.result.endpoints?.productionHosts).toEqual([
       'login.salesforce.com',

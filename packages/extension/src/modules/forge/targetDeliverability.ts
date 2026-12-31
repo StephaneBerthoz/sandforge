@@ -53,6 +53,7 @@ import type {
 import { emailSendersOf, mutePlanOf, stillRunningOf } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { TimeoutError, TimeoutManager } from '../../core/engine/TimeoutManager.js';
+import { TOOLING_REQUEST_WEIGHT } from '../../core/precheck/orgKindLive.js';
 import {
   deliverabilityAfterLeaseStop,
   deliverabilityGate,
@@ -102,12 +103,16 @@ const sendEmailSchema = z
   })
   .loose();
 
+/** What the line of anonymous Apex takes of the org's day. */
+const APEX_REQUESTS = TOOLING_REQUEST_WEIGHT;
+
 /** What the read found, and the requests it sent the org to find it. */
 export interface DeliverabilityRead {
   reading: EmailDeliverability;
   /**
-   * One — the Apex — or two when the org refused, its user's Send Email read
-   * after it: the run's `deliverability` part (`deliverabilityPartOf`).
+   * As the org counts them: the Apex, which goes to the Tooling API, two of
+   * its day's, and one more when the org refused, its user's Send Email read
+   * after it. The run's `deliverability` part (`deliverabilityPartOf`).
    */
   requests: number;
 }
@@ -176,10 +181,10 @@ export async function readEmailDeliverability(
   try {
     answer = await ask(DELIVERABILITY_URL);
   } catch (err: unknown) {
-    return { reading: { unread: refusedWords(err, timeoutMs) }, requests: 1 };
+    return { reading: { unread: refusedWords(err, timeoutMs) }, requests: APEX_REQUESTS };
   }
   const read = answerOf(answer);
-  if (!('refused' in read)) return { reading: read, requests: 1 };
+  if (!('refused' in read)) return { reading: read, requests: APEX_REQUESTS };
   // The org's refusal tells its setting only if the user may send email.
   const notTold = "so the org's refusal does not say how it is set";
   let permissions: unknown;
@@ -192,12 +197,12 @@ export async function readEmailDeliverability(
           'whether the user the run writes as may send email could not be read ' +
           `(${refusedWords(err, timeoutMs)}), ${notTold}`,
       },
-      requests: 2,
+      requests: APEX_REQUESTS + 1,
     };
   }
   const parsed = sendEmailSchema.safeParse(permissions);
   const holds = parsed.success ? parsed.data.records[0]?.PermissionsEmailSingle : undefined;
-  if (holds === true) return { reading: { level: 'withheld' }, requests: 2 };
+  if (holds === true) return { reading: { level: 'withheld' }, requests: APEX_REQUESTS + 1 };
   return {
     reading: {
       unread:
@@ -205,7 +210,7 @@ export async function readEmailDeliverability(
           ? `the user the run writes as may not send email (Send Email), ${notTold}`
           : `the org did not say whether the user the run writes as may send email, ${notTold}`,
     },
-    requests: 2,
+    requests: APEX_REQUESTS + 1,
   };
 }
 
@@ -267,7 +272,7 @@ export async function deliverabilityOfRun(input: {
     read = await input.read();
   } catch (err: unknown) {
     // Whatever kept the read from the org may have sent its request first.
-    read = { reading: { unread: extractErrorMessage(err) }, requests: 1 };
+    read = { reading: { unread: extractErrorMessage(err) }, requests: APEX_REQUESTS };
   }
   return { senders, ...unsaid, read };
 }

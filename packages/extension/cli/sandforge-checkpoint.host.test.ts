@@ -22,12 +22,14 @@ import type { ForgeTargetAutomation, OrgCheckpoint } from '@sandforge/shared';
 import { createPanelHost, orgFromIdentity } from './panelHost.js';
 import type { PanelHost, PanelHostOptions, PanelHostWiring, PanelRequest } from './panelHost.js';
 import { main, undoChangedSinceLines } from './sandforge-checkpoint.js';
+import { commandRequests } from './commandRequests.js';
 import { commandOf, typedWord } from './invocation.js';
 import { CallsOut } from '../src/modules/sync/callsOut.js';
 import { noteStorageBegun, runsNotedIn } from '../src/modules/forge/storageWritten.js';
 import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { stagingRefusal } from '../src/modules/checkpoint/stagingQuestion.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { tallyInForce } from '../src/core/connection/requestTally.js';
 import {
   openCheckpointStore,
   rewindDirOf,
@@ -354,6 +356,8 @@ function harness(
      * answers nothing: the same at each read, or what each read answers.
      */
     automation?: ForgeTargetAutomation | (() => ForgeTargetAutomation);
+    /** The requests connecting the org sends it: `sf`'s, and those that check its session. */
+    connecting?: number;
   } = {},
 ): Harness {
   const dir = mkdtempSync(join(tmpdir(), 'sandforge-checkpoint-cli-'));
@@ -366,9 +370,12 @@ function harness(
   const connected: string[] = [];
   let organizationId = ORG_ID;
   let hook: (soql: string) => void = () => undefined;
-  vi.mocked(getJsforceConnection).mockImplementation(
-    async () => connectionOf(org, (soql) => hook(soql)) as never,
-  );
+  vi.mocked(getJsforceConnection).mockImplementation(async () => {
+    const conn = connectionOf(org, (soql) => hook(soql)) as never;
+    // Counted for the command under way, as the product's own is.
+    tallyInForce()?.count(conn);
+    return conn;
+  });
 
   // The product's host, but for its `connect`, whose `sf` session and
   // identity query reach past this machine: the org is registered as the
@@ -402,6 +409,7 @@ function harness(
       request: (request) => host.request(options.sending?.(request) ?? request),
       connect: async (alias) => {
         connected.push(alias);
+        commandRequests().add(options.connecting ?? 0);
         const session = {
           alias,
           username: 'tester@example.com',
@@ -575,6 +583,35 @@ describe('sandforge-checkpoint take', () => {
     expect(answer.requests.byPhase).toMatchObject({ counts: 2, bin: 1 });
     expect(answer.estimate.requestsByPhase).toMatchObject({ counts: 2, bin: 1 });
     expect(stderr).toMatch(/ {2}sent \d+ API requests to the org, about \d+ estimated: guard /);
+  });
+
+  it('estimates every request it sends the org, those that connect it among them, with --estimate and as it takes', async () => {
+    const h = harness({ connecting: 5 });
+    type Estimate = { apiRequests: number; requestsByPhase: Record<string, number> };
+
+    const before = await h.run('take', '--org', 'DEV-SB', '--estimate', '--json');
+    const { code, stdout, stderr } = await h.run('take', '--org', 'DEV-SB', '--json');
+
+    expect(code).toBe(0);
+    const answer = JSON.parse(stdout) as {
+      requests: { total: number; byPhase: Record<string, number> };
+      estimate: Estimate;
+    };
+    const { estimate } = JSON.parse(before.stdout) as { estimate: Estimate };
+    expect(answer.requests.byPhase.connection).toBe(5);
+    expect(estimate.requestsByPhase).toEqual(answer.estimate.requestsByPhase);
+    for (const [phase, sent] of Object.entries(answer.requests.byPhase)) {
+      expect(estimate.requestsByPhase[phase], phase).toBeGreaterThanOrEqual(sent);
+    }
+    expect(estimate.apiRequests).toBe(
+      Object.values(estimate.requestsByPhase).reduce((total, said) => total + said, 0),
+    );
+    expect(estimate.apiRequests).toBeGreaterThanOrEqual(answer.requests.total);
+    expect(before.stderr).toContain(`about ${estimate.apiRequests} API requests of `);
+    expect(stderr).toContain(
+      `sent ${answer.requests.total} API requests to the org, about ${estimate.apiRequests} ` +
+        'estimated: connection 5, guard ',
+    );
   });
 
   it('says what a take would hold and cost with --estimate, reading no record and keeping nothing', async () => {

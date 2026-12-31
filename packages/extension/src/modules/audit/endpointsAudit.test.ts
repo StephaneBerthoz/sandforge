@@ -238,14 +238,15 @@ describe('the endpoints audit', () => {
       'Integration_Setting__mdt.Endpoint__c',
       'INTEGRATION_SETTING__MDT.Token_Url__c',
     ];
-    expect(endpointsRequestsOf(fields)).toEqual({ fewest: 4, most: 4 + 1 + 10 + 5 });
-    expect(endpointsRequestsOf()).toEqual({ fewest: 3, most: 19 });
+    expect(endpointsRequestsOf(fields)).toEqual({ fewest: 7, most: 7 + 1 + 10 + 5 });
+    expect(endpointsRequestsOf()).toEqual({ fewest: 6, most: 22 });
     expect(fieldsByObject(fields)).toEqual([
       { object: 'Integration_Setting__mdt', fields: ['Endpoint__c', 'Token_Url__c'] },
     ]);
-    // The Named Credential that answers no endpoint costs a readMetadata.
+    // The Named Credential that answers no endpoint costs a readMetadata; its
+    // query, the Remote Sites' and the messages' are Tooling ones, two each.
     const { requests } = await audit(world(), { host: SANDBOX, fields });
-    expect(requests).toBe(5);
+    expect(requests).toBe(5 + 3);
   });
 
   it('reads the other parts when the org refuses one, and says which and why', async () => {
@@ -401,8 +402,9 @@ describe('the outbound messages the endpoints audit reads', () => {
     expect(JSON.stringify(endpoints)).not.toContain('abc');
     expect(endpoints.unread).toBeUndefined();
     // Three queries, the Named Credential without an endpoint, the listing of
-    // the messages' names, then the two messages in one readMetadata.
-    expect(requests).toBe(6);
+    // the messages' names, then the two messages in one readMetadata: the
+    // three queries are Tooling ones, two each.
+    expect(requests).toBe(6 + 3);
   });
 
   it('reads ten names a readMetadata call, after one listing of their names', async () => {
@@ -439,7 +441,7 @@ describe('the outbound messages the endpoints audit reads', () => {
         why: 'myDomain',
       },
     ]);
-    expect(requests).toBe(6);
+    expect(requests).toBe(6 + 3);
   });
 
   it('says not read, by its label, a message the listing does not name', async () => {
@@ -473,7 +475,7 @@ describe('the outbound messages the endpoints audit reads', () => {
     expect(endpoints.unread).toBe(
       'outbound messages: 103 were there, the first 100 read: the 3 others were not',
     );
-    expect(requests).toBe(3 + 1 + 1 + 10);
+    expect(requests).toBe(2 * 3 + 1 + 1 + 10);
   });
 
   it('says the messages not read, by their labels, when the Metadata API is refused, or not reached', async () => {

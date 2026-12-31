@@ -24,6 +24,7 @@
 
 import type { EnvAuditResult, EnvAudits, EnvTargetKind } from '@sandforge/shared';
 import { envAuditResultSchema } from '@sandforge/shared';
+import { TOOLING_REQUEST_WEIGHT } from '../../core/precheck/orgKindLive.js';
 import { readEmailDeliverability } from '../forge/targetDeliverability.js';
 import { AuditOrg, type AuditTransport } from './auditOrg.js';
 
@@ -104,18 +105,19 @@ export function auditsAskedOf(
 }
 
 /**
- * The requests the audits send, at fewest and at most: the deliverability one
- * or two, the scheduled jobs one to three (a page, then the users they run as
- * and their logins), the endpoints three and one an object of the file's
- * fields, and up to sixteen more for what only the Metadata API holds
- * (`endpointsRequestsOf`). A page past the first of 2,000 rows costs one more.
+ * The requests the audits send, at fewest and at most, those of the Tooling
+ * API counted twice, as the org counts them: the deliverability two or three,
+ * the scheduled jobs one to three (a page, then the users they run as and their
+ * logins), the endpoints six and one an object of the file's fields, and up to
+ * sixteen more for what only the Metadata API holds (`endpointsRequestsOf`). A
+ * page past the first of 2,000 rows costs one more.
  */
 export function auditRequestsOf(asked: AuditsAsked): { fewest: number; most: number } {
   let fewest = 0;
   let most = 0;
   if (asked.deliverability) {
-    fewest += 1;
-    most += 2;
+    fewest += TOOLING_REQUEST_WEIGHT;
+    most += TOOLING_REQUEST_WEIGHT + 1;
   }
   if (asked.schedules) {
     fewest += 1;

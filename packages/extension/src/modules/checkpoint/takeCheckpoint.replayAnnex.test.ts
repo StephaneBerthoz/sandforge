@@ -119,7 +119,8 @@ class SandboxOrg extends RewindTestOrg {
 
 /**
  * A sandbox whose Tooling API answers `FieldDefinition`: an admin put the
- * accounts' reviewer in GDPR. Each statement is a request of the org's day.
+ * accounts' reviewer in GDPR. Each statement counts twice in the org's day,
+ * as any request of that API.
  */
 class ClassifiedSandboxOrg extends SandboxOrg {
   readonly statements: string[] = [];
@@ -127,7 +128,7 @@ class ClassifiedSandboxOrg extends SandboxOrg {
   tooling(): ToolingRead {
     return {
       query: async (soql: string): Promise<ToolingPage> => {
-        this.requests++;
+        this.requests += 2;
         this.statements.push(soql);
         return {
           done: true,
@@ -274,8 +275,9 @@ describe('a take keeps what a replay in another org needs', () => {
       refused: [],
     });
     expect(org.statements).toHaveLength(1);
-    // A page of accounts, which org the snapshot is of, the annex, the classification.
-    expect(outcome.requests?.byPhase.snapshot).toBe(1 + 1 + 1 + 1);
+    // A page of accounts, which org the snapshot is of, the annex, and the
+    // classification, which the org counts twice.
+    expect(outcome.requests?.byPhase.snapshot).toBe(1 + 1 + 1 + 2);
     expect(scope.estimate.requestsByPhase?.snapshot).toBe(outcome.requests?.byPhase.snapshot);
     expect(outcome.estimate.requestsByPhase?.snapshot).toBe(outcome.requests?.byPhase.snapshot);
   });

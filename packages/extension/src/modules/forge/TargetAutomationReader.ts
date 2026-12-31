@@ -119,6 +119,7 @@ import type { Connection } from 'jsforce';
 import * as z from 'zod';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { networkFailureOf } from '../../core/common/isNetworkError.js';
+import { TOOLING_REQUEST_WEIGHT } from '../../core/precheck/orgKindLive.js';
 import {
   ASSIGN_RIGHT_SOQL,
   NO_ASSIGN_RIGHT,
@@ -305,19 +306,24 @@ export const CALLED_DEFINITION_REQUESTS_BOUND = 10;
  * twenty requests (`FORMULA_REQUESTS_BOUND`); the two reads of Change
  * Data Capture: the objects it publishes, and the flows their events start;
  * and, of a sandbox, its integrations that still name production
- * ({@link RUN_ENDPOINTS_READ_MOST}).
+ * ({@link RUN_ENDPOINTS_READ_MOST}). Counted as the org counts them: those
+ * of the Tooling API — the triggers and the workflow rules, the conditions
+ * and the definitions, the validation rules, what is published — twice.
  */
 export const AUTOMATION_READ_MOST =
-  6 +
-  CONDITION_REQUESTS_BOUND +
-  DEFINITION_REQUESTS_BOUND +
+  4 +
   CALLED_QUERIES_MOST +
-  CALLED_DEFINITION_REQUESTS_BOUND +
   1 +
   6 +
   1 +
-  20 +
-  2 +
+  TOOLING_REQUEST_WEIGHT *
+    (2 +
+      CONDITION_REQUESTS_BOUND +
+      DEFINITION_REQUESTS_BOUND +
+      CALLED_DEFINITION_REQUESTS_BOUND +
+      1 +
+      20 +
+      1) +
   RUN_ENDPOINTS_READ_MOST;
 
 /**
@@ -1996,6 +2002,7 @@ export class TargetAutomationReader {
     options: TargetAutomationReadOptions = {},
   ): Promise<ForgeTargetAutomation> {
     const unread: ForgeTargetAutomationUnread[] = [];
+    // As the org counts them: one of the Tooling API is two of its day's.
     let requests = 0;
     // API names are the org's to spell: matched whatever their case.
     const wanted = new Map(objectApiNames.map((name) => [name.toLowerCase(), name]));
@@ -2006,14 +2013,15 @@ export class TargetAutomationReader {
       (
         part: ForgeTargetAutomationUnread['part'],
         run: () => Promise<QueryAnswer>,
+        weight = 1,
       ): (() => Promise<Array<Record<string, unknown>>>) =>
       async () => {
         try {
           const answer = await run();
-          requests += answer.requests;
+          requests += weight * answer.requests;
           return answer.records;
         } catch (err: unknown) {
-          requests++;
+          requests += weight;
           unread.push(unreadPartOf(part, err));
           return [];
         }
@@ -2030,18 +2038,19 @@ export class TargetAutomationReader {
     const count = (sent: number): void => {
       requests += sent;
     };
+    const countTooling = (sent: number): void => count(TOOLING_REQUEST_WEIGHT * sent);
     let members: RowsOrRefusal = [];
     const [flowRows, triggerRows, processRows, ruleRows, assignmentRows, duplicateRows] =
       await inFlight(
         [
           ask('flows', query(FLOWS_SOQL)),
-          ask('triggers', tooling(TRIGGERS_SOQL)),
+          ask('triggers', tooling(TRIGGERS_SOQL), TOOLING_REQUEST_WEIGHT),
           ask('processes', query(PROCESSES_SOQL)),
-          ask('workflowRules', tooling(WORKFLOW_RULES_SOQL)),
+          ask('workflowRules', tooling(WORKFLOW_RULES_SOQL), TOOLING_REQUEST_WEIGHT),
           assigned ? ask('assignmentRules', query(ASSIGNMENT_RULES_SOQL)) : none,
           ask('duplicateRules', query(DUPLICATE_RULES_SOQL)),
           async () => {
-            members = await rowsOrRefusal(tooling(CHANNEL_MEMBERS_QUERY), count);
+            members = await rowsOrRefusal(tooling(CHANNEL_MEMBERS_QUERY), countTooling);
             return [];
           },
         ],
@@ -2267,7 +2276,7 @@ export class TargetAutomationReader {
           REQUESTS_IN_FLIGHT,
           toolingRetrieves && ((reads) => toolingRetrieves(targetOrgId, reads)),
         );
-        requests += sent;
+        countTooling(sent);
         return sent;
       }
       const queries = batches.flatMap((batch) => batch.queries.slice(0, batch.requests));
@@ -2275,10 +2284,10 @@ export class TargetAutomationReader {
         queries.map((query) => async () => {
           try {
             const answer = await this.deps.toolingQuery(targetOrgId, query.soql);
-            requests += answer.requests;
+            countTooling(answer.requests);
             query.take(answer.records);
           } catch (err: unknown) {
-            requests++;
+            countTooling(1);
             query.refused(extractErrorMessage(err));
           }
         }),
@@ -2419,7 +2428,7 @@ export class TargetAutomationReader {
           toolingQueries && ((soqls) => toolingQueries(targetOrgId, soqls)),
           toolingRetrieves && ((reads) => toolingRetrieves(targetOrgId, reads)),
         );
-        requests += read.requests;
+        countTooling(read.requests);
         lifts.validationRuleBypasses = read.rules.flatMap((rule) => {
           // What the user holds keeps the rule quiet already: the mute changes nothing of it.
           if (rule.permissions.some((name) => heldKeys?.has(name.toLowerCase()))) return [];
@@ -2427,7 +2436,7 @@ export class TargetAutomationReader {
         });
         if (read.notRead > 0) lifts.validationRulesNotRead = read.notRead;
       } catch (err: unknown) {
-        requests++;
+        countTooling(1);
         lifts.validationRulesUnread = extractErrorMessage(err);
       }
     }

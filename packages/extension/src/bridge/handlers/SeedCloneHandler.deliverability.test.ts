@@ -409,7 +409,7 @@ describe('SeedCloneHandler — a clone on the emails of what runs', () => {
 
     expect(steps).not.toContain('write');
     expect(String(failed()[0]?.payload.error)).toContain(
-      '2 of them to read whether the target delivers its emails',
+      '3 of them to read whether the target delivers its emails',
     );
   });
 });

@@ -307,21 +307,25 @@ describe('the requests a read of the target’s automation sent', () => {
     // formulas within the gap reader's bound, then the objects Change Data
     // Capture publishes and the flows their events start.
     expect(AUTOMATION_READ_MOST).toBe(
-      6 +
-        CONDITION_REQUESTS_BOUND +
-        DEFINITION_REQUESTS_BOUND +
+      4 +
         CALLED_QUERIES_MOST +
-        CALLED_DEFINITION_REQUESTS_BOUND +
         1 +
         6 +
         1 +
-        FORMULA_REQUESTS_BOUND +
-        2 +
+        // Those of the Tooling API, which the org counts twice.
+        2 *
+          (2 +
+            CONDITION_REQUESTS_BOUND +
+            DEFINITION_REQUESTS_BOUND +
+            CALLED_DEFINITION_REQUESTS_BOUND +
+            1 +
+            FORMULA_REQUESTS_BOUND +
+            1) +
         RUN_ENDPOINTS_READ_MOST,
     );
     // Of a sandbox, its Named Credentials and Remote Sites, then the endpoints
     // of the outbound messages and newer Named Credentials, ten a call.
-    expect(RUN_ENDPOINTS_READ_MOST).toBe(2 + 10 + 5);
+    expect(RUN_ENDPOINTS_READ_MOST).toBe(2 * 2 + 10 + 5);
   });
 });
 

@@ -360,7 +360,7 @@ describe('autopilot:execute, the emails of what still runs', () => {
     const [error] = posted('autopilot:error');
     expect(error?.payload).toMatchObject({ code: 'API_BUDGET_EXCEEDED' });
     expect(String(error?.payload.message)).toContain(
-      '(1 of them to read back the record types the target gave, 1 to read whether the target ' +
+      '(1 of them to read back the record types the target gave, 2 to read whether the target ' +
         'delivers its emails)',
     );
   });

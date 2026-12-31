@@ -674,7 +674,7 @@ describe('previewCheckpoint', () => {
       expect(outcome.deliverability).toEqual({ reading: { level: 'all' }, senders: [SENDER] });
       // The page's box and the command line's flag answer it, as for the automation.
       expect(outcome.refusal).toBeUndefined();
-      expect(outcome.estimate.apiRequests - unread.estimate.apiRequests).toBe(1);
+      expect(outcome.estimate.apiRequests - unread.estimate.apiRequests).toBe(2);
     });
 
     it('names the read among the requests the rewind would take, past what the org has left today', async () => {
@@ -692,7 +692,7 @@ describe('previewCheckpoint', () => {
       expect(outcome.refusal).toMatchObject({
         code: 'API_BUDGET',
         message: expect.stringMatching(
-          /^This rewind takes about \d+ API requests \(1 of them to read whether DEV-ED delivers its emails\); DEV-ED has 5/,
+          /^This rewind takes about \d+ API requests \(2 of them to read whether DEV-ED delivers its emails\); DEV-ED has 5/,
         ) as unknown,
       });
     });

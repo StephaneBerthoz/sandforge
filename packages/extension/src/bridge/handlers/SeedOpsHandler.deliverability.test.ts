@@ -538,7 +538,7 @@ describe('SeedOpsHandler — a seed on the emails of what still runs', () => {
     const [error] = posted('seed:error');
     expect(error?.payload).toMatchObject({ code: 'API_BUDGET_EXCEEDED' });
     expect(String(error?.payload.message)).toContain(
-      '2 of them to read whether the target delivers its emails',
+      '3 of them to read whether the target delivers its emails',
     );
   });
 

@@ -1865,8 +1865,9 @@ describe('initForgeComposition', () => {
       },
     ]);
     // The lists, what Change Data Capture publishes, the composite, the
-    // user's permissions and the custom permission it does not hold.
-    expect(automation?.requests).toBe(9);
+    // user's permissions and the custom permission it does not hold; the four
+    // of the Tooling API count twice.
+    expect(automation?.requests).toBe(9 + 4);
   });
 
   it('copies the file of a cloned record through the connection, one request each way', async () => {

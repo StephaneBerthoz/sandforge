@@ -260,9 +260,9 @@ class TakeTestOrg extends MemoryFileOrg implements TakeOrg {
     }
   }
 
-  /** The Tooling API's global describe: a request, which lists no object here. */
+  /** The Tooling API's global describe, which lists no object here: the org counts it twice. */
   async toolingObjects(): Promise<string[]> {
-    this.requests++;
+    this.requests += 2;
     return [];
   }
 
@@ -1429,7 +1429,7 @@ describe('scopeCheckpoint', () => {
     // what was stamped since the change reads' start, none of either.
     const { bytes: rowsAlone, ...expected } = takeEstimate({
       described: 5,
-      recounted: 5 + 4,
+      recountCalls: 2,
       objects: [1, 3, 2, 0, 2].map((records) => ({
         records,
         otherGroups: [],
@@ -1534,8 +1534,9 @@ describe('takeCheckpoint — the requests it sends', () => {
       byPhase: {
         // The org, its edition, the permissions, the limits.
         guard: 4,
-        // The two global describes, one composite of describes, the encryption right.
-        scope: 4,
+        // The two global describes, the Tooling API's counted twice, one
+        // composite of describes, the encryption right.
+        scope: 1 + 2 + 1 + 1,
         // The user, the Automated Process user, T0.
         start: 3,
         // The five counts; then the bin and what was stamped since of the
@@ -1598,7 +1599,7 @@ describe('takeCheckpoint — the requests it sends', () => {
     const outcome = taken(await takeCheckpoint(h.deps, request()));
 
     expect(outcome.checkpoint.objects.map((object) => object.objectApiName)).toContain('Case');
-    expect(scope.estimate.requestsByPhase).toMatchObject({ scope: 3 + 1 + 1, counts: 1 + 1 + 2 });
+    expect(scope.estimate.requestsByPhase).toMatchObject({ scope: 4 + 1 + 1, counts: 1 + 1 + 2 });
     expect(outcome.requests?.byPhase).toEqual(scope.estimate.requestsByPhase);
   });
 
@@ -1651,6 +1652,31 @@ describe('takeCheckpoint — the requests it sends', () => {
     ).size;
     expect(binBytes).toBe(4_500 * BYTES_PER_BIN_ID_KEPT);
     expect(outcome.estimate.bytes - before.estimate.bytes).toBeGreaterThanOrEqual(binBytes);
+  });
+
+  it('prices the reads again of an object emptied just before it, which holds no record and moved', async () => {
+    const h = harness();
+    seed(h.org);
+    clock = T0 - 60_000;
+    for (let n = 0; n < 2_500; n++) {
+      const id = `00Q${String(n).padStart(12, '0')}AAA`;
+      h.org.add('Lead', { Id: id, LastName: `Gone ${n}` });
+      h.org.trash('Lead', id);
+    }
+    clock = T0;
+    const scope = await scopeCheckpoint(h.deps, request());
+
+    const outcome = taken(await takeCheckpoint(h.deps, request()));
+
+    expect(outcome.checkpoint.objects.find((o) => o.objectApiName === 'Lead')).toMatchObject({
+      records: 0,
+      inBin: 2_500,
+    });
+    // T1, the checks, the leads' moved and deleted reads — their first pages
+    // in one call, then one more page of ids — and their count.
+    expect(outcome.requests?.byPhase.stability).toBe(1 + 1 + (1 + 1) + 1);
+    expect(scope.estimate.requestsByPhase).toEqual(outcome.estimate.requestsByPhase);
+    expect(differing(outcome)).toEqual({});
   });
 
   it('counts the reads of what moved while it was taken, which no estimate knows before', async () => {
@@ -2314,7 +2340,7 @@ describe('takeCheckpoint — a user without View All Data and Modify All Data', 
     expect(outcome.requests?.byPhase.guard).toBe(4 + 3);
     // Beside the two global describes, the picked objects' composite and the
     // encryption right: the composite that describes the cases.
-    expect(outcome.requests?.byPhase.scope).toBe(4 + 1);
+    expect(outcome.requests?.byPhase.scope).toBe(5 + 1);
     expect(outcome.estimate.requestsByPhase).toEqual(outcome.requests?.byPhase);
     expect(outcome.estimate).toEqual(scope.estimate);
     expect(outcome.requests?.total).toBe(scope.estimate.apiRequests);

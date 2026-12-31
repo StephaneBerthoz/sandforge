@@ -5475,7 +5475,7 @@ export interface ForgeTargetAutomation {
    * events.
    */
   changeEvents?: ForgeChangeEvents;
-  /** The requests the read sent to the target. */
+  /** The requests of the target's day the read took: one of the Tooling API counts for two. */
   requests: number;
   /**
    * Whether the target delivers the emails its automation sends, read just

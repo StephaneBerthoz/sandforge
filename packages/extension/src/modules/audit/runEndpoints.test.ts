@@ -80,7 +80,8 @@ describe('what a run reads of the integrations that still name production', () =
       'remoteSite Login https://login.salesforce.com/',
       'outboundMessage Contact.Notify_Prod https://acme.my.salesforce.com/services/ws',
     ]);
-    expect(read?.requests).toBe(3);
+    // Two queries of the Tooling API, which the org counts twice, and one readMetadata.
+    expect(read?.requests).toBe(2 * 2 + 1);
     expect(requests.some((one) => one.includes('FROM%20WorkflowOutboundMessage'))).toBe(false);
     expect(JSON.stringify(read)).not.toMatch(/abc|x1/);
   });

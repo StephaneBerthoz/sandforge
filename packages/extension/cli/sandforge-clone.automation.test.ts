@@ -476,7 +476,7 @@ describe('sandforge-clone target automation', () => {
       // Change Data Capture publishes; the start condition; the permissions
       // of the user the run writes as; the custom permission it does not
       // hold, and the permission sets that hold it: none.
-      '  read in 10 request(s) to TGT',
+      '  read in 14 request(s) to TGT',
     ]);
     // Said before the run read a row, and before it wrote one.
     expect(said).toBeLessThan(printed.indexOf('record-type mapping…'));
@@ -665,7 +665,7 @@ describe('sandforge-clone target automation', () => {
       definitionsNotRead: 0,
       definitionsBound: 500,
       bypassGrants: [{ permission: 'Load_Data', permissionSets: [] }],
-      requests: 10,
+      requests: 14,
     });
   });
 
@@ -3354,7 +3354,7 @@ describe('sandforge-clone target automation', () => {
 
       expect(await run(argv('--skip-preflight', '--accept-automation'))).toBe(1);
 
-      expect(stderr).toContain('2 of them to read whether the target delivers its emails');
+      expect(stderr).toContain('3 of them to read whether the target delivers its emails');
       expect(orgs.TGT.written).toEqual([]);
     });
 

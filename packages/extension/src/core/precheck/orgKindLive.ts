@@ -232,7 +232,7 @@ function batchedUrls(body: unknown): string[] {
 }
 
 /** Whether a path, its query left out, is of the Tooling API. */
-function isTooling(path: string): boolean {
+export function isTooling(path: string): boolean {
   return TOOLING_ENDPOINT.test(path) || TOOLING_FROM_VERSION_ROOT.test(path);
 }
 
