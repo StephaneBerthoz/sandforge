@@ -12,6 +12,7 @@ import {
   leftOutWayOut,
 } from './forgeLeftOut';
 import { AdminCopy } from '../../components/ui/AdminCopy';
+import { colon } from '../../i18n/typography';
 import { cycleWords } from './forgePageWords';
 
 /**
@@ -77,7 +78,7 @@ const ReviewLeftOutObjects: React.FC<{ leftOut: readonly ForgeLeftOutObject[] | 
                     return (
                       <li key={object.objectApiName}>
                         <span className="text-text-primary">{object.objectApiName}</span>
-                        {detail ? `: ${detail}` : ''}
+                        {detail ? `${colon()}${detail}` : ''}
                       </li>
                     );
                   })}

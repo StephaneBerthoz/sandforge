@@ -76,6 +76,11 @@ export function withColon(label: string, locale: string = uiLocale()): string {
   return `${label}${isFrench(locale) ? '\u00a0' : ''}:`;
 }
 
+/** The colon, and the space after it, that follow a name set in an element of its own. */
+export function colon(locale: string = uiLocale()): string {
+  return `${withColon('', locale)} `;
+}
+
 /** The post-processor that writes one mark where a value and its text each bring theirs. */
 export const oneStop: PostProcessorModule = {
   type: 'postProcessor',

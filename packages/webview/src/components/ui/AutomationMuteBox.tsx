@@ -14,6 +14,7 @@ import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { cn } from '../../theme';
 import { listWords } from '../../utils/listWords';
 import { muteOffered, muteRefusedForRight, type MuteOffer } from '../../utils/muteOffer';
+import { colon } from '../../i18n/typography';
 
 /**
  * What fires, by its kind, in the words the automation the pages list says
@@ -79,7 +80,7 @@ export const MuteEntryList: React.FC<MuteEntryListProps> = ({
             data-testid={testId === undefined ? undefined : `${testId}-${entry.objectApiName}`}
           >
             <span className="font-mono">{entry.objectApiName}</span>
-            {': '}
+            {colon()}
             {t(KIND_KEYS[entry.kind], { name: entry.name })}
             <span className="text-text-secondary">
               {' · '}

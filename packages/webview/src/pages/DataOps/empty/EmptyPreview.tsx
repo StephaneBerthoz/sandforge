@@ -39,6 +39,7 @@ import {
   type EmptyBoxes,
 } from './emptyFacts';
 import { objectReasonWords } from '../dataOpsRefusal';
+import { colon } from '../../../i18n/typography';
 import { emptyReasonText } from './emptyNotes';
 import { emptyRefusedWords } from './emptyRefusal';
 
@@ -889,7 +890,7 @@ export const LeftOutList: React.FC<LeftOutListProps> = ({ leftOut, testId }) => 
       {leftOutByReason(leftOut).map((group) => (
         <li key={group.reason} data-testid={`${testId}-${group.reason}`}>
           <span className="font-medium">{t(LEFT_OUT_KEYS[group.reason])}</span>
-          {': '}
+          {colon()}
           <span className="font-mono">
             {group.objects
               .map((out) =>

@@ -584,6 +584,12 @@
       "stopped": "{{name}}: the run stopped before its end. Its entry in the sync history has what it wrote.",
       "failed": "{{name}}: the run failed. Its entry in the sync history has the details.",
       "withErrors": "{{name}}: some records failed. Its entry in the sync history has the details."
+    },
+    "logLevel": {
+      "info": "info",
+      "warn": "warning",
+      "error": "error",
+      "debug": "debug"
     }
   },
   "status": {
@@ -1534,6 +1540,29 @@
       "batchesFirstSeen": "Batches processed: {{done}} of {{total}}, as this refresh first saw it.",
       "batchesStill": "Batches processed: {{done}} of {{total}}, the same for the {{still}} watched so far.",
       "queuedCounts": "The time since it was submitted counts the time spent queued: it proves no stall."
+    },
+    "orgStatus": {
+      "queued": "Queued",
+      "holding": "Holding",
+      "preparing": "Preparing",
+      "processing": "Processing",
+      "completed": "Completed",
+      "failed": "Failed",
+      "aborted": "Aborted",
+      "pending": "Pending",
+      "inProgress": "In progress",
+      "succeeded": "Succeeded",
+      "canceled": "Canceled",
+      "sampling": "Sampling",
+      "suspended": "Suspended",
+      "stopped": "Stopped",
+      "pendingActivation": "Pending activation",
+      "activating": "Activating",
+      "discarding": "Discarding",
+      "deleting": "Deleting",
+      "locking": "Locking",
+      "locked": "Locked",
+      "unknown": "Unknown"
     }
   },
   "compare": {
@@ -7349,7 +7378,7 @@
     "recordLimitOpt50": "50 / object",
     "recordLimitOpt100": "100 / object",
     "recordLimitOpt500": "500 / object",
-    "recordLimitOpt1000": "1000 / object",
+    "recordLimitOpt1000": "1,000 / object",
     "starterBadge": "Starter",
     "starterTemplates": "Starter templates",
     "yourTemplates": "Your templates",
@@ -8112,6 +8141,7 @@
       "complianceWaiting": "The report is made as soon as a framework is selected, from the run as it stands.",
       "complianceStatus": "Status",
       "compliancePass": "Pass",
+      "complianceGdpr": "GDPR",
       "compliancePartial": "Partial",
       "complianceFail": "Fail",
       "diffsLoading": "Comparing metadata schemas...",

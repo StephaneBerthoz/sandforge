@@ -539,6 +539,12 @@
       "stopped": "{{name}}: 実行が途中で停止しました。書き込んだ内容は 同期履歴で確認できます。",
       "failed": "{{name}}: 実行に失敗しました。詳細は 同期履歴で確認できます。",
       "withErrors": "{{name}}: 一部のレコードが失敗しました。詳細は 同期履歴で確認できます。"
+    },
+    "logLevel": {
+      "info": "情報",
+      "warn": "警告",
+      "error": "エラー",
+      "debug": "デバッグ"
     }
   },
   "status": {
@@ -1350,6 +1356,29 @@
       "batchesFirstSeen": "{{total}} 件中 {{done}} 件のバッチが処理済みです (この更新で初めて確認した値)。",
       "batchesStill": "{{total}} 件中 {{done}} 件のバッチが処理済みで、これまで監視した{{still}}の間変わっていません。",
       "queuedCounts": "送信からの時間にはキューで待った時間も含まれるため、停滞の証拠にはなりません。"
+    },
+    "orgStatus": {
+      "queued": "キュー待ち",
+      "holding": "保留",
+      "preparing": "準備中",
+      "processing": "処理中",
+      "completed": "完了",
+      "failed": "失敗",
+      "aborted": "中断",
+      "pending": "待機中",
+      "inProgress": "進行中",
+      "succeeded": "成功",
+      "canceled": "キャンセル済み",
+      "sampling": "サンプリング中",
+      "suspended": "一時停止",
+      "stopped": "停止",
+      "pendingActivation": "有効化待ち",
+      "activating": "有効化中",
+      "discarding": "破棄中",
+      "deleting": "削除中",
+      "locking": "ロック中",
+      "locked": "ロック済み",
+      "unknown": "不明"
     }
   },
   "compare": {
@@ -6608,7 +6637,7 @@
     "recordLimitOpt50": "50 / オブジェクト",
     "recordLimitOpt100": "100 / オブジェクト",
     "recordLimitOpt500": "500 / オブジェクト",
-    "recordLimitOpt1000": "1000 / オブジェクト",
+    "recordLimitOpt1000": "1,000 / オブジェクト",
     "starterBadge": "スターター",
     "starterTemplates": "スターターテンプレート",
     "yourTemplates": "自分のテンプレート",
@@ -7322,6 +7351,7 @@
       "complianceWaiting": "フレームワークを選択するとすぐに、現在の実行内容に基づいてレポートが作成されます。",
       "complianceStatus": "ステータス",
       "compliancePass": "合格",
+      "complianceGdpr": "GDPR",
       "compliancePartial": "一部",
       "complianceFail": "不合格",
       "diffsLoading": "メタデータスキーマを比較しています...",

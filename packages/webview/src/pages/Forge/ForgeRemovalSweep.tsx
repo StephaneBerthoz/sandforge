@@ -27,6 +27,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { MuteEntryList } from '../../components/ui/AutomationMuteBox';
 import { RedatedByAutomationLine } from '../../components/ui/RedatedByAutomationLine';
+import { colon } from '../../i18n/typography';
 import { removalHeldParts } from './removalHeldParts';
 import { sweepListErrorWords } from './sweepListErrorWords';
 
@@ -1238,7 +1239,7 @@ export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({
             className="text-text-secondary"
           >
             <span className="font-mono text-text-primary">{object.objectApiName}</span>
-            {': '}
+            {colon()}
             {sweepParts(t, object).join(' · ') || t('runRemoval.sweep.nothing')}
             <RedatedByAutomationLine
               redated={object.redatedByAutomation}

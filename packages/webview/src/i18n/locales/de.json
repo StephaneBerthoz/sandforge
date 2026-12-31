@@ -584,6 +584,12 @@
       "stopped": "{{name}}: Der Lauf hat vor seinem Ende gestoppt. Sein Eintrag im Sync-Verlauf enthält, was er geschrieben hat.",
       "failed": "{{name}}: Der Lauf ist fehlgeschlagen. Sein Eintrag im Sync-Verlauf enthält die Einzelheiten.",
       "withErrors": "{{name}}: Einige Datensätze sind fehlgeschlagen. Der Eintrag im Sync-Verlauf enthält die Einzelheiten."
+    },
+    "logLevel": {
+      "info": "Info",
+      "warn": "Warnung",
+      "error": "Fehler",
+      "debug": "Debug"
     }
   },
   "status": {
@@ -1534,6 +1540,29 @@
       "batchesFirstSeen": "Verarbeitete Batches: {{done}} von {{total}}, bei dieser Aktualisierung erstmals so gesehen.",
       "batchesStill": "Verarbeitete Batches: {{done}} von {{total}}, unverändert seit {{still}} Beobachtung.",
       "queuedCounts": "Die Zeit seit dem Absenden umfasst die Wartezeit in der Warteschlange: Sie belegt keinen Stillstand."
+    },
+    "orgStatus": {
+      "queued": "In Warteschlange",
+      "holding": "Zurückgestellt",
+      "preparing": "In Vorbereitung",
+      "processing": "In Bearbeitung",
+      "completed": "Abgeschlossen",
+      "failed": "Fehlgeschlagen",
+      "aborted": "Abgebrochen",
+      "pending": "Ausstehend",
+      "inProgress": "Läuft",
+      "succeeded": "Erfolgreich",
+      "canceled": "Abgebrochen",
+      "sampling": "Stichprobe wird gezogen",
+      "suspended": "Ausgesetzt",
+      "stopped": "Gestoppt",
+      "pendingActivation": "Aktivierung ausstehend",
+      "activating": "Wird aktiviert",
+      "discarding": "Wird verworfen",
+      "deleting": "Wird gelöscht",
+      "locking": "Wird gesperrt",
+      "locked": "Gesperrt",
+      "unknown": "Unbekannt"
     }
   },
   "compare": {
@@ -7349,7 +7378,7 @@
     "recordLimitOpt50": "50 / Objekt",
     "recordLimitOpt100": "100 / Objekt",
     "recordLimitOpt500": "500 / Objekt",
-    "recordLimitOpt1000": "1000 / Objekt",
+    "recordLimitOpt1000": "1.000 / Objekt",
     "starterBadge": "Starter",
     "starterTemplates": "Starter-Vorlagen",
     "yourTemplates": "Ihre Vorlagen",
@@ -8112,6 +8141,7 @@
       "complianceWaiting": "Der Bericht wird erstellt, sobald ein Framework ausgewählt ist, über den Lauf, wie er gerade eingestellt ist.",
       "complianceStatus": "Status",
       "compliancePass": "Bestanden",
+      "complianceGdpr": "DSGVO",
       "compliancePartial": "Teilweise",
       "complianceFail": "Nicht bestanden",
       "diffsLoading": "Metadaten-Schemas werden verglichen...",

@@ -9,6 +9,7 @@ import { Timeline } from '../../components/ui/Timeline';
 import type { TimelineItem, TimelineStatus } from '../../components/ui/Timeline';
 import type { DeploymentEntry } from '@sandforge/shared';
 import { ListCapNote } from './ListCapNote';
+import { orgStatusWord } from './monitorUtils';
 import { dateTimeFormat, formatStoredDate, formatNumber } from '../../utils/formatters';
 
 /** Response shape from monitor:deployments. */
@@ -75,8 +76,8 @@ export const DeploymentTimeline: React.FC = () => {
         title: `${d.createdBy} - ${t('monitor.deployments.componentCount', { count: d.componentCount })}`,
         description:
           d.errorCount > 0
-            ? `${d.status} (${t('monitor.deployments.errorCount', { count: d.errorCount })})`
-            : d.status,
+            ? `${orgStatusWord(t, d.status)} (${t('monitor.deployments.errorCount', { count: d.errorCount })})`
+            : orgStatusWord(t, d.status),
         // One that is not a date threw "Invalid time value": no deployment showed.
         timestamp: formatDate(d.startDate) ?? t('common.dateUnknown'),
         status: statusToTimelineStatus(d.status),

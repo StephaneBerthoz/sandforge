@@ -36,6 +36,7 @@ import {
   RedatedByAutomationLine,
   type WrittenBy,
 } from '../../components/ui/RedatedByAutomationLine';
+import { colon } from '../../i18n/typography';
 import {
   ForgeRelationsEmptied,
   ForgeRelationsToEmpty,
@@ -914,7 +915,7 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
             className="text-text-secondary"
           >
             <span className="font-mono text-text-primary">{object.objectApiName}</span>
-            {': '}
+            {colon()}
             {outcomeParts(t, object, subject).join(' · ')}
             {/* Kept and said so, an order in Draft lost unsaid the lines the
                 run had written under it. */}

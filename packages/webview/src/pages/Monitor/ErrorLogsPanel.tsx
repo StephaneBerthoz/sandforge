@@ -6,6 +6,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Badge } from '../../components/ui/Badge';
 import { ListCapNote } from './ListCapNote';
+import { orgStatusWord } from './monitorUtils';
 import { dateTimeFormat, formatStoredDate, formatNumber } from '../../utils/formatters';
 import { withColon } from '../../i18n/typography';
 
@@ -105,7 +106,7 @@ export const ErrorLogsPanel: React.FC = () => {
         <div className="flex flex-wrap gap-1.5 mb-3" data-testid="error-type-summary">
           {errorsByType.slice(0, 3).map((et) => (
             <Badge key={et.type} variant="default">
-              {withColon(et.type)} {formatNumber(et.count)}
+              {withColon(orgStatusWord(t, et.type))} {formatNumber(et.count)}
             </Badge>
           ))}
         </div>
@@ -131,7 +132,7 @@ export const ErrorLogsPanel: React.FC = () => {
               {formatStoredDate(error.timestamp, dateFormatter().format) ?? t('common.dateUnknown')}
             </span>
             <span className="w-24 shrink-0">
-              <Badge variant="error">{error.errorType}</Badge>
+              <Badge variant="error">{orgStatusWord(t, error.errorType)}</Badge>
             </span>
             <span className="text-xs text-text-secondary flex-1 truncate">{error.message}</span>
             {error.user && (

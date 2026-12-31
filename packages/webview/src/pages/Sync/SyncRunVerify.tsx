@@ -9,7 +9,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { formatNumber } from '../../utils/formatters';
 import { PeopleNotRead } from '../DataOps/PeopleNotRead';
 import { ForgeVerificationView } from '../Forge/ForgeResultsVerify';
-import { withColon } from '../../i18n/typography';
+import { colon, withColon } from '../../i18n/typography';
 
 /**
  * How long a verification may take: every record read back, after a pause
@@ -152,7 +152,7 @@ export const SyncVerificationParts: React.FC<SyncVerificationPartsProps> = ({ ve
               {verification.rewritten.map((object) => (
                 <li key={object.objectApiName}>
                   <span className="font-mono text-text-primary">{object.objectApiName}</span>
-                  {': '}
+                  {colon()}
                   {rewrittenParts(t, object).join(' · ')}
                 </li>
               ))}

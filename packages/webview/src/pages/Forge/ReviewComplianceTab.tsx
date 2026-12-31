@@ -22,11 +22,10 @@ const FRAMEWORKS = ['none', 'gdpr', 'ccpa', 'hipaa', 'pci_dss'] as const;
 type FrameworkId = Exclude<(typeof FRAMEWORKS)[number], 'none'>;
 
 /**
- * The name of each framework. The regulations are named by their acronyms in
- * every language; "none" is a word, and it was written in English in all six.
+ * The name of each framework, by its acronym in every language: but the
+ * European regulation, which has one of its own in each, as Autopilot says it.
  */
-const FRAMEWORK_LABELS: Record<FrameworkId, string> = {
-  gdpr: 'GDPR',
+const FRAMEWORK_LABELS: Record<Exclude<FrameworkId, 'gdpr'>, string> = {
   ccpa: 'CCPA',
   hipaa: 'HIPAA',
   pci_dss: 'PCI-DSS',
@@ -104,7 +103,9 @@ export const ReviewComplianceTab: React.FC<{
       ? complianceReport
       : null;
 
-  const framed = framework === 'none' ? null : FRAMEWORK_LABELS[framework as FrameworkId];
+  const nameOf = (id: FrameworkId): string =>
+    id === 'gdpr' ? t('forgeRun.review.complianceGdpr') : FRAMEWORK_LABELS[id];
+  const framed = framework === 'none' ? null : nameOf(framework as FrameworkId);
   const verdict = report ? t(STATUS_KEYS[report.overallStatus]) : null;
   const passed = report?.overallStatus === 'pass';
   useEffect(() => {
@@ -127,7 +128,7 @@ export const ReviewComplianceTab: React.FC<{
         >
           {FRAMEWORKS.map((f) => (
             <option key={f} value={f}>
-              {f === 'none' ? t('forgeRun.review.frameworkNone') : FRAMEWORK_LABELS[f]}
+              {f === 'none' ? t('forgeRun.review.frameworkNone') : nameOf(f)}
             </option>
           ))}
         </select>

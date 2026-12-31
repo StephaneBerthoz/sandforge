@@ -2,6 +2,7 @@ import React, { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '../../../components/ui/Input';
 import { formatNumber } from '../../../utils/formatters';
+import { colon } from '../../../i18n/typography';
 
 /** Objects listed at once; the filter reaches the others. */
 export const LISTED_OBJECTS = 50;
@@ -99,7 +100,7 @@ export const EmptyObjectList: React.FC<EmptyObjectListProps> = ({
         data-testid={`${testIdPrefix}-ticked`}
       >
         {tickedLine(selected.length)}
-        {selected.length > 0 && `: ${selected.join(', ')}`}
+        {selected.length > 0 && `${colon()}${selected.join(', ')}`}
       </p>
     </fieldset>
   );

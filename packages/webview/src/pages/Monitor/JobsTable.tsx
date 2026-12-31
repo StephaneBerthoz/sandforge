@@ -9,6 +9,7 @@ import { Icon } from '../../components/ui/Icon';
 import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import type { JobDisplayInfo } from './MonitorPage';
+import { orgStatusWord } from './monitorUtils';
 import {
   dateTimeFormat,
   formatNumber,
@@ -484,7 +485,9 @@ export const JobsTable: React.FC<JobsTableProps> = React.memo(({ jobs, className
                             }}
                           >
                             <span role="cell">
-                              <Badge variant={statusVariant(job.status)}>{job.status}</Badge>
+                              <Badge variant={statusVariant(job.status)}>
+                                {orgStatusWord(t, job.status)}
+                              </Badge>
                             </span>
                             {/* A failed row is tinted, and description text falls
                               under AA on the tint: its cells take the editor foreground. */}

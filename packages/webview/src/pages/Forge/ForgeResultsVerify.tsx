@@ -18,6 +18,7 @@ import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { cn } from '../../theme';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { formatNumber, formatStoredDate, localInstant } from '../../utils/formatters';
+import { colon } from '../../i18n/typography';
 import { ForgeResultsMasking } from './ForgeResultsMasking';
 
 /**
@@ -232,7 +233,7 @@ export const ForgeVerificationView: React.FC<ForgeVerificationViewProps> = ({ ve
             className="text-text-secondary"
           >
             <span className="font-mono text-text-primary">{object.objectApiName}</span>
-            {': '}
+            {colon()}
             {objectParts(t, object).join(' · ')}
             {(object.brokenLinks.length > 0 ||
               (object.explainedLinks ?? []).length > 0 ||

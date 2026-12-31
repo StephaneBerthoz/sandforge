@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import i18n from '../i18n';
 import en from '../i18n/locales/en.json';
+import fr from '../i18n/locales/fr.json';
 import { runElapsedSeconds, settledPercent, useForgeStore } from './useForgeStore';
 import { wholeOrgDryRun } from '../pages/Forge/testing/wholeOrg';
 import {
@@ -1585,8 +1587,27 @@ describe('useForgeStore', () => {
       runOnScreen();
       post('forge:progress', 'wv-run-1', { objectName: 'Contact', status: 'error', progress: 0 });
       expect(getState().logs).toEqual([
-        expect.objectContaining({ level: 'error', message: 'Contact: error (0%)' }),
+        expect.objectContaining({ level: 'error', message: 'Contact: Failed (0%)' }),
       ]);
+    });
+
+    it('words the line of an event without a sentence in the language of the page', async () => {
+      // It read "Contact: done (100%)" on a French page.
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+      try {
+        runOnScreen();
+        post('forge:progress', 'wv-run-1', {
+          objectName: 'Contact',
+          status: 'done',
+          progress: 100,
+        });
+        expect(getState().logs.map((line) => line.message.replace(/\s/g, ' '))).toEqual([
+          'Contact : Terminé (100 %)',
+        ]);
+      } finally {
+        await i18n.changeLanguage('en');
+      }
     });
 
     it('gives each line of the log an id of its own', () => {
@@ -1705,7 +1726,7 @@ describe('useForgeStore', () => {
         result: kept,
       });
       expect(getState().runError).toEqual({
-        message: 'Forge execution was aborted by user request.',
+        message: en.forgeRun.runCancelled,
         code: 'RUN_CANCELLED',
         cancelled: true,
         stoppedRun: kept,

@@ -5,8 +5,8 @@ import { KPICard } from '../../components/ui/KPICard';
 import { HealthGauge } from './HealthGauge';
 import type { OrgHealthStatus } from './HealthCheckPanel';
 import { PanelOverlay } from './PanelOverlay';
-import { usageVariant, fmtGB } from './monitorUtils';
-import { formatNumber } from '../../utils/formatters';
+import { usageVariant } from './monitorUtils';
+import { formatNumber, formatSizeMB } from '../../utils/formatters';
 
 /** Props for the MonitorKpiRow section. */
 export interface MonitorKpiRowProps {
@@ -118,8 +118,8 @@ export const MonitorKpiRow: React.FC<MonitorKpiRowProps> = React.memo(
           <KPICard
             icon="database"
             label={t('monitor.dataStorage', 'Data Storage')}
-            value={fmtGB(storageUsedMB)}
-            subtitle={`/ ${fmtGB(storageLimit.max)}`}
+            value={formatSizeMB(storageUsedMB)}
+            subtitle={`/ ${formatSizeMB(storageLimit.max)}`}
             progress={storageLimit.usedPercent}
             variant={usageVariant(storageLimit.usedPercent)}
             trendWarning={storageWarning}
@@ -129,8 +129,8 @@ export const MonitorKpiRow: React.FC<MonitorKpiRowProps> = React.memo(
           <KPICard
             icon="database"
             label={t('monitor.fileStorage', 'File Storage')}
-            value={fmtGB(fileStorageUsedMB)}
-            subtitle={`/ ${fmtGB(fileStorageLimit.max)}`}
+            value={formatSizeMB(fileStorageUsedMB)}
+            subtitle={`/ ${formatSizeMB(fileStorageLimit.max)}`}
             progress={fileStorageLimit.usedPercent}
             variant={usageVariant(fileStorageLimit.usedPercent)}
             trendWarning={fileStorageWarning}

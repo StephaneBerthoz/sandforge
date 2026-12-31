@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { PIIScanResponse } from '@sandforge/shared';
 import { orgClassificationLabel } from '@sandforge/shared';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
+import { colon } from '../../i18n/typography';
 
 /** The personal fields the scan found in one object of a sync's source. */
 export type SyncPersonalFieldsOfObject = NonNullable<PIIScanResponse['payload']['results']>[number];
@@ -39,7 +40,7 @@ export const SyncPersonalFields: React.FC<{
             {found.map((object) => (
               <div key={object.objectName} className="text-xs mb-1">
                 <span className="font-medium">{object.objectName}</span>
-                {': '}
+                {colon()}
                 {object.piiFields
                   .map(({ fieldName, classification }) =>
                     classification

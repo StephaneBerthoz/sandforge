@@ -93,7 +93,12 @@ function filterEntries(entries: readonly LogEntry[], filter: LogFilter): readonl
 }
 
 /** One line of the log, said once however many come after it. */
-const LogLine = memo<{ entry: LogEntry; say?: (message: string) => string }>(({ entry, say }) => (
+const LogLine = memo<{
+  entry: LogEntry;
+  /** The level, in the reader's language: the log exported keeps the code. */
+  level: string;
+  say?: (message: string) => string;
+}>(({ entry, level, say }) => (
   <div data-testid="logstream-entry" className="flex items-baseline gap-2 py-0.5">
     <span className="text-text-secondary shrink-0">{formatTimestamp(entry.timestamp)}</span>
     <span
@@ -102,7 +107,7 @@ const LogLine = memo<{ entry: LogEntry; say?: (message: string) => string }>(({ 
         levelBadgeClasses[entry.level],
       )}
     >
-      {entry.level}
+      {level}
     </span>
     <span className={levelColorClasses[entry.level]}>
       {say ? say(entry.message) : entry.message}
@@ -276,7 +281,14 @@ export const LogStream: React.FC<LogStreamProps> = ({
             {t('common.noLogEntries')}
           </p>
         ) : (
-          visibleEntries.map((entry) => <LogLine key={entry.id} entry={entry} say={say} />)
+          visibleEntries.map((entry) => (
+            <LogLine
+              key={entry.id}
+              entry={entry}
+              level={t(`common.logLevel.${entry.level}`)}
+              say={say}
+            />
+          ))
         )}
       </div>
     </div>

@@ -10,6 +10,7 @@ import type {
 import { forgeRunRelationsLeft } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 import { removalReasonText } from '../../utils/removalReason';
+import { colon } from '../../i18n/typography';
 
 /** The standard object of a contact's relation to an account. */
 const RELATION_OBJECT = 'AccountContactRelation';
@@ -50,7 +51,7 @@ export const ForgeRelationsToEmpty: React.FC<ForgeRelationsToEmptyProps> = ({ co
   return count > 0 ? (
     <p data-testid="forge-removal-relations">
       <span className="font-mono">{RELATION_OBJECT}</span>
-      {': '}
+      {colon()}
       {counted(t, 'runRemoval.relations.plan', count, org)}
     </p>
   ) : null;
@@ -84,7 +85,7 @@ export const ForgeRelationsEmptied: React.FC<ForgeRelationsEmptiedProps> = ({ sa
   return (
     <div data-testid="forge-removal-result-relations" className="text-text-secondary">
       <span className="font-mono text-text-primary">{RELATION_OBJECT}</span>
-      {': '}
+      {colon()}
       {parts.join(' · ')}
       <p className="ml-3 mt-0.5">{t('runRemoval.relations.resultNote', { org })}</p>
       {said.reasons.length > 0 && (

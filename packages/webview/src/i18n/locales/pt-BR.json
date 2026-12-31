@@ -584,6 +584,12 @@
       "stopped": "{{name}}: a execução parou antes do fim. A entrada dela no histórico de sincronizações contém o que ela gravou.",
       "failed": "{{name}}: a execução falhou. A entrada dela no histórico de sincronizações traz os detalhes.",
       "withErrors": "{{name}}: alguns registros falharam. A entrada no histórico de sincronizações traz os detalhes."
+    },
+    "logLevel": {
+      "info": "info",
+      "warn": "aviso",
+      "error": "erro",
+      "debug": "depuração"
     }
   },
   "status": {
@@ -1534,6 +1540,29 @@
       "batchesFirstSeen": "Lotes processados: {{done}} de {{total}}, vistos assim pela primeira vez nesta atualização.",
       "batchesStill": "Lotes processados: {{done}} de {{total}}, sem mudança nos {{still}} observados até agora.",
       "queuedCounts": "O tempo desde o envio inclui a espera na fila: ele não prova nenhum travamento."
+    },
+    "orgStatus": {
+      "queued": "Na fila",
+      "holding": "Em espera",
+      "preparing": "Em preparação",
+      "processing": "Em processamento",
+      "completed": "Concluído",
+      "failed": "Falhou",
+      "aborted": "Interrompido",
+      "pending": "Pendente",
+      "inProgress": "Em andamento",
+      "succeeded": "Bem-sucedido",
+      "canceled": "Cancelado",
+      "sampling": "Amostragem",
+      "suspended": "Suspenso",
+      "stopped": "Parado",
+      "pendingActivation": "Aguardando ativação",
+      "activating": "Em ativação",
+      "discarding": "Em descarte",
+      "deleting": "Em exclusão",
+      "locking": "Em bloqueio",
+      "locked": "Bloqueado",
+      "unknown": "Desconhecido"
     }
   },
   "compare": {
@@ -7349,7 +7378,7 @@
     "recordLimitOpt50": "50 / objeto",
     "recordLimitOpt100": "100 / objeto",
     "recordLimitOpt500": "500 / objeto",
-    "recordLimitOpt1000": "1000 / objeto",
+    "recordLimitOpt1000": "1.000 / objeto",
     "starterBadge": "Inicial",
     "starterTemplates": "Modelos iniciais",
     "yourTemplates": "Seus modelos",
@@ -8112,6 +8141,7 @@
       "complianceWaiting": "O relatório é feito assim que um framework é selecionado, sobre a execução como ela está.",
       "complianceStatus": "Status",
       "compliancePass": "Aprovado",
+      "complianceGdpr": "GDPR",
       "compliancePartial": "Parcial",
       "complianceFail": "Reprovado",
       "diffsLoading": "Comparando esquemas de metadados...",

@@ -5,8 +5,8 @@ import type {
   AnomalySeverity,
   AnomalyType,
 } from '@sandforge/shared';
+import type { TFunction } from 'i18next';
 import type { BadgeVariant } from '../../components/ui/Badge';
-import { withUnit } from '../../utils/formatters';
 
 /** Job info for display in the jobs DataTable. */
 export interface JobDisplayInfo {
@@ -76,7 +76,37 @@ export function usageBadge(pct: number): BadgeVariant {
   return 'success';
 }
 
-/** Megabytes as gigabytes with one decimal, their unit beside them. */
-export function fmtGB(mb: number): string {
-  return withUnit(mb / 1024, 'GB', { least: 1 });
+/** The word of each status an org gives its jobs, its deployments and its sandbox copies. */
+const ORG_STATUS_KEYS: ReadonlyMap<string, string> = new Map([
+  ['Queued', 'monitor.orgStatus.queued'],
+  ['Holding', 'monitor.orgStatus.holding'],
+  ['Preparing', 'monitor.orgStatus.preparing'],
+  ['Processing', 'monitor.orgStatus.processing'],
+  ['Completed', 'monitor.orgStatus.completed'],
+  ['Failed', 'monitor.orgStatus.failed'],
+  ['Aborted', 'monitor.orgStatus.aborted'],
+  ['Pending', 'monitor.orgStatus.pending'],
+  ['InProgress', 'monitor.orgStatus.inProgress'],
+  ['Succeeded', 'monitor.orgStatus.succeeded'],
+  ['Canceled', 'monitor.orgStatus.canceled'],
+  ['Sampling', 'monitor.orgStatus.sampling'],
+  ['Suspended', 'monitor.orgStatus.suspended'],
+  ['Stopped', 'monitor.orgStatus.stopped'],
+  ['Pending Activation', 'monitor.orgStatus.pendingActivation'],
+  ['Activating', 'monitor.orgStatus.activating'],
+  ['Discarding', 'monitor.orgStatus.discarding'],
+  ['Deleting', 'monitor.orgStatus.deleting'],
+  ['Locking', 'monitor.orgStatus.locking'],
+  ['Locked', 'monitor.orgStatus.locked'],
+  ['Unknown', 'monitor.orgStatus.unknown'],
+]);
+
+/**
+ * A status of the org in the interface language: a French page read
+ * "Completed" beside "Terminé". One the org has since been given is shown as
+ * the org writes it.
+ */
+export function orgStatusWord(t: TFunction, status: string): string {
+  const key = ORG_STATUS_KEYS.get(status);
+  return key === undefined ? status : t(key);
 }

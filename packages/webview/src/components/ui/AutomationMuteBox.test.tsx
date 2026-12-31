@@ -631,7 +631,7 @@ describe('AutomationMuteBox', () => {
       }),
     ).not.toBeNull();
     expect(screen.getByTestId('mute-silenced-Account').textContent).toBe(
-      'Account: Flow : Welcome email · contournement Bypass_Flows',
+      'Account\u00a0: Flow : Welcome email · contournement Bypass_Flows',
     );
   });
 });

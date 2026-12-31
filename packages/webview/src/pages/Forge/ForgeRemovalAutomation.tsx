@@ -21,6 +21,7 @@ import type { MuteOffer } from '../../utils/muteOffer';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { BypassAssistant, ReadAgainButton } from './BypassAssistant';
 import { ChangeEventsLine } from '../shared/ChangeEventsLine';
+import { colon } from '../../i18n/typography';
 
 /** How long the read may take: the read before a run gives up after 60 seconds. */
 const READ_TIMEOUT_MS = 90_000;
@@ -196,7 +197,7 @@ export const RemovalAutomationView: React.FC<RemovalAutomationViewProps> = ({
                   data-testid={`${testId}-${part}-${fired.objectApiName}`}
                 >
                   <span className="font-mono">{fired.objectApiName}</span>
-                  {': '}
+                  {colon()}
                   {t(KIND_KEYS[fired.kind], { name: fired.name })}
                   <span className="text-text-secondary">
                     {' · '}

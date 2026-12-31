@@ -584,6 +584,12 @@
       "stopped": "{{name}}: la ejecución se detuvo antes del final. Su entrada en el historial de sincronizaciones contiene lo que escribió.",
       "failed": "{{name}}: la ejecución falló. Su entrada en el historial de sincronizaciones da los detalles.",
       "withErrors": "{{name}}: algunos registros fallaron. Su entrada en el historial de sincronizaciones da los detalles."
+    },
+    "logLevel": {
+      "info": "info",
+      "warn": "aviso",
+      "error": "error",
+      "debug": "depuración"
     }
   },
   "status": {
@@ -1534,6 +1540,29 @@
       "batchesFirstSeen": "Lotes procesados: {{done}} de {{total}}, vistos así por primera vez en esta actualización.",
       "batchesStill": "Lotes procesados: {{done}} de {{total}}, sin cambios en los {{still}} observados hasta ahora.",
       "queuedCounts": "El tiempo desde el envío incluye la espera en cola: no demuestra ningún bloqueo."
+    },
+    "orgStatus": {
+      "queued": "En cola",
+      "holding": "En espera",
+      "preparing": "En preparación",
+      "processing": "En proceso",
+      "completed": "Terminado",
+      "failed": "Fallido",
+      "aborted": "Interrumpido",
+      "pending": "Pendiente",
+      "inProgress": "En curso",
+      "succeeded": "Correcto",
+      "canceled": "Cancelado",
+      "sampling": "Muestreo",
+      "suspended": "Suspendido",
+      "stopped": "Detenido",
+      "pendingActivation": "Pendiente de activación",
+      "activating": "Activándose",
+      "discarding": "Descartándose",
+      "deleting": "Eliminándose",
+      "locking": "Bloqueándose",
+      "locked": "Bloqueado",
+      "unknown": "Desconocido"
     }
   },
   "compare": {
@@ -8112,6 +8141,7 @@
       "complianceWaiting": "El informe se hace en cuanto se selecciona un marco, sobre la ejecución tal como está.",
       "complianceStatus": "Estado",
       "compliancePass": "Aprobado",
+      "complianceGdpr": "RGPD",
       "compliancePartial": "Parcial",
       "complianceFail": "Fallido",
       "diffsLoading": "Comparando esquemas de metadatos...",

@@ -304,7 +304,7 @@ describe('ForgePage — a run that stops on an error', () => {
     expect(screen.getByTestId('forge-execution-error').textContent).toContain(SESSION_EXPIRED);
     const lines = logLines();
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toContain('Opportunity: done (100%)');
+    expect(lines[0]).toContain('Opportunity: Done (100%)');
     expect(lines[1]).toContain(SESSION_EXPIRED);
   });
 
@@ -554,7 +554,7 @@ describe('ForgePage — a run left while it goes on', () => {
       .map((value) => value.textContent);
     expect([done, running, queued, failed]).toEqual(['1', '1', '0', '0']);
     expect(logLines()).toHaveLength(3);
-    expect(logLines()[2]).toContain('OpportunityLineItem: running (10%)');
+    expect(logLines()[2]).toContain('OpportunityLineItem: Running (10%)');
   });
 
   it('still takes nothing another run reports while the page is away', () => {

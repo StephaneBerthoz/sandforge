@@ -584,6 +584,12 @@
       "stopped": "{{name}} : l'exécution s'est arrêtée avant la fin. Son entrée dans l'historique des synchronisations contient ce qu'elle a écrit.",
       "failed": "{{name}} : l'exécution a échoué. Son entrée dans l'historique des synchronisations donne les détails.",
       "withErrors": "{{name}} : des enregistrements ont échoué. Son entrée dans l'historique des synchronisations donne les détails."
+    },
+    "logLevel": {
+      "info": "info",
+      "warn": "alerte",
+      "error": "erreur",
+      "debug": "débogage"
     }
   },
   "status": {
@@ -1534,6 +1540,29 @@
       "batchesFirstSeen": "Lots traités : {{done}} sur {{total}}, vus ainsi pour la première fois à cette actualisation.",
       "batchesStill": "Lots traités : {{done}} sur {{total}}, un nombre inchangé depuis {{still}} de suivi.",
       "queuedCounts": "Le temps écoulé depuis l'envoi comprend l'attente dans la file : il ne prouve aucun blocage."
+    },
+    "orgStatus": {
+      "queued": "En file d'attente",
+      "holding": "En attente",
+      "preparing": "En préparation",
+      "processing": "En cours",
+      "completed": "Terminé",
+      "failed": "Échoué",
+      "aborted": "Interrompu",
+      "pending": "En attente",
+      "inProgress": "En cours",
+      "succeeded": "Réussi",
+      "canceled": "Annulé",
+      "sampling": "Échantillonnage",
+      "suspended": "Suspendu",
+      "stopped": "Arrêté",
+      "pendingActivation": "En attente d'activation",
+      "activating": "Activation en cours",
+      "discarding": "Abandon en cours",
+      "deleting": "Suppression en cours",
+      "locking": "Verrouillage en cours",
+      "locked": "Verrouillé",
+      "unknown": "Inconnu"
     }
   },
   "compare": {
@@ -5884,7 +5913,7 @@
       "failedJobs": "Plus de jobs Apex en échec que"
     },
     "approval": {
-      "waiting": "En attente de votre approbation jusqu'à {{time}}.",
+      "waiting": "En attente de votre approbation jusqu'au {{time}}.",
       "approve": "Approuver",
       "reject": "Rejeter",
       "record": {
@@ -7349,7 +7378,7 @@
     "recordLimitOpt50": "50 / objet",
     "recordLimitOpt100": "100 / objet",
     "recordLimitOpt500": "500 / objet",
-    "recordLimitOpt1000": "1000 / objet",
+    "recordLimitOpt1000": "1 000 / objet",
     "starterBadge": "Démarrage",
     "starterTemplates": "Modèles de démarrage",
     "yourTemplates": "Vos modèles",
@@ -8112,6 +8141,7 @@
       "complianceWaiting": "Le rapport est établi dès qu'un cadre est sélectionné, sur l'exécution telle qu'elle est.",
       "complianceStatus": "Statut",
       "compliancePass": "Réussi",
+      "complianceGdpr": "RGPD",
       "compliancePartial": "Partiel",
       "complianceFail": "Échoué",
       "diffsLoading": "Comparaison des schémas de métadonnées...",

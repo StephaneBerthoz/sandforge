@@ -10,6 +10,7 @@ import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { Spinner } from '../../components/ui/Spinner';
 import { ListCapNote } from './ListCapNote';
+import { orgStatusWord } from './monitorUtils';
 import { RefreshRecoveryActions } from './RefreshRecovery';
 import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
 
@@ -282,7 +283,9 @@ export const RefreshPanel: React.FC<RefreshPanelProps> = ({ data, loading }) => 
               {refresh.sandboxName}
             </span>
             <span className="shrink-0">
-              <Badge variant={statusVariant(refresh.status)}>{refresh.status}</Badge>
+              <Badge variant={statusVariant(refresh.status)}>
+                {orgStatusWord(t, refresh.status)}
+              </Badge>
             </span>
             <span className="text-[11px] tabular-nums text-text-secondary w-28 shrink-0">
               {formatStoredDate(refresh.refreshDate, dateFormatter().format) ??

@@ -137,7 +137,8 @@ describe('RefreshPanel', () => {
     render(<Panel />);
 
     const styleOf = (status: string): string => {
-      const className = screen.getByText(status, { selector: 'span' }).className;
+      const said = status === 'Pending Activation' ? 'Pending activation' : status;
+      const className = screen.getByText(said, { selector: 'span' }).className;
       const variant = /\bbg-status-(success|warning|error)\b/.exec(className);
       return variant ? variant[1] : 'default';
     };

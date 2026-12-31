@@ -29,10 +29,18 @@ describe('LogStream — translated chrome', () => {
     expect(screen.getByTestId('logstream-empty').textContent).toBe('common.noLogEntries');
   });
 
+  it('says the level of a line through i18n, where the badge printed its code', () => {
+    render(
+      <LogStream entries={[{ id: '1', timestamp: 0, level: 'warn', message: 'Case: held' }]} />,
+    );
+    expect(screen.getByTestId('logstream-entry').textContent).toContain('common.logLevel.warn');
+  });
+
   it('backs every rendered key with an entry in the reference locale', () => {
     expect(en.forgeRun.logFilterAll).toBe('All');
     expect(en.forgeRun.logFilterErrors).toBe('Errors');
     expect(en.forgeRun.logFilterWarnings).toBe('Warnings');
     expect(en.common.noLogEntries).toBe('No log entries');
+    expect(Object.keys(en.common.logLevel)).toEqual(['info', 'warn', 'error', 'debug']);
   });
 });

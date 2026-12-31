@@ -17,6 +17,7 @@ import { ProgressAnnouncer, ProgressBar } from '../../../components/ui/ProgressB
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { UnreadJobsEnded } from '../../../components/ui/UnreadJobsEnded';
 import { formatNumber } from '../../../utils/formatters';
+import { colon } from '../../../i18n/typography';
 import { holdsRecords } from './emptyFacts';
 import { countWords, UNDO_LOST_KEYS } from './EmptyPreview';
 import { emptyNotesWords, emptyReasonText } from './emptyNotes';
@@ -425,7 +426,7 @@ const UndoResult: React.FC<{
         {objects.map((object) => (
           <li key={object.objectApiName} data-testid={`empty-undo-object-${object.objectApiName}`}>
             <span className="font-mono">{object.objectApiName}</span>
-            {': '}
+            {colon()}
             {t('dataopsEmpty.undo.line', {
               undeleted: formatNumber(object.undeleted),
               planned: formatNumber(object.planned),

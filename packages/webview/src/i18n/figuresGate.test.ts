@@ -32,7 +32,6 @@ const NOT_A_PAGE: Record<string, string> = {
   'pages/Frozen/FrozenConfigFile.tsx': 'the lines the extension wrote, handed to SchemaIssueText',
   'pages/Reports/LineageGraph.tsx': 'a margin handed to the drawing of the graph',
   'pages/Seed/Scenario/ScenarioReview.tsx': "the schema's lines, handed to SchemaIssueText",
-  'stores/useForgeStore.ts': "a line of the run's log for an event that came with no sentence",
   'utils/issueUrl.ts': 'the English of an issue on GitHub',
 };
 
@@ -80,16 +79,27 @@ function finishedByHand(name: string, text: string, isReport = false): string[] 
     if (ts.isJsxElement(node) || ts.isJsxFragment(node)) {
       node.children.forEach((child, index) => {
         const before = node.children[index - 1];
+        if (
+          ts.isJsxExpression(child) &&
+          child.expression !== undefined &&
+          ts.isStringLiteral(child.expression) &&
+          /^\s*: ?$/.test(child.expression.text)
+        ) {
+          report(child);
+          return;
+        }
         if (!ts.isJsxText(child) || before === undefined || ts.isJsxText(before)) return;
         if (/^\s*:(?:\s|$)/.test(child.text)) report(child);
         else if (ts.isJsxExpression(before) && UNIT_AFTER.test(child.text)) report(child);
       });
     }
     if (ts.isTemplateExpression(node) && !isReport && !unread(node)) {
-      const by = node.templateSpans.some(
-        ({ literal }) =>
-          /^: /.test(literal.text) || /^(?:%|ms|s|h|m|min| [KMG]B)$/.test(literal.text),
-      );
+      const by =
+        /^: /.test(node.head.text) ||
+        node.templateSpans.some(
+          ({ literal }) =>
+            /^: /.test(literal.text) || /^(?:%|ms|s|h|m|min| [KMG]B)$/.test(literal.text),
+        );
       if (by) report(node);
     }
     ts.forEachChild(node, visit);
@@ -111,6 +121,8 @@ describe('a label and its colon, a figure and its unit', () => {
       "const h = <span>{withColon(t('a.b'))} {formatNumber(n)}</span>;",
       'const i = `${type}:${name}`;',
       "const j = open ? 'a' : 'b';",
+      "const k = <span><b>{name}</b>{': '}{n}</span>;",
+      'const l = names.length > 0 && `: ${names[0]}`;',
     ].join('\n');
     expect(finishedByHand('probe.tsx', page).map((one) => one.split(' — ')[0])).toEqual([
       'probe.tsx:1',
@@ -119,6 +131,8 @@ describe('a label and its colon, a figure and its unit', () => {
       'probe.tsx:4',
       'probe.tsx:5',
       'probe.tsx:6',
+      'probe.tsx:11',
+      'probe.tsx:12',
     ]);
   });
 

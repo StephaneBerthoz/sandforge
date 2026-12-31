@@ -42,6 +42,8 @@ import {
   withForgeClassification,
 } from '@sandforge/shared';
 import i18n from '../i18n';
+import { withColon } from '../i18n/typography';
+import { formatPercent } from '../utils/formatters';
 import type { ForgeAIDraft } from '../pages/Forge/useForgeAIPlan';
 import {
   graphToReadAgain,
@@ -238,6 +240,9 @@ const MAX_HISTORY = 50;
 
 /** The code the extension sends a run a cancel stopped under, before or after it wrote. */
 const RUN_CANCELLED = 'RUN_CANCELLED';
+
+/** What the run throws once its user stopped it, in the host's English: the page has its words. */
+const STOPPED_BY_ITS_USER = /^Forge execution was aborted by user request\./;
 
 /**
  * Most log lines a run keeps. Forge can emit hundreds of them; without a cap
@@ -1504,7 +1509,9 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     const line = forgeLogEntry(
       status === 'error' ? 'error' : status === 'stopped' ? 'warn' : 'info',
       update.message ??
-        `${objectName}: ${status}${progress !== undefined ? ` (${String(progress)}%)` : ''}`,
+        `${withColon(objectName)} ${i18n.t(`forgeRun.nodeStatus.${status}`)}${
+          progress !== undefined ? ` (${formatPercent(progress)})` : ''
+        }`,
     );
     const { apiCalls } = update;
     set((s) => ({
@@ -2334,7 +2341,9 @@ function takeRunMessage(event: MessageEvent): void {
         ? panelRefusalWords(code, payload, (key, options) => i18n.t(key, options))
         : undefined) ??
       endedSessionWords(payload, (key, options) => i18n.t(key, options)) ??
-      said ??
+      (code === RUN_CANCELLED && said !== undefined && STOPPED_BY_ITS_USER.test(said)
+        ? i18n.t('forgeRun.runCancelled')
+        : said) ??
       i18n.t('forge.executeFailed');
     const stoppedRun =
       payload.result && typeof payload.result === 'object'

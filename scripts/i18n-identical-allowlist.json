@@ -13,6 +13,7 @@
     "automation.runnability.templateStepBlocked",
     "automationMute.kind.flow",
     "autopilot.step4.durationMinutes",
+    "checkpoint.list.recordsOf",
     "checkpoint.replay.objects.object",
     "checkpoint.transfer.importDialog.madeByValue",
     "common.callsRunning.ofRun",

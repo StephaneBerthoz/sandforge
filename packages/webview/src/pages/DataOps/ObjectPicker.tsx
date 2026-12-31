@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { AwaitedRead } from '../../components/ui/AwaitedRead';
 import { Input } from '../../components/ui/Input';
+import { colon } from '../../i18n/typography';
 
 /** Objects listed at once; the filter reaches the others. */
 export const LISTED_OBJECTS = 50;
@@ -147,7 +148,7 @@ export const ObjectPicker: React.FC<ObjectPickerProps> = ({
         data-testid={`${testIdPrefix}-selected`}
       >
         {t('dataops.objectPicker.selected', { part: selected.length, max })}
-        {selected.length > 0 && `: ${selected.join(', ')}`}
+        {selected.length > 0 && `${colon()}${selected.join(', ')}`}
       </p>
     </fieldset>
   );

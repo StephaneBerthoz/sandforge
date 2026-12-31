@@ -191,7 +191,8 @@ describe('ReviewComplianceTab', () => {
   });
 
   it('offers "no framework" in the language the panel is set to, and the regulations by their acronyms', async () => {
-    // The first option read "None" in all six languages.
+    // The first option read "None" in all six languages, and the European
+    // regulation its English acronym where Autopilot says RGPD.
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
     try {
@@ -199,7 +200,7 @@ describe('ReviewComplianceTab', () => {
       const options = [...screen.getByTestId('framework-select').querySelectorAll('option')];
       expect(options.map((option) => option.textContent)).toEqual([
         fr.forgeRun.review.frameworkNone,
-        'GDPR',
+        'RGPD',
         'CCPA',
         'HIPAA',
         'PCI-DSS',
