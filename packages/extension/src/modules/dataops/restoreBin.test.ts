@@ -91,6 +91,21 @@ describe('parentsAmong', () => {
     );
   });
 
+  it('puts an email before the task it points at, which comes back with it', async () => {
+    const describes = async (name: string) =>
+      name === 'EmailMessage' ? parentLookup('Case', 'Task') : parentLookup('Contact', 'Case');
+    expect(await parentsAmong(['Task', 'EmailMessage', 'Case'], describes)).toEqual(
+      new Map([
+        ['task', new Set(['case', 'emailmessage'])],
+        ['emailmessage', new Set(['case'])],
+        ['case', new Set()],
+      ]),
+    );
+    expect((await parentsAmong(['Task', 'Case'], describes)).get('task')).toEqual(
+      new Set(['case']),
+    );
+  });
+
   it('asks nothing of the org for a backup of one object', async () => {
     const describes = vi.fn();
     expect(await parentsAmong(['Contact'], describes)).toEqual(new Map([['contact', new Set()]]));
@@ -210,6 +225,28 @@ describe('PartsBroughtBack', () => {
     expect(bin.before.mock.calls).toEqual([
       ['Contact', ['p1', 'p2']],
       ['Account', ['a1']],
+    ]);
+  });
+
+  it('brings a task back with the email it went with before its values are written, and counts it', async () => {
+    const parts = [part('Task', ['t1', 't2']), part('EmailMessage', ['e1'])];
+    const { conn, undelete } = orgOf([
+      { object: 'Task', id: 't1', along: 'e1' },
+      { object: 'Task', id: 't2' },
+      { object: 'EmailMessage', id: 'e1' },
+    ]);
+    const bin = binOf();
+    const below = await parentsAmong(['Task', 'EmailMessage'], async (name) =>
+      name === 'EmailMessage' ? parentLookup('Task') : parentLookup('Contact'),
+    );
+
+    await new PartsBroughtBack(conn, parts, below, bin).before(parts[0]);
+
+    expect(undelete.mock.calls).toEqual([[['e1']], [['t2']]]);
+    expect(bin.back.mock.calls).toEqual([
+      ['EmailMessage', ['e1']],
+      ['Task', ['t1']],
+      ['Task', ['t2']],
     ]);
   });
 

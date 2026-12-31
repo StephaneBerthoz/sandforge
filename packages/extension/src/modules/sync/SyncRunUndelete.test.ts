@@ -263,7 +263,7 @@ describe('undeleteRunDeletions', () => {
       expect(outcome.gone).toEqual([C2]);
     });
 
-    it('counts back already one that came back with the record it hangs from, sent after it', async () => {
+    it('counts brought back one that came back with the record it hangs from, sent after it', async () => {
       const org = cascade();
 
       const outcome = await undeleteRunDeletions({
@@ -278,12 +278,61 @@ describe('undeleteRunDeletions', () => {
       });
 
       expect(outcome.objects).toEqual([
-        expect.objectContaining({ alreadyBack: 1, goneForGood: 0, refused: 0, reasons: [] }),
+        expect.objectContaining({
+          undeleted: 1,
+          alreadyBack: 0,
+          goneForGood: 0,
+          refused: 0,
+          reasons: [],
+        }),
         expect.objectContaining({ undeleted: 1, refused: 0 }),
       ]);
       expect(outcome).toMatchObject({ left: [], gone: [] });
       // Dated anew by the undelete, as the account is.
       expect(Object.keys(outcome.stamps).sort()).toEqual([A1, C1]);
+    });
+
+    it('counts brought back one that came back with the record it hangs from, sent before it, and apart one someone brought back before', async () => {
+      let now = Date.parse('2026-12-01T09:00:00.000Z');
+      const [A1, EMAIL, TASK_OF_EMAIL] = [fakeId('001', 1), fakeId('02s', 1), fakeId('00T', 1)];
+      const org = new MemoryRemovalOrg(
+        { Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }] },
+        { now: () => now },
+      );
+      org.add('Account', { Id: A1, Name: 'Held' });
+      org.add('Contact', { Id: C1, LastName: 'Under it', AccountId: A1 });
+      org.add('Contact', { Id: C2, LastName: 'On its own' });
+      org.add('Task', { Id: TASK_OF_EMAIL, Subject: 'Email: hello' });
+      org.add('EmailMessage', { Id: EMAIL, Subject: 'hello', ActivityId: TASK_OF_EMAIL });
+      org.trash('Contact', C2);
+      org.trash('Account', A1);
+      org.trash('EmailMessage', EMAIL);
+      await org.undelete([C2]);
+      now += 60_000;
+
+      const outcome = await undeleteRunDeletions({
+        org,
+        plan: [
+          { objectApiName: 'Account', ids: [A1] },
+          { objectApiName: 'EmailMessage', ids: [EMAIL] },
+          { objectApiName: 'Contact', ids: [C1, C2] },
+          { objectApiName: 'Task', ids: [TASK_OF_EMAIL] },
+        ],
+        undelete: (ids) => org.undelete(ids),
+        settleNotInBin: true,
+      });
+
+      expect(
+        outcome.objects.map(({ objectApiName, undeleted, alreadyBack }) => ({
+          [objectApiName]: [undeleted, alreadyBack],
+        })),
+      ).toEqual([
+        { Account: [1, 0] },
+        { EmailMessage: [1, 0] },
+        { Contact: [1, 1] },
+        { Task: [1, 0] },
+      ]);
+      expect(outcome).toMatchObject({ left: [], gone: [] });
     });
 
     it('ends on relations of contacts Salesforce never restores on their own: back with their contact, or gone for good', async () => {
@@ -342,14 +391,14 @@ describe('undeleteRunDeletions', () => {
         {
           objectApiName: 'AccountContactRelation',
           planned: 10,
-          undeleted: 0,
-          alreadyBack: 9,
+          undeleted: 9,
+          alreadyBack: 0,
           goneForGood: 1,
           refused: 0,
           reasons: [NOT_UNDELETABLE_WORDS],
         },
         expect.objectContaining({ goneForGood: 2, refused: 0, reasons: [KEPT_IN_BIN_WORDS] }),
-        expect.objectContaining({ alreadyBack: 9, goneForGood: 0, refused: 0, reasons: [] }),
+        expect.objectContaining({ undeleted: 9, goneForGood: 0, refused: 0, reasons: [] }),
         expect.objectContaining({ undeleted: 5, refused: 0 }),
       ]);
       // Nothing left: the next removal has none to try again.

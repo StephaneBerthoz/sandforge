@@ -363,7 +363,7 @@ What a restore does, in order:
 - Brings back from the recycle bin the records of the backup deleted since it
   was taken, so they return with their `Id` and what pointed at them, parents
   first whatever the order of the backup: a contact deleted with its account
-  comes back with the account alone. A record no longer in the recycle bin
+  comes back with the account alone, and the task of an email with the email. A record no longer in the recycle bin
   cannot, and is reported as refused. The result counts those that came
   back apart from the rows it wrote -- on the Backups tab, in a notification,
   in the line the command prints, `totalBroughtBack` in `--json`,
@@ -2262,7 +2262,8 @@ too: in the question that opens before each, and on the command line in
 `sync --remove <run> --preview`, in `empty --undo <run> --dry-run`, and before
 the first write of either. They say per object how many records come back
 unmasked that a masking had gone past, those that come back with the record they
-hang from included, as contacts with their account, and what becomes of the
+hang from included, as contacts with their account or the task of an email with
+the email, and what becomes of the
 masking: one of whole objects forgotten, to be run again, or one in slices
 that takes them again once resumed. The count is the most there can be: the
 org may refuse some, or its bin hold them no more. With no masking left

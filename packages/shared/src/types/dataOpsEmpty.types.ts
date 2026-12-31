@@ -428,8 +428,9 @@ export interface DataOpsEmptyUndoObject {
   objectApiName: string;
   /** The records the run deleted of it, which the undo sets out to bring back. */
   planned: number;
+  /** Brought back, with a parent the undo brought back or on its own. */
   undeleted: number;
-  /** Back in the org already: with a parent brought back, or by someone. */
+  /** Back in the org already: by someone, or by an undo before this one. */
   alreadyBack: number;
   /**
    * Not in the recycle bin, Salesforce answers: emptied from it, or kept there

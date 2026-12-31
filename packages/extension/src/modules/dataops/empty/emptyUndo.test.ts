@@ -86,7 +86,7 @@ describe('undoEmpty', () => {
     expect(org.live('Contact')).toHaveLength(3);
   });
 
-  it('counts back what a parent it brought back later took back with it', async () => {
+  it('counts brought back what a parent it brought back later took back with it', async () => {
     const org = new MemoryEmptyOrg(emptySalesSpecs());
     const journal = await journalOf(org, [
       { objectApiName: 'Account', records: 2 },
@@ -104,12 +104,53 @@ describe('undoEmpty', () => {
     const contacts = outcome.objects.find((object) => object.objectApiName === 'Contact');
 
     // Sent first, the contact was answered not in the bin; its account then brought it back.
-    expect(contacts).toMatchObject({ undeleted: 0, alreadyBack: 1, notInBin: 0 });
+    expect(contacts).toMatchObject({ undeleted: 1, alreadyBack: 0, notInBin: 0 });
     expect(outcome.status).toBe('success');
     expect(org.live('Contact')).toContain(SALES.contact1);
   });
 
-  it('counts back a relation its contact took back, and says of one Salesforce never restores on its own why it stays', async () => {
+  it('counts brought back the contact of an account and the task of an email it brought back first, and apart what someone had brought back before', async () => {
+    const [email, task] = [fakeId('02s', 1), fakeId('00T', 1)];
+    const org = new MemoryEmptyOrg([
+      ...emptySalesSpecs().filter(({ name }) => name !== 'Task' && name !== 'EmailMessage'),
+      { name: 'EmailMessage', rows: [{ Id: email, ActivityId: task }] },
+      { name: 'Task', rows: [{ Id: task }] },
+    ]);
+    // Taken back in the reverse of this order: the account and the email first.
+    const journal = await journalOf(
+      org,
+      ['Task', 'Contact', 'EmailMessage', 'Account'].map((objectApiName) => ({ objectApiName })),
+    );
+    // The passes name what went with the account and the email as well, as
+    // those that had read it before did.
+    org.memory.trash('Contact', SALES.contactAlone);
+    org.memory.trash('Account', SALES.account1);
+    org.memory.trash('EmailMessage', email);
+    await journal.attempt(false, new Date());
+    await journal.settled('Contact', [SALES.contact1, SALES.contactAlone], []);
+    await journal.settled('Task', [task], []);
+    await journal.settled('EmailMessage', [email], []);
+    await journal.settled('Account', [SALES.account1], []);
+    await journal.ended('success', [], new Date());
+    org.memory.untrash(SALES.contactAlone);
+    org.advance(60_000);
+
+    const outcome = await undoEmpty({ org, undelete: (ids) => org.undelete(ids), journal });
+
+    const counts = outcome.objects.map(({ objectApiName, undeleted, alreadyBack }) => ({
+      [objectApiName]: [undeleted, alreadyBack],
+    }));
+    expect(counts).toEqual([
+      { Account: [1, 0] },
+      { EmailMessage: [1, 0] },
+      { Contact: [1, 1] },
+      { Task: [1, 0] },
+    ]);
+    expect(outcome.status).toBe('success');
+    expect(org.live('Task')).toEqual([task]);
+  });
+
+  it('counts brought back a relation its contact took back, and says of one Salesforce never restores on its own why it stays', async () => {
     const RELATION = 'AccountContactRelation';
     const [direct, other] = [1, 2].map((n) => fakeId('07k', n));
     const under = (
@@ -151,8 +192,8 @@ describe('undoEmpty', () => {
     const outcome = await undoEmpty({ org, undelete: (ids) => org.undelete(ids), journal });
 
     expect(outcome.objects.find((o) => o.objectApiName === RELATION)).toMatchObject({
-      undeleted: 0,
-      alreadyBack: 1,
+      undeleted: 1,
+      alreadyBack: 0,
       notInBin: 0,
       refused: 1,
       reasons: [NOT_UNDELETABLE_WORDS],

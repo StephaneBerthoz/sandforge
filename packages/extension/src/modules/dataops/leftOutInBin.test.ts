@@ -13,6 +13,8 @@ interface Binned {
   Id: string;
   AccountId?: string;
   ContactId?: string;
+  WhatId?: string;
+  ActivityId?: string;
 }
 
 const SINCE = '2026-12-01T09:00:00.000Z';
@@ -28,11 +30,21 @@ const LOOKUPS: Record<string, Array<{ name: string; referenceTo?: string[] | nul
     { name: 'AccountId', referenceTo: ['Account'] },
     { name: 'ContactId', referenceTo: ['Contact'] },
   ],
+  Task: [{ name: 'WhatId', referenceTo: ['Account', 'Case'] }],
+  EmailMessage: [
+    { name: 'ParentId', referenceTo: ['Case'] },
+    { name: 'ActivityId', referenceTo: ['Task'] },
+  ],
   Lead: [{ name: 'OwnerId', referenceTo: ['User', 'Group'] }],
 };
 
 /** What is left out of a restore, on an org whose bin holds `binned`, `page` records a page. */
-function leftOutOf(slices: Slice[], binned: Record<string, Binned[]>, page = 2000) {
+function leftOutOf(
+  slices: Slice[],
+  binned: Record<string, Binned[]>,
+  page = 2000,
+  objects = ['Account', 'Contact', 'Case'],
+) {
   const pages = new Map<string, Binned[]>();
   const answerOf = (rows: Binned[], object: string) => {
     const nextRecordsUrl = `/query/${object}-${rows.length}`;
@@ -66,7 +78,7 @@ function leftOutOf(slices: Slice[], binned: Record<string, Binned[]>, page = 200
     { query, queryMore } as never,
     {
       parts: slices,
-      objects: ['Account', 'Contact', 'Case'],
+      objects,
       since: SINCE,
       describe: describes,
     },
@@ -99,6 +111,28 @@ describe('LeftOutInBin', () => {
       { objectApiName: 'Case', ids: ['c1', 'c2'] },
       { objectApiName: 'Contact', ids: ['p1'] },
     ]);
+    expect(leftOut.unread).toBe(false);
+  });
+
+  it('gives the tasks of the emails that come back, which name them nowhere, and no email of a task', async () => {
+    const { leftOut } = leftOutOf(
+      [
+        { objectApiName: 'Task', ids: ['t1', 't2', 't3'] },
+        { objectApiName: 'EmailMessage', ids: ['e2'] },
+      ],
+      {
+        Task: [{ Id: 't1' }, { Id: 't2', WhatId: 'a1' }, { Id: 't3', WhatId: 'a2' }],
+        EmailMessage: [
+          { Id: 'e1', ActivityId: 't1' },
+          { Id: 'e2', ActivityId: 't3' },
+        ],
+      },
+      2000,
+      ['Account', 'EmailMessage', 'Task'],
+    );
+
+    expect(await leftOut.along(['e1'])).toEqual([{ objectApiName: 'Task', ids: ['t1'] }]);
+    expect(await leftOut.along(['a1', 't3'])).toEqual([{ objectApiName: 'Task', ids: ['t2'] }]);
     expect(leftOut.unread).toBe(false);
   });
 

@@ -85,6 +85,27 @@ describe('what comes back from the recycle bin with the records an undelete name
     expect(org.all('EmailMessage').map(({ Id }) => Id)).toEqual([EMAIL]);
   });
 
+  it('is the task of an email too, which names its email nowhere, and no email of a task', async () => {
+    const [task, alone] = [idOf('00T', 1), idOf('00T', 2)];
+    const org = sales();
+    org.changeSchema('Task', [lookup('WhoId', 'Contact', 'Lead'), lookup('OwnerId', 'User')]);
+    org.changeSchema('EmailMessage', [lookup('ParentId', 'Case'), lookup('ActivityId', 'Task')]);
+    const answered = idOf('02s', 2);
+    org.add('Task', { Id: task, WhoId: null }, LONG_AGO);
+    org.add('Task', { Id: alone, WhoId: null }, LONG_AGO);
+    org.add('EmailMessage', { Id: answered, ParentId: CASE, ActivityId: task }, LONG_AGO);
+    await org.destroy('Task', [alone]);
+    await org.destroy('Account', [ACCOUNT]);
+
+    const bin = new ComesAlong(org, ['Task'], since);
+
+    expect(await bin.along([alone])).toEqual([]);
+    expect(await bin.along([ACCOUNT])).toEqual([{ objectApiName: 'Task', ids: [task] }]);
+    // As the org brings it back.
+    await org.undelete([ACCOUNT]);
+    expect(org.all('Task').map(({ Id }) => Id)).toEqual([task]);
+  });
+
   it('is read to the last page, whatever the org puts in one', async () => {
     const contacts = [1, 2, 3, 4, 5].map((n) => ({ Id: idOf('003', n), AccountId: ACCOUNT }));
     const queryDeleted = vi.fn(async (soql: string) => {

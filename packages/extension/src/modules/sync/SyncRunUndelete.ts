@@ -8,7 +8,8 @@
  * run of SandForge. The removal of the run said nothing of them: it reported
  * success, and they stayed deleted until the bin was emptied. A record no
  * longer in the bin is gone for good, and counted so; one back in the org
- * already is counted apart; what the org refuses is counted with why. One
+ * already is counted apart, unless it came back with one the removal had just
+ * brought back (`backWithAnother.ts`); what the org refuses is counted with why. One
  * emptied from the bin reads deleted as one still in it until the org forgets
  * it, a day later: only the answer to its undelete tells, "Entity is not in
  * the recycle bin", and the removal settles it once every undelete is through
@@ -32,6 +33,7 @@ import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { namesOf } from './callsDone.js';
 import type { OthersMeanwhile } from '../forge/changedMeanwhile.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import { BackWithAnother } from './backWithAnother.js';
 import { orgAheadOf, stampsWritten, writerOnce } from './SyncRunRestore.js';
 import { callOfRecord, countUnderway, type CallStillRunning } from './unansweredCalls.js';
 
@@ -154,8 +156,8 @@ interface AnsweredNever {
  * object it never brings back on its own, once every undelete is through, and
  * answer the ids no longer left to bring back, with those of them back in the
  * org and those gone for good:
- * - One live now came back with a record it hangs from, sent after it: back
- *   in the org already.
+ * - One live now came back with a record it hangs from, sent after it:
+ *   brought back, as those the org answered so.
  * - Any other is gone for good, emptied from the bin or kept there for good,
  *   in words that say so. The org answers the
  *   same for one deleted with a record still in the bin, which comes back
@@ -190,7 +192,7 @@ async function settleAnswered(
     const live = ids.filter((id) => present.has(recordKey(id)));
     if (live.length > 0) {
       result.refused -= live.length;
-      result.alreadyBack += live.length;
+      result.undeleted += live.length;
       back.push({ ...each, ids: live });
     }
     const others = ids.filter((id) => !present.has(recordKey(id)));
@@ -229,6 +231,8 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
   const gone: string[] = [];
   let wrote = false;
   let cancelled = false;
+  /** Which of what it finds back came with one it brought back; what a rewind tells itself. */
+  const withAnother = input.settleNotInBin ? new BackWithAnother(input.org) : undefined;
   /** What the org answered its own undelete never brings back, per object of the plan and answer. */
   const answered: AnsweredNever[] = [];
   const stampsFor = input.stampsFor;
@@ -318,6 +322,7 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
         continue;
       }
       const back = batch.filter((id) => inBin.has(recordKey(id)));
+      const foundBack: string[] = [];
       for (const id of batch) {
         if (inBin.has(recordKey(id))) continue;
         const one = running.get(recordKey(id));
@@ -326,13 +331,16 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
           continue;
         }
         if (present.has(recordKey(id))) {
-          result.alreadyBack++;
+          foundBack.push(id);
           input.onAlreadyBack?.(id);
           continue;
         }
         result.goneForGood++;
         gone.push(id);
       }
+      const cameBack = (await withAnother?.among(objectApiName, foundBack)) ?? 0;
+      result.undeleted += cameBack;
+      result.alreadyBack += foundBack.length - cameBack;
       if (back.length === 0) continue;
       let answers: UndeleteAnswer[];
       try {
@@ -340,6 +348,7 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
         const { dates, noted } = input.org;
         const { others } = input;
         const bring = (): Promise<unknown> => input.undelete(back);
+        withAnother?.begins();
         const send = (): Promise<unknown> =>
           noted
             ? noted(

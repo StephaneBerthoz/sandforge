@@ -11,12 +11,15 @@
  * the bin of each object is read once for the records deleted since the set was
  * begun, with what their lookups name, and held against the slices' files. A
  * record comes back with one it names: those that name none of the records
- * brought back, nor one that does, are left out, deleted apart.
+ * brought back, nor one that does, are left out, deleted apart. The task of an
+ * email comes back with the email that names it, read in the emails' own bin.
  */
 
 import { sanitizeSoqlObjectName } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
+import { EMAIL_MESSAGE, TASK } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { cursorPages, type PagedQuerySource } from '../forge/queryAllPages.js';
 import type { BinOfRestore } from './restoreBin.js';
@@ -115,15 +118,49 @@ export class LeftOutInBin<Part extends { objectApiName: string }> {
   /**
    * The records of an object deleted since the set was begun, by the first
    * fifteen characters of their Ids, with what their lookups to the objects of
-   * the set name. None where they have no such lookup.
+   * the set name, and of a task the email that names it. None where they have
+   * no such lookup.
    */
   private async binned(
     objectApiName: string,
   ): Promise<Map<string, { id: string; names: string[] }>> {
     this.goOn();
     const found = new Map<string, { id: string; names: string[] }>();
-    const lookups = await this.lookupsOf(objectApiName);
-    if (lookups.length === 0) return found;
+    // Which an email points at, and which comes back with the email.
+    const lookups = (await this.lookupsOf(objectApiName)).filter(
+      (field) => objectApiName !== EMAIL_MESSAGE || field !== EMAIL_TASK_FIELD,
+    );
+    for await (const row of this.deletedRows(objectApiName, lookups)) {
+      const id = String(row.Id);
+      const names = lookups
+        .map((field) => row[field])
+        .filter((value): value is string => typeof value === 'string');
+      if (names.length > 0) found.set(keyOf(id), { id, names: names.map(keyOf) });
+    }
+    if (objectApiName !== TASK || !(await this.emailsNameTheirTask())) return found;
+    for await (const { Id: email, [EMAIL_TASK_FIELD]: id } of this.deletedRows(EMAIL_MESSAGE, [
+      EMAIL_TASK_FIELD,
+    ])) {
+      if (typeof id !== 'string') continue;
+      const task = found.get(keyOf(id)) ?? { id, names: [] };
+      task.names.push(keyOf(String(email)));
+      found.set(keyOf(id), task);
+    }
+    return found;
+  }
+
+  /** Whether the set holds emails, and the org shows this user the task each names. */
+  private async emailsNameTheirTask(): Promise<boolean> {
+    if (!this.leftOut.objects.includes(EMAIL_MESSAGE)) return false;
+    return (await this.lookupsOf(EMAIL_MESSAGE)).includes(EMAIL_TASK_FIELD);
+  }
+
+  /** The rows of an object deleted since the set was begun, with those of its lookups; none without one. */
+  private async *deletedRows(
+    objectApiName: string,
+    lookups: readonly string[],
+  ): AsyncGenerator<Record<string, unknown>> {
+    if (lookups.length === 0) return;
     const source: PagedQuerySource<Record<string, unknown>> = {
       query: async (soql) =>
         await this.conn.query<Record<string, unknown>>(soql, { scanAll: true }),
@@ -133,16 +170,9 @@ export class LeftOutInBin<Part extends { objectApiName: string }> {
       `SELECT Id, ${lookups.join(', ')} FROM ${objectApiName} ` +
       `WHERE IsDeleted = true AND SystemModstamp >= ${this.leftOut.since}`;
     for await (const page of cursorPages(source, soql)) {
-      for (const row of page) {
-        const id = String(row.Id);
-        const names = lookups
-          .map((field) => row[field])
-          .filter((value): value is string => typeof value === 'string');
-        if (names.length > 0) found.set(keyOf(id), { id, names: names.map(keyOf) });
-      }
+      yield* page;
       this.goOn();
     }
-    return found;
   }
 
   /** The lookups of an object to those of the set, by name; none for one the org does not have. */

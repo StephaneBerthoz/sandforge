@@ -1182,7 +1182,7 @@ describe('undoRewind, on the memory org', () => {
     return { folder, rewindId: journal.rewindId };
   }
 
-  it('counts back already, never refused, a contact the org answered not in the recycle bin as its account was still there, once the account brought it back: the objects’ order sent the contact first', async () => {
+  it('counts brought back, never refused, a contact the org answered not in the recycle bin as its account was still there, once the account brought it back: the objects’ order sent the contact first', async () => {
     vi.setSystemTime(LONG_AGO);
     const org = new MemoryRestoreOrg(CHILDREN, { now: () => Date.now() });
     org.add('Account', { Id: N1, Name: 'N1' });
@@ -1214,8 +1214,8 @@ describe('undoRewind, on the memory org', () => {
       expect.objectContaining({
         objectApiName: 'Contact',
         planned: 1,
-        undeleted: 0,
-        alreadyBack: 1,
+        undeleted: 1,
+        alreadyBack: 0,
         refused: 0,
         reasons: [],
       }),

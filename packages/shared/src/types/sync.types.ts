@@ -1209,9 +1209,9 @@ export interface SyncUndeleteObjectResult {
   objectApiName: string;
   /** Records the removal set out to bring back. */
   planned: number;
-  /** Records brought back from the recycle bin. */
+  /** Records brought back from the recycle bin, those that came back with one it brought back included. */
   undeleted: number;
-  /** Records in the org already: brought back since by someone else, or with a record they hang from. */
+  /** Records in the org already: brought back since by someone else, or by a removal before this one. */
   alreadyBack: number;
   /**
    * Relations of contacts to other accounts the recycle bin gives back no

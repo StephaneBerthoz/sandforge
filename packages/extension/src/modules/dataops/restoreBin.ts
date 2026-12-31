@@ -9,13 +9,15 @@
  * before accounts as often as not: gone over in that order, the contacts of a
  * deleted account were refused, then came back with the account, reported as
  * rejected and without the backup's values. So the objects a record points at
- * come back before it does.
+ * come back before it does. An email points at its task, and it is the task
+ * that comes back with the email: there, the email comes back first.
  */
 
 import { sanitizeSoqlObjectName, type AuditObjectCounts } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { insertionGroups } from '../../core/common/insertionOrder.js';
+import { EMAIL_MESSAGE, TASK } from '../../core/common/platformRecords.js';
 import { neverByItsOwnUndelete } from '../../core/removal/recycleBin.js';
 import { emptyCounts } from '../audit/auditTrail.js';
 import type { BackupRecord } from './BackupRecordStore.js';
@@ -29,7 +31,9 @@ type DescribeLookups = (
 
 /**
  * Per object of a backup, in lower case, the others of the backup its records
- * point at. An object the org does not describe points at none.
+ * point at: those they may come back with. An object the org does not describe
+ * points at none; an email comes back before the task it points at, which
+ * Salesforce deletes and brings back with it.
  */
 export async function parentsAmong(
   objects: readonly string[],
@@ -43,6 +47,11 @@ export async function parentsAmong(
       .flatMap((field) => field.referenceTo ?? [])
       .map((parent) => parent.toLowerCase());
     parents.set(key, new Set(pointed.filter((parent) => parent !== key && names.has(parent))));
+  }
+  const [email, task] = [EMAIL_MESSAGE.toLowerCase(), TASK.toLowerCase()];
+  if (names.has(email)) {
+    parents.get(email)?.delete(task);
+    parents.get(task)?.add(email);
   }
   return parents;
 }

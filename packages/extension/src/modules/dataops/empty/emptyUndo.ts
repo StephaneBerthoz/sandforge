@@ -18,14 +18,19 @@
  *   a record emptied from the bin as deleted for a while still (P11): only
  *   the undelete's answer tells, so each is sent, and one answered so that a
  *   parent brought back later took back with it is read again at the end and
- *   counted back;
+ *   counted brought back;
  * - of an object Salesforce never restores on its own ("Entity type is not
  *   undeletable"), the relation of a contact to an account: read again at the
- *   end too, and counted back when its contact took it back;
+ *   end too, and counted brought back when its contact took it back;
  * - deleted by another user, whose deletions only Modify All Data brings back
  *   (P-B3, `INSUFFICIENT_ACCESS_OR_READONLY`): an undo by another user than
  *   the one who emptied;
  * - anything else the org refuses, in its words.
+ *
+ * **What came back with another** is counted brought back too, sent or not: a
+ * contact whose account this undo brought back first is in the org as its
+ * turn comes, and so is the task of an email (`backWithAnother.ts`). What
+ * someone had brought back before is counted apart, as back already.
  *
  * A run that deleted for good is refused before this is reached: no undelete
  * brings back what a `hardDelete` job deleted, and `queryAll` lists it as
@@ -75,6 +80,7 @@ import { idLists, readRecordsById, RECORDS_PER_CALL } from '../RecordRemoval.js'
 import type { CallsFoundDone } from '../../sync/callsFoundDone.js';
 import { namedRows } from '../../sync/callsOut.js';
 import type { NotedCall } from '../../sync/sessionCallsOut.js';
+import { BackWithAnother } from '../../sync/backWithAnother.js';
 import type { UndeleteCall } from '../../sync/SyncRunUndelete.js';
 import { STATUS_LIFECYCLES, statusCategories } from '../../../core/common/platformRecords.js';
 import { queryOf, type DeletionOrg } from '../../../core/removal/deleteRecords.js';
@@ -106,7 +112,8 @@ import {
 } from './emptyNotices.js';
 
 /** What an undo reads the org through — queries, and queries of its recycle bin too —, and gives statuses back. */
-export type EmptyUndoOrg = Pick<DeletionOrg, 'query' | 'queryDeleted' | 'update'> & TellsTime;
+export type EmptyUndoOrg = Pick<DeletionOrg, 'query' | 'queryDeleted' | 'update'> &
+  TellsTime & { userId?(): Promise<string> };
 
 /** What gives the statuses back: an order changed since it was read keeps the one it has. */
 type StatusesBackOrg = Pick<EmptyUndoOrg, 'query' | 'update' | 'serverTime'>;
@@ -585,6 +592,7 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
   const notInBin = new Map<string, string[]>();
   /** Those of an object Salesforce never restores on its own, counted refused. */
   const neverAlone = new Map<string, string[]>();
+  const withAnother = new BackWithAnother(org);
   let cancelled = false;
   const passes = [...head.passes].reverse();
   for (const [at, { objectApiName }] of passes.entries()) {
@@ -620,10 +628,11 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
           continue;
         }
         const back = batch.filter((id) => inBin.has(keyOf(id)));
+        const foundBack: string[] = [];
         for (const id of batch) {
           if (inBin.has(keyOf(id))) continue;
           if (present.has(keyOf(id))) {
-            tally.alreadyBack++;
+            foundBack.push(id);
             before?.found('undelete', objectApiName, [id]);
           } else {
             before?.refused('undelete', objectApiName, [id]);
@@ -634,9 +643,13 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
             );
           }
         }
+        const cameBack = await withAnother.among(objectApiName, foundBack);
+        tally.undeleted += cameBack;
+        tally.alreadyBack += foundBack.length - cameBack;
         if (back.length === 0) continue;
         let answers: UndeleteAnswer[];
         try {
+          withAnother.begins();
           const answer = await noted(
             { doing: 'undelete', objectApiName, rows: back.length, sent: namedRows(back) },
             () => deps.undelete(back),
@@ -693,7 +706,8 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
   }
 
   // Those answered not in the bin, or never restored on their own, that a
-  // parent brought back after them took back with it: in the org now.
+  // parent brought back after them took back with it: in the org now, brought
+  // back by this undo as those it named.
   if (!cancelled) {
     const again = objects.flatMap((tally) =>
       READ_AGAIN.map((counted) => ({
@@ -716,7 +730,7 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
         }
         const taken = Math.min(live, tally[counted]);
         tally[counted] -= taken;
-        tally.alreadyBack += taken;
+        tally.undeleted += taken;
         if (taken === ids.length) {
           const said = counted === 'refused' ? NOT_UNDELETABLE_WORDS : KEPT_WORDS;
           tally.reasons = tally.reasons.filter((reason) => reason !== said);

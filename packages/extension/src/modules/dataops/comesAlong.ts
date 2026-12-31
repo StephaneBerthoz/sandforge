@@ -13,7 +13,9 @@
  * records deleted since the act being taken back began, with what their
  * lookups name; then the bin of the objects those name, and so on up. A
  * record comes back with one it names, or that one's parent: those that name
- * none of the records brought back, however far up, were deleted apart. Read
+ * none of the records brought back, however far up, were deleted apart. The
+ * task of an email comes back with the email that names it, though it names
+ * the email nowhere: the bin of emails is read with that of tasks. Read
  * only when a masking is left stopped on the org: any other undelete sends
  * what it sent.
  */
@@ -21,7 +23,9 @@
 import * as z from 'zod';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
 import { onOneLine } from '../../core/common/onOneLine.js';
+import { EMAIL_MESSAGE, TASK } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { idKey } from '../forge/sample/sampleRank.js';
 import type { RecordsOf } from './leftOutInBin.js';
@@ -132,6 +136,7 @@ export class ComesAlong {
     }
     const asked = new Set(this.objects.map((name) => name.toLowerCase()));
     for (const object of asked) {
+      if (object === TASK.toLowerCase()) asked.add(EMAIL_MESSAGE.toLowerCase());
       const name = known.get(object)?.name;
       if (name === undefined) continue;
       try {
@@ -140,6 +145,13 @@ export class ComesAlong {
         if (!NO_RECYCLE_BIN.test(extractErrorMessage(err))) this.failed(name, err);
       }
     }
+  }
+
+  /** Note a record that comes back with another, by their keys. */
+  private isUnder(child: string, parent: string): void {
+    const siblings = this.under.get(parent);
+    if (siblings) siblings.push(child);
+    else this.under.set(parent, [child]);
   }
 
   private failed(objectApiName: string, err: unknown): void {
@@ -183,9 +195,11 @@ export class ComesAlong {
         for (const { name, objects } of lookups) {
           const parent = row[name];
           if (typeof parent !== 'string' || parent === '') continue;
-          const siblings = this.under.get(idKey(parent));
-          if (siblings) siblings.push(key);
-          else this.under.set(idKey(parent), [key]);
+          if (objectApiName === EMAIL_MESSAGE && name === EMAIL_TASK_FIELD) {
+            this.isUnder(idKey(parent), key);
+            continue;
+          }
+          this.isUnder(key, idKey(parent));
           for (const { name: object, keyPrefix } of objects) {
             if (!keyPrefix || parent.startsWith(keyPrefix)) named.add(object.toLowerCase());
           }

@@ -527,7 +527,7 @@ function mergedRestore(
  * of an object never restored on its own, is settled, the bring back through:
  * of those records — read in the bin just before they were sent — one live now
  * came back with a record it hangs from, brought back after it, and is counted
- * back already (`alreadyBack`), never refused; one still in the bin is named
+ * brought back with it, never refused; one still in the bin is named
  * with words that say why ({@link neverByItsOwnUndelete}).
  *
  * Seen live: an undo brought back contacts before the accounts their delete
@@ -582,8 +582,8 @@ export async function settleNotInBin(
     const refused = object.refused - taken;
     settled.push({
       ...object,
+      undeleted: object.undeleted + taken,
       refused,
-      alreadyBack: object.alreadyBack + taken,
       reasons:
         refused === 0
           ? object.reasons.filter((reason) => neverByItsOwnUndelete(reason) === undefined)
