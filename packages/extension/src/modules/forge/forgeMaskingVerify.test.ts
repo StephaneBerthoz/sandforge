@@ -1309,7 +1309,11 @@ describe('verifyCloneMasking', () => {
       Note__c,
       LastModifiedDate: BEFORE_RUN,
     });
-    const leftIn = async (objectApiName: string): Promise<unknown> => {
+    const leftIn = async (
+      objectApiName: string,
+      anonymized = ['Name', 'Birthdate__c', 'Note__c'],
+      described: Array<{ name: string; type: string; calculated?: boolean }> = fields,
+    ): Promise<unknown> => {
       const verified = await verifyCloneMasking(
         {
           source: orgOf(
@@ -1317,7 +1321,7 @@ describe('verifyCloneMasking', () => {
               [SEEN]: row(SEEN, 'Jeanne Martinez', '1984-02-09', 'With Paul Okafor.'),
               [OTHER]: row(OTHER, 'Paul Okafor', '1990-01-01', ''),
             },
-            { fields },
+            { fields: described },
           ),
           target: orgOf(
             {
@@ -1331,19 +1335,22 @@ describe('verifyCloneMasking', () => {
           mode: 'everything',
           records: [{ objectApiName, ids: [COPY_1, COPY_2] }],
           remapTable: { [SEEN]: COPY_1, [OTHER]: COPY_2 },
-          anonymized: { [objectApiName]: ['Name', 'Birthdate__c', 'Note__c'] },
+          anonymized: { [objectApiName]: anonymized },
         }),
         OPTIONS,
       );
       return verified.objects[0]!.elsewhere;
     };
 
-    expect(await leftIn('Patient__c')).toContainEqual({
-      fieldApiName: 'Note__c',
-      as: 'name',
-      records: 1,
-      ids: [COPY_1],
-    });
+    const named = { fieldApiName: 'Note__c', as: 'name', records: 1, ids: [COPY_1] };
+    expect(await leftIn('Patient__c')).toContainEqual(named);
+    // A birthdate the run was told to keep says as much of whose records they are.
+    expect(await leftIn('Patient__c', ['Name', 'Note__c'])).toContainEqual(named);
+    // One the org computes says nothing of them, to the run either.
+    const computed = fields.map((field) =>
+      field.name === 'Birthdate__c' ? { ...field, calculated: true } : field,
+    );
+    expect(await leftIn('Patient__c', ['Name', 'Note__c'], computed)).toEqual([]);
     // The Name of a dog, or of an invoice, is no one's.
     expect(await leftIn('Pet__c')).toEqual([]);
   });

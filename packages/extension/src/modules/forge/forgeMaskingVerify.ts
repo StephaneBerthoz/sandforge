@@ -313,6 +313,10 @@ interface VerifiedField extends NumberRoom {
   compoundFieldName?: string;
   /** Of a lookup, the objects it points at. */
   referenceTo?: string[];
+  /** Whether people write it: what the org computes says nothing of whose the record is. */
+  createable?: boolean;
+  updateable?: boolean;
+  calculated?: boolean;
 }
 
 /** The fields of a describe, as far as they are read here. */
@@ -320,8 +324,9 @@ function fieldsOf(described: unknown): VerifiedField[] {
   const fields = (described as { fields?: unknown } | null)?.fields;
   if (!Array.isArray(fields)) return [];
   return fields.flatMap((field: unknown) => {
-    const { name, type, compoundFieldName, referenceTo, nillable, ...picklist } = (field ??
+    const { name, type, compoundFieldName, referenceTo, nillable, ...rest } = (field ??
       {}) as Partial<Record<keyof VerifiedField | 'nillable' | 'restrictedPicklist', unknown>>;
+    const { createable, updateable, calculated, ...picklist } = rest;
     return typeof name === 'string'
       ? [
           {
@@ -336,6 +341,9 @@ function fieldsOf(described: unknown): VerifiedField[] {
             ...(Array.isArray(referenceTo) && referenceTo.length > 0
               ? { referenceTo: referenceTo.map(String) }
               : {}),
+            ...(createable === false ? { createable } : {}),
+            ...(updateable === false ? { updateable } : {}),
+            ...(calculated === true ? { calculated } : {}),
             ...numberRoomOf(field as Parameters<typeof numberRoomOf>[0]),
           },
         ]
@@ -773,13 +781,12 @@ async function verifyValues(
       );
     }
     const selected = plan.columns.map((c) => c.source);
+    // By every field of the source, as the run decides it: a birthdate it was
+    // told to keep says whose records they are too.
     plan.byTheirName =
       clone.mode === 'everything' &&
       selected.includes('Name') &&
-      isPersonObject(
-        objectApiName,
-        selected.map((name) => ({ name, type: byName.get(name.toLowerCase())?.type ?? 'string' })),
-      );
+      isPersonObject(objectApiName, described ?? selected.map((name) => ({ name })));
     const { person } = nameFieldsOf({
       objectApiName,
       selected,
