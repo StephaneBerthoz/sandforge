@@ -288,6 +288,14 @@ export const TEXTS_LEFT: Readonly<Record<string, readonly string[]>> = {
     'Outlook 16.0.17126.20132, build 2010.3050.77',
     '1.3.6.1.4.1.311.21.8',
   ],
+  'that hold the identifier a machine gives': [
+    '550e8400-e29b-41d4-a716-446655440000',
+    'Request 550E8400-E29B-41D4-A716-446655440000 failed, see {12345678-1234-4123-8123-123456789012}',
+    // Its first characters are an Estonian IBAN's, check digits and all.
+    'ee203c05-77de-403a-9716-fb1c282ee5fe',
+    'Error ID: 1717171717-123456 (-1234567890)',
+    'An internal server error has occurred (1717171717-123456 (-1234567890))',
+  ],
   'beside the number of an identity card or a passport': [
     // Those of a company.
     'NIF B12345678, NIPC 501234567',

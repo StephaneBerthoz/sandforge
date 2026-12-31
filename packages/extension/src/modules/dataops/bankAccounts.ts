@@ -18,6 +18,7 @@
  */
 
 import { IBAN_LENGTHS, ibanLengthAt } from '../../core/precheck/paymentIdentifiers.js';
+import { uuidsIn } from './machineIdsInText.js';
 
 /** An account of a text, and what it is written as. */
 export interface BankAccount {
@@ -184,6 +185,13 @@ export function bankAccountsIn(text: string, before: () => string = () => ''): B
     if (end === undefined) continue;
     found.push({ start: index, end, kind: 'account' });
     past = end;
+  }
+  // A UUID may start as one, "ee203c05-77de-403a-9716-…", its check digits right by chance.
+  const ids = found.length > 0 ? uuidsIn(text) : [];
+  if (ids.length > 0) {
+    const isInOne = ({ start }: BankAccount): boolean =>
+      ids.some(([from, to]) => start >= from && start < to);
+    found.splice(0, found.length, ...found.filter((account) => !isInOne(account)));
   }
   const ahead = before();
   const read = ahead + text;

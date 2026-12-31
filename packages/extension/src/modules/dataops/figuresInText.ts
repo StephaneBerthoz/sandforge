@@ -17,6 +17,7 @@ import { NUMBER_IN_TEXT } from './cardNumbersInText.js';
 import { coordinatesIn } from './coordinatesInText.js';
 import { bareNumbersIn, machineNumberAt, provesItself } from './dataInText.js';
 import { dateAt, endOfFirst } from './datesInText.js';
+import { machineIdsIn } from './machineIdsInText.js';
 import { versionAt } from './versionsInText.js';
 
 /** Where a figure starts and ends in the text. */
@@ -104,7 +105,12 @@ export function figuresIn(text: string, before: () => string = () => ''): Figure
   const bare = bareNumbersIn(text).filter(
     ([start, end]) => !provesItself(text.slice(start, end).replace(/\D/g, '')),
   );
-  const figures: Figure[] = [...fractionsIn(text), ...coordinatesIn(text), ...bare];
+  const figures: Figure[] = [
+    ...machineIdsIn(text),
+    ...fractionsIn(text),
+    ...coordinatesIn(text),
+    ...bare,
+  ];
   for (const { 0: number, index } of text.matchAll(NUMBER_IN_TEXT)) {
     // A number after its country code is a phone.
     if (number.startsWith('+') || !HOLDS_AS_MANY.test(number)) continue;

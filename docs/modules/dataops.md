@@ -1419,6 +1419,8 @@ mask:
     `12 345 678 rows`. Digits past the first groups of a phone are more of it,
     `212 555.0123`, and in groups of three with none of these they are a phone,
     `612 345 678`
+  - a UUID, `550e8400-e29b-41d4-a716-446655440000`, and the id Salesforce gives
+    an internal error, `1717171717-123456 (-1234567890)`
   - the coordinates of a place and any number with a decimal point, whatever its
     digits, `48.856614, 2.352222`, `8.34615917`, `0.1 0.2 0.3`; with a comma,
     two side by side or one after its word, `48,8566140 2,3522219`, `Latitude
