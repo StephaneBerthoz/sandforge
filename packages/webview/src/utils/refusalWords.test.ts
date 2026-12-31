@@ -157,23 +157,34 @@ describe('refusalText', () => {
     expect(said).toContain('(processus 4242 sur build-01)');
   });
 
-  it('gives the hours of the call an earlier load left open at the reader’s clock, and each way out a sentence', async () => {
-    await i18n.changeLanguage('fr');
-    const said = refusalText(
-      i18n.t,
-      'An earlier load of this sas into UAT left a call no answer came back for: the load of ' +
-        '2026-12-01T19:58:00.000Z sent Bulk API job 750000000000001AAA of 2000 Contact row(s), ' +
-        'sent at 2026-12-01T20:00:00.000Z. UAT may hold records of it whose ids never came back, ' +
-        'in no file: this load would write them a second time. Bulk API job 750000000000001AAA ' +
-        'is open, never closed: it writes nothing unless it is closed; from ' +
-        "2026-12-02T20:00:00.000Z, the org's clock, the next load ends it and goes on.",
-    );
-    // 19:58 and 20:00 UTC, in Tokyo, where these tests run.
-    expect(said).toMatch(/le chargement du 2 déc\. 2026.* 04:58:00 a envoyé le job Bulk API 750/);
-    expect(said).toMatch(/lignes Contact : 2\u202f000, envoyées le 2 déc\. 2026.* 05:00:00\)/);
-    expect(said).toMatch(/À partir du 3 déc\. 2026.* 05:00:00, le prochain chargement/);
-    expect(said).not.toMatch(/\d{4}-\d\d-\d\dT/);
-  });
+  it.each([
+    [
+      'today',
+      "load again from 2026-12-02T20:00:00.000Z, the org's clock: that load ends it and goes on.",
+    ],
+    [
+      'by an earlier version',
+      "from 2026-12-02T20:00:00.000Z, the org's clock, the next load ends it and goes on.",
+    ],
+  ])(
+    'gives the hours of the call an earlier load left open at the reader’s clock, and each way out a sentence, as said %s',
+    async (_when, wayOut) => {
+      await i18n.changeLanguage('fr');
+      const said = refusalText(
+        i18n.t,
+        'An earlier load of this sas into UAT left a call no answer came back for: the load of ' +
+          '2026-12-01T19:58:00.000Z sent Bulk API job 750000000000001AAA of 2000 Contact row(s), ' +
+          'sent at 2026-12-01T20:00:00.000Z. UAT may hold records of it whose ids never came back, ' +
+          'in no file: this load would write them a second time. Bulk API job 750000000000001AAA ' +
+          `is open, never closed: it writes nothing unless it is closed; ${wayOut}`,
+      );
+      // 19:58 and 20:00 UTC, in Tokyo, where these tests run.
+      expect(said).toMatch(/le chargement du 2 déc\. 2026.* 04:58:00 a envoyé le job Bulk API 750/);
+      expect(said).toMatch(/lignes Contact : 2\u202f000, envoyées le 2 déc\. 2026.* 05:00:00\)/);
+      expect(said).toMatch(/À partir du 3 déc\. 2026.* 05:00:00, le prochain chargement/);
+      expect(said).not.toMatch(/\d{4}-\d\d-\d\dT/);
+    },
+  );
 
   it('says an org not reached in the reason of a refusal, and where its message stands alone', async () => {
     await i18n.changeLanguage('fr');

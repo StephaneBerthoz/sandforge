@@ -1049,6 +1049,11 @@ const LOAD_CALLS: readonly Wording[] = [
 const LOAD_WAYS: readonly Wording[] = [
   wording(
     'refusals.jobUnclosed',
+    "Bulk API job {{job}} is open, never closed: it writes nothing unless it is closed; load again from {{until}}, the org's clock: that load ends it and goes on",
+  ),
+  // As the versions before 1.96.0 said it, which the history kept.
+  wording(
+    'refusals.jobUnclosed',
     "Bulk API job {{job}} is open, never closed: it writes nothing unless it is closed; from {{until}}, the org's clock, the next load ends it and goes on",
   ),
   wording(
