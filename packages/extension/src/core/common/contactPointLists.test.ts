@@ -3,10 +3,12 @@ import {
   AddressBook,
   type AddressKept,
   addressesOf,
+  addressWithin,
   asAddress,
   eachAddress,
   eachNumber,
   numbersOf,
+  withinField,
 } from './contactPointLists.js';
 
 describe('addressesOf', () => {
@@ -102,6 +104,55 @@ describe('eachAddress', () => {
     expect(eachAddress(list, long, { maxLength: 59, takes })).toMatch(
       /^someone\.a@example\.com; [0-9a-f]{8}@example\.invalid$/,
     );
+  });
+});
+
+describe('addressWithin', () => {
+  const made = 'user-db0a401b@example.invalid';
+
+  it('keeps an address its field holds, or whose field has no bound', () => {
+    expect(addressWithin(made)).toBe(made);
+    expect(addressWithin(made, 0)).toBe(made);
+    expect(addressWithin(made, made.length)).toBe(made);
+  });
+
+  it.each([28, 24, 23, 20])('writes a shorter one, whole, in a field of %i characters', (most) => {
+    const given = Array.from({ length: 200 }, (_, i) =>
+      addressWithin(`user-${i}-db0a401b@example.invalid`, most),
+    );
+    for (const address of given) {
+      expect(address).toMatch(/^[a-z0-9]{4,8}@example\.invalid$/);
+      expect(address!.length).toBe(Math.min(most, 24));
+    }
+    expect(new Set(given).size).toBe(200);
+    expect(addressWithin(made, most)).toBe(addressWithin(made, most));
+  });
+
+  it('writes none in a field too short for one', () => {
+    expect(addressWithin(made, 19)).toBeUndefined();
+    expect(addressWithin(made, 1)).toBeUndefined();
+  });
+
+  it('is what a list of one takes in a field shorter still', () => {
+    expect(eachAddress('jo@b.example; al@b.example', () => made, { maxLength: 21 })).toMatch(
+      /^[a-z0-9]{5}@example\.invalid$/,
+    );
+    expect(eachAddress('jo@b.example', () => made, { maxLength: 19 })).toBe('');
+    // What the method writes there is no address: nothing to make shorter.
+    expect(eachAddress('jo@b.example', () => 'a digest of the value', { maxLength: 20 })).toBe('');
+  });
+});
+
+describe('withinField', () => {
+  it('cuts a value at its end, never between the two halves of a character, and an address nowhere', () => {
+    expect(withinField('12 rue des Lilas', 6)).toBe('12 rue');
+    expect(withinField('12 rue 🏠🏠', 8)).toBe('12 rue ');
+    expect(withinField('12 rue', 6)).toBe('12 rue');
+    expect(withinField('12 rue')).toBe('12 rue');
+    expect(withinField('user-db0a401b@example.invalid', 24)).toMatch(
+      /^[0-9a-f]{8}@example\.invalid$/,
+    );
+    expect(withinField('user-db0a401b@example.invalid', 12)).toBe('');
   });
 });
 

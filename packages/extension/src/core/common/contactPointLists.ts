@@ -91,9 +91,47 @@ export interface ListRoom {
   readonly takes?: (address: string) => number;
 }
 
-/** The shortest form of a made-up address, drawn from it alone. */
-const shortOf = (address: string): string =>
-  `${createHash('sha256').update(address).digest('hex').slice(0, 8)}${NOWHERE}`;
+/** The hex digits a made-up address is told from another by, in its short form. */
+const SHORT = 8;
+
+/** The fewest letters and digits before the `@` that still tell a few hundred apart: with fewer, none is written. */
+const SHORTEST = 4;
+
+const digestOf = (address: string): string => createHash('sha256').update(address).digest('hex');
+
+/** The short form of a made-up address, drawn from it alone. */
+const shortOf = (address: string): string => `${digestOf(address).slice(0, SHORT)}${NOWHERE}`;
+
+/**
+ * A made-up address within the characters its field takes, always whole: the
+ * address itself, or a shorter one drawn from it, as many characters before
+ * the `@` as the field has room for. Never the start of one: held to 24
+ * characters by its end, `user-db0a401b@example.invalid` became an address of
+ * `example.in`, a domain anyone may own.
+ *
+ * @param maxLength - The most characters the field takes; absent or zero, no bound.
+ * @returns Undefined where the field is too short for any.
+ */
+export function addressWithin(address: string, maxLength?: number): string | undefined {
+  if (maxLength === undefined || maxLength <= 0 || address.length <= maxLength) return address;
+  const room = maxLength - NOWHERE.length;
+  if (room < SHORTEST) return undefined;
+  if (room >= SHORT) return shortOf(address);
+  // Of 36 signs rather than of 16: four then tell a million and a half apart.
+  const drawn = BigInt(`0x${digestOf(address)}`).toString(36);
+  return `${drawn.slice(-room)}${NOWHERE}`;
+}
+
+/**
+ * A made-up value within the characters its field takes: an address whole
+ * ({@link addressWithin}), or none; any other cut at its end, no character of
+ * two halves cut.
+ */
+export function withinField(value: string, maxLength?: number): string {
+  if (maxLength === undefined || maxLength <= 0 || value.length <= maxLength) return value;
+  if (WHOLE_ADDRESS.test(value)) return addressWithin(value, maxLength) ?? '';
+  return value.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, '');
+}
 
 /** The parts of a list, as many as a length takes: whole ones, those at its end left out. */
 function heldTo(parts: string[], maxLength: number, takes: (part: string) => number): string[] {
@@ -112,7 +150,9 @@ function heldTo(parts: string[], maxLength: number, takes: (part: string) => num
  * Held to the field: where the made-up ones are longer than those they
  * replace, the last of them take a shorter form, as many as it takes, 150 of
  * which fit the 4,000 characters of an email's recipients. Past that the last
- * ones are left out: an address cut in two costs the record.
+ * ones are left out: an address cut in two costs the record, or is another's.
+ * In a field too short for even one, the first takes a shorter form still
+ * ({@link addressWithin}).
  *
  * @param made - The address in place of one read; empty where the field is emptied.
  * @returns Empty when nothing was made up, or when the field holds not even one.
@@ -136,7 +176,10 @@ export function eachAddress(
     over -= takes(written[at]) - takes(short);
     written[at] = short;
   }
-  return heldTo(written, maxLength, takes).join(SEPARATOR);
+  const [first] = written;
+  const kept = heldTo(written, maxLength, takes);
+  if (kept.length > 0 || first === undefined) return kept.join(SEPARATOR);
+  return WHOLE_ADDRESS.test(first) ? (addressWithin(first, maxLength) ?? '') : '';
 }
 
 /**

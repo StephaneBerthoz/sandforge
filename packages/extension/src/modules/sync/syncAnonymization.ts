@@ -98,6 +98,7 @@ import {
   unreadGoesAsReadWords,
   type UnreadClassification,
 } from '../../core/precheck/unreadClassification.js';
+import { withinField } from '../../core/common/contactPointLists.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { namesAPostalCode } from '../dataops/addressWords.js';
 import {
@@ -702,13 +703,11 @@ const SHORT_TEXT_KNOWN: ReadonlySet<PseudonymGenerator> = new Set([
 ]);
 
 /**
- * A pseudonym within the field's length, no character of two halves cut. A
- * long text is held to it by its redaction, at a word (`redactText`).
+ * A pseudonym within the field's length (`withinField`). A long text is held
+ * to it by its redaction, at a word (`redactText`).
  */
 function fit(value: unknown, length: number | undefined): unknown {
-  return typeof value === 'string' && length !== undefined && length > 0 && value.length > length
-    ? value.slice(0, length).replace(/[\uD800-\uDBFF]$/, '')
-    : value;
+  return typeof value === 'string' ? withinField(value, length) : value;
 }
 
 /** The generators that draw a person's name among a few. */
@@ -777,15 +776,14 @@ function pseudonymIn(
     const number = apart.personalNumber(once ?? { ...rule, ...(takes ? { takes } : {}) }, held);
     if (typeof number === 'number') return number;
   }
-  if (typeof treatment === 'string') {
-    // Emptied, a field the target requires had the whole record refused.
-    if (requiredAs === undefined) return null;
-    return (
-      (once && own?.apart.madeUp(once, held)) ??
-      madeUpWhereRequired(requiredAs, digest(String(held)), length) ??
-      null
-    );
-  }
+  /** Nothing, or what a field the target requires takes: empty, it had the whole record refused. */
+  const emptied = (): unknown =>
+    requiredAs === undefined
+      ? null
+      : ((once && own?.apart.madeUp(once, held)) ??
+        madeUpWhereRequired(requiredAs, digest(String(held)), length) ??
+        null);
+  if (typeof treatment === 'string') return emptied();
   const half = (field: string | undefined): string | undefined => {
     const value = field === undefined ? undefined : valueOf?.(field);
     return typeof value === 'string' ? value : undefined;
@@ -797,6 +795,8 @@ function pseudonymIn(
           first: half(halves?.first),
           last: half(halves?.last),
         });
+  // A field too short for any address made up takes none.
+  if (written === '') return emptied();
   return fit(once && own ? own.apart.of(once, held, written) : written, length);
 }
 

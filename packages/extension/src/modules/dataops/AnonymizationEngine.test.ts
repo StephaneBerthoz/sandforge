@@ -680,8 +680,29 @@ describe('AnonymizationEngine', () => {
           .Login__c;
 
       expect(written('jean.martin@acme.com', 20)).toBe('xxxx@example.invalid');
-      // Too short for any address at that domain: the shape of the value, as read.
-      expect(written('jean@a.fr', 12)).toBe('xxxx@x.xx');
+      // Too short for any address at that domain: the shape of what is before the @.
+      // With the rest, `jo@acme.com` was written at `xxxx.xxx`, a domain anyone may own.
+      expect(written('jean@a.fr', 12)).toBe('xxxx');
+      expect(written('jo@acme.com', 12)).toBe('xx');
+    });
+
+    it('hash writes a shorter address, whole, where its field has no room for the digest', () => {
+      const rule: DataOpsAnonymizationRule = {
+        objectApiName: 'Contact',
+        fieldApiName: 'Contact_Email__c',
+        method: 'hash',
+        config: { hashSalt: 'a salt' },
+      };
+      const written = (value: string, length: number): unknown =>
+        engine.anonymize(
+          [{ Contact_Email__c: value }],
+          [rule],
+          new Map([['Contact_Email__c', length]]),
+        )[0].Contact_Email__c;
+
+      expect(written('jo@b.example', 80)).toMatch(/^sha256-[0-9a-f]{32}@example\.invalid$/);
+      expect(written('jo@b.example', 24)).toMatch(/^[0-9a-f]{8}@example\.invalid$/);
+      expect(written('jo@b.example', 24)).not.toBe(written('al@b.example', 24));
     });
 
     it('should handle shuffle rule type', () => {

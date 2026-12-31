@@ -869,11 +869,32 @@ describe('anonymizeSyncRow', () => {
     );
   });
 
-  it('keeps a pseudonym within the length of the field', () => {
-    const short = [{ name: 'Email', treatment: { generator: 'email' as const }, length: 12 }];
-    const row: Record<string, unknown> = { Email: 'jane@acme.com' };
-    anonymizeSyncRow(row, short, pseudonyms, digest);
-    expect(String(row.Email)).toHaveLength(12);
+  it('keeps a pseudonym within the length of the field, a name cut and an address whole', () => {
+    const written = (name: string, generator: 'email' | 'lastName', length: number): unknown => {
+      const row: Record<string, unknown> = { [name]: 'jo@b.example' };
+      anonymizeSyncRow(row, [{ name, treatment: { generator }, length }], pseudonyms, digest);
+      return row[name];
+    };
+    expect(String(written('LastName', 'lastName', 3))).toHaveLength(3);
+    // Cut at its end, it was an address of example.in, a domain anyone may own.
+    expect(written('Contact_Email__c', 'email', 24)).toMatch(/^[0-9a-f]{8}@example\.invalid$/);
+    expect(written('Contact_Email__c', 'email', 28)).toMatch(/^[0-9a-f]{8}@example\.invalid$/);
+    expect(written('Contact_Email__c', 'email', 21)).toMatch(/^[0-9a-z]{5}@example\.invalid$/);
+    expect(written('Contact_Email__c', 'email', 12)).toBeNull();
+  });
+
+  it('makes up a value where the target requires an address its field has no room for', () => {
+    const [required] = [
+      {
+        name: 'Code_Email__c',
+        treatment: { generator: 'email' as const },
+        length: 12,
+        requiredAs: 'string',
+      },
+    ];
+    const row: Record<string, unknown> = { Code_Email__c: 'jo@b.example' };
+    anonymizeSyncRow(row, [required], pseudonyms, digest);
+    expect(row.Code_Email__c).toMatch(/^[^@]{1,12}$/);
   });
 
   it('holds a long text to the field’s length at a word, where it cut the address it wrote in two', () => {

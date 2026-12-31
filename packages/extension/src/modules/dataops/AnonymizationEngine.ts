@@ -9,6 +9,7 @@ import type {
 import {
   type AddressBook,
   NOWHERE,
+  addressWithin,
   addressesOf,
   eachAddress,
   digitsOf,
@@ -674,7 +675,10 @@ export class AnonymizationEngine {
     const input = String(value ?? '');
     const digest = (of: string): string =>
       createHmac(algo, salt).update(of).digest('hex').slice(0, 32);
-    if (EMAIL_ADDRESS.test(input)) return `${algo}-${digest(input)}${NOWHERE}`;
+    if (EMAIL_ADDRESS.test(input)) {
+      const address = addressWithin(`${algo}-${digest(input)}${NOWHERE}`, maxLength);
+      if (address !== undefined) return address;
+    }
     // An email field holds its address in lower case, a list as it was typed.
     const list = holdsAddresses(input, rule)
       ? eachAddress(input, (one) => `${algo}-${digest(one.toLowerCase())}${NOWHERE}`, { maxLength })
@@ -865,7 +869,7 @@ export class AnonymizationEngine {
    * under. That domain can be longer than the one it replaces, and the org
    * refuses a value too long with its whole record: the local part is cut to
    * the field, and a field too short for any address there takes the shape of
-   * the value.
+   * the local part alone.
    *
    * @param length - The most characters the field takes, when known.
    */
@@ -881,12 +885,12 @@ export class AnonymizationEngine {
     if (!holdsAddresses(text, rule)) return shape;
     if (!EMAIL_ADDRESS.test(text)) {
       const list = eachAddress(text, (one) => undeliverable(shapeOf(one)), { maxLength: length });
-      return list === '' ? shape : list;
+      return list === '' ? shape.replace(/@.*/s, '') : list;
     }
     const address = undeliverable(shape);
     if (length === undefined || length <= 0 || address.length <= length) return address;
     const room = length - NOWHERE.length;
     const local = shape.slice(0, Math.max(room, 0)).replace(/[^x0]+$/, '');
-    return local === '' ? shape : `${local}${NOWHERE}`;
+    return local === '' ? shape.slice(0, shape.lastIndexOf('@')) : `${local}${NOWHERE}`;
   }
 }

@@ -31,7 +31,7 @@
 
 import { createHmac } from 'node:crypto';
 import type { ForgeContactPointKind } from '@sandforge/shared';
-import { digitsOf } from '../../core/common/contactPointLists.js';
+import { addressWithin, digitsOf } from '../../core/common/contactPointLists.js';
 import {
   codeAndMessage,
   saveErrorDetail,
@@ -492,7 +492,7 @@ export class MaskedContactPoints {
   private addressFor(original: string, maxLength = 80): string | undefined {
     const digest = createHmac('sha256', this.key).update(original.trim().toLowerCase());
     const address = `user-${digest.digest('hex').slice(0, 16)}@example.invalid`;
-    return address.length <= maxLength ? address : undefined;
+    return addressWithin(address, maxLength);
   }
 
   /** Keep, per refusal, the form that had a row taken. */

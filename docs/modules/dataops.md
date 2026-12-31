@@ -1103,7 +1103,10 @@ mask:
   email at `example.invalid` too, as the Fake method does for every address
   it writes. Sandbox Data Scrub keeps the shape of an email's name and writes
   it at `example.invalid`, as Preserve format does for every address:
-  `jean.martin@acme.com` becomes `xxxx.xxxxxx@example.invalid`. A made-up
+  `jean.martin@acme.com` becomes `xxxx.xxxxxx@example.invalid`. In a text
+  field too short for the address, each of them writes a shorter one there,
+  whole, and never the start of one, which is an address of another domain;
+  a field of fewer than 20 characters takes no address. A made-up
   person is drawn from ten thousand names: no two
   records of one run get the same name while names last, nor the same
   address, which carries a short token, `first.last.ab12`; a name given again

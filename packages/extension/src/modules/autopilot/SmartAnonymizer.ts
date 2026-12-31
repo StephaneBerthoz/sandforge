@@ -17,6 +17,7 @@ import {
   eachAddress,
   digitsOf,
   eachNumber,
+  withinField,
 } from '../../core/common/contactPointLists.js';
 import { holdsLetterOrDigit, readsAs, redrawn } from '../../core/common/redrawnText.js';
 import { namesSomeoneWhole } from '../dataops/everyPersonalField.js';
@@ -681,12 +682,10 @@ export class PersonaRegistry {
 /**
  * A written value held to the characters its field takes: a digest of 32 in a
  * field of 11, or a persona's street in one of 10, and the target refuses the
- * record as too long.
+ * record as too long. An address is held to them whole (`withinField`).
  */
 function fitted(value: unknown, fieldLength: number | undefined): unknown {
-  return typeof value === 'string' && fieldLength !== undefined && value.length > fieldLength
-    ? value.slice(0, fieldLength)
-    : value;
+  return typeof value === 'string' ? withinField(value, fieldLength) : value;
 }
 
 /** The characters a made-up address ends up with, once a run has made it unreachable. */

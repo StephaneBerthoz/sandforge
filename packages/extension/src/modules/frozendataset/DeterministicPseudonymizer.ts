@@ -20,7 +20,12 @@
 import { createHash, createHmac } from 'node:crypto';
 
 import { withOwnNames } from '../dataops/ownNames.js';
-import { addressesOf, eachAddress, eachNumber } from '../../core/common/contactPointLists.js';
+import {
+  addressesOf,
+  addressWithin,
+  eachAddress,
+  eachNumber,
+} from '../../core/common/contactPointLists.js';
 import { holdsLetterOrDigit, readsAs, redrawn } from '../../core/common/redrawnText.js';
 import type { NamesOfARun } from '../dataops/runNames.js';
 import { redactText, type KnownValue } from '../dataops/textRedaction.js';
@@ -388,7 +393,8 @@ export class DeterministicPseudonymizer {
    * for each: an email's recipients were given one address for them all.
    *
    * @param maxLength - The most characters the field takes, when known: a
-   *   list is held to it by whole addresses or numbers.
+   *   list is held to it by whole addresses or numbers, and an address by a
+   *   shorter one (`addressWithin`), or by none: empty.
    * @param held - Of a whole name, the first and the last one the record holds
    *   in fields of their own ({@link halvesOf}).
    */
@@ -420,10 +426,11 @@ export class DeterministicPseudonymizer {
       }
       case 'email': {
         const each = (address: string): string => this.email(address);
+        // One value for a text that holds no address, drawn from it as it was read.
         const text = String(value);
-        return addressesOf(text).length > 1
+        return addressesOf(text).length > 0
           ? eachAddress(text, each, { maxLength })
-          : each(addressesOf(text)[0] ?? text);
+          : (addressWithin(each(text), maxLength) ?? '');
       }
       case 'registrationSIV':
         return this.registrationSIV(String(value));

@@ -36,7 +36,8 @@ export interface CompanyField {
   defaultedOnCreate: false;
 }
 
-const field = (
+/** A field, text unless told otherwise. */
+export const field = (
   name: string,
   type = 'string',
   length = 255,
@@ -59,10 +60,12 @@ const field = (
   ...more,
 });
 
-const lookup = (name: string, ...referenceTo: string[]): CompanyField =>
+/** A lookup at some objects. */
+export const lookup = (name: string, ...referenceTo: string[]): CompanyField =>
   field(name, 'reference', 18, { referenceTo, relationshipName: name.replace(/Id$/, '') });
 
-const ID = field('Id', 'id', 18, { createable: false, updateable: false, nillable: false });
+/** The id every object has. */
+export const ID = field('Id', 'id', 18, { createable: false, updateable: false, nillable: false });
 
 /** The objects, each with its fields. */
 export const COMPANY_FIELDS: Readonly<Record<string, readonly CompanyField[]>> = {
