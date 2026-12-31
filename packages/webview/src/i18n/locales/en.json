@@ -16515,8 +16515,8 @@
       "unattributedResume": "Written by a Bulk API job and matched to no row, kept as written by the run: {{each}}.",
       "unattributedRemoval": "Written by a Bulk API job and matched to no row, deleted with the records of the run: {{each}}.",
       "objectUnread": "{{object}} could not be read in {{org}}: {{why}}.",
-      "keyMissingResume": "The key those rows were printed under is not beside the journal, or does not read: without it, no record is told for one of them. Put {{path}} back where the run kept it, then resume the run again.",
-      "keyMissingRemoval": "The key those rows were printed under is not beside the journal, or does not read: without it, no record is told for one of them. Put {{path}} back where the run kept it, then delete the records of the run again."
+      "keyMissingResume": "The key file that lets SandForge recognize the records of those rows is missing or cannot be read, so none of them could be matched. Put {{path}} back where the run kept it, then resume the run again.",
+      "keyMissingRemoval": "The key file that lets SandForge recognize the records of those rows is missing or cannot be read, so none of them could be matched. Put {{path}} back where the run kept it, then delete the records of the run again."
     },
     "users": {
       "unended": "Run {{run}} never ended, and its file, kept by a version before 1.96.0, does not say what it was giving as it stopped. Look in Setup at the permission sets, the groups, the profile and the activation of {{people}}.",

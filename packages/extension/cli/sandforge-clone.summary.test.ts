@@ -1478,7 +1478,7 @@ describe('sandforge-clone --summary', () => {
         const keyMissing = '/runs/forge-runs/run.key.json';
 
         expect(uncertainRefusal({ ...found, keyMissing }, 'TGT')).toContain(
-          'Put /runs/forge-runs/run.key.json back where the run kept it, then resume it again. ' +
+          'Put /runs/forge-runs/run.key.json back where the run kept it, then resume the run again. ' +
             'Nothing was written.',
         );
         expect(uncertainRefusal(found, 'TGT')).not.toContain('key');
@@ -1501,7 +1501,7 @@ describe('sandforge-clone --summary', () => {
           { ...found, keyMissing: '/runs/forge-runs/run.key.json' },
           'TGT',
         );
-        expect(said).toContain('their answer never kept. The key ');
+        expect(said).toContain('their answer never kept. The key file that lets SandForge ');
         expect(said).not.toContain(otherwise);
         // With the key, every value was compared: no other reason is left.
         expect(uncertainRefusal(found, 'TGT')).toContain(

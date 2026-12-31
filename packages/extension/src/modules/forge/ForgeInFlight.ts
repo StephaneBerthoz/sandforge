@@ -2126,21 +2126,23 @@ export function inFlightLines(
 }
 
 /**
- * What is said of a journal whose key is not beside it, `path` where it was
- * kept: none of the records its calls wrote is recognized, and what tells them
- * is that file put back.
+ * What is said of a journal whose key file is missing or cannot be read,
+ * `path` where it was kept: none of the records its calls wrote could be
+ * recognized, and that file put back lets them be.
  */
 export function keyMissingWords(
   path: string,
   before: 'resume' | 'removal' | 'preview' = 'resume',
 ): string {
-  const again = { resume: 'resume it', removal: 'remove it', preview: 'preview its removal' }[
-    before
-  ];
+  const again = {
+    resume: 'resume the run',
+    removal: 'delete the records of the run',
+    preview: 'preview the deletion of its records',
+  }[before];
   return (
-    'The key those rows were printed under is not beside the journal, or does not read: ' +
-    `without it, no record is told for one of them. Put ${path} back where the run kept it, ` +
-    `then ${again} again.`
+    'The key file that lets SandForge recognize the records of those rows is missing or cannot ' +
+    `be read, so none of them could be matched. Put ${path} back where the run kept it, then ` +
+    `${again} again.`
   );
 }
 

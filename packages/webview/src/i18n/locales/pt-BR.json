@@ -16515,8 +16515,8 @@
       "unattributedResume": "Gravados por um trabalho da Bulk API e sem linha correspondente, mantidos como gravados pela execução: {{each}}.",
       "unattributedRemoval": "Gravados por um trabalho da Bulk API e sem linha correspondente, excluídos com os registros da execução: {{each}}.",
       "objectUnread": "Não foi possível ler {{object}} em {{org}}: {{why}}.",
-      "keyMissingResume": "A chave com que foram feitas as impressões digitais dessas linhas não está ao lado do diário, ou não é legível: sem ela, nenhum registro pode ser associado a uma delas. Coloque {{path}} de volta onde a execução a guardava e retome a execução de novo.",
-      "keyMissingRemoval": "A chave com que foram feitas as impressões digitais dessas linhas não está ao lado do diário, ou não é legível: sem ela, nenhum registro pode ser associado a uma delas. Coloque {{path}} de volta onde a execução a guardava e exclua de novo os registros da execução."
+      "keyMissingResume": "O arquivo de chave que permite ao SandForge reconhecer os registros dessas linhas está ausente ou não pode ser lido, por isso nenhuma delas pôde ser associada a um registro. Coloque {{path}} de volta onde a execução o guardava e retome a execução de novo.",
+      "keyMissingRemoval": "O arquivo de chave que permite ao SandForge reconhecer os registros dessas linhas está ausente ou não pode ser lido, por isso nenhuma delas pôde ser associada a um registro. Coloque {{path}} de volta onde a execução o guardava e exclua de novo os registros da execução."
     },
     "users": {
       "unended": "A execução {{run}} nunca chegou ao fim, e seu arquivo, guardado por uma versão anterior à 1.96.0, não diz o que ela estava atribuindo ao parar. Verifique na Configuração os conjuntos de permissões, os grupos, o perfil e a ativação de {{people}}.",

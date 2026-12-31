@@ -16515,8 +16515,8 @@
       "unattributedResume": "Von einem Bulk-API-Job geschrieben und keiner Zeile zugeordnet, als vom Lauf geschrieben gewertet: {{each}}.",
       "unattributedRemoval": "Von einem Bulk-API-Job geschrieben und keiner Zeile zugeordnet, mit den Datensätzen des Laufs gelöscht: {{each}}.",
       "objectUnread": "{{object}} konnte in {{org}} nicht gelesen werden: {{why}}.",
-      "keyMissingResume": "Der Schlüssel, mit dem die Fingerabdrücke dieser Zeilen entstanden, liegt nicht neben dem Journal oder lässt sich nicht lesen: Ohne ihn lässt sich keiner davon ein Datensatz zuordnen. Legen Sie {{path}} dorthin zurück, wo der Lauf ihn aufbewahrt hat, und setzen Sie den Lauf dann erneut fort.",
-      "keyMissingRemoval": "Der Schlüssel, mit dem die Fingerabdrücke dieser Zeilen entstanden, liegt nicht neben dem Journal oder lässt sich nicht lesen: Ohne ihn lässt sich keiner davon ein Datensatz zuordnen. Legen Sie {{path}} dorthin zurück, wo der Lauf ihn aufbewahrt hat, und löschen Sie die Datensätze des Laufs dann erneut."
+      "keyMissingResume": "Die Schlüsseldatei, mit der SandForge die Datensätze dieser Zeilen erkennt, fehlt oder lässt sich nicht lesen. Deshalb konnte keine der Zeilen einem Datensatz zugeordnet werden. Legen Sie {{path}} dorthin zurück, wo der Lauf sie aufbewahrt hat, und setzen Sie den Lauf dann erneut fort.",
+      "keyMissingRemoval": "Die Schlüsseldatei, mit der SandForge die Datensätze dieser Zeilen erkennt, fehlt oder lässt sich nicht lesen. Deshalb konnte keine der Zeilen einem Datensatz zugeordnet werden. Legen Sie {{path}} dorthin zurück, wo der Lauf sie aufbewahrt hat, und löschen Sie die Datensätze des Laufs dann erneut."
     },
     "users": {
       "unended": "Lauf {{run}} kam nie zu seinem Ende, und seine Datei, von einer Version vor 1.96.0 geschrieben, sagt nicht, was er beim Anhalten gerade vergab. Sehen Sie in Setup nach den Berechtigungssätzen, den Gruppen, dem Profil und der Aktivierung von {{people}}.",

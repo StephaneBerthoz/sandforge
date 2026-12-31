@@ -5480,7 +5480,7 @@ export class ForgeHandler implements DomainHandler {
      * question names the job and when to resume again.
      */
     jobsUnderway?: readonly InFlightJobUnderway[];
-    /** Where the key those rows were printed under is to be put back, for them to be told: see `keyMissingWords`. */
+    /** Where the key file of those rows is to be put back, for their records to be recognized: see `keyMissingWords`. */
     keyMissing?: string;
     /** What of the run it takes up it says before it writes, and of what the source org did not say. */
     takenUp?: () => takingUp.AnonymizationTakenUp['ask'];

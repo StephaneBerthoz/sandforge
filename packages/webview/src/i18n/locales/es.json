@@ -16515,8 +16515,8 @@
       "unattributedResume": "Escritos por un trabajo de Bulk API y sin fila asignada, conservados como escritos por la ejecución: {{each}}.",
       "unattributedRemoval": "Escritos por un trabajo de Bulk API y sin fila asignada, eliminados con los registros de la ejecución: {{each}}.",
       "objectUnread": "No se pudo leer {{object}} en {{org}}: {{why}}.",
-      "keyMissingResume": "La clave con la que se hicieron las huellas de esas filas no está junto al diario, o no se lee: sin ella, no se puede asignar ningún registro a una de ellas. Vuelva a poner {{path}} donde la ejecución la guardaba y reanude de nuevo la ejecución.",
-      "keyMissingRemoval": "La clave con la que se hicieron las huellas de esas filas no está junto al diario, o no se lee: sin ella, no se puede asignar ningún registro a una de ellas. Vuelva a poner {{path}} donde la ejecución la guardaba y elimine de nuevo los registros de la ejecución."
+      "keyMissingResume": "El archivo de clave que permite a SandForge reconocer los registros de esas filas falta o no se puede leer, así que ninguna de ellas se pudo asociar a un registro. Vuelva a poner {{path}} donde la ejecución lo guardaba y reanude de nuevo la ejecución.",
+      "keyMissingRemoval": "El archivo de clave que permite a SandForge reconocer los registros de esas filas falta o no se puede leer, así que ninguna de ellas se pudo asociar a un registro. Vuelva a poner {{path}} donde la ejecución lo guardaba y elimine de nuevo los registros de la ejecución."
     },
     "users": {
       "unended": "La ejecución {{run}} nunca llegó a su fin, y su archivo, guardado por una versión anterior a la 1.96.0, no dice qué estaba asignando al detenerse. Revise en Configuración los conjuntos de permisos, los grupos, el perfil y la activación de {{people}}.",

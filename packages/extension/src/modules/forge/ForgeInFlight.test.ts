@@ -1342,11 +1342,16 @@ describe('the key a journal’s calls are printed under', () => {
     expect(outcome.keyMissing).toBe('/runs/forge-runs/run.key.json');
     expect(file.text()).toBe(text);
     expect(inFlightLines(outcome, 'uat').at(-1)).toBe(
-      '  The key those rows were printed under is not beside the journal, or does not read: ' +
-        'without it, no record is told for one of them. Put /runs/forge-runs/run.key.json back ' +
-        'where the run kept it, then resume it again.',
+      '  The key file that lets SandForge recognize the records of those rows is missing or ' +
+        'cannot be read, so none of them could be matched. Put /runs/forge-runs/run.key.json ' +
+        'back where the run kept it, then resume the run again.',
     );
-    expect(inFlightLines(outcome, 'uat', 'removal').at(-1)).toContain('then remove it again.');
+    expect(inFlightLines(outcome, 'uat', 'removal').at(-1)).toContain(
+      'then delete the records of the run again.',
+    );
+    expect(inFlightLines(outcome, 'uat', 'preview').at(-1)).toContain(
+      'then preview the deletion of its records again.',
+    );
 
     // Put back, it tells them.
     const back = onDisk(file.text(), KEY);

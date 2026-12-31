@@ -443,9 +443,9 @@ export interface WriteConfirmation {
    */
   mayBeInTarget?: Array<{ objectApiName: string; rows: number; runs?: ForgeRunBeside[] }>;
   /**
-   * Of those rows, where the key they were printed under is to be put back:
-   * the file is not beside the run's journal, and without it no record of the
-   * target is told for one of them. Absent when it is there.
+   * Of those rows, where their key file is to be put back: it is missing
+   * beside the run's journal, or cannot be read, and without it no record of
+   * the target is recognized as one of them. Absent when it is there.
    */
   keyMissing?: string;
   /**

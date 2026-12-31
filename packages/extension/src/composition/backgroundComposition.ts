@@ -2166,7 +2166,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (question.keyMissing !== undefined) {
     lines.push(
       vscode.l10n.t(
-        'The key those records were printed under is not beside the journal of the run, or does not read: without it, none of them can be told in {0}. To have them told, cancel, put {1} back where the run kept it, then start it again.',
+        'The key file that lets SandForge recognize those records in {0} is missing or cannot be read, so none of them could be matched. Cancel, put {1} back where the run kept it, then start the run again.',
         question.org,
         question.keyMissing,
       ),

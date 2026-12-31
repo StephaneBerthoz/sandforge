@@ -16515,8 +16515,8 @@
       "unattributedResume": "Écrits par un job Bulk API et rattachés à aucune ligne, gardés comme écrits par l'exécution : {{each}}.",
       "unattributedRemoval": "Écrits par un job Bulk API et rattachés à aucune ligne, supprimés avec les enregistrements de l'exécution : {{each}}.",
       "objectUnread": "{{object}} n'a pas pu être lu dans {{org}} : {{why}}.",
-      "keyMissingResume": "La clé des empreintes de ces lignes n'est pas à côté du journal, ou ne se lit pas : sans elle, aucun enregistrement ne peut leur être rattaché. Remettez {{path}} là où l'exécution l'avait rangée, puis reprenez de nouveau l'exécution.",
-      "keyMissingRemoval": "La clé des empreintes de ces lignes n'est pas à côté du journal, ou ne se lit pas : sans elle, aucun enregistrement ne peut leur être rattaché. Remettez {{path}} là où l'exécution l'avait rangée, puis supprimez de nouveau les enregistrements de l'exécution."
+      "keyMissingResume": "Le fichier de clé qui permet à SandForge de reconnaître les enregistrements de ces lignes est absent ou illisible : aucune n'a donc pu être associée à un enregistrement. Remettez {{path}} là où l'exécution l'avait rangé, puis reprenez de nouveau l'exécution.",
+      "keyMissingRemoval": "Le fichier de clé qui permet à SandForge de reconnaître les enregistrements de ces lignes est absent ou illisible : aucune n'a donc pu être associée à un enregistrement. Remettez {{path}} là où l'exécution l'avait rangé, puis supprimez de nouveau les enregistrements de l'exécution."
     },
     "users": {
       "unended": "L'exécution {{run}} n'est jamais arrivée à sa fin, et son fichier, conservé par une version antérieure à la 1.96.0, ne dit pas ce qu'elle attribuait à son arrêt. Vérifiez dans la Configuration les ensembles d'autorisations, les groupes, le profil et l'activation de {{people}}.",

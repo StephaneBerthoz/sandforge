@@ -1147,9 +1147,9 @@ describe('sandforge-clone --remove', () => {
       await run(['--remove', journal, '--target', 'TGT']);
 
       expect(printed.join('\n')).toContain(
-        'The key those rows were printed under is not beside the journal, or does not read: ' +
-          `without it, no record is told for one of them. Put ${keyPathOf(journal)} back where ` +
-          'the run kept it, then remove it again.',
+        'The key file that lets SandForge recognize the records of those rows is missing or ' +
+          `cannot be read, so none of them could be matched. Put ${keyPathOf(journal)} back ` +
+          'where the run kept it, then delete the records of the run again.',
       );
       expect(vi.mocked(removeRunRecords).mock.calls[0][1]).toEqual([
         { objectApiName: 'Account', ids: [TGT('001', 1)] },
