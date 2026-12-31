@@ -440,7 +440,7 @@ describe('forge:execute, retrying a run', () => {
       const run = { graph: createGraph(), config: createConfig() };
       const retryKeys = (): string[] =>
         readdirSync(storage, { recursive: true, encoding: 'utf8' }).filter((name) =>
-          name.endsWith('.retry.key'),
+          name.endsWith('.retry.masking-key'),
         );
 
       await handler.handle(buildMsg('wv-first', run));
