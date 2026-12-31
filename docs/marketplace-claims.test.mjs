@@ -1524,10 +1524,15 @@ test('anchor: what the first steps say of Forge is what its code does', () => {
     /const \[keepContactPoints, setKeepContactPoints\] = useState\(opened\?\.keepContactPoints \?\? false\)/,
     'the form keeps emails and phone numbers as they are by default now — step 4 is false',
   );
-  const executor = read(...EXT, 'src', 'modules', 'forge', 'ForgeExecutor.ts');
+  // The executor hands its own configuration to what draws them.
   assert.match(
-    executor,
-    /config\.keepContactPoints\s*\?\s*null\s*:\s*new ContactPointNeutralizer\(/,
+    read(...EXT, 'src', 'modules', 'forge', 'ForgeExecutor.ts'),
+    /\{ anonymizer, contactPoints \} = madeUpWith\(this\.deps, config, store\)/,
+    'a run draws its contact points another way — re-read step 4',
+  );
+  assert.match(
+    read(...EXT, 'src', 'modules', 'forge', 'ForgeAnonymizer.ts'),
+    /contactPoints: keepContactPoints\s*\?\s*null\s*:\s*new ContactPointNeutralizer\(/,
     'a run no longer neutralizes contact points unless told to keep them — step 4 is false',
   );
   // The fictional range runs out: past its last number a phone field goes in
