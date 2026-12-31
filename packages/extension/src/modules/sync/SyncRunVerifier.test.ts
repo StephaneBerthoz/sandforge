@@ -808,6 +808,93 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
       expect(contactOf(every)).toMatchObject({ linksBroken: 0 });
     });
 
+    describe('left unset on some records and refused on others of the same object', () => {
+      /** Two contacts of one account and a third: `emptied` without it, `changed` modified since. */
+      async function verified(
+        emptied: readonly string[],
+        { notSet, refused }: { notSet: number; refused: number },
+        changed: readonly string[] = [],
+      ): Promise<SyncRunVerification> {
+        const pairs = [C1, C2, { s: sid('003', 3), t: C3 }];
+        const source = fakeOrg({
+          Account: table({ Id: A1.s, Name: 'Acme', ...unchanged }),
+          Contact: table(
+            ...pairs.map(({ s }) => ({ Id: s, LastName: 'Doe', AccountId: A1.s, ...unchanged })),
+          ),
+        });
+        const target = fakeOrg({
+          Account: table({ Id: A1.t, Name: 'Acme', ...byTheRun }),
+          Contact: table(
+            ...pairs.map(({ t }) => ({
+              Id: t,
+              LastName: 'Doe',
+              AccountId: emptied.includes(t) ? null : A1.t,
+              ...byTheRun,
+              ...(changed.includes(t) ? { LastModifiedDate: AFTER } : {}),
+            })),
+          ),
+        });
+        return new SyncRunVerifier({ target, source }).verify(
+          {
+            run: runKept({
+              created: [
+                { objectApiName: 'Account', ids: [A1.t] },
+                { objectApiName: 'Contact', ids: pairs.map(({ t }) => t) },
+              ],
+              overwritten: [],
+              copies: Object.fromEntries([A1, ...pairs].map(({ s, t }) => [s, t])),
+            }),
+            objects: [contacts({})],
+            lookupsLeftOut: saidWithout([notSet, 'notSet']),
+            writtenWithout: writtenWithoutOf([
+              {
+                objectApiName: 'Contact',
+                success: 3,
+                writtenWithoutFields: { fields: [{ field: 'AccountId', rows: refused }] },
+              },
+            ]),
+          },
+          NO_WAIT,
+        );
+      }
+
+      it('is verified where as many are empty as the run said in all, or fewer, none changed since', async () => {
+        const untouched = await verified([C1.t, C2.t], { notSet: 1, refused: 1 });
+        const oneSetSince = await verified([C1.t, C2.t], { notSet: 2, refused: 1 });
+
+        for (const verification of [untouched, oneSetSince]) {
+          expect(verification.verdict).toBe('verified');
+          expect(contactOf(verification)).toMatchObject({
+            linksChecked: 2,
+            linksBroken: 0,
+            linksLeftEmptyByTheRun: 1,
+          });
+          expect(contactOf(verification)).not.toHaveProperty('emptyPerhapsByTheRun');
+        }
+      });
+
+      it('is partial where more are empty than it said in all, the field named', async () => {
+        const verification = await verified([C1.t, C2.t, C3], { notSet: 1, refused: 1 });
+
+        expect(verification.verdict).toBe('partial');
+        expect(contactOf(verification)).toMatchObject({
+          linksBroken: 3,
+          emptyPerhapsByTheRun: ['AccountId'],
+        });
+      });
+
+      it('counts alone the one emptied on a record changed since', async () => {
+        const verification = await verified([C1.t, C2.t, C3], { notSet: 1, refused: 1 }, [C3]);
+
+        expect(verification.verdict).toBe('partial');
+        expect(contactOf(verification)).toMatchObject({
+          linksBroken: 1,
+          brokenLinks: [{ recordId: C3 }],
+          emptyPerhapsByTheRun: ['AccountId'],
+        });
+      });
+    });
+
     it('names the lookups found empty of a run whose configuration is not known, and of none that says it', async () => {
       const unknown = await verify(
         { target: empty },

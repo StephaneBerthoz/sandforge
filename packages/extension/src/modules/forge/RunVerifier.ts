@@ -204,7 +204,8 @@ export interface RunToVerify {
    * {@link LeftEmptyCount}. Which ones it did not say, so the count answers
    * for the lookups found empty of an object read whole, as many as it said,
    * on records unchanged since, and for no others: those are broken, their
-   * field named as one the run may have left so (`emptyPerhapsByTheRun`).
+   * field named as one the run may have left so (`emptyPerhapsByTheRun`). Of a
+   * field it wrote rows without too, it adds to that count (`writtenWithout`).
    */
   leftEmptyOnSome?: Readonly<Record<string, Readonly<Record<string, LeftEmptyCount>>>>;
   /**
@@ -1559,7 +1560,8 @@ export class RunVerifier {
           return reading;
         }
         const dated = columns.modified !== undefined && Number.isFinite(runEnd);
-        const without = new WentWithout(explaining, reading, dated);
+        const whole = dated && plan.whole === true && sampled.length === plan.sample.length;
+        const without = new WentWithout(explaining, reading, { dated, whole });
         /** Pointing elsewhere: broken, unless the target's automation set it. */
         const elsewhere: LinkFound[] = [];
         for (const row of sampled) {
@@ -1603,11 +1605,11 @@ export class RunVerifier {
           }
         }
         await this.judgeElsewhere(elsewhere, plan, explaining, reading);
-        const more = without.pastItsCount();
-        reading.linksChecked += more.length;
-        reading.broken.push(...more);
-        const whole = plan.whole === true && sampled.length === plan.sample.length;
-        judgeEmpty(reading, explaining, whole && dated, run.leftOutUnknown === true);
+        const { notSet, broken } = without.pastItsRows();
+        reading.linksChecked += notSet.length + broken.length;
+        reading.explained.push(...notSet.map((link) => ({ ...link, cause: 'run' as const })));
+        reading.broken.push(...broken);
+        judgeEmpty(reading, explaining, whole, run.leftOutUnknown === true);
       } catch (err: unknown) {
         reading.linksUnchecked = extractErrorMessage(err);
       }
@@ -1656,19 +1658,22 @@ export class RunVerifier {
  * object: lookups emptied since, on records the run had written with them, read
  * as verified. Taken for the run's are those of a run that wrote every row
  * without the field, and those of a record nobody changed since, unless more of
- * them are empty than the run said: a parent deleted since empties a lookup
- * without a change of its record that is sure to show.
+ * them are empty than the run said in all: a parent deleted since empties a
+ * lookup without a change of its record that is sure to show.
  */
 class WentWithout {
   private readonly changed: ReadonlySet<string>;
   /** Per field written without on some rows, the lookups found empty as the run may have left them. */
   private readonly taken = new Map<string, ForgeVerificationLink[]>();
 
-  /** @param dated - Whether what changed since the run is known. */
+  /**
+   * @param read.dated - Whether what changed since the run is known.
+   * @param read.whole - Whether it is, and every record of the object was read.
+   */
   constructor(
-    private readonly said: Pick<Explaining, 'wentWithout'>,
+    private readonly said: Pick<Explaining, 'wentWithout' | 'emptiedOnSome'>,
     private readonly of: Pick<ObjectReading, 'objectApiName' | 'changed'>,
-    private readonly dated: boolean,
+    private readonly read: { dated: boolean; whole: boolean },
   ) {
     this.changed = new Set(of.changed.map(({ recordId }) => recordKey(recordId)));
   }
@@ -1683,17 +1688,33 @@ class WentWithout {
     const count = this.rowsWithout(link.field);
     if (link.found !== null || count === undefined) return false;
     if (count === 'all') return true;
-    if (!this.dated || this.changed.has(recordKey(link.recordId))) return false;
+    if (!this.read.dated || this.changed.has(recordKey(link.recordId))) return false;
     this.taken.set(link.field, [...(this.taken.get(link.field) ?? []), link]);
     return true;
   }
 
-  /** Of those, the lookups of a field found empty on more records than the run said: which are its own is not known. */
-  pastItsCount(): ForgeVerificationLink[] {
-    return [...this.taken].flatMap(([field, links]) => {
-      const count = this.rowsWithout(field);
-      return typeof count === 'number' && links.length > count ? links : [];
-    });
+  /**
+   * Of those, the ones past the rows the run wrote without the field. On an
+   * object read whole, those it said it could not set (`emptiedOnSome`) are
+   * empty beside them, and answer for as many (`notSet`): each of the two
+   * counts judged alone against all the empty lookups, a run nobody had
+   * touched read as broken. More are empty than it said in all, and which are
+   * its own is not known: every one is `broken`.
+   */
+  pastItsRows(): { notSet: ForgeVerificationLink[]; broken: ForgeVerificationLink[] } {
+    const notSet: ForgeVerificationLink[] = [];
+    const broken: ForgeVerificationLink[] = [];
+    for (const [field, links] of this.taken) {
+      const rows = this.rowsWithout(field);
+      if (typeof rows !== 'number' || links.length <= rows) continue;
+      const left = this.read.whole
+        ? this.said.emptiedOnSome.get(fieldKey(this.of.objectApiName, field))
+        : undefined;
+      if (typeof left === 'number' && links.length <= rows + left)
+        notSet.push(...links.slice(rows));
+      else broken.push(...links);
+    }
+    return { notSet, broken };
   }
 }
 
