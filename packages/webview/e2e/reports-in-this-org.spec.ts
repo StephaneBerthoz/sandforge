@@ -222,7 +222,9 @@ for (const theme of THEMES) {
       await expect(page.getByTestId('in-this-org-not-tracked')).toContainText(
         'npx sandforge cleanup --target DevSandbox --since 2026-12-03 --objects Account --dry-run',
       );
-      await expect(page.getByTestId('in-this-org-unread')).toContainText('users: EACCES');
+      await expect(page.getByTestId('in-this-org-unread')).toContainText(
+        '/home/someone/.sandforge/users could not be read: you do not have the right to read it (EACCES).',
+      );
       await expect(page.getByTestId('in-this-org-recount')).toHaveText(
         'Recount in the org (about 2 requests)',
       );

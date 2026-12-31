@@ -570,7 +570,7 @@ test.describe('Sync conflicts — bulk resolution', () => {
 
     await page.getByTestId('bulk-source-btn').click();
     await expect(page.getByRole('dialog')).toContainText(
-      `1 record of ${QA_SANDBOX.alias} is overwritten with the source's change, or deleted if the source deleted it.`,
+      `1 record of ${QA_SANDBOX.alias} is overwritten with what the source changed, or deleted if the source deleted it.`,
     );
     const input = page.getByTestId('danger-input');
     await expect(input).toBeFocused();

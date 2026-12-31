@@ -14151,7 +14151,7 @@ for (const theme of STATE_THEMES) {
       const tile = page.getByTestId('predictions-tile');
       await tile.waitFor({ state: 'visible', timeout: 10_000 });
       await tile.scrollIntoViewIfNeeded();
-      await expect(tile.getByTestId('prediction-time-FileStorageMB')).toHaveText('2d 0h');
+      await expect(tile.getByTestId('prediction-time-FileStorageMB')).toHaveText('2d');
 
       await expectReadable(page, theme);
     });
