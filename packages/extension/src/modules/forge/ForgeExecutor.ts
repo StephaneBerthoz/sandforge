@@ -9831,7 +9831,7 @@ export class ForgeExecutor {
         : 0;
     const { rows, leftOut } = await rowsSent(
       object,
-      { read, writtenBefore, linkedToTarget, by: state.leftToThePlatform },
+      { read, writtenBefore, linkedToTarget, unread: total - read, by: state.leftToThePlatform },
       count,
     );
     const takenUp = resumed ? { takenUp: true as const } : {};

@@ -89,6 +89,17 @@ describe('rowsSent', () => {
     expect(await rowsSent('Event', of, async () => 0)).toEqual({ rows: 10 });
   });
 
+  it('counts out of a table read in part those it surely reads, never fewer rows than it writes', async () => {
+    const count = async (condition: string) => (condition.includes('IsChild') ? 7 : 2);
+
+    // Ten rows read of fifteen: of the seven copies, five may be past them, and both series.
+    expect(await rowsSent('Event', { ...read, unread: 5 }, count)).toEqual({
+      rows: 8,
+      leftOut: { eventCopies: 2 },
+    });
+    expect(await rowsSent('Event', { ...read, unread: 90 }, count)).toEqual({ rows: 10 });
+  });
+
   it('says nothing left out of a table whose every row goes', async () => {
     expect(await rowsSent('Event', read, async () => 0)).toEqual({ rows: 10 });
     expect(await rowsSent('Account', read, async () => 5)).toEqual({ rows: 10 });

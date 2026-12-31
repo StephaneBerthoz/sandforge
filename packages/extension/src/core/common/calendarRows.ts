@@ -189,7 +189,8 @@ export async function calendarRowsNotSent(
  * others are counted out, and what those are, where there are any: written
  * before, linked to the target's own, a copy of an event, a series.
  *
- * @param counted - The rows `read`, and of them those counted out already.
+ * @param counted - The rows `read`, of them those counted out already, and
+ *   how many more the table holds.
  * @param count - As {@link calendarRowsNotSent} takes it.
  */
 export async function rowsSent(
@@ -198,6 +199,8 @@ export async function rowsSent(
     readonly read: number;
     readonly writtenBefore: number;
     readonly linkedToTarget: number;
+    /** The rows of the table past those: some may be of those no run sends. */
+    readonly unread?: number;
     /** Why the run invites no user in the target, when it does not. */
     readonly by?: { readonly invitesNobody?: EventInvitesNobody };
   },
@@ -206,9 +209,13 @@ export async function rowsSent(
   rows: number;
   leftOut?: CalendarRowsNotSent & { writtenBefore?: number; linkedToTarget?: number };
 }> {
-  const { read, writtenBefore, linkedToTarget, by } = counted;
+  const { read, writtenBefore, linkedToTarget, unread = 0, by } = counted;
   const left = read - writtenBefore - linkedToTarget;
-  const notSent = await calendarRowsNotSent(objectApiName, left, count);
+  // Of a table read in part, those surely among the rows read: never fewer than the run writes.
+  const notSent = await calendarRowsNotSent(objectApiName, left, async (condition) => {
+    const rows = await count(condition);
+    return rows === undefined ? undefined : Math.max(0, rows - unread);
+  });
   const rows = left - (notSent.eventCopies ?? 0) - (notSent.series ?? 0);
   if (rows === read) return { rows };
   return {
