@@ -6588,6 +6588,7 @@
         "replay": "Wiedergaben von Prüfpunkten",
         "mute": "Zuweisungen, die eine Stummschaltung angelegt und nicht zurückgenommen hat"
       },
+      "muted": "Stummschaltung der Automatisierung",
       "states": {
         "ended": "Beendet {{ended}}",
         "unfinished": "Begonnen {{started}}, beim Schreiben abgebrochen",
@@ -7152,6 +7153,24 @@
       "uncounted": "{{objects}} in {{org}}: Datensätze behalten ihre Werte",
       "objectsNotKept": "Objekte nicht festgehalten",
       "open": "„Maskierung“ für {{org}} öffnen"
+    },
+    "acts": {
+      "anonymize_execute": "Maskierung",
+      "backup_create": "Sicherung",
+      "backup_restore": "Wiederherstellung",
+      "cleanup_delete": "Löschung",
+      "delete_execute": "Löschung",
+      "subject_erase": "Löschung auf Anfrage",
+      "empty_undo": "Leeren rückgängig gemacht",
+      "checkpoint_take": "Prüfpunkt erstellt",
+      "checkpoint_rewind": "Zurücksetzen",
+      "checkpoint_undo": "Zurücksetzen rückgängig gemacht",
+      "checkpoint_replay": "Wiedergabe",
+      "seed_clone": "Kopie von Datensätzen",
+      "seed_csv_import": "CSV-Import",
+      "metadata_deploy": "Metadaten-Bereitstellung",
+      "realtime_sync": "Echtzeit",
+      "users_apply": "Einrichtung der Benutzer"
     }
   },
   "commandPalette": {

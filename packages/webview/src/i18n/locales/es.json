@@ -6588,6 +6588,7 @@
         "replay": "Reproducciones de puntos de control",
         "mute": "Asignaciones que un silenciamiento hizo y no retiró"
       },
+      "muted": "Silenciamiento de la automatización",
       "states": {
         "ended": "Terminada el {{ended}}",
         "unfinished": "Empezada el {{started}}, detenida mientras escribía",
@@ -7048,7 +7049,7 @@
     "justNow": "justo ahora",
     "minutesAgo": "hace {{count}} min",
     "hoursAgo": "hace {{count}} h",
-    "opsLast7d": "Ops (7 días)",
+    "opsLast7d": "Operaciones (7 días)",
     "limitWarnings": "Advertencias de límites",
     "forgeASandbox": "Forjar un sandbox",
     "recordIdPlaceholder": "ID de registro (p. ej. 001...)",
@@ -7152,6 +7153,24 @@
       "uncounted": "{{objects}} en {{org}}: hay registros que conservan sus valores",
       "objectsNotKept": "Objetos no conservados",
       "open": "Abrir Enmascaramiento en {{org}}"
+    },
+    "acts": {
+      "anonymize_execute": "Enmascaramiento",
+      "backup_create": "Respaldo",
+      "backup_restore": "Restauración",
+      "cleanup_delete": "Eliminación",
+      "delete_execute": "Eliminación",
+      "subject_erase": "Borrado por solicitud",
+      "empty_undo": "Vaciado deshecho",
+      "checkpoint_take": "Toma de un punto de control",
+      "checkpoint_rewind": "Retroceso",
+      "checkpoint_undo": "Retroceso deshecho",
+      "checkpoint_replay": "Reproducción",
+      "seed_clone": "Copia de registros",
+      "seed_csv_import": "Importación CSV",
+      "metadata_deploy": "Despliegue de metadatos",
+      "realtime_sync": "Tiempo real",
+      "users_apply": "Configuración de los usuarios"
     }
   },
   "commandPalette": {

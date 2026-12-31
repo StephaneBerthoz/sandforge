@@ -2,30 +2,13 @@ import { useEffect } from 'react';
 import i18n from 'i18next';
 import { useAppStore, type ModuleRoute } from '../stores/useAppStore';
 import { useNotificationStore } from '../stores/useNotificationStore';
-import { useRecentOpsStore, type RecentOp } from '../stores/useRecentOpsStore';
+import { useRecentOpsStore } from '../stores/useRecentOpsStore';
 
 /**
  * The pages a module sends its user to before it can serve: Settings for the
  * AI key, Organizations for an org. The panel always comes back from them.
  */
 const SET_UP_PAGES: ReadonlySet<string> = new Set(['settings', 'orgs']);
-
-/**
- * What the list of recent runs files the runs of each page under: those of a
- * page it has no name for go under Automation (`toRecentOpType`).
- */
-const RUNS_OF_PAGE: Partial<Record<ModuleRoute, RecentOp['type']>> = {
-  forge: 'forge',
-  seed: 'seed',
-  sync: 'sync',
-  compare: 'compare',
-  dataops: 'dataops',
-  frozen: 'frozen',
-  automation: 'automation',
-  checkpoint: 'automation',
-  autopilot: 'automation',
-  recovery: 'automation',
-};
 
 /** What the page shown is doing, one entry each: see {@link useHoldsPage}. */
 const holding = new Set<symbol>();
@@ -64,8 +47,10 @@ export function useHoldsPage(holds: boolean): void {
 /** Whether leaving the page `route` would lose the Stop of a run, or what was changed on it. */
 function wouldLose(route: ModuleRoute): boolean {
   if (changed || holding.size > 0) return true;
-  const runs = RUNS_OF_PAGE[route];
-  return useRecentOpsStore.getState().ops.some((op) => op.status === 'running' && op.type === runs);
+  // The list of recent runs files each under the page it is done on.
+  return useRecentOpsStore
+    .getState()
+    .ops.some((op) => op.status === 'running' && op.type === route);
 }
 
 /**

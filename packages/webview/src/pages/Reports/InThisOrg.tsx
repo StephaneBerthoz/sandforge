@@ -94,8 +94,15 @@ const RunRow: React.FC<{
       data-testid={testId}
     >
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="font-medium text-text-primary">{moduleName(t, row.module)}</span>
-        {row.surface && (
+        {/* An environment and a mute are no module's: they read "env" and "mute". */}
+        <span className="font-medium text-text-primary">
+          {row.kind === 'environment'
+            ? t('reports.surface.env')
+            : row.kind === 'mute'
+              ? t('reports.inThisOrg.muted')
+              : moduleName(t, row.module)}
+        </span>
+        {row.surface && row.kind !== 'environment' && (
           <span className="text-text-secondary">{t(`reports.surface.${row.surface}`)}</span>
         )}
         <span className="break-all font-mono text-xs text-text-secondary">{row.runId}</span>

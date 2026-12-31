@@ -1696,6 +1696,7 @@ export class SeedCloneHandler implements DomainHandler {
         operationId,
         'clone',
         `Clone ${parsed.objects.length} object(s)`,
+        run,
       );
       // Listed in Live Operations while it runs, where Cancel reaches the
       // registry's controller above, as a Sync or a Seed run is.

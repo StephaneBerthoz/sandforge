@@ -825,6 +825,7 @@ export class SeedCsvHandler implements DomainHandler {
         operationId,
         'seed',
         `CSV import ${sentRows.length} record(s) into ${parsed.objectApiName}`,
+        run,
       );
       // Listed in Live Operations while it runs, where Cancel reaches the
       // registry's controller above, as a Sync or a Seed run is.

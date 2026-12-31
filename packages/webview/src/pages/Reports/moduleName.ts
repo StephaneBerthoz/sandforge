@@ -1,14 +1,16 @@
 import type { TFunction } from 'i18next';
+import { pageOfModule } from '../../utils/auditRuns';
 
 /**
  * The name a module goes by in the panel's navigation — Forge, Frozen
  * Dataset, DataOps — for the id its runs are recorded under: "forge",
  * "frozen", "dataops". The trail and the reports printed the id, in lower
- * case, beside a navigation that names no page that way. An id the
- * navigation has no name for is shown as it is.
+ * case, beside a navigation that names no page that way. A run recorded under
+ * an id of its own — a Seed copy, a CSV import, a real-time session — takes the
+ * name of the page it is done on. An id no page goes by is shown as it is.
  */
 export function moduleName(t: TFunction, module: string): string {
-  return t(`nav.${module}`, { defaultValue: module });
+  return t(`nav.${pageOfModule(module) ?? module}`, { defaultValue: module });
 }
 
 /**

@@ -3,29 +3,15 @@ import type { OperationCompleted, OperationFailed, OperationStarted } from '@san
 import { useMessageListener } from './useMessageBus';
 import { useRecentOpsStore } from '../stores/useRecentOpsStore';
 import type { RecentOp } from '../stores/useRecentOpsStore';
-
-/** Extension module ids that map 1:1 onto a recent-op category. */
-const KNOWN_MODULES: ReadonlySet<string> = new Set([
-  'forge',
-  'seed',
-  'sync',
-  'compare',
-  'dataops',
-  'automation',
-  'frozen',
-]);
+import { pageOfModule } from '../utils/auditRuns';
 
 /**
- * Map the free-form `module` string sent by extension handlers
- * (SeedOpsHandler, SyncOpsHandler, ForgeHandler, DataOpsHandler,
- * AutomationHandler, FrozenDatasetHandler) to the store's
- * category union: the page a click on the operation opens. A Seed clone says
- * `clone`, and is Seed's: it collapsed to Automation with the unknown ids,
- * which was harmless while the field was never read.
+ * The page a click on an operation opens, by the `module` the extension says:
+ * the one its entry opens on once it has ended. A checkpoint being taken, or a
+ * rewind, was listed as Automation while it ran, as was any id not known here.
  */
 function toRecentOpType(module: string): RecentOp['type'] {
-  if (module === 'clone') return 'seed';
-  return KNOWN_MODULES.has(module) ? (module as RecentOp['type']) : 'automation';
+  return pageOfModule(module) ?? 'automation';
 }
 
 /**
@@ -86,12 +72,14 @@ export function useRecentOpsFeed(): void {
   useMessageListener<OperationStarted>(
     'operation:started',
     useCallback((msg) => {
-      const { operationId, module, description } = msg.payload;
+      const { operationId, module, description, action, orgId } = msg.payload;
       const store = useRecentOpsStore.getState();
       const op: RecentOp = {
         id: operationId,
         type: toRecentOpType(module),
         label: description,
+        ...(action !== undefined ? { action } : {}),
+        ...(orgId !== undefined ? { orgId } : {}),
         status: 'running',
         timestamp: typeof msg.timestamp === 'number' ? msg.timestamp : Date.now(),
       };

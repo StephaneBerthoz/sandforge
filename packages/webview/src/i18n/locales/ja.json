@@ -5863,6 +5863,7 @@
         "replay": "チェックポイントのリプレイ",
         "mute": "ミュートが作成し、取り消さなかった割り当て"
       },
+      "muted": "自動化のミュート",
       "states": {
         "ended": "{{ended}} に終了",
         "unfinished": "{{started}} に開始、書き込み中に停止",
@@ -6414,6 +6415,24 @@
       "uncounted": "{{org}} の {{objects}}: 元の値のままのレコードがあります",
       "objectsNotKept": "オブジェクトの記録なし",
       "open": "{{org}} の「マスキング」を開く"
+    },
+    "acts": {
+      "anonymize_execute": "マスキング",
+      "backup_create": "バックアップ",
+      "backup_restore": "リストア",
+      "cleanup_delete": "削除",
+      "delete_execute": "削除",
+      "subject_erase": "依頼による消去",
+      "empty_undo": "空にする操作の取り消し",
+      "checkpoint_take": "チェックポイントの取得",
+      "checkpoint_rewind": "巻き戻し",
+      "checkpoint_undo": "巻き戻しの取り消し",
+      "checkpoint_replay": "リプレイ",
+      "seed_clone": "レコードのコピー",
+      "seed_csv_import": "CSV インポート",
+      "metadata_deploy": "メタデータのデプロイ",
+      "realtime_sync": "リアルタイム",
+      "users_apply": "ユーザーの設定"
     }
   },
   "commandPalette": {

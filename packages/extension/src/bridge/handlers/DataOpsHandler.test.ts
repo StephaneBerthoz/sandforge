@@ -5094,6 +5094,10 @@ describe('DataOpsHandler — a snapshot taken for a pipeline', () => {
         'operation:progress',
         'operation:completed',
       ]);
+      expect(lifecycle(deps)[0]?.payload).toMatchObject({
+        action: 'backup_create',
+        orgId: 'org-1',
+      });
       expect(registry.get('snap-6')?.status).toBe('aborted');
     });
 

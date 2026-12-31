@@ -77,6 +77,10 @@ describe('runGuardedRemoval', () => {
       outcome: { status: 'success', done: 2 },
     });
     expect(posted(d)).toEqual(['operation:started', 'operation:progress', 'operation:completed']);
+    // What it does and where, for the lists that name it while it runs.
+    expect(vi.mocked(d.broker.postToWebview).mock.calls[0]?.[0]).toMatchObject({
+      payload: { action: 'cleanup_delete', orgId: removal().orgId },
+    });
     expect(new AuditTrailStore(d.configStore).list().entries).toEqual([
       expect.objectContaining({
         action: 'cleanup_delete',

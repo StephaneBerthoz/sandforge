@@ -4086,7 +4086,10 @@ export class FrozenDatasetHandler implements DomainHandler {
       : parsed.pilot
         ? 'Pilot load (one root folder)'
         : 'Loading frozen dataset';
-    sendOperationStarted(this.deps, operationId, audited.module, description);
+    sendOperationStarted(this.deps, operationId, audited.module, description, {
+      action: audited.action,
+      orgId: parsed.targetOrgId,
+    });
     // Listed in Live Operations while it runs, where Cancel reaches the
     // registry's controller below, as a Sync or a Seed run is.
     this.liveTracker?.register(operationId, audited.module, description);
@@ -6619,7 +6622,10 @@ export class FrozenDatasetHandler implements DomainHandler {
     // The registry attaches its own handlers; this only prevents an unhandled
     // rejection when no registry has been injected.
     tracked.catch(() => {});
-    sendOperationStarted(this.deps, operationId, 'frozen', description);
+    sendOperationStarted(this.deps, operationId, 'frozen', description, {
+      action: 'cleanup_delete',
+      orgId,
+    });
     this.registry?.register(operationId, 'frozen', description, tracked, abortController);
     this.liveTracker?.register(operationId, 'frozen', description, total);
     /** What the removal failed on, so the registry lists it as failed. */

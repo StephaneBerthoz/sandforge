@@ -52,6 +52,7 @@ import { useVSCodeApi } from './hooks/useVSCodeApi';
 import { useRecentOpsFeed } from './hooks/useRecentOpsFeed';
 import { useRecentOpsStore } from './stores/useRecentOpsStore';
 import type { RecentOp } from './stores/useRecentOpsStore';
+import { runAct } from './utils/runActs';
 import { lastRunAnswerOf, type LastRunAnswer, type RunStatus } from './utils/auditRuns';
 import { useOrgStore } from './stores/useOrgStore';
 import { useFavoritesStore } from './stores/useFavoritesStore';
@@ -860,12 +861,18 @@ export const SidePanel: React.FC = () => {
    * line, which opens its module. The last one was the last this view had
    * seen, and the line was gone at each reload.
    */
-  const activity: { route: ModuleRoute; status?: RunStatus; timestamp: number } | undefined =
-    runningOp
-      ? { route: runningOp.type, status: runningOp.status, timestamp: runningOp.timestamp }
-      : toldRun && !toldRun.unread
-        ? toldRun.run
-        : lastOp && { route: lastOp.type, status: lastOp.status, timestamp: lastOp.timestamp };
+  const seenOp = runningOp ?? lastOp;
+  const activity:
+    | { route: ModuleRoute; action?: string; status?: RunStatus; timestamp: number }
+    | undefined =
+    !runningOp && toldRun && !toldRun.unread
+      ? toldRun.run
+      : seenOp && {
+          route: seenOp.type,
+          ...(seenOp.action !== undefined ? { action: seenOp.action } : {}),
+          status: seenOp.status,
+          timestamp: seenOp.timestamp,
+        };
 
   return (
     <div
@@ -1515,9 +1522,13 @@ export const SidePanel: React.FC = () => {
           >
             {activity.status !== undefined && <StatusIcon status={activity.status} />}
             <span className="text-xs truncate flex-1 min-w-0">
-              {activity.status !== undefined
-                ? `${t(`nav.${activity.route}`)} · ${t(STATUS_NAME_KEYS[activity.status])}`
-                : t(`nav.${activity.route}`)}
+              {[
+                runAct(t, activity.action),
+                t(`nav.${activity.route}`),
+                activity.status !== undefined ? t(STATUS_NAME_KEYS[activity.status]) : undefined,
+              ]
+                .filter((words) => words !== undefined)
+                .join(' · ')}
             </span>
             {activity.status !== 'running' && (
               <span className="text-[10px] text-text-secondary shrink-0">

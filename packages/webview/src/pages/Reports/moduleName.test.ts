@@ -9,6 +9,15 @@ describe('moduleName', () => {
     expect(moduleName(i18n.t, 'checkpoint')).toBe('Checkpoints');
   });
 
+  it('names a run recorded under an id of its own by the page it is done on', () => {
+    expect(moduleName(i18n.t, 'clone')).toBe('Seed');
+    expect(moduleName(i18n.t, 'csv')).toBe('Seed');
+    expect(moduleName(i18n.t, 'frozendataset')).toBe('Frozen Dataset');
+    expect(moduleName(i18n.t, 'empty')).toBe('DataOps');
+    expect(moduleName(i18n.t, 'realtime')).toBe('Sync');
+    expect(moduleName(i18n.t, 'users')).toBe('Back into service');
+  });
+
   it('shows an id the navigation has no name for as it is', () => {
     expect(moduleName(i18n.t, 'cli')).toBe('cli');
   });

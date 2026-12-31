@@ -3158,7 +3158,10 @@ export class CheckpointHandler implements DomainHandler {
     // The registry attaches its own handlers; this keeps a host with none from
     // an unhandled rejection.
     tracked.catch(() => {});
-    sendOperationStarted(this.deps, operationId, MODULE, description);
+    sendOperationStarted(this.deps, operationId, MODULE, description, {
+      action: 'checkpoint_take',
+      orgId: org.id,
+    });
     registry?.register(operationId, MODULE, description, tracked, stop);
     const live = listLive(this.liveTracker, operationId, MODULE, description);
     const onProgress = (progress: TakeProgress): void => {
@@ -3731,7 +3734,10 @@ export class CheckpointHandler implements DomainHandler {
     // The registry attaches its own handlers; this keeps a host with none from
     // an unhandled rejection.
     tracked.catch(() => {});
-    sendOperationStarted(this.deps, operationId, MODULE, description);
+    sendOperationStarted(this.deps, operationId, MODULE, description, {
+      action: act === 'undo' ? 'checkpoint_undo' : 'checkpoint_rewind',
+      orgId: org.id,
+    });
     registry?.register(operationId, MODULE, description, tracked, stop);
     const live = listLive(this.liveTracker, operationId, MODULE, description);
     const refused = rewindId !== undefined ? { rewindId } : {};

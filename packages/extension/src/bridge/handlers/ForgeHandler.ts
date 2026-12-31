@@ -7992,7 +7992,10 @@ export class ForgeHandler implements DomainHandler {
     const operationId = msg.id;
     const description = removalWords(taken);
     const stop = new AbortController();
-    sendOperationStarted(this.deps, operationId, 'forge', description);
+    sendOperationStarted(this.deps, operationId, 'forge', description, {
+      action: 'cleanup_delete',
+      orgId: targetOrgId,
+    });
     const releaseRun = this.trackRun(operationId, description, stop);
     this.liveTracker?.register(operationId, 'forge', description, total || relations.length);
     /** What the removal failed on, so the registry lists it as failed. */

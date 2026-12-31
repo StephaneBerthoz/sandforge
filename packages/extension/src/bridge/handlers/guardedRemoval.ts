@@ -163,7 +163,7 @@ export async function runGuardedRemoval(
 
   // Its entry says when it began: the sweep of a run it wrote beside reads it.
   noteRunBegun({ action: removal.action, orgId: removal.orgId, operationId }, 0);
-  sendOperationStarted(deps, operationId, 'dataops', removal.description);
+  sendOperationStarted(deps, operationId, 'dataops', removal.description, removal);
   const stop = new AbortController();
   let settle: (err?: unknown) => void = () => {};
   const tracked = new Promise<void>((resolve, reject) => {

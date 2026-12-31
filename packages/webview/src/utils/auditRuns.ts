@@ -30,22 +30,33 @@ const STATUS_OF_OUTCOME: Record<AuditOutcome, RunStatus> = {
  * Seed clone and a CSV import are Seed's, an emptying is DataOps'. A module
  * no page goes by opens Reports, where its entry is.
  */
-const ROUTE_OF_MODULE: Readonly<Record<string, ModuleRoute>> = {
-  seed: 'seed',
-  clone: 'seed',
-  csv: 'seed',
-  sync: 'sync',
-  forge: 'forge',
-  autopilot: 'autopilot',
-  dataops: 'dataops',
-  empty: 'dataops',
-  frozen: 'frozen',
-  frozendataset: 'frozen',
-  checkpoint: 'checkpoint',
-  compare: 'compare',
-  automation: 'automation',
-  recovery: 'recovery',
-};
+const ROUTE_OF_MODULE: ReadonlyMap<string, ModuleRoute> = new Map([
+  ['seed', 'seed'],
+  ['clone', 'seed'],
+  ['csv', 'seed'],
+  ['sync', 'sync'],
+  ['forge', 'forge'],
+  ['autopilot', 'autopilot'],
+  ['dataops', 'dataops'],
+  ['empty', 'dataops'],
+  ['frozen', 'frozen'],
+  ['frozendataset', 'frozen'],
+  ['checkpoint', 'checkpoint'],
+  ['compare', 'compare'],
+  ['automation', 'automation'],
+  ['recovery', 'recovery'],
+  // Told by the page each is done on: a cleanup of DataOps, a replay of
+  // Checkpoints, the users of Back into service, and Sync's Real-Time tab.
+  ['cleanup', 'dataops'],
+  ['replay', 'checkpoint'],
+  ['users', 'recovery'],
+  ['realtime', 'sync'],
+]);
+
+/** The page the runs of a module belong to; undefined for one no page goes by. */
+export function pageOfModule(module: string): ModuleRoute | undefined {
+  return ROUTE_OF_MODULE.get(module);
+}
 
 /** A run the audit trail keeps, as Home and the launcher list it. */
 export interface RecordedRun {
@@ -60,6 +71,9 @@ export interface RecordedRun {
   module: string;
   /** The page a click on it opens. */
   route: ModuleRoute;
+  /** The org it wrote to, by its Organization Id, and the name it was recorded with. */
+  orgId?: string;
+  orgAlias?: string;
   /** Absent for an entry that says nothing of how it ended. */
   status?: RunStatus;
   /** When it ended, in epoch milliseconds. */
@@ -110,13 +124,17 @@ export function lastRunAnswerOf(payload: unknown): LastRunAnswer | undefined {
 
 /** A run the audit trail keeps, as Home and the launcher list it. */
 export function recordedRunOf(
-  entry: Pick<AuditLogEntry, 'id' | 'module' | 'outcome' | 'timestamp'> & { action?: string },
+  entry: Pick<AuditLogEntry, 'id' | 'module' | 'outcome' | 'timestamp' | 'orgId' | 'orgAlias'> & {
+    action?: string;
+  },
 ): RecordedRun {
   return {
     id: entry.id,
     ...(entry.action !== undefined ? { action: entry.action } : {}),
     module: entry.module,
-    route: ROUTE_OF_MODULE[entry.module] ?? 'reports',
+    route: pageOfModule(entry.module) ?? 'reports',
+    ...(entry.orgId !== undefined ? { orgId: entry.orgId } : {}),
+    ...(entry.orgAlias !== undefined ? { orgAlias: entry.orgAlias } : {}),
     ...(entry.outcome !== undefined ? { status: STATUS_OF_OUTCOME[entry.outcome] } : {}),
     timestamp: Date.parse(entry.timestamp),
   };

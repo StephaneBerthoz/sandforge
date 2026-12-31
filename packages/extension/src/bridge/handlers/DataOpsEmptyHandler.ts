@@ -614,7 +614,7 @@ export class DataOpsEmptyHandler implements DomainHandler {
    */
   private async writeAct<T extends { status: DataOpsEmptyRunResult['status'] }>(
     msg: InboundRequest,
-    orgId: string,
+    { action, orgId }: { action: 'cleanup_delete' | 'empty_undo'; orgId: string },
     description: string,
     act: (context: EmptyActContext) => Promise<
       | { ran: true; result: T; notices: RunNotice[]; guard?: GuardDecision }
@@ -644,7 +644,7 @@ export class DataOpsEmptyHandler implements DomainHandler {
       settle = (err) => (err === undefined ? resolve() : reject(err));
     });
     tracked.catch(() => {});
-    sendOperationStarted(this.deps, operationId, MODULE, description);
+    sendOperationStarted(this.deps, operationId, MODULE, description, { action, orgId });
     registry?.register(operationId, MODULE, description, tracked, stop);
     const live = listLive(this.liveTracker, operationId, MODULE, description);
     const onProgress = (percentage: number, step: string): void => {
@@ -741,7 +741,7 @@ export class DataOpsEmptyHandler implements DomainHandler {
       });
       await this.writeAct<DataOpsEmptyRunResult>(
         msg,
-        parsed.orgId,
+        { action: 'cleanup_delete', orgId: parsed.orgId },
         parsed.resumeRunId !== undefined
           ? `Taking up the emptying ${parsed.resumeRunId}`
           : `Emptying ${confirmed?.preview.total.objects ?? 0} object(s) of ${confirmed?.orgName ?? parsed.orgId}`,
@@ -825,7 +825,7 @@ export class DataOpsEmptyHandler implements DomainHandler {
     try {
       await this.writeAct<DataOpsEmptyUndoResult>(
         msg,
-        parsed.orgId,
+        { action: 'empty_undo', orgId: parsed.orgId },
         `Undoing the emptying ${parsed.runId}`,
         (context) =>
           undoEmptyAct(

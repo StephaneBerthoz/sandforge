@@ -6588,6 +6588,7 @@
         "replay": "Reproduções de pontos de verificação",
         "mute": "Atribuições que um silenciamento criou e não desfez"
       },
+      "muted": "Silenciamento da automação",
       "states": {
         "ended": "Terminada em {{ended}}",
         "unfinished": "Iniciada em {{started}}, parada enquanto gravava",
@@ -7152,6 +7153,24 @@
       "uncounted": "{{objects}} em {{org}}: há registros que mantêm seus valores",
       "objectsNotKept": "Objetos não guardados",
       "open": "Abrir Mascaramento em {{org}}"
+    },
+    "acts": {
+      "anonymize_execute": "Mascaramento",
+      "backup_create": "Backup",
+      "backup_restore": "Restauração",
+      "cleanup_delete": "Exclusão",
+      "delete_execute": "Exclusão",
+      "subject_erase": "Apagamento por solicitação",
+      "empty_undo": "Esvaziamento desfeito",
+      "checkpoint_take": "Criação de um ponto de verificação",
+      "checkpoint_rewind": "Retrocesso",
+      "checkpoint_undo": "Retrocesso desfeito",
+      "checkpoint_replay": "Reprodução",
+      "seed_clone": "Cópia de registros",
+      "seed_csv_import": "Importação CSV",
+      "metadata_deploy": "Implantação de metadados",
+      "realtime_sync": "Tempo real",
+      "users_apply": "Configuração dos usuários"
     }
   },
   "commandPalette": {

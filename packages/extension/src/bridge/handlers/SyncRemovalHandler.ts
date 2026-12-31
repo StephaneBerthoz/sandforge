@@ -1545,7 +1545,10 @@ export class SyncRemovalHandler implements DomainHandler {
     // The registry attaches its own handlers; this only prevents an unhandled
     // rejection when no registry has been injected.
     tracked.catch(() => {});
-    sendOperationStarted(this.deps, operationId, 'sync', description);
+    sendOperationStarted(this.deps, operationId, 'sync', description, {
+      action: 'cleanup_delete',
+      orgId: run.targetOrgId,
+    });
     this.registry?.register(operationId, 'sync', description, tracked, abortController);
     this.liveTracker?.register(operationId, 'sync', description, total + totalBack);
     /** What the removal failed on, so the registry lists it as failed. */

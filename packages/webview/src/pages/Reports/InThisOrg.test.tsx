@@ -530,6 +530,9 @@ describe('InThisOrg', () => {
       'PermissionSetAssignment — left: not known. Its run stopped as it assigned a permission ' +
         'set, made or not, or is assigning one this instant.',
     );
+    const row = screen.getByTestId('in-this-org-row-mute');
+    expect(row.textContent).toContain('Automation mute');
+    expect(row.textContent).not.toMatch(/^mute/);
     expect(screen.queryByTestId('in-this-org-row-mute-objects')).toBeNull();
     expect(screen.getByTestId('in-this-org-row-mute-line').textContent).toContain(
       'npx sandforge audit --left --release-mute --org TGT',

@@ -1276,7 +1276,10 @@ export class SeedRemovalHandler implements DomainHandler {
     // The registry attaches its own handlers; this only prevents an unhandled
     // rejection when no registry has been injected.
     tracked.catch(() => {});
-    sendOperationStarted(this.deps, operationId, 'seed', description);
+    sendOperationStarted(this.deps, operationId, 'seed', description, {
+      action: 'cleanup_delete',
+      orgId: run.targetOrgId,
+    });
     this.registry?.register(operationId, 'seed', description, tracked, abortController);
     this.liveTracker?.register(operationId, 'seed', description, total);
     /** What the removal failed on, so the registry lists it as failed. */

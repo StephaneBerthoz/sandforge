@@ -528,7 +528,10 @@ describe('CheckpointHandler — the take', () => {
       );
     expect(operation('operation:started')).toEqual([
       expect.objectContaining({
-        payload: expect.objectContaining({ module: 'checkpoint' }) as unknown,
+        payload: expect.objectContaining({
+          module: 'checkpoint',
+          action: 'checkpoint_take',
+        }) as unknown,
       }),
     ]);
     expect(operation('operation:progress').length).toBeGreaterThan(0);
@@ -1986,6 +1989,7 @@ describe('CheckpointHandler — the rewind and its undo', () => {
         payload: expect.objectContaining({
           module: 'checkpoint',
           description: "Rewinding DEV-SB to 'Before UAT'",
+          action: 'checkpoint_rewind',
         }) as unknown,
       }),
     ]);
@@ -2062,6 +2066,7 @@ describe('CheckpointHandler — the rewind and its undo', () => {
       expect.objectContaining({
         payload: expect.objectContaining({
           description: "Undoing the rewind of DEV-SB to 'Before UAT'",
+          action: 'checkpoint_undo',
         }) as unknown,
       }),
     ]);

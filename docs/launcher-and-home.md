@@ -27,7 +27,7 @@ The modules come next, in five groups named by what they are for, always in this
 
 At the foot:
 
-- **Activity** -- The operation in flight, or else the last one to finish: its module, how it ended and when, on one line. A click opens its module, where a failed run says why.
+- **Activity** -- The operation in flight, or else the last one to finish: its module, with what it did where the module does several things, how it ended and when, on one line. A click opens its module, where a failed run says why.
 - **Tools** -- Organizations, Settings, Help, side by side.
 
 ![Launcher — the SandForge mark and Home, the current org, the hero, and the modules in five groups by what they are for, in the VS Code sidebar](../assets/screenshots/launcher.png)
@@ -65,7 +65,7 @@ It shows:
 - **The runs of the week** that wrote to the selected org, under the tiles, once a run of it is on record, as this machine recorded them, from the panel, the command line, an MCP tool or a pipeline. A verification, a take of a checkpoint or a run stopped before it wrote is none, and a sandbox refreshed since it was registered keeps its runs from before and after.
 - **Org health**, beside them, which opens Monitor.
 - **Connected orgs**.
-- **Recent operations**, the runs in flight in this window said apart from the org's. A click on one opens its module.
+- **Recent operations**, the runs in flight in this window said apart from the org's, each with its org and what it did where its module does several things: **Masking · DataOps**, **Restore · DataOps**, **Deletion · Forge**. A click on one opens its module.
 - **Maskings that stopped**, once one did before its end on any registered org: its objects, its org, how many records it left with their values, and a button that opens Masking on that org, where each has **Resume** and **Abandon**.
 - **Checkpoints**: the org's last checkpoint with **Rewind…**, or a word to take one, unless the hero says it already.
 - **Use SandForge from your AI agent**, as the launcher gives it under **Automate**.

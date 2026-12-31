@@ -82,8 +82,8 @@ describe('backToOwnPage', () => {
     ['seed', 'seed'],
     ['forge', 'forge'],
     ['dataops', 'dataops'],
-    ['checkpoint', 'automation'],
-    ['autopilot', 'automation'],
+    ['checkpoint', 'checkpoint'],
+    ['autopilot', 'autopilot'],
   ] as const)('keeps %s while a run of it is under way, and not once it ended', (route, type) => {
     showing(route);
     running(type);

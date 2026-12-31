@@ -114,6 +114,31 @@ describe('SidePanel — the Activity line', () => {
     expect(host.posted.at(-1)).toEqual({ type: 'sidebar:navigate', payload: { route: 'seed' } });
   });
 
+  it('says what the run did when its module does not: a masking and a restore both read "DataOps"', () => {
+    render(<SidePanel />);
+    fromExtension({
+      type: 'org:list:response',
+      payload: { orgs: [DEV, QA], selectedOrgId: DEV.id },
+    });
+    fromExtension({
+      type: 'sidebar:lastRun',
+      payload: {
+        orgId: DEV.id,
+        run: {
+          id: 'e-1',
+          action: 'anonymize_execute',
+          module: 'dataops',
+          outcome: 'success',
+          timestamp: new Date(NOW - 60_000).toISOString(),
+        },
+      },
+    });
+
+    expect(screen.getByTestId('sidepanel-last-op')).toHaveTextContent(
+      'Masking · DataOps · Succeeded',
+    );
+  });
+
   it('shows no last run when the extension says the org has none, whatever this view saw of another', () => {
     useRecentOpsStore.setState({
       ops: [{ id: 'op-1', type: 'compare', label: 'Compare', status: 'success', timestamp: NOW }],

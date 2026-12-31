@@ -1,11 +1,16 @@
 import { create } from 'zustand';
+import type { ModuleRoute } from './useAppStore';
 
 /** A recent operation displayed in the sidebar and status footer. */
 export interface RecentOp {
   /** Unique identifier for the operation. */
   id: string;
   /** Module that produced the operation: the page a click on it opens. */
-  type: 'forge' | 'seed' | 'sync' | 'compare' | 'dataops' | 'automation' | 'frozen';
+  type: ModuleRoute;
+  /** What it does, for a run whose module does not say it (`runAct`). */
+  action?: string;
+  /** The org it writes to or reads, by its id in the registry. */
+  orgId?: string;
   /** Short human-readable label. */
   label: string;
   /**

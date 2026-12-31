@@ -36,6 +36,7 @@ import { useOrgHealthSummary } from './useOrgHealthSummary';
 import { useRecoveryLeads } from './useRecoveryLeads';
 import { useOrgRuns } from './useOrgRuns';
 import { moduleName } from '../Reports/moduleName';
+import { runAct } from '../../utils/runActs';
 import { SmartActionWhy } from './SmartActionCard';
 import { CheckpointTile } from './CheckpointTile';
 import { OrgHealthCard } from './OrgHealthCard';
@@ -91,6 +92,11 @@ interface RunRow {
   route: ModuleRoute;
   /** The module's name, for a module no page goes by. */
   module?: string;
+  /** What it did, as its entry names it. */
+  action?: string;
+  /** The org it wrote to, by an id, and the name its entry kept. */
+  orgId?: string;
+  orgAlias?: string;
   status?: RunStatus;
   timestamp: number;
 }
@@ -247,39 +253,72 @@ const RewindHero: React.FC<RewindHeroProps> = ({ hero, onRewind, onFillAgain }) 
  * again: a "Failed — Sync Contacts" row led nowhere. Each is named by its
  * module, in the panel's language: the extension's own label is English and
  * in the present ("Executing forge operation"), whatever became of the run.
+ * Before it, what the run did where the module does not say it: a masking, a
+ * backup and a restore all read "DataOps". Under it, the org it wrote to.
  */
-const RunRows: React.FC<{ rows: readonly RunRow[] }> = ({ rows }) => {
+const RunRows: React.FC<{ rows: readonly RunRow[]; orgs: readonly SalesforceOrg[] }> = ({
+  rows,
+  orgs,
+}) => {
   const { t } = useTranslation();
+  /** The org's name of today, else the one the run was recorded with. */
+  const orgOf = ({ orgId, orgAlias }: RunRow): string | undefined => {
+    const known = orgId && orgs.find((org) => org.id === orgId || org.orgId === orgId);
+    return known ? orgDisplayName(known) : orgAlias;
+  };
   const navigate = useAppStore((s) => s.navigate);
   return (
     <div className="space-y-1.5">
-      {rows.map((op) => (
-        <button
-          type="button"
-          key={op.id}
-          className={cn(
-            'w-full flex items-center gap-2 py-1 px-2 rounded-sm text-xs text-left bg-surface-2',
-            // A ring, not a hover background: the time beside the label fell
-            // under AA on the hover colour.
-            'hover:ring-1 hover:ring-(--sf-accent) transition-shadow',
-          )}
-          onClick={() => navigate(op.route)}
-          title={t('home.openOpModule', { module: t(`nav.${op.route}`) })}
-          data-testid="recent-op-item"
-        >
-          {op.status !== undefined && (
-            <Badge variant={STATUS_BADGES[op.status].variant}>
-              {t(STATUS_BADGES[op.status].labelKey)}
-            </Badge>
-          )}
-          <span className="flex-1 truncate text-text-primary" data-testid="recent-op-module">
-            {op.module !== undefined ? moduleName(t, op.module) : t(`nav.${op.route}`)}
-          </span>
-          <span className="text-text-secondary shrink-0">
-            {formatRelativeTimeI18n(op.timestamp, t, 'home')}
-          </span>
-        </button>
-      ))}
+      {rows.map((op) => {
+        const act = runAct(t, op.action);
+        const org = orgOf(op);
+        return (
+          <button
+            type="button"
+            key={op.id}
+            className={cn(
+              'w-full flex items-center gap-2 py-1 px-2 rounded-sm text-xs text-left bg-surface-2',
+              // A ring, not a hover background: the time beside the label fell
+              // under AA on the hover colour.
+              'hover:ring-1 hover:ring-(--sf-accent) transition-shadow',
+            )}
+            onClick={() => navigate(op.route)}
+            title={t('home.openOpModule', { module: t(`nav.${op.route}`) })}
+            data-testid="recent-op-item"
+          >
+            {op.status !== undefined && (
+              <Badge variant={STATUS_BADGES[op.status].variant}>
+                {t(STATUS_BADGES[op.status].labelKey)}
+              </Badge>
+            )}
+            <span className="flex-1 min-w-0">
+              <span className="block truncate text-text-primary">
+                {act !== undefined && (
+                  <>
+                    <span data-testid="recent-op-act">{act}</span>
+                    {' · '}
+                  </>
+                )}
+                <span data-testid="recent-op-module">
+                  {op.module !== undefined ? moduleName(t, op.module) : t(`nav.${op.route}`)}
+                </span>
+              </span>
+              {org && (
+                <span
+                  className="block truncate text-text-secondary"
+                  data-testid="recent-op-org"
+                  title={org}
+                >
+                  {org}
+                </span>
+              )}
+            </span>
+            <span className="text-text-secondary shrink-0">
+              {formatRelativeTimeI18n(op.timestamp, t, 'home')}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 };
@@ -341,7 +380,14 @@ export const HomePage: React.FC = () => {
     () =>
       recentOps
         .filter((op) => op.status === 'running')
-        .map((op) => ({ id: op.id, route: op.type, status: op.status, timestamp: op.timestamp }))
+        .map((op) => ({
+          id: op.id,
+          route: op.type,
+          action: op.action,
+          orgId: op.orgId,
+          status: op.status,
+          timestamp: op.timestamp,
+        }))
         .slice(0, RECENT_ROWS),
     [recentOps],
   );
@@ -353,6 +399,9 @@ export const HomePage: React.FC = () => {
           route: run.route,
           // Named as recorded when no page goes by it: Reports opens on it.
           ...(run.route === 'reports' ? { module: run.module } : {}),
+          action: run.action,
+          orgId: run.orgId,
+          orgAlias: run.orgAlias,
           ...(run.status !== undefined ? { status: run.status } : {}),
           timestamp: run.timestamp,
         }))
@@ -727,7 +776,7 @@ export const HomePage: React.FC = () => {
                   <p className="mb-1 text-xs text-text-secondary">
                     {t('home.runningInThisWindow')}
                   </p>
-                  <RunRows rows={inFlight} />
+                  <RunRows rows={inFlight} orgs={registered ?? NO_ORGS} />
                 </div>
               )}
               <div data-testid="recent-ops-recorded">
@@ -742,7 +791,7 @@ export const HomePage: React.FC = () => {
                     title={t(runs.recent === null ? 'home.runsNotRead' : 'home.noRecentOps')}
                   />
                 ) : (
-                  <RunRows rows={recordedRows} />
+                  <RunRows rows={recordedRows} orgs={registered ?? NO_ORGS} />
                 )}
               </div>
             </div>

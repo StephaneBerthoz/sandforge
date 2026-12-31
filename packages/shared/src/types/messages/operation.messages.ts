@@ -1,11 +1,21 @@
 import type { BaseMessage } from './base.messages.js';
 import type { BackgroundOperationStatus, RetryStatus } from '../execution.types.js';
+import type { AuditAction } from '../reporting.types.js';
 
 /** Operation lifecycle messages */
 /** Notification that an operation has started executing */
 export interface OperationStarted extends BaseMessage {
   type: 'operation:started';
-  payload: { operationId: string; module: string; description: string };
+  payload: {
+    operationId: string;
+    module: string;
+    /** In English, for Live Operations and the log. */
+    description: string;
+    /** What it does, as its entry in the audit trail will name it, when it keeps one. */
+    action?: AuditAction;
+    /** The org it writes to or reads, by its id in the registry. */
+    orgId?: string;
+  };
 }
 
 /** The object a run is at, and how far it is through its records. */

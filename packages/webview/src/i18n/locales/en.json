@@ -6588,6 +6588,7 @@
         "replay": "Checkpoint replays",
         "mute": "Assignments a mute made and did not take back"
       },
+      "muted": "Automation mute",
       "states": {
         "ended": "Ended {{ended}}",
         "unfinished": "Began {{started}}, stopped as it wrote",
@@ -7048,7 +7049,7 @@
     "justNow": "just now",
     "minutesAgo": "{{count}}m ago",
     "hoursAgo": "{{count}}h ago",
-    "opsLast7d": "Ops (7 days)",
+    "opsLast7d": "Operations (7 days)",
     "limitWarnings": "Limit warnings",
     "forgeASandbox": "Forge a sandbox",
     "recordIdPlaceholder": "Record ID (e.g. 001...)",
@@ -7152,6 +7153,24 @@
       "uncounted": "{{objects}} on {{org}}: records left with their values",
       "objectsNotKept": "Objects not kept",
       "open": "Open Masking on {{org}}"
+    },
+    "acts": {
+      "anonymize_execute": "Masking",
+      "backup_create": "Backup",
+      "backup_restore": "Restore",
+      "cleanup_delete": "Deletion",
+      "delete_execute": "Deletion",
+      "subject_erase": "Erasure on request",
+      "empty_undo": "Undo of an emptying",
+      "checkpoint_take": "Checkpoint taken",
+      "checkpoint_rewind": "Rewind",
+      "checkpoint_undo": "Undo of a rewind",
+      "checkpoint_replay": "Replay",
+      "seed_clone": "Copy of records",
+      "seed_csv_import": "CSV import",
+      "metadata_deploy": "Metadata deployment",
+      "realtime_sync": "Real-time",
+      "users_apply": "Setup of the users"
     }
   },
   "commandPalette": {

@@ -1,4 +1,5 @@
 import type {
+  AuditAction,
   BaseMessage,
   ConnectionFacts,
   ConnectionTold,
@@ -11,6 +12,7 @@ import type {
   OrgFailureFacts,
   GrappeConfig,
   OperationProgress,
+  OperationStarted,
   RobustnessConfig,
 } from '@sandforge/shared';
 import {
@@ -500,20 +502,29 @@ export function sendNotification(
   deps.log(`[TX] notification: ${title}`);
 }
 
-/** Send operation:started lifecycle message. */
+/**
+ * Send operation:started lifecycle message.
+ *
+ * @param run - What the run does and to which org, as its entry in the audit
+ *   trail will say: Home and the launcher name it by them while it runs.
+ */
 export function sendOperationStarted(
   deps: Pick<HandlerDeps, 'broker' | 'nextId'>,
   operationId: string,
   module: string,
   description: string,
+  run?: { action: AuditAction; orgId: string },
 ): void {
-  const msg: BaseMessage & {
-    payload: { operationId: string; module: string; description: string };
-  } = {
+  const msg: OperationStarted = {
     id: deps.nextId(),
     type: 'operation:started',
     timestamp: Date.now(),
-    payload: { operationId, module, description },
+    payload: {
+      operationId,
+      module,
+      description,
+      ...(run ? { action: run.action, orgId: run.orgId } : {}),
+    },
   };
   deps.broker.postToWebview(msg);
 }

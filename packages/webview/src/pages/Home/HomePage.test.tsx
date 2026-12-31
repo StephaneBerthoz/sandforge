@@ -656,7 +656,7 @@ describe('HomePage', () => {
     render(<HomePage />);
     const row = screen.getByTestId('home-kpi-row');
     expect(row.children).toHaveLength(2);
-    expect(within(row).getByTestId('kpi-card').textContent).toContain('Ops (7 days)');
+    expect(within(row).getByTestId('kpi-card').textContent).toContain('Operations (7 days)');
     const health = within(row).getByTestId('home-org-health');
     expect(health.textContent).toContain('Org health');
     expect(screen.queryByTestId('health-summary')).toBeNull();
@@ -686,7 +686,7 @@ describe('HomePage', () => {
     useOrgStore.setState({ orgs: [createMockOrg()], selectedOrgId: 'org-1' });
     const { unmount } = render(<HomePage />);
     const row = screen.getByTestId('home-kpi-row');
-    expect(within(row).queryByText('Ops (7 days)')).toBeNull();
+    expect(within(row).queryByText('Operations (7 days)')).toBeNull();
     expect(within(row).getByTestId('home-org-health')).toBeDefined();
     // Under the hero and its tiles.
     expect(
@@ -697,7 +697,9 @@ describe('HomePage', () => {
 
     mockRecentRunsState = auditAnswer([auditEntry()]);
     render(<HomePage />);
-    expect(within(screen.getByTestId('home-kpi-row')).getByText('Ops (7 days)')).toBeDefined();
+    expect(
+      within(screen.getByTestId('home-kpi-row')).getByText('Operations (7 days)'),
+    ).toBeDefined();
   });
 
   it('should not show getting started when orgs are connected', () => {
@@ -1120,15 +1122,59 @@ describe('HomePage', () => {
     expect(screen.getAllByTestId('recent-op-item')).toHaveLength(1);
   });
 
-  it('names a run of a module no page goes by as recorded, and opens Reports on it', () => {
+  it('says what each run of DataOps did, and to which org: they all read "DataOps"', () => {
     useOrgStore.setState({ orgs: [createMockOrg()] });
+    useRecentOpsStore.setState({
+      ops: [
+        {
+          id: 'op-2',
+          type: 'dataops',
+          label: 'Backup 2 object(s)',
+          status: 'running',
+          timestamp: Date.now(),
+          action: 'backup_create',
+          orgId: 'org-1',
+        },
+      ],
+    });
     mockRecentRunsState = auditAnswer([
-      auditEntry({ module: 'realtime', action: 'realtime_sync' }),
+      auditEntry({ id: 'e-1', module: 'dataops', action: 'anonymize_execute' }),
+      // An org removed from this machine since goes by the name its entry kept.
+      auditEntry({
+        id: 'e-2',
+        module: 'dataops',
+        action: 'backup_restore',
+        orgId: 'org-gone',
+        orgAlias: 'OLD-SB',
+      }),
+      auditEntry({ id: 'e-3', module: 'forge', action: 'cleanup_delete' }),
+      auditEntry({ id: 'e-4', module: 'forge', action: 'forge_execute' }),
     ]);
     render(<HomePage />);
 
+    const rows = screen
+      .getAllByTestId('recent-op-item')
+      .map((row) => [
+        within(row).queryByTestId('recent-op-act')?.textContent,
+        within(row).getByTestId('recent-op-module').textContent,
+        within(row).queryByTestId('recent-op-org')?.textContent,
+      ]);
+    expect(rows).toEqual([
+      ['Backup', 'DataOps', 'DevSandbox'],
+      ['Masking', 'DataOps', 'DevSandbox'],
+      ['Restore', 'DataOps', 'OLD-SB'],
+      ['Deletion', 'Forge', 'DevSandbox'],
+      [undefined, 'Forge', 'DevSandbox'],
+    ]);
+  });
+
+  it('names a run of a module no page goes by as recorded, and opens Reports on it', () => {
+    useOrgStore.setState({ orgs: [createMockOrg()] });
+    mockRecentRunsState = auditAnswer([auditEntry({ module: 'cli', action: 'seed_execute' })]);
+    render(<HomePage />);
+
     const row = screen.getByTestId('recent-op-item');
-    expect(within(row).getByTestId('recent-op-module').textContent).toBe('realtime');
+    expect(within(row).getByTestId('recent-op-module').textContent).toBe('cli');
     fireEvent.click(row);
     expect(useAppStore.getState().currentRoute).toBe('reports');
   });
@@ -1142,7 +1188,9 @@ describe('HomePage', () => {
     expect(screen.getByText(/could not be read/)).toBeDefined();
     expect(screen.queryByText('No recent operations')).toBeNull();
     // No run known: no count of the week, rather than a zero.
-    expect(within(screen.getByTestId('home-kpi-row')).queryByText('Ops (7 days)')).toBeNull();
+    expect(
+      within(screen.getByTestId('home-kpi-row')).queryByText('Operations (7 days)'),
+    ).toBeNull();
     unmount();
 
     // A run on record, the week not read: a dash.

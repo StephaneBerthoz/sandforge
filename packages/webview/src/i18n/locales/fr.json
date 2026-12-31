@@ -6588,6 +6588,7 @@
         "replay": "Rejeux de points de contrôle",
         "mute": "Affectations qu'une mise en sourdine a faites et n'a pas retirées"
       },
+      "muted": "Mise en sourdine de l’automatisation",
       "states": {
         "ended": "Terminé le {{ended}}",
         "unfinished": "Commencé le {{started}}, arrêté en cours d'écriture",
@@ -7048,7 +7049,7 @@
     "justNow": "à l'instant",
     "minutesAgo": "il y a {{count}} min",
     "hoursAgo": "il y a {{count}} h",
-    "opsLast7d": "Ops (7 jours)",
+    "opsLast7d": "Opérations (7 jours)",
     "limitWarnings": "Alertes limites",
     "forgeASandbox": "Forger une sandbox",
     "recordIdPlaceholder": "ID d'enregistrement (ex. 001...)",
@@ -7152,6 +7153,24 @@
       "uncounted": "{{objects}} sur {{org}} : des enregistrements gardent leurs valeurs",
       "objectsNotKept": "Objets non conservés",
       "open": "Ouvrir Masquage sur {{org}}"
+    },
+    "acts": {
+      "anonymize_execute": "Masquage",
+      "backup_create": "Sauvegarde",
+      "backup_restore": "Restauration",
+      "cleanup_delete": "Suppression",
+      "delete_execute": "Suppression",
+      "subject_erase": "Effacement sur demande",
+      "empty_undo": "Annulation d’un vidage",
+      "checkpoint_take": "Prise d’un point de contrôle",
+      "checkpoint_rewind": "Retour arrière",
+      "checkpoint_undo": "Annulation d’un retour arrière",
+      "checkpoint_replay": "Rejeu",
+      "seed_clone": "Copie d’enregistrements",
+      "seed_csv_import": "Import CSV",
+      "metadata_deploy": "Déploiement de métadonnées",
+      "realtime_sync": "Temps réel",
+      "users_apply": "Configuration des utilisateurs"
     }
   },
   "commandPalette": {

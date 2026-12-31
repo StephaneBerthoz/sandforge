@@ -77,6 +77,26 @@ describe('useRecentOpsFeed', () => {
     expect(useRecentOpsStore.getState().ops[0]?.type).toBe('seed');
   });
 
+  it('files a checkpoint being taken under Checkpoints, with what it does and the org: it read "Automation"', () => {
+    renderHook(() => useRecentOpsFeed());
+
+    act(() => {
+      dispatchMessage('operation:started', {
+        operationId: 'op-take',
+        module: 'checkpoint',
+        description: 'Taking a checkpoint of DEV',
+        action: 'checkpoint_take',
+        orgId: 'org-1',
+      });
+    });
+
+    expect(useRecentOpsStore.getState().ops[0]).toMatchObject({
+      type: 'checkpoint',
+      action: 'checkpoint_take',
+      orgId: 'org-1',
+    });
+  });
+
   it('marks the op as success on operation:completed and keeps the label', () => {
     renderHook(() => useRecentOpsFeed());
 

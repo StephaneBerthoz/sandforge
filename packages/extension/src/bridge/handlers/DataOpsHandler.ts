@@ -1908,7 +1908,10 @@ export class DataOpsHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
-      sendOperationStarted(this.deps, operationId, 'dataops', description);
+      sendOperationStarted(this.deps, operationId, 'dataops', description, {
+        action: 'backup_create',
+        orgId: asked.orgId,
+      });
       this.deps.infraServices?.backgroundRegistry?.register(
         operationId,
         'dataops',
@@ -2327,7 +2330,10 @@ export class DataOpsHandler implements DomainHandler {
 
       const description = `Backup ${payload.objects.length} object(s)`;
       if (!slice) {
-        sendOperationStarted(this.deps, operationId, 'dataops', description);
+        sendOperationStarted(this.deps, operationId, 'dataops', description, {
+          action: 'backup_create',
+          orgId: payload.orgId,
+        });
 
         // A snapshot reads one page after another, so the registry's abort —
         // the extension deactivating, the window closing, a cancel from Live
@@ -3478,7 +3484,7 @@ export class DataOpsHandler implements DomainHandler {
 
       const description = `Rollback ${backupMeta.objects.length} object(s)`;
       noteRunBegun(run, 0);
-      sendOperationStarted(this.deps, rollbackOpId, 'dataops', description);
+      sendOperationStarted(this.deps, rollbackOpId, 'dataops', description, run);
       /** Of a set, what each slice came to, those restored before and not read again among them. */
       const sliceResults: Array<{
         index: number;
@@ -6177,7 +6183,7 @@ export class DataOpsHandler implements DomainHandler {
       const description = replies.pipeline
         ? `Pipeline anonymization with ${template.name}`
         : `Anonymizing with ${template.name}`;
-      sendOperationStarted(this.deps, operationId, 'dataops', description);
+      sendOperationStarted(this.deps, operationId, 'dataops', description, run);
       unrecorded = true;
       begun = true;
       this.deps.infraServices?.backgroundRegistry?.register(
