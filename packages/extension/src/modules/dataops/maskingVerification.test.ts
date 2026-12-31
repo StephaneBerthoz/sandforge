@@ -624,11 +624,11 @@ describe('verifyMasking', () => {
     });
 
     /** The case of a contact who kept their name, its description as `text` now. */
-    function casesOf(text: string, more: Record<string, unknown> = {}) {
+    function casesOf(text: string, more: Record<string, unknown> = {}, before = BEFORE) {
       const contact = { Id: ID_1, FirstName: 'Jeanne', LastName: 'Martinez' };
       const org = orgOf(
         { [CASE]: { Id: CASE, ContactId: ID_1, Description: text, ...more }, [ID_1]: contact },
-        { 'run-1-snapshot': [{ attributes: { type: 'Case' }, Id: CASE, Description: BEFORE }] },
+        { 'run-1-snapshot': [{ attributes: { type: 'Case' }, Id: CASE, Description: before }] },
       );
       const { describe, query } = org;
       org.describe = async (name) =>
@@ -685,6 +685,24 @@ describe('verifyMasking', () => {
         };
       };
       expect((await verifyMasking(composed, ofCases(), OPTIONS)).verdict).toBe('clean');
+    });
+
+    it('counts their name cut by the end of its field, and none in a text its field had room for', async () => {
+      const cut = 'Parcel to hand over at the desk to Mme Marti';
+      const taking = async (length: number, text = cut) => {
+        const org = casesOf(text, { Subject: 'Parcel' }, cut);
+        const { describe } = org;
+        org.describe = async (name) => {
+          const described = (await describe(name)) as { fields: Array<{ name: string }> };
+          return { fields: described.fields.map((field) => ({ ...field, length })) };
+        };
+        return (await verifyMasking(org, ofCases(), OPTIONS)).verdict;
+      };
+      expect(await taking(cut.length)).toBe('left');
+      expect(await taking(255)).toBe('clean');
+      expect(await taking(cut.length, 'Parcel to hand over at the desk to Noor Vance')).toBe(
+        'clean',
+      );
     });
 
     it('counts half their name left beside a made-up half, and nothing where both were replaced', async () => {

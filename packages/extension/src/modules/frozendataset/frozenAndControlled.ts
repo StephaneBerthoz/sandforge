@@ -27,11 +27,11 @@ export async function frozenAndControlled({
   author,
   ...options
 }: FreezingOptions): Promise<{ frozen: FrozenDataset; report: NonReidentificationReport }> {
-  const { extracted, rules, pseudonymizer } = options;
+  const { extracted, rules, pseudonymizer, schema } = options;
   const frozen = await lettingOthersAnswer(new FrozenDatasetAnonymizer().anonymizing(options));
   const control = new NonReidentificationControl();
   const report = await lettingOthersAnswer(
-    control.running(extracted, frozen, rules, { author, pseudonymizer }),
+    control.running(extracted, frozen, rules, { author, pseudonymizer, schema }),
   );
   return { frozen, report };
 }

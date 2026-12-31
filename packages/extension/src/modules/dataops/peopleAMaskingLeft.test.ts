@@ -75,6 +75,22 @@ describe('PeopleAMaskingLeft', () => {
     expect(people.heldIn('please mark stone as delivered', about(ASTRID))).toBe('words');
   });
 
+  it('finds their name cut by the end of its field, or lists what may be it', async () => {
+    const { people, about } = reading();
+    await people.readFor('Case', DESCRIBED.Case, [about(ASTRID), { ...about(MARK), Id: MARK }]);
+    const text = 'Parcel of Astrid Lindq';
+    const { length } = text;
+
+    expect(people.leftIn(text, about(MARK), text, length)).toBe('name');
+    expect(people.leftIn('Parcel of Noor Lindq', about(MARK), text, length)).toBe('name');
+    expect(people.leftIn('Parcel of Noor Vance', about(MARK), text, length)).toBeUndefined();
+    expect(people.heldIn(text, about(MARK), length)).toBe('name');
+    expect(people.heldIn(text, about(MARK), 255)).toBeUndefined();
+    const letter = 'Parcel of Astrid L';
+    expect(people.leftIn(letter, about(MARK), letter, letter.length)).toBe('words');
+    expect(people.heldIn(letter, about(MARK), letter.length)).toBe('words');
+  });
+
   it('finds a name alone in the comment of a case, by whom that case points at', async () => {
     const cases = [
       { Id: CASE, ContactId: ASTRID },

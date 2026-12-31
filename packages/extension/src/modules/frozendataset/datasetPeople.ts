@@ -495,15 +495,18 @@ export class DatasetNames {
    * is a made-up one, someone else's in the source.
    *
    * @param known - The record's values, each with what the dataset holds in its place.
+   * @param length - The most characters its field takes, which may have cut a name.
    */
   isLeftIn(
     fields: Row,
     source: string,
     redacted: string,
     known: readonly KnownValue[] = [],
+    length?: number,
   ): boolean {
     if (this.names.empty) return false;
     const { held, writtenFor } = this.people;
+    if (held.cutShortIn(redacted, fields, length, source) === 'name') return true;
     const said = [...held.foundIn(source, fields)].filter((key) => held.isLookedFor(key));
     if (said.length === 0) return false;
     const still = held.foundIn(redacted, fields);

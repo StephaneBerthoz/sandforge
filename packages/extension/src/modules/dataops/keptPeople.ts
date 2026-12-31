@@ -415,6 +415,17 @@ export class KeptPeople {
     return halves.length === 0 ? undefined : halvesSay(halves, (key) => this.given.has(key));
   }
 
+  /** What the end of its field left of one of their names at the end of a text (`PeopleOfTheRun.cutShortIn`). */
+  cutShortIn(
+    text: string,
+    record: Row,
+    length: number | undefined,
+    before?: unknown,
+  ): 'name' | 'words' | undefined {
+    const read = typeof before === 'string' ? before : undefined;
+    return this.people.cutShortIn(text, record, length, read);
+  }
+
   /** Whether a text holds a name left there, as far as the people read back tell. */
   heldIn(text: string, record: Row, read?: TextRead): boolean {
     const found = this.foundIn(text, record, read);

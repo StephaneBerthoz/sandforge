@@ -92,6 +92,32 @@ describe('NamesASyncLeft', () => {
     });
   });
 
+  it('counts a name its field cut at the very end of a text as long as it', async () => {
+    const was = 'Relance du devis de Rose Ferrancou';
+    const names = async (now: string, length: number) => {
+      const read = new NamesASyncLeft(sourceOf(), { EmailMessage: ['HtmlBody'] });
+      const fields = DESCRIBED.EmailMessage.fields.map((field) => ({ ...field, length }));
+      return read.leftIn(
+        {
+          objectApiName: 'EmailMessage',
+          described: { fields },
+          anonymized: ['HtmlBody'],
+          texts: ['HtmlBody'],
+        },
+        [
+          {
+            read: { Id: EMAIL, HtmlBody: was, Met__c: ROSE },
+            sent: { HtmlBody: was },
+            now: { Id: '02s000000000009AAA', HtmlBody: now },
+          },
+        ],
+      );
+    };
+    const left = { namesLeft: [{ field: 'HtmlBody', records: 1 }] };
+    expect(await names('Relance du devis de Xavier Ferrancou', was.length)).toEqual(left);
+    expect(await names('Relance du devis de Xavier Perrin', was.length)).toEqual({});
+  });
+
   it('finds nothing in a text whose names were replaced, a word of the sentence left', async () => {
     expect(await leftIn(BODY.replace('Isaure Quillfeather', 'Xavier Perrin'))).toEqual({});
     const was = 'Rose pâle pour Rose Ferrancourt';

@@ -41,9 +41,10 @@ import type {
   PseudonymGenerator,
 } from './DeterministicPseudonymizer.js';
 import { DatasetNames, holdsHalfAName } from './datasetPeople.js';
-import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
+import { knownValuesOf, type AnonymizeOptions } from './FrozenDatasetAnonymizer.js';
 import { fieldsBesideInRecords, type FieldsBeside } from '../dataops/everyPersonalField.js';
 import { isKeptForFiction } from '../dataops/madeUpNumbers.js';
+import { lengthsOf } from '../dataops/namesCutShort.js';
 import { ownNamesLeftIn } from '../dataops/ownNames.js';
 import { emailsIn } from '../dataops/emailsInText.js';
 import { knownValuesLeftIn, provenNumbersLeftIn } from '../dataops/textRedaction.js';
@@ -97,6 +98,8 @@ export interface NonReidentificationControlOptions {
    * leak. Absent, only a rule that takes no salt is asked.
    */
   pseudonymizer?: DeterministicPseudonymizer;
+  /** The fields the dataset was written with, whose lengths say what the source had no room for. */
+  schema?: AnonymizeOptions['schema'];
 }
 
 const SIV_REGEX = /^[A-Z]{2}-\d{3}-[A-Z]{2}$/;
@@ -179,7 +182,7 @@ export class NonReidentificationControl {
       extracted.recordTypeMap.map((entry) => [entry.id, [entry.name, entry.developerName]]),
     );
 
-    const { pseudonymizer } = options;
+    const { pseudonymizer, schema } = options;
     const names = pseudonymizer && (yield* DatasetNames.read(extracted, rules, pseudonymizer));
     if (names) yield* names.lookingForThem();
 
@@ -193,6 +196,7 @@ export class NonReidentificationControl {
         objectData.objectApiName,
         objectData.records.map((record) => record.fields),
       );
+      const lengths = lengthsOf(schema?.get(objectData.objectApiName));
       for (const sourceRecord of objectData.records) {
         const target = frozenByRef.get(sourceRecord.referenceId);
         if (!target) {
@@ -215,6 +219,7 @@ export class NonReidentificationControl {
           beside,
           pseudonymizer,
           names,
+          lengths,
         );
         yield undefined;
       }
@@ -266,6 +271,7 @@ export class NonReidentificationControl {
    * @param beside - What the fields of the object's records say together.
    * @param pseudonymizer - What wrote the dataset, when the caller has it.
    * @param names - The people and the companies its texts were read for, when the caller has it.
+   * @param lengths - How many characters each field takes, by its name in lower case.
    */
   private *checkSubstitution(
     objectApiName: string,
@@ -277,6 +283,7 @@ export class NonReidentificationControl {
     beside: FieldsBeside,
     pseudonymizer: DeterministicPseudonymizer | undefined,
     names: DatasetNames | undefined,
+    lengths: ReadonlyMap<string, number>,
   ): RecordByRecord<void> {
     for (const [field, original] of Object.entries(source.fields)) {
       if (field === 'Id' || original === null || original === undefined || original === '') {
@@ -369,7 +376,13 @@ export class NonReidentificationControl {
       const said = source.fields[field];
       if (typeof said !== 'string') continue;
       yield undefined;
-      const isSomeoneLeft = names?.isLeftIn(source.fields, said, text, known);
+      const isSomeoneLeft = names?.isLeftIn(
+        source.fields,
+        said,
+        text,
+        known,
+        lengths.get(field.toLowerCase()),
+      );
       yield undefined;
       if (isSomeoneLeft) {
         violations.push({

@@ -22,6 +22,7 @@
 import type { MaskingPeopleNotRead, SyncNamesLeft } from '@sandforge/shared';
 
 import { byIdReadsOf } from '../dataops/archivedActivities.js';
+import { lengthsOf } from '../dataops/namesCutShort.js';
 import { PeopleAMaskingLeft } from '../dataops/peopleAMaskingLeft.js';
 import { PEOPLE_OBJECTS } from '../dataops/peoplePointedAt.js';
 import { mayBeAnId } from '../dataops/runNames.js';
@@ -98,6 +99,7 @@ export class NamesASyncLeft {
       described,
       records.map(({ read }) => read),
     );
+    const lengths = lengthsOf(described);
     const left = new Map<string, number>();
     const toRead = new Map<string, number>();
     for (const { read, sent, now } of records) {
@@ -109,7 +111,9 @@ export class NamesASyncLeft {
       for (const field of texts) {
         const text = now[field];
         const found =
-          typeof text === 'string' ? this.people.leftIn(text, record, sent[field]) : undefined;
+          typeof text === 'string'
+            ? this.people.leftIn(text, record, sent[field], lengths.get(field.toLowerCase()))
+            : undefined;
         if (!found) continue;
         const counts = found === 'name' ? left : toRead;
         counts.set(field, (counts.get(field) ?? 0) + 1);

@@ -75,6 +75,7 @@ import { asBareNumbers } from './dataInText.js';
 import { disguisedAddressesIn } from './disguisedAddresses.js';
 import { emailsIn, ownPartOf } from './emailsInText.js';
 import { namedNumbersIn } from './namedNumbers.js';
+import { withTheNameCut } from './namesCutShort.js';
 import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
 import { loginsIn, ownLogin, ownTogether, ownTogetherIn } from './namesRunTogether.js';
 import { phonesInLinks } from './phonesInLinks.js';
@@ -741,7 +742,11 @@ export function redactShortText(text: string, options: ShortTextOptions): string
   const written = (): string => {
     const changes = withTagsLeftOut(decoded, changesOf(decoded), changesOf, overTags);
     const all = withNamesApart(decoded, changes, names);
-    return changed(text, withItsEnd(text, reading?.back(all) ?? all, own, options));
+    const inTheText = withItsEnd(text, reading?.back(all) ?? all, own, options);
+    return changed(
+      text,
+      withTheNameCut(text, inTheText, names, options.readWithin ?? options.length),
+    );
   };
   let redacted = written();
   if (numberOf && outgrows(redacted, options.length)) {

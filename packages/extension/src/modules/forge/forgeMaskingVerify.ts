@@ -118,6 +118,7 @@ import { fieldsSomeoneWrites, holdsFullName } from '../dataops/runFullNames.js';
 import { isFirstNameField, isOtherFirstNameField } from '../dataops/firstNameFields.js';
 import { CompaniesOfTheRun } from './companiesOfTheRun.js';
 import { LastNamesGiven } from '../dataops/lastNamesGiven.js';
+import { lengthsOf } from '../dataops/namesCutShort.js';
 import { aloneKeyOf, halvesSay, lastKeyOf, PeopleOfTheRun } from './peopleOfTheRun.js';
 import { PeopleOfTheCopies } from './peopleOfTheCopies.js';
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
@@ -441,6 +442,8 @@ interface ObjectPlan {
    * redacted where it stands is read.
    */
   searched: Map<string, string>;
+  /** How many characters each field of the source takes, by its name in lower case. */
+  lengths: ReadonlyMap<string, number>;
   /** Per text field and what was found, the copies holding a name of another record of the run. */
   namesFound: Map<string, { found: MaskingFoundElsewhere; ids: Set<string> }>;
   /** Per text field, the copies holding a name whoever wrote in gave, about another message. */
@@ -673,6 +676,7 @@ async function verifyValues(
       reach: new Map(),
       reached: new Map(),
       searched: new Map(),
+      lengths: new Map(),
       namesFound: new Map(),
       toReadAgain: new Map(),
     };
@@ -686,6 +690,7 @@ async function verifyValues(
         const read = await orgs.source.describe(objectApiName);
         described = fieldsOf(read);
         plan.fields = described;
+        plan.lengths = lengthsOf(read);
         const anonymized = new Set(named.map((name) => name.toLowerCase()));
         const left = (notNamed?.(read) ?? []).filter((name) => !anonymized.has(name.toLowerCase()));
         plan.notAnonymized = new Set(left.map((name) => targetName(name).toLowerCase()));
@@ -1220,6 +1225,11 @@ async function verifyValues(
           else if (said) countText(plan.toReadAgain, id, field, 'words');
         });
       }
+      const lower = field.toLowerCase();
+      const length = plan.lengths.get(plan.inSource.get(lower)?.toLowerCase() ?? lower);
+      const cut = names.cutShortIn(value, record, length, read);
+      if (cut === 'name') countName(plan, id, field, 'name');
+      else if (cut) countText(plan.toReadAgain, id, field, 'words');
       if (found.size === 0) words();
       if (found.size === 0 || (own !== undefined && found.has(own) && holdsFullName(value, own))) {
         continue;

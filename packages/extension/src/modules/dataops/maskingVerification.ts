@@ -94,6 +94,7 @@ import type { MaskingRunKept } from './MaskingCheckpointStore.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
 import { CompaniesAMaskingLeft } from './companiesAMaskingLeft.js';
 import { namesItsCompany } from './companiesOfTheRows.js';
+import { lengthsOf } from './namesCutShort.js';
 import { keptPeople, type KeptPeople, type NamesFound } from './keptPeople.js';
 import { holdsANumberOfSomeone } from './numbersLeftInTexts.js';
 import { readsAsOneLine } from './oneLineTextsInPlace.js';
@@ -928,6 +929,7 @@ export async function verifyMasking(
     if (unseen.length > 0) tally.out.fieldsUnseen = unseen;
     if (notWritten.length > 0) tally.out.fieldsNotWritten = notWritten.map((f) => f.name);
     const text = described.filter((f) => mayHoldAValueKept(f) && !readMasked.has(f.name));
+    const lengths = lengthsOf(describe);
     tally.out.textFields = text.length;
     // No rule names them, and the org shows them masked. A mask is answered for
     // a value alone: one empty on every record hid nothing from the look.
@@ -1137,6 +1139,7 @@ export async function verifyMasking(
             const looked =
               named && !found.includes('name') && written.has(field.name.toLowerCase());
             const record = { ...current, Id: id };
+            const length = lengths.get(field.name.toLowerCase());
             const beside = {
               ...(asKept ? { asWritten: asKept } : {}),
               ...(tally.fields.has(field.name)
@@ -1149,11 +1152,14 @@ export async function verifyMasking(
             const other = found.includes('name')
               ? undefined
               : tally.fields.has(field.name)
-                ? others?.leftIn(value, record, valueOf(row, field.name))
+                ? others?.leftIn(value, record, valueOf(row, field.name), length)
                 : written.has(field.name.toLowerCase())
-                  ? others?.heldIn(value, record)
+                  ? others?.heldIn(value, record, length)
                   : undefined;
-            if (other === 'name') found.push('name');
+            const cut = looked
+              ? people.cutShortIn(value, record, length, beside.before)
+              : undefined;
+            if (other === 'name' || cut === 'name') found.push('name');
             if (
               rule?.method === 'redact' &&
               companies?.leftIn(value, record, valueOf(row, field.name), itsCompany)
@@ -1162,8 +1168,8 @@ export async function verifyMasking(
             }
             const names = looked ? people.foundIn(value, record, beside) : undefined;
             const doubts = looked ? people.doubtsIn(value, record, beside) : undefined;
-            if (found.length === 0 && !inALink && !names && !doubts && other === undefined)
-              continue;
+            const mayName = other === 'words' || cut === 'words';
+            if (found.length === 0 && !inALink && !names && !doubts && !mayName) continue;
             const said = {
               tally,
               fieldApiName: field.name,
@@ -1172,7 +1178,7 @@ export async function verifyMasking(
               inALink,
               ...(names ? { names } : {}),
               ...(doubts ? { doubts } : {}),
-              ...(other === 'words' ? { mayName: true as const } : {}),
+              ...(mayName ? { mayName: true as const } : {}),
             };
             if (people?.holds(objectApiName)) later.push(said);
             else sayElsewhere(said);
@@ -1324,6 +1330,7 @@ function heldInTied(
   everyForm: boolean,
 ): TiedLook['held'] {
   const written = new Map<unknown, ReadonlySet<string>>();
+  const lengths = new Map<unknown, ReadonlyMap<string, number>>();
   let last: unknown;
   return (row, field, described) => {
     // A case read here, for the emails on it that are after it.
@@ -1339,9 +1346,15 @@ function heldInTied(
       return { found, doubt: false };
     }
     const names = people.foundIn(text, row);
-    if (names && people.isLeft(names)) return { found: [...found, 'name'], doubt: false };
+    let takes = lengths.get(described);
+    if (!takes) lengths.set(described, (takes = lengthsOf(described)));
+    const cut = people.cutShortIn(text, row, takes.get(field.toLowerCase()));
+    if ((names && people.isLeft(names)) || cut === 'name') {
+      return { found: [...found, 'name'], doubt: false };
+    }
     const doubts = people.doubtsIn(text, row);
-    return { found, doubt: doubts !== undefined && people.isLeft(doubts) };
+    const mayBeLeft = doubts !== undefined && people.isLeft(doubts);
+    return { found, doubt: mayBeLeft || cut !== undefined };
   };
 }
 

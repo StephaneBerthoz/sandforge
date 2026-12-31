@@ -118,21 +118,30 @@ export class PeopleAMaskingLeft {
    *
    * @param record - The record as read back, its Id and its lookups among it.
    * @param before - The text as the masking kept it.
+   * @param length - The most characters its field takes, which may have cut a name.
    */
-  leftIn(text: string, record: Row, before: unknown): 'name' | 'words' | undefined {
+  leftIn(
+    text: string,
+    record: Row,
+    before: unknown,
+    length?: number,
+  ): 'name' | 'words' | undefined {
     if (typeof before !== 'string' || this.names.empty) return undefined;
+    const cut = this.names.cutShortIn(text, record, length, before);
+    if (cut === 'name') return cut;
     const found = this.names.foundIn(text, record, { before });
     const half = this.names.halvesSay(found?.halves ?? []);
     if (found?.before.length || half === 'name') return 'name';
     if (half) return half;
-    return this.names.doubtsIn(text, record, { before })?.before.length ? 'words' : undefined;
+    return this.names.doubtsIn(text, record, { before })?.before.length ? 'words' : cut;
   }
 
   /** What a text no rule of the masking names holds of them, as {@link leftIn} says it. */
-  heldIn(text: string, record: Row): 'name' | 'words' | undefined {
+  heldIn(text: string, record: Row, length?: number): 'name' | 'words' | undefined {
     if (this.names.empty) return undefined;
-    if (this.names.heldIn(text, record)) return 'name';
-    return this.names.doubtsIn(text, record) ? 'words' : undefined;
+    const cut = this.names.cutShortIn(text, record, length);
+    if (cut === 'name' || this.names.heldIn(text, record)) return 'name';
+    return this.names.doubtsIn(text, record) ? 'words' : cut;
   }
 
   /** How many of their names a text the masking wrote held and no longer holds: a made-up one stands for each. */

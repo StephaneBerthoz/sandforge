@@ -21,6 +21,7 @@ import { CAPITAL } from './firstNameAlone.js';
 import { isAFirstName } from './firstNamesKnown.js';
 import { initialBeside } from './lastNameParts.js';
 import { saysAfterACivility, saysInTheirText, type LastNameThere } from './lastNameAlone.js';
+import { NamesByTheirLetters } from './namesCutShort.js';
 import { isLookedForInALogin, type NameOfALogin } from './namesRunTogether.js';
 import type { NamedInText } from './textRedaction.js';
 
@@ -126,6 +127,9 @@ export class LastNamesOfTheRun {
   /** One person of each, and of each word a person is called by of a longer one. */
   private readonly byName = new Map<string, LastName>();
   private readonly byPart = new Map<string, LastName>();
+
+  /** Those of anyone by their first letters, for one its field cut. */
+  private readonly byLetters = new NamesByTheirLetters(this.byName);
 
   /** One person of each initial and last name, run together: whose a login made of the two is. */
   private readonly byLogin = new Map<string, LastName>();
@@ -238,6 +242,26 @@ export class LastNamesOfTheRun {
     return undefined;
   }
 
+  /**
+   * The last name that goes on past the end of a text cut by its field, after
+   * a civility at a word, "Mme Vasseu", whoever's it is (`namesCutShort.ts`).
+   *
+   * @param about - Those the text's record is about, before anyone's.
+   */
+  cutAfterACivility(
+    read: TextRead,
+    at: number,
+    start: string,
+    about: readonly LastName[],
+  ): { of: LastName; isAbout: boolean } | undefined {
+    if (!mayBeCalledByTheirName(read, at)) return undefined;
+    const theirs = about.find(({ last }) => goesOnPast(last, start));
+    const [other] = theirs ? [] : this.byLetters.startingWith(start);
+    const of = theirs ?? (other === undefined ? undefined : this.byName.get(other));
+    const says = of && saysAfterACivility(thereCutAt(read, at), theirs !== undefined);
+    return of && says === 'person' ? { of, isAbout: theirs !== undefined } : undefined;
+  }
+
   /** The last name of anyone a text holds at a word, with the "s" of a possession or without. */
   private heldAt(
     read: TextRead,
@@ -296,6 +320,30 @@ function thereOf(read: TextRead, at: number, { of, end, until }: LastNameFound):
   const isOwned = until < read.ends[end - 1];
   return { text: plain, start: starts[at], end: until, words: name, part, ahead, isOwned };
 }
+
+/** What stands from a word to the end of a text cut by its field, as a last name is asked about. */
+function thereCutAt(
+  { plain, starts, ends, words, count, ahead }: TextRead,
+  at: number,
+): LastNameThere {
+  return {
+    text: plain,
+    start: starts[at],
+    end: ends[count - 1],
+    words: words.slice(at),
+    ahead,
+  };
+}
+
+/** Whether a last name, or a word a person is called by of one of several, goes on past what a text holds of it. */
+export function goesOnPast(last: string, start: string): boolean {
+  if (last.length > start.length && last.startsWith(start)) return true;
+  return partsOf(last.split(' ')).some((part) => part !== start && part.startsWith(start));
+}
+
+/** Whether what its field left of a last name says its person at a word, in a text about them. */
+export const saysThemCut = (read: TextRead, at: number): boolean =>
+  saysInTheirText(thereCutAt(read, at)) === 'person';
 
 /** Where a last name looked for ends, when it stands at a word. */
 function endOf(

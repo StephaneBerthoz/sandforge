@@ -1488,16 +1488,18 @@ describe('verifyCloneMasking', () => {
       was?: [Record<string, unknown>, Record<string, unknown>];
       now?: [Record<string, unknown>, Record<string, unknown>];
       anonymized?: string[];
+      /** How many characters the subject takes in the source. */
+      takes?: number;
     }
     /** What the verification finds in the subject of a task, as the source and the copy hold it. */
     const verified = async (
       inSource: string,
       inTarget: string,
-      { who = SOURCE_1, mode = 'everything', was, now, anonymized }: Texts = {},
+      { who = SOURCE_1, mode = 'everything', was, now, anonymized, takes = 255 }: Texts = {},
     ) => {
       const fields = [
         ...CONTACT_FIELDS,
-        { name: 'Subject', type: 'string', createable: true, updateable: true },
+        { name: 'Subject', type: 'string', length: takes, createable: true, updateable: true },
         { name: 'WhoId', type: 'reference', referenceTo: ['Contact', 'Lead'] },
         { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
       ];
@@ -1678,6 +1680,22 @@ describe('verifyCloneMasking', () => {
       expect(await verify(text, 'Bonjour Jeanne Lane', { mode: 'standard', who: null })).toEqual(
         [],
       );
+    });
+
+    it('counts a name the field of the source cut, still at the end of the text, and none the run cut as short', async () => {
+      const text = 'Relance du devis de Jeanne Marti';
+      const cut = { who: null, takes: text.length };
+      expect(await verify(text, text, cut)).toEqual(left);
+      expect(await verify(text, 'Relance du devis de Avery Marti', cut)).toEqual(left);
+      expect(await verify(text, 'Relance du devis de Avery Lane', cut)).toEqual([]);
+      expect(await verify(text, 'Relance du devis de Paul Oka', cut)).toEqual([]);
+      expect(await verify(text, text, { who: null })).toEqual([]);
+      expect(await verify(text, text, { ...cut, mode: 'standard' })).toEqual([]);
+      const letter = 'Relance du devis de Jeanne M';
+      expect(await verified(letter, letter, { who: null, takes: letter.length })).toMatchObject({
+        elsewhere: [],
+        toReadAgain: [{ fieldApiName: 'Subject', as: 'words', records: 1 }],
+      });
     });
 
     it('counts after a civility the last name of anyone the run copied, and without one of no one else', async () => {

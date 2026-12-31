@@ -96,6 +96,7 @@ import { machineAddressesIn, madeUpMachineAddress } from './machineAddresses.js'
 import { partsOfAMessage, type PartOfAMessage } from './mimeBodies.js';
 import { namedNumbersIn } from './namedNumbers.js';
 import { mayNameApart, withTagsAsSigns } from './labelledNames.js';
+import { withTheNameCut, type NameCut } from './namesCutShort.js';
 import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
 import { isSaidNoPhone, phonesSaidIn } from './nationalPhones.js';
 import {
@@ -314,6 +315,8 @@ export interface NamesAround {
   loginOf?: (login: string, isSaid?: boolean) => LoginHeld | undefined;
   /** Whether a word is the first or the last name of someone the run copies, and no word of a sentence. */
   isAName?: (word: string) => boolean;
+  /** The name the end of its field cut at the end of a text, "Robert Kess" (`namesCutShort.ts`); its last words are enough. */
+  cutShort?: (text: string) => NameCut | undefined;
   /** Set where the record's own names are not among those {@link foundIn} finds. */
   withoutItsOwn?: true;
 }
@@ -391,8 +394,8 @@ export interface RedactionOptions {
   length?: number | undefined;
   /**
    * The most characters the field it was read from takes, {@link length} where
-   * nothing says it: a text as long may end within an address, which goes too
-   * where every form is read (`addressCutAtTheEnd`).
+   * nothing says it: a text as long may end within an address or a name, which
+   * goes too where every form is read (`addressCutAtTheEnd`, `namesCutShort.ts`).
    */
   readWithin?: number | undefined;
   /** Told when the text lost its end to {@link length}: see {@link withinLength}. */
@@ -2931,7 +2934,12 @@ export function redactText(text: string, options: RedactionOptions): string {
   const written = (): string => {
     // The header that says the charset of a body stands before it.
     if (parts.length > 1) all.sort((a, b) => a.start - b.start);
-    return changed(text, known.encoded ? withItsEnd(text, all, known, options) : all);
+    if (!known.encoded) return changed(text, all);
+    const inTheText = withItsEnd(text, all, known, options);
+    return changed(
+      text,
+      withTheNameCut(text, inTheText, known.names, options.readWithin ?? options.length),
+    );
   };
   let redacted = written();
   if (options.numberOf && outgrows(redacted, options.length)) {

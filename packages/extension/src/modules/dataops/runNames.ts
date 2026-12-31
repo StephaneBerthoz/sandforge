@@ -123,10 +123,13 @@ import {
   type LastName,
   type LastNameFound,
   type LastNamesLooked,
+  goesOnPast,
+  saysThemCut,
 } from './lastNamesOfTheRun.js';
 import { byFirstWord, NamedSoFar, type ByFirstWord } from './namedSoFar.js';
 import { isSomeoneTypedWhole, saysAPerson } from './nameOfAPerson.js';
 import { isAPatronymic, lastNamesPast } from './namesBetween.js';
+import { nameCutIn, NamesByTheirStart, type HeldThere, type NameCut } from './namesCutShort.js';
 import {
   areLookedForTogether,
   isAnInitialOf,
@@ -303,6 +306,8 @@ interface Looked {
   readonly letters: Set<string>;
   /** Those with another last name than the one held, "lucia|ferrandiz" (`lastNamesInUse.ts`), each with all those `people` has them by. */
   readonly inUse: Map<string, readonly string[]>;
+  /** `people` and `inUse` by the start of either name, once a text its field cut asks for them. */
+  byStart?: readonly [NamesByTheirStart, NamesByTheirStart];
 }
 
 /**
@@ -1270,6 +1275,8 @@ export class RunNames {
         (this.kept > 0 || own !== undefined) && this.isOfANameFor(lookedNow())(this.fold(word)),
       loginOf: (login, isSaid) =>
         own?.loginOf(login, lookedNow(), isSaid) ?? this.loginOf(login, lookedNow(), isSaid),
+      cutShort: (text) =>
+        this.kept === 0 && !own ? undefined : this.cutShortIn(text, lookedNow()),
       isAName: (word) => {
         const read = this.fold(word);
         const isHeld = lookedNow().held.some(({ everywhere }) => everywhere.begins.has(read));
@@ -1287,6 +1294,63 @@ export class RunNames {
   /** Everyone the texts of a record are read for: the run's people, others beside them, whoever wrote in. */
   private lookedForIn({ held, wrote }: LookedAround): Looked[] {
     return [...held.map(({ everywhere }) => everywhere), ...(wrote ? [wrote] : [])];
+  }
+
+  /** The name the end of its field cut at the end of a text, "Robert Kess" (`namesCutShort.ts`). */
+  private cutShortIn(text: string, around: LookedAround): NameCut | undefined {
+    const { about, held, lasts, called } = around;
+    const looked = this.lookedForIn(around);
+    const isOfAName = this.isOfANameFor(around);
+    const read = new WordsOfText(text, this.fold, '', [], '', true, isOfAName, around.areOfPoland);
+    const whole = (last: LastName, isAbout: boolean): HeldThere => ({
+      replacement: last.written || REDACTED_VALUE_TOKEN,
+      isAbout,
+    });
+    return nameCutIn(read, {
+      namesAt: (at, which) => [
+        ...looked.flatMap(({ begins }) => namesAt(begins, read, at, which)),
+        ...read.formsAt(at).map(({ name }) => ({ name, end: at + 1 })),
+      ],
+      pastAt: (from) =>
+        lastNamesPast(read, from).flatMap(({ last, says }) => (says === 'never' ? [] : [last])),
+      goingOn: (which, name, start, between) => {
+        let first: HeldThere | undefined;
+        for (const each of looked) {
+          each.byStart ??= [new NamesByTheirStart(each.people), new NamesByTheirStart(each.inUse)];
+          for (const [index, names] of each.byStart.entries()) {
+            for (const other of names.startingWith(which, name, start)) {
+              const key = which === 'first' ? `${name}|${other}` : `${other}|${name}`;
+              const kept = (index === 0 ? person : personInUse)(each, key, about);
+              if (!kept || kept.isNoOne) continue;
+              const [one, two] =
+                which === 'first' ? [kept.first, kept.last] : [kept.last, kept.first];
+              const isAbout = kept.id === '' ? each === around.wrote : about.has(idKey(kept.id));
+              const someone = { replacement: composed(one, between, two, kept), isAbout };
+              if (isAbout) return someone;
+              first ??= someone;
+            }
+          }
+        }
+        return first;
+      },
+      theirs: (which, start) => {
+        if (which === 'last') {
+          const last = lasts.find((each) => !each.titled && goesOnPast(each.last, start));
+          return last && whole(last, true);
+        }
+        const first = [...called.values()]
+          .flat()
+          .find(({ words }) => words.join(' ') !== start && words.join(' ').startsWith(start));
+        return first && { replacement: first.written || REDACTED_VALUE_TOKEN, isAbout: true };
+      },
+      titled: (at, start) => {
+        const found = firstOf(held, (names) =>
+          names.lasts.cutAfterACivility(read, at, start, lasts),
+        );
+        return found && whole(found.of, found.isAbout);
+      },
+      saysThem: (at) => saysThemCut(read, at),
+    });
   }
 
   /**

@@ -48,6 +48,7 @@ import {
   wordsOfAFirstName,
   wordsOfALastName,
 } from '../dataops/runNames.js';
+import { cutShortLeftIn } from '../dataops/namesCutShort.js';
 import { isFullName } from '../dataops/namesInLinks.js';
 import { loginsIn } from '../dataops/namesRunTogether.js';
 import { readingsOf, wordsJoined } from '../dataops/textAsRead.js';
@@ -396,6 +397,25 @@ export class PeopleOfTheRun {
     const words = wordsOfLinks(links);
     const inLinks = keysOf(around.foundIn(words, []), words);
     return new Set([...doubts, ...inLinks, ...this.inOrder.foundIn(words)]);
+  }
+
+  /**
+   * What the end of its field left of a name at the end of a text, "Robert
+   * Kess" (`cutShortLeftIn`). None of a run that read no text for the names of
+   * its other records.
+   *
+   * @param length - The most characters its field takes.
+   * @param before - The text as the run read it; absent where the run did not write it.
+   */
+  cutShortIn(
+    text: string,
+    record: Row | undefined,
+    length: number | undefined,
+    before?: string,
+  ): 'name' | 'words' | undefined {
+    if (!this.everyForm || length === undefined || (before ?? text).length < length)
+      return undefined;
+    return cutShortLeftIn(text, length, this.index.around(record ?? {}), before);
   }
 
   /**
