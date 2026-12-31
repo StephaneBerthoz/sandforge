@@ -1061,6 +1061,12 @@ const PARTS: readonly Said[] = [
     ['pricesLinked'],
   ],
   [
+    `${STAGES}/platformRowsAtTheGate.ts`,
+    'fewer would be inserted, which the run does not send`',
+    '[dry-run] EmailMessageRelation: 2 fewer would be inserted, which the run does not send',
+    ['fewerNotSent'],
+  ],
+  [
     UNIQUES,
     '`the value the run wrote in ${fields}, anonymized or cut`',
     'dry-run Contact: 2 would be refused, the value the run wrote in Email__c, Ref__c, anonymized ' +

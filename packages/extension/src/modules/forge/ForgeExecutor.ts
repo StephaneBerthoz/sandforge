@@ -147,7 +147,8 @@ import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { RowsNoStatusNeeds, noteReadUnder, sayWhatIsPastTheGraph } from './stages/PastTheGraph.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
 import { leaveUntied, leaveUntiedOfTheRound } from './stages/EmailRelationsTied.js';
-import { directRelationsOfTheTables, relationsAtTheGate } from './stages/relationsAtTheGate.js';
+import { platformRowsOfTheRun, relationsAtTheGate } from './stages/relationsAtTheGate.js';
+import { countOut, type LeftAtTheGate } from './stages/platformRowsAtTheGate.js';
 import {
   PERSON_CONTACT_NOT_SENT,
   RecordsNotWritten,
@@ -196,7 +197,7 @@ import {
 import { leaveWhatIsHeld } from './stages/heldValues.js';
 import { explainRefusedUnread, fitToTheRecordsHeld, sayHeldUnread } from './stages/UpsertedOver.js';
 import { SimulatedSecondPass, type JudgesTheSecondPass } from './stages/SimulatedSecondPass.js';
-import { simulatedWrites } from './stages/SimulatedWrites.js';
+import { simulatedWrites, wouldInsertOf } from './stages/SimulatedWrites.js';
 import { ShortOfRows } from './stages/ShortOfRows.js';
 import { giveBackTheJournals, StatusRestorer } from './stages/StatusRestorer.js';
 import { firstColumns, idsPerStatement } from '../../core/common/wideRead.js';
@@ -1492,7 +1493,7 @@ export interface ForgeMayBeByThePlatform {
 }
 
 /** What a run will not write of an object it read or counted: see {@link ForgeWriteBoundary.objects}. */
-export interface ForgeRowsLeftOut extends CalendarRowsNotSent {
+export interface ForgeRowsLeftOut extends CalendarRowsNotSent, LeftAtTheGate {
   /** Rows the run it retries or resumes wrote: linked to, never written again. */
   writtenBefore?: number;
   /**
@@ -1941,6 +1942,8 @@ export interface ExecutionSummary extends UnattributedSaid, AnonymizedSaid, Writ
    * never as created. Zero on a real run.
    */
   wouldInsertCount: number;
+  /** The same per object; absent of a run, and of a simulation that cannot tell every one by its object. */
+  wouldInsertByObject?: Array<{ objectApiName: string; rows: number }>;
   /** Of them, those an `--upsert` would match by an external id: inserted, or written over. Set when there are any. */
   wouldUpsertCount?: number;
   /** Number of records that failed to insert. */
@@ -8870,11 +8873,7 @@ export class ForgeExecutor {
     const told = roles
       ? await this.rolesThePlatformWritesOfTheTables(state, runOrder, objects, readInPart)
       : undefined;
-    if (roles && told !== undefined && told > 0) {
-      const taken = Math.min(told, roles.counted.rows);
-      roles.counted = { ...roles.counted, rows: roles.counted.rows - taken };
-      roles.leftOut = { ...roles.leftOut, byThePlatform: taken };
-    }
+    if (roles && told) countOut(roles, told);
     const writtenBefore = opportunities?.leftOut?.writtenBefore ?? 0;
     const mayBe = roles
       ? this.rolesThePlatformMayWriteOfTheCounts(
@@ -8884,8 +8883,7 @@ export class ForgeExecutor {
         )
       : 0;
     if (roles && mayBe > 0) {
-      roles.mayBeByThePlatform =
-        told !== undefined ? { rows: mayBe, before: true } : { rows: mayBe };
+      roles.mayBeByThePlatform = { rows: mayBe, ...(told !== undefined ? { before: true } : {}) };
     }
     await this.personContactsBeyondThePlan(state, objects);
     if (this.isAborted) {
@@ -8895,7 +8893,7 @@ export class ForgeExecutor {
     }
     const held = everything ? await this.heldAtTheGate(state, runOrder, objects) : undefined;
     if (held) held.requests += await this.pricesReplacedAtTheGate(state, objects);
-    const asked = await directRelationsOfTheTables(objects, readInPart, state, this.deps);
+    const asked = await platformRowsOfTheRun(objects, readInPart, state, this.deps);
     if (held) held.requests += asked;
     const measured = everything
       ? await this.measureTheWholeOrg(state, objects, readWhole, written, held)
@@ -12205,6 +12203,7 @@ export class ForgeExecutor {
         ? { linkedToCreatedCount: state.linkedToCreatedCount }
         : {}),
       wouldInsertCount: state.wouldInsertCount,
+      ...wouldInsertOf(state),
       ...(state.wouldUpsertCount ? { wouldUpsertCount: state.wouldUpsertCount } : {}),
       failedCount: state.failedCount,
       skippedCount: state.skippedCount,

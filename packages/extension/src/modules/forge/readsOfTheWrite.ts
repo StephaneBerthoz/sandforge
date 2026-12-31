@@ -37,6 +37,7 @@ import type { FieldInfo, ForgeWriteBoundary } from './ForgeExecutor.js';
 import { ownersNamed } from './ownersInTarget.js';
 import { readsToTellOf } from './stages/contactsLeftOut.js';
 import { heldValueReadsOf } from './stages/heldValues.js';
+import { rowsAskedAbout } from './stages/platformRowsAtTheGate.js';
 import { targetFieldSetsOf } from './stages/RecordCleaner.js';
 import type { RecordTypePicklistReads } from './stages/RecordTypePicklists.js';
 import type { RunDecisions } from './stages/RunDecisions.js';
@@ -163,11 +164,15 @@ function emailRelationReadsOf(
   { fieldExclusions }: Pick<WriteAtTheGate['config'], 'fieldExclusions'>,
 ): number {
   const written = rowsOf(object);
+  // Those it leaves out are asked about as those it writes.
+  const asked = rowsAskedAbout(object);
+  const left = (object.leftOut?.leftToThePlatform ?? []).filter(({ untied }) => untied);
+  const about = written + left.reduce((sum, { rows }) => sum + rows, 0);
   const addressLeftOut = fieldExclusions[EMAIL_RELATION]?.includes(RELATION_ADDRESS) === true;
   const copied = new Set(objects.flatMap(({ rows }) => rows.map((row) => row['Id'])));
   const tying = object.counted
-    ? emailRelationReads(written, addressLeftOut ? written : 0)
-    : readsOfRelations(object.rows, copied);
+    ? emailRelationReads(about, addressLeftOut ? about : 0)
+    : readsOfRelations(asked, copied);
   return tying + 2 * listsOf(written) + lateTieRequestsOf(objects);
 }
 

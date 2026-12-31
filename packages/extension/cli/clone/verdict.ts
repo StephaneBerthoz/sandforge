@@ -1,6 +1,7 @@
 /**
- * What a clone's dry run ends on (`dryRunVerdict.ts`): the records its write
- * gate counted, and the line of the real run — the dry run's, with the plan
+ * What a clone's dry run ends on (`dryRunVerdict.ts`): the records it would
+ * insert, as its simulation counted them — as its write gate did, of one that
+ * stops there —, and the line of the real run — the dry run's, with the plan
  * of ids a sample's dry run drew, so that the run writes the records the dry
  * run counted, and without the summary the dry run wrote, which a run refuses
  * to write over.
@@ -20,8 +21,10 @@ export interface CloneDryRun {
   target: string;
   /** The dry run's line after the program and the script. */
   words: readonly string[];
-  /** What its write gate counted, per object; absent when no row reached it. */
+  /** What its write gate counted, per object, some of it at most; absent when no row reached it. */
   plan?: { objects: ReadonlyArray<{ objectApiName: string; rows: number }> };
+  /** What its simulation counted past that gate, per object: absent when it stopped there. */
+  simulated?: ReadonlyArray<{ objectApiName: string; rows: number }>;
   /** The rows it could not plan, which a real run would fail on. */
   failed?: number;
   refusals: readonly RunRefusal[];
@@ -45,7 +48,7 @@ export function cloneDryRunVerdict(run: CloneDryRun): DryRunVerdict {
     target: run.target,
     writes: {
       verb: 'write',
-      objects: (run.plan?.objects ?? []).map(({ objectApiName, rows }) => ({
+      objects: (run.simulated ?? run.plan?.objects ?? []).map(({ objectApiName, rows }) => ({
         objectApiName,
         count: rows,
       })),

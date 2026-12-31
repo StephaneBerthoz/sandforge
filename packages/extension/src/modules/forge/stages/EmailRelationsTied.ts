@@ -65,7 +65,7 @@ const USER_KEY_PREFIX = '005';
  * target, as the run's other lookups at a user go: the target holds nobody of
  * their id, and may hold them under another, with the same username.
  */
-async function tieToTheSameUsers(
+export async function tieToTheSameUsers(
   relations: readonly RelationToTie[],
   untied: Map<number, LeftToThePlatform>,
   sameUsers: NonNullable<RelationsWrite['sameUsers']>,

@@ -216,7 +216,7 @@ async function run(
     },
   );
   const line = events.filter((e) => e.objectName === 'EmailMessageRelation').at(-1)?.message ?? '';
-  return { summary, target, line };
+  return { summary, target, line, events };
 }
 
 describe('the relations of an email a clone writes', () => {
@@ -769,6 +769,183 @@ describe('the relations of an email a clone writes', () => {
     // objects, a relation's in three reads.
     expect(asked).toBe(4 + 2 + 3);
     expect(told?.writeReads).toBe(asked);
+  });
+
+  describe('counted at its gate', () => {
+    /** What the gate of a clone is told of the relations, and what a run of it wrote. */
+    const counted = async (over: Parameters<typeof run>[0] = {}) => {
+      let told: ForgeWriteBoundary | undefined;
+      const options: Partial<ExecuteOptions> = {
+        ...over.options,
+        beforeWrite: async (boundary) => {
+          told = boundary;
+          return undefined;
+        },
+      };
+      const { summary, target } = await run({ ...over, options });
+      const objects = told?.objects ?? [];
+      const relations = objects.find((each) => each.objectApiName === 'EmailMessageRelation');
+      const rowsOf = (each?: (typeof objects)[number]): number =>
+        each?.counted?.rows ?? each?.rows.length ?? 0;
+      return {
+        relations: rowsOf(relations),
+        total: objects.reduce((sum, each) => sum + rowsOf(each), 0),
+        mayBe: relations?.mayBeByThePlatform,
+        leftOut: (relations?.leftOut?.leftToThePlatform ?? []).map(({ rows, untied }) => ({
+          rows,
+          untied,
+        })),
+        summary,
+        sent: target.sent,
+      };
+    };
+    type Case = [string, Parameters<typeof run>[0] & object, number, unknown[]];
+    /** Whom each relation is tied to, as Salesforce names its object. */
+    const kindsOf = (tables: Record<string, FakeRow[]>): Record<string, FakeRow[]> => {
+      for (const row of tables['EmailMessageRelation']) {
+        const { RelationId: tiedTo } = row;
+        row['RelationObjectType'] = tiedTo === null ? null : tiedTo === AGENT ? 'User' : 'Contact';
+      }
+      return tables;
+    };
+    const toAnAgent = (): Record<string, FakeRow[]> => {
+      const tables = source();
+      tables['EmailMessageRelation'][0]['RelationId'] = AGENT;
+      return kindsOf(tables);
+    };
+
+    it.each([
+      ['every relation tied', {}, 2, []],
+      [
+        'an address the run leaves out',
+        { options: { fieldExclusions: { EmailMessage: ['ToAddress'] } } },
+        1,
+        [{ rows: 1, untied: 'address' }],
+      ],
+      [
+        'an address the source does not show',
+        { hidden: ['CcAddress'] },
+        1,
+        [{ rows: 1, untied: 'address' }],
+      ],
+      [
+        'an address the target does not let the run write',
+        { unwritable: ['CcAddress'] },
+        1,
+        [{ rows: 1, untied: 'address' }],
+      ],
+      [
+        'contacts outside the clone the target does not hold',
+        { drawn: graph('Contact') },
+        0,
+        [{ rows: 2, untied: 'target' }],
+      ],
+      [
+        'a user the target does not hold',
+        { tables: toAnAgent() },
+        2,
+        [{ rows: 1, untied: 'target' }],
+      ],
+      [
+        'whom they are tied to left out of the run',
+        { options: { fieldExclusions: { EmailMessageRelation: ['RelationId'] } } },
+        0,
+        [{ rows: 2, untied: undefined }],
+      ],
+    ] as Case[])('are those the run writes: %s', async (_, over, written, leftOut) => {
+      const dry = await counted({ ...over, options: { ...over.options, dryRun: true } });
+      const real = await counted(over);
+
+      expect(real.sent['EmailMessageRelation'] ?? []).toHaveLength(written);
+      expect([dry.relations, real.relations]).toEqual([written, written]);
+      expect(dry.leftOut).toEqual(leftOut);
+      expect(real.leftOut).toEqual(leftOut);
+      // One total: what the gate says, what the dry run says and what the run writes.
+      expect([dry.total, dry.summary.wouldInsertCount]).toEqual([
+        real.summary.successCount,
+        real.summary.successCount,
+      ]);
+    });
+
+    it.each([
+      ['every relation tied', {}, 2, [{ rows: 2, untied: undefined }]],
+      [
+        'an address the run leaves out',
+        { options: { fieldExclusions: { EmailMessage: ['ToAddress'] } } },
+        1,
+        [
+          { rows: 2, untied: undefined },
+          { rows: 1, untied: 'address' },
+        ],
+      ],
+      [
+        'an address the target does not let the run write',
+        { unwritable: ['CcAddress'] },
+        1,
+        [
+          { rows: 2, untied: undefined },
+          { rows: 1, untied: 'address' },
+        ],
+      ],
+      [
+        'whom they are tied to left out of the run',
+        { options: { fieldExclusions: { EmailMessageRelation: ['RelationId'] } } },
+        0,
+        [{ rows: 4, untied: undefined }],
+      ],
+    ] as Case[])(
+      'are those a clone of the whole org writes, before it reads one: %s',
+      async (_, over, written, leftOut) => {
+        const { relations, total, summary, sent, ...told } = await counted({
+          ...over,
+          options: { ...over.options, stream: { everything: true } },
+        });
+
+        expect(sent['EmailMessageRelation'] ?? []).toHaveLength(written);
+        expect(relations).toBe(written);
+        expect(told.leftOut).toEqual(leftOut);
+        expect(total).toBe(summary.successCount);
+      },
+    );
+
+    it('are, of a clone of the whole org, those of a user it may find nobody for, counted in and said', async () => {
+      const whole = { options: { stream: { everything: true } } } satisfies Parameters<
+        typeof run
+      >[0];
+      const target = new EmailTarget();
+      target.tables['User'] = [{ Id: AGENT }];
+
+      const told = await counted({ ...whole, tables: toAnAgent(), target });
+      const alone = await counted({ ...whole, tables: toAnAgent() });
+
+      expect(told.sent['EmailMessageRelation']).toHaveLength(3);
+      expect(alone.sent['EmailMessageRelation']).toHaveLength(2);
+      expect([told.relations, told.mayBe]).toEqual([3, { rows: 1 }]);
+      expect([alone.relations, alone.mayBe]).toEqual([3, { rows: 1 }]);
+      expect((await counted({ ...whole, tables: kindsOf(source()) })).mayBe).toBeUndefined();
+    });
+
+    it('says in a dry run how many fewer than it read', async () => {
+      const said: string[] = [];
+      const { events } = await run({
+        options: {
+          fieldExclusions: { EmailMessage: ['ToAddress'] },
+          dryRun: true,
+          beforeWrite: async () => undefined,
+        },
+      });
+      for (const { objectName, message } of events) {
+        if (objectName === 'EmailMessageRelation' && message?.includes('inserted')) {
+          said.push(message);
+        }
+      }
+
+      expect(said[0]).toContain('[dry-run] EmailMessageRelation: 2 record(s) would be inserted');
+      expect(said[1]).toBe(
+        '[dry-run] EmailMessageRelation: 1 fewer would be inserted, which the run does not send',
+      );
+      expect(said.at(-1)).toContain('1 would be inserted');
+    });
   });
 
   it('writes the relations after an email on a case, and before the task it names', async () => {

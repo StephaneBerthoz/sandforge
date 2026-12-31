@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { BYTES_PER_MB } from '@sandforge/shared';
 import type {
+  EmailRelationMissing,
   EventCopiesLeftOut,
   ForgeClassificationRead,
   ForgeCopiedAsRead,
@@ -381,6 +382,12 @@ export interface WriteConfirmation {
     currencyReplaced?: Array<{ objectApiName: string; rows: number }>;
     eventCopies?: EventCopiesLeftOut[];
     series?: Array<{ objectApiName: string; rows: number }>;
+    /** Rows left to the platform and never sent; of the relations of emails, what was missing to tie them. */
+    leftToThePlatform?: Array<{
+      objectApiName: string;
+      rows: number;
+      untied?: EmailRelationMissing;
+    }>;
   };
   /**
    * Of a run that takes another up, the personal fields the records already
@@ -406,6 +413,12 @@ export interface WriteConfirmation {
    * them. Absent when none.
    */
   rolesMayBeByThePlatform?: { rows: number; before?: true };
+  /**
+   * Of a clone: of `total`, the relations of emails tied to a contact, a lead
+   * or a user it does not copy, at most: one the target holds no match for is
+   * not sent. Counted in, where the gate could not tell. Absent when none.
+   */
+  relationsMayBeUntied?: number;
   /**
    * Of the prices among the rows, those the run may read as it writes them,
    * at most: a price in the currency of the record its lines belong to, the

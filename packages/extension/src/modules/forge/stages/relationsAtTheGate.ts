@@ -35,6 +35,15 @@ import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js
 import { logger } from '../../../logger.js';
 import type { ForgeCountedObject, ForgeWriteBoundary } from '../ForgeExecutor.js';
 import { withoutHeldRelations, type RunAtTheGate } from './heldRelations.js';
+import {
+  countOut,
+  platformRowsOfTheTables,
+  sayFewerWritten,
+  withoutUntiedRelations,
+  type OrgsAtTheGate,
+  type RunCountingTables,
+  type RunLeavingRows,
+} from './platformRowsAtTheGate.js';
 
 /** An object as the gate is shown it: the rows to write, and those left out. */
 type GateObject = ForgeWriteBoundary['objects'][number];
@@ -42,15 +51,17 @@ type Row = GateObject['rows'][number];
 type TargetFieldsOf = Parameters<typeof withoutHeldRelations>[2];
 
 /** What the gate knows of the run. */
-interface RunWithRelations extends RunAtTheGate {
-  readonly targetOrgId: string;
-  readonly config: RunAtTheGate['config'] & {
-    readonly fieldExclusions: Readonly<Record<string, readonly string[]>>;
-  };
+interface RunWithRelations extends RunAtTheGate, Omit<RunLeavingRows, 'config'> {
+  readonly remapper: RunAtTheGate['remapper'];
+  readonly idsRead: RunAtTheGate['idsRead'];
+  readonly config: RunAtTheGate['config'] &
+    RunLeavingRows['config'] &
+    Parameters<typeof sayFewerWritten>[2]['config'];
+  readonly onProgress?: Parameters<typeof sayFewerWritten>[2]['onProgress'];
 }
 
 /** What asks the target. */
-interface TargetAsked {
+interface TargetAsked extends OrgsAtTheGate {
   queryRecords(orgId: string, soql: string): Promise<Record<string, unknown>[]>;
 }
 
@@ -71,18 +82,24 @@ function writesAsItIs(
   return !fields.some((field) => left.includes(field) || renamed.includes(field));
 }
 
-/** `objects`, less the relations of contacts the run sends none of. */
+/** `objects`, less the relations of contacts and of emails the run sends none of. */
 export async function relationsAtTheGate(
   objects: GateObject[],
   run: RunWithRelations,
   targetFieldsOf: TargetFieldsOf,
   target: TargetAsked,
 ): Promise<GateObject[]> {
-  return withoutDirectRelations(
-    await withoutHeldRelations(objects, run, targetFieldsOf),
+  const toWrite = await withoutUntiedRelations(
+    await withoutDirectRelations(
+      await withoutHeldRelations(objects, run, targetFieldsOf),
+      run,
+      target,
+    ),
     run,
     target,
   );
+  sayFewerWritten(objects, toWrite, run);
+  return toWrite;
 }
 
 async function withoutDirectRelations(
@@ -147,6 +164,25 @@ async function withoutDirectRelations(
     leftOut: { ...leftOut, byThePlatform: (leftOut?.byThePlatform ?? 0) + direct.size },
   };
   return objects.map((object) => (object === relations ? counted : object));
+}
+
+/**
+ * Of a run that counts its tables before it reads one, the rows it leaves to
+ * the platform, counted out of what its gate is shown and said apart: the
+ * direct relations of contacts, then what `platformRowsAtTheGate.ts` tells.
+ *
+ * @returns The requests it sent the source.
+ */
+export async function platformRowsOfTheRun(
+  objects: Array<CountedAtTheGate & Parameters<typeof platformRowsOfTheTables>[0][number]>,
+  readInPart: ReadonlySet<string>,
+  run: RunByPages & RunCountingTables,
+  orgs: OrgsAtTheGate,
+): Promise<number> {
+  return (
+    (await directRelationsOfTheTables(objects, readInPart, run, orgs)) +
+    (await platformRowsOfTheTables(objects, readInPart, run, orgs))
+  );
 }
 
 /** An object counted at the gate of a run read page by page. */
@@ -238,12 +274,6 @@ export async function directRelationsOfTheTables(
     (leftOut?.withoutParent ?? 0) +
     (leftOut?.noParentInSource ?? 0) +
     (leftOut?.outsideFilter ?? 0);
-  const taken = Math.max(0, Math.min(direct - heldAlready, relations.counted.rows));
-  if (taken === 0) return 1;
-  relations.counted = { ...relations.counted, rows: relations.counted.rows - taken };
-  relations.leftOut = {
-    ...leftOut,
-    byThePlatform: (leftOut?.byThePlatform ?? 0) + taken,
-  };
+  countOut(relations, direct - heldAlready);
   return 1;
 }

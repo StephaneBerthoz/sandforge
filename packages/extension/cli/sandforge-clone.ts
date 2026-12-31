@@ -8597,6 +8597,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   if (args.dryRun) {
     const verdictOf = {
       plan: dryRunWritePlan,
+      simulated: summary.wouldInsertByObject,
       failed: summary.failedCount,
       refusals: dryRunRefusals,
     };

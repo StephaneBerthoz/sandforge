@@ -1959,6 +1959,28 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
+  for (const { objectApiName, rows, untied } of leftOut?.leftToThePlatform ?? []) {
+    const counted = recordsCounted(rows);
+    lines.push(
+      untied === 'address'
+        ? vscode.l10n.t(
+            'Not counted: {0}, {1} whose email goes in without their address: the run does not send them.',
+            objectApiName,
+            counted,
+          )
+        : untied !== undefined
+          ? vscode.l10n.t(
+              'Not counted: {0}, {1} tied to a contact, a lead or a user with no match in the target: the run does not send them.',
+              objectApiName,
+              counted,
+            )
+          : vscode.l10n.t(
+              'Not counted: {0}, {1} the platform writes itself: the run does not send them.',
+              objectApiName,
+              counted,
+            ),
+    );
+  }
   if (question.alreadyCopied !== undefined && question.alreadyCopied > 0) {
     lines.push(
       vscode.l10n.t(
@@ -2125,6 +2147,14 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
             'Of them, the contact roles the platform may write itself with their opportunity, for its contact, which the clone links to and does not send: up to {0}.',
             figure(rows),
           ),
+    );
+  }
+  if (question.relationsMayBeUntied !== undefined) {
+    lines.push(
+      vscode.l10n.t(
+        'Of the email relations, up to {0} are tied to a contact, a lead or a user the run does not copy: one with no match in the target is not sent.',
+        figure(question.relationsMayBeUntied),
+      ),
     );
   }
   if (question.pricesForLines !== undefined) {

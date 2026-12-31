@@ -313,6 +313,35 @@ describe('ForgeWholeOrgDryRunResult', () => {
     );
   });
 
+  it('says the records it leaves to Salesforce, and the relations of emails it may send none of', () => {
+    const dry = wholeOrgDryRun();
+    renderDry({
+      relationsMayBeUntied: 2,
+      leftOut: {
+        ...dry.leftOut,
+        rows: {
+          writtenBefore: 0,
+          heldBack: [],
+          leftToThePlatform: [
+            { objectApiName: 'FeedItem', rows: 7 },
+            { objectApiName: 'EmailMessageRelation', rows: 9 },
+            { objectApiName: 'EmailMessageRelation', rows: 1, untied: 'address' },
+          ],
+        },
+      },
+    });
+
+    expect(screen.getByTestId('forge-whole-org-dry-run-left-to-salesforce').textContent).toBe(
+      '16 records of FeedItem, EmailMessageRelation, which Salesforce writes itself',
+    );
+    expect(
+      screen.getByTestId('forge-whole-org-dry-run-relations-without-address').textContent,
+    ).toBe('1 email relation: its email goes in without its address');
+    expect(screen.getByTestId('forge-whole-org-dry-run-relations-may-be-untied').textContent).toBe(
+      'Up to 2 of those counted are tied to a contact, a lead or a user the run does not copy: one with no match in the target is not sent',
+    );
+  });
+
   it('says that nobody is invited, not that Salesforce makes the copies, when the relations stay out', () => {
     const dry = wholeOrgDryRun();
     renderDry({

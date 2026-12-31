@@ -14,6 +14,7 @@ import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.type
 import type { OrgFieldClassification } from './dataops.types.js';
 import type { EarlierCopies } from './earlierCopies.types.js';
 import type { ProductionEndpoints } from './env.types.js';
+import type { EmailRelationMissing } from './frozen.types.js';
 import type { MaskingVerification } from './maskingVerification.types.js';
 import type { RunNotice } from './restoreEnded.types.js';
 
@@ -1153,6 +1154,12 @@ export interface ForgeWholeOrgDryRun {
   wouldInsert: Array<{ objectApiName: string; rows: number; jobs: number; byRest: number }>;
   /** The records in all. */
   totalRows: number;
+  /**
+   * Of them, the relations of emails tied to a contact, a lead or a user it
+   * does not copy, at most: one the target holds no match for is not sent.
+   * Absent when none.
+   */
+  relationsMayBeUntied?: number;
   /** The target's API requests, every part together, against what it has left today. */
   targetRequests: ForgeWholeOrgAllowanceCheck;
   /** The requests its reads would still take of the source, against what the source has left today. */
@@ -1197,6 +1204,12 @@ export interface ForgeWholeOrgDryRun {
       eventCopies?: EventCopiesLeftOut[];
       /** Series of events or tasks, written as their occurrences, and what hangs from one. */
       series?: Array<{ objectApiName: string; rows: number }>;
+      /** Rows left to the platform and never sent; of the relations of emails, what was missing to tie them. */
+      leftToThePlatform?: Array<{
+        objectApiName: string;
+        rows: number;
+        untied?: EmailRelationMissing;
+      }>;
     };
   };
   /** Per object it writes, the personal fields it would copy as they are. */

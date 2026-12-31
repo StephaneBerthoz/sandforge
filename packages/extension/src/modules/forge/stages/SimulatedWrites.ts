@@ -20,12 +20,32 @@ import { logger } from '../../../logger.js';
 import { idLists } from '../../dataops/RecordRemoval.js';
 import { uniqueValueKey } from '../describeBounds.js';
 import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
+import type { IdRemapper } from '../IdRemapper.js';
 
 /** A value with a control character in it, which a SOQL literal is not asked with. */
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTER = /[\u0000-\u001f]/;
 
 type Reads = Pick<ForgeExecutorDeps, 'insertRecords' | 'queryRecords' | 'describeFields'>;
+
+/**
+ * What a simulation would insert, per object, by the rows it gave ids of its
+ * own as created: what the last words of a dry run count, as its total does.
+ * Nothing of a run, nor where a row counted has no id to be told by.
+ */
+export function wouldInsertOf(run: {
+  readonly simulated?: unknown;
+  readonly wouldInsertCount: number;
+  readonly remapper: Pick<IdRemapper, 'createdByObject'>;
+}): { wouldInsertByObject?: Array<{ objectApiName: string; rows: number }> } {
+  if (!run.simulated) return {};
+  const byObject = run.remapper
+    .createdByObject()
+    .map(({ objectApiName, sourceIds }) => ({ objectApiName, rows: sourceIds.length }))
+    .sort((a, b) => b.rows - a.rows || a.objectApiName.localeCompare(b.objectApiName));
+  const told = byObject.reduce((sum, { rows }) => sum + rows, 0);
+  return told === run.wouldInsertCount ? { wouldInsertByObject: byObject } : {};
+}
 
 /**
  * The deps a simulation writes through, over the run's own.

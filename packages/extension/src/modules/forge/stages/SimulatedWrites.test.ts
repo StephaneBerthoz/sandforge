@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { simulatedWrites } from './SimulatedWrites.js';
+import { simulatedWrites, wouldInsertOf } from './SimulatedWrites.js';
 import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
 import { logger } from '../../../logger.js';
 
@@ -96,5 +96,28 @@ describe('simulatedWrites', () => {
 
     expect(simulated.bulkWriteRecords).toBeUndefined();
     expect(simulated.insertAlone).toBeUndefined();
+  });
+});
+
+describe('wouldInsertOf', () => {
+  const remapper = {
+    createdByObject: () => [
+      { objectApiName: 'Account', sourceIds: ['a'] },
+      { objectApiName: 'Contact', sourceIds: ['b', 'c'] },
+    ],
+  };
+
+  it('tells what a simulation would insert of each object, the most first', () => {
+    expect(wouldInsertOf({ simulated: {}, wouldInsertCount: 3, remapper })).toEqual({
+      wouldInsertByObject: [
+        { objectApiName: 'Contact', rows: 2 },
+        { objectApiName: 'Account', rows: 1 },
+      ],
+    });
+  });
+
+  it('tells nothing of a run, nor of a simulation that counted a row it cannot tell the object of', () => {
+    expect(wouldInsertOf({ simulated: null, wouldInsertCount: 3, remapper })).toEqual({});
+    expect(wouldInsertOf({ simulated: {}, wouldInsertCount: 4, remapper })).toEqual({});
   });
 });

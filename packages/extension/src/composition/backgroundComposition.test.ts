@@ -1518,6 +1518,11 @@ describe("a run's questions, in the production confirmation's modal (localized)"
             { objectApiName: 'Event', rows: 5, invitesNobody: 'relations' },
           ],
           series: [{ objectApiName: 'Task', rows: 1 }],
+          leftToThePlatform: [
+            { objectApiName: 'FeedItem', rows: 7 },
+            { objectApiName: 'EmailMessageRelation', rows: 2, untied: 'address' },
+            { objectApiName: 'EmailMessageRelation', rows: 1, untied: 'target' },
+          ],
         },
         counted: true,
       }).split('\n'),
@@ -1536,6 +1541,9 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'Not counted: Event, 2 records, copies of an event in the calendars of the users it invites: Salesforce makes one for each user invited in the target.',
       'Not counted: Event, 5 records, copies of an event in the calendars of the users it invites. The run invites no user in the target: to invite them, clone EventRelation with the events, and keep the same owners.',
       'Not counted: Task, 1 record of a series, whose occurrences the run writes on their own: Salesforce would make them a second time.',
+      'Not counted: FeedItem, 7 records the platform writes itself: the run does not send them.',
+      'Not counted: EmailMessageRelation, 2 records whose email goes in without their address: the run does not send them.',
+      'Not counted: EmailMessageRelation, 1 record tied to a contact, a lead or a user with no match in the target: the run does not send them.',
       'That is more than 2,000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been counted, and nothing has been read or written yet.',
@@ -1801,6 +1809,13 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'Of them, the contact roles the platform may have written with their opportunity, for its contact, in the run this one takes up, which the clone links to and does not send: up to 1.',
     );
     expect(runQuestionDetail(write)).not.toContain('contact roles');
+  });
+
+  it('says the relations of emails it counts in that the clone may send none of', () => {
+    expect(runQuestionDetail({ ...write, relationsMayBeUntied: 3 }).split('\n')).toContain(
+      'Of the email relations, up to 3 are tied to a contact, a lead or a user the run does not copy: one with no match in the target is not sent.',
+    );
+    expect(runQuestionDetail(write)).not.toContain('email relations');
   });
 
   it('says the prices it counts in that the clone may read as it writes them', () => {

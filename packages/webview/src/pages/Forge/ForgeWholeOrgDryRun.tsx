@@ -177,19 +177,12 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
   // What the run holds back one by one, for a record type the target has
   // none of or under a record held back, and what it leaves aside, its parent
   // not in the source: counted out as the run will not write them, and said.
-  const rowsOf = (
-    kind:
-      | 'recordTypeNotInTarget'
-      | 'withoutParent'
-      | 'noParentInSource'
-      | 'outsideFilter'
-      | 'eventCopies'
-      | 'series',
+  const factOf = (
+    entries: ReadonlyArray<{ objectApiName: string; rows: number }>,
     id: string,
     key: string,
     label: string,
   ) => {
-    const entries = dry.leftOut.rows?.[kind] ?? [];
     const rows = entries.reduce((sum, entry) => sum + entry.rows, 0);
     return rows > 0
       ? [
@@ -205,6 +198,19 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
         ]
       : [];
   };
+  const rowsOf = (
+    kind:
+      | 'recordTypeNotInTarget'
+      | 'withoutParent'
+      | 'noParentInSource'
+      | 'outsideFilter'
+      | 'eventCopies'
+      | 'series',
+    ...said: [id: string, key: string, label: string]
+  ) => factOf(dry.leftOut.rows?.[kind] ?? [], ...said);
+  // Left to Salesforce: what it writes itself, and the relations of emails
+  // whose address their email goes in without.
+  const leftToSalesforce = dry.leftOut.rows?.leftToThePlatform ?? [];
 
   const facts: Array<{ id: string; label: string; value: string }> = [
     {
@@ -310,6 +316,25 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
       'series',
       'forgeRun.wholeOrgDryRun.seriesRows',
       'forgeRun.wholeOrgDryRun.series',
+    ),
+    ...factOf(
+      leftToSalesforce.filter(({ untied }) => untied === undefined),
+      'left-to-salesforce',
+      'forgeRun.wholeOrgDryRun.leftToSalesforceRows',
+      'forgeRun.wholeOrgDryRun.leftToSalesforce',
+    ),
+    ...factOf(
+      leftToSalesforce.filter(({ untied }) => untied !== undefined),
+      'relations-without-address',
+      'forgeRun.wholeOrgDryRun.relationsWithoutAddressRows',
+      'forgeRun.wholeOrgDryRun.relationsWithoutAddress',
+    ),
+    // Counted in: whom they name is asked of the target once they are read.
+    ...factOf(
+      [{ objectApiName: 'EmailMessageRelation', rows: dry.relationsMayBeUntied ?? 0 }],
+      'relations-may-be-untied',
+      'forgeRun.wholeOrgDryRun.relationsMayBeUntiedRows',
+      'forgeRun.wholeOrgDryRun.relationsMayBeUntied',
     ),
     // The source's person accounts a target without any takes as business
     // accounts: the run says it of their contacts, its dry run of both.

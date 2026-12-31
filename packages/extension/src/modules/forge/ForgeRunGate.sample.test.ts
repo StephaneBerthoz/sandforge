@@ -407,6 +407,7 @@ describe('the dry run of a sample of the whole org, stopped at its gate', () => 
     });
 
     expect(dry.sample).toEqual(sample);
+    expect(dry).not.toHaveProperty('relationsMayBeUntied');
     expect(dry.wouldInsert).toEqual([
       { objectApiName: 'Contact', rows: 1_090, jobs: 0, byRest: 1_090 },
       { objectApiName: 'Account', rows: 712, jobs: 0, byRest: 712 },
@@ -444,9 +445,18 @@ describe('the dry run of a sample of the whole org, stopped at its gate', () => 
     expect(dry.wouldBeRefused[0]?.message).toMatch(/Simulate again/);
   });
 
-  it('says no sample for a clone of every record', async () => {
+  it('says no sample for a clone of every record, and the relations of emails it may send none of', async () => {
     const dry = await wholeOrgDryRunOf({
-      objects,
+      objects: [
+        ...objects,
+        {
+          objectApiName: 'EmailMessageRelation',
+          rows: [],
+          counted: { rows: 5 },
+          leftOut: { leftToThePlatform: [{ rows: 9 }] },
+          mayBeByThePlatform: { rows: 2 },
+        },
+      ],
       measures: {},
       graph,
       anonymizePII: true,
@@ -455,5 +465,9 @@ describe('the dry run of a sample of the whole org, stopped at its gate', () => 
     });
 
     expect(dry).not.toHaveProperty('sample');
+    expect(dry.relationsMayBeUntied).toBe(2);
+    expect(dry.leftOut.rows?.leftToThePlatform).toEqual([
+      { objectApiName: 'EmailMessageRelation', rows: 9 },
+    ]);
   });
 });

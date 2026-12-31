@@ -55,6 +55,8 @@ import {
   missingParentsOf,
   objectsWrittenOf,
   pricesForLinesOf,
+  relationsMayBeOf,
+  rolesMayBeOf,
   readApiBudget,
   readDataStorage,
   readEmailLimits,
@@ -2399,6 +2401,72 @@ describe('what the gate says', () => {
       '  not counted: Opportunity, 1 record(s), held back for a record type the target has ' +
         'none of, which it would refuse',
     ]);
+  });
+
+  it('counts out the rows a run leaves to the platform, and says on the command line why each', () => {
+    // Live, a clone told to leave out EmailMessage.ToAddress said 17 records
+    // to write, at its gate and in its last words, and wrote 15.
+    const plan = writePlanOf([
+      { objectApiName: 'Case', rows: rows(1) },
+      { objectApiName: 'FeedItem', rows: rows(2), leftOut: { leftToThePlatform: [{ rows: 7 }] } },
+      {
+        objectApiName: 'EmailMessageRelation',
+        rows: rows(4),
+        leftOut: {
+          leftToThePlatform: [
+            { rows: 2, untied: 'address', read: rows(2) },
+            { rows: 1, untied: 'target', read: rows(1) },
+          ],
+        },
+      },
+    ]);
+
+    expect(plan.totalRows).toBe(7);
+    // The rows themselves, which the gate prices, stay out of the plan.
+    expect(plan.leftOut?.leftToThePlatform).toEqual([
+      { objectApiName: 'FeedItem', rows: 7 },
+      { objectApiName: 'EmailMessageRelation', rows: 2, untied: 'address' },
+      { objectApiName: 'EmailMessageRelation', rows: 1, untied: 'target' },
+    ]);
+    expect(leftOutLines(plan.leftOut)).toEqual([
+      '  not counted: FeedItem, 7 tracked changes left out: the platform writes them itself',
+      expect.stringMatching(
+        /^ {2}not counted: EmailMessageRelation, 2 email relations not written: .+ does not hold their address/,
+      ),
+      '  not counted: EmailMessageRelation, 1 email relation tied to nobody: no match was found ' +
+        "in the target for the contact, lead or user named, and the platform writes it, from the email's addresses",
+    ]);
+  });
+
+  it('says the relations of emails it counts in that the run may send none of, apart from the contact roles', () => {
+    const plan = writePlanOf([
+      {
+        objectApiName: 'EmailMessageRelation',
+        rows: [],
+        counted: { rows: 7 },
+        mayBeByThePlatform: { rows: 2 },
+      },
+    ]);
+
+    expect(relationsMayBeOf(plan)).toEqual({ relationsMayBeUntied: 2 });
+    expect(rolesMayBeOf(plan)).toEqual({});
+    expect(
+      writePlanLines(plan, storageCheckOf(plan, { maxMB: 5, remainingMB: 5 }), 'TGT'),
+    ).toContain(
+      '  counted in: up to 2 EmailMessageRelation record(s) tied to a contact, a lead or a user ' +
+        'the run does not copy, of which one with no match in the target is not sent',
+    );
+
+    const roles = writePlanOf([
+      {
+        objectApiName: 'OpportunityContactRole',
+        rows: [],
+        counted: { rows: 7 },
+        mayBeByThePlatform: { rows: 2, before: true },
+      },
+    ]);
+    expect(relationsMayBeOf(roles)).toEqual({});
+    expect(rolesMayBeOf(roles)).toEqual({ rolesMayBeByThePlatform: { rows: 2, before: true } });
   });
 
   it('says on the command line the rows it does not count for a unique value the target holds, which the run links to', () => {

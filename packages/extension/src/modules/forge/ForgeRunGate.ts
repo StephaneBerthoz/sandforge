@@ -80,12 +80,14 @@ import {
   CONTACT,
   EMAIL_MESSAGE,
   FLAGS_THE_PLATFORM_LEAVES,
+  OPPORTUNITY_CONTACT_ROLE,
   STATUS_LIFECYCLES,
   isPersonAccountRow,
   writtenWithWords,
 } from '../../core/common/platformRecords.js';
 import { copiesInWords, seriesInWords } from '../../core/common/calendarRows.js';
 import { RELATION_READS_PER_STATEMENT } from '../../core/common/directRelations.js';
+import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import type {
   AutomationConfirmation,
   BypassToAssign,
@@ -113,6 +115,7 @@ import {
 } from './ForgeBatchStrategy.js';
 import { RUN_CANCELLED } from './forgeAudit.js';
 import { countedFileRequests } from './stages/FileCopier.js';
+import { leftAtTheGateWords, type LeftOfThePlan } from './stages/platformRowsAtTheGate.js';
 import { RELATIONS_PER_UPDATE } from './stages/RelationUpdates.js';
 import { ordersTheWrite } from './stages/ScopeResolver.js';
 import { NO_ASSIGN_RIGHT } from './AutomationMuteLease.js';
@@ -396,6 +399,13 @@ export interface WritePlanLeftOut {
    * writes on their own, and the relations of one. Absent when none.
    */
   series?: Array<{ objectApiName: string; rows: number }>;
+  /**
+   * Per object, the rows the run leaves to the platform and sends none of:
+   * those it writes itself — a tracked change, the relation of an email by
+   * address alone — and the relations of emails tied to nobody (`untied`, for
+   * want of what). Absent when none.
+   */
+  leftToThePlatform?: LeftOfThePlan[];
 }
 
 /**
@@ -561,6 +571,13 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
     return rows > 0 ? [{ objectApiName, rows, ...(invitesNobody ? { invitesNobody } : {}) }] : [];
   });
   const series = rowsOf('series');
+  const leftToThePlatform = objects.flatMap(({ objectApiName, leftOut }): LeftOfThePlan[] =>
+    (leftOut?.leftToThePlatform ?? []).map(({ rows, untied }) => ({
+      objectApiName,
+      rows,
+      ...(untied ? { untied } : {}),
+    })),
+  );
   const leftEmpty = objects.flatMap(({ objectApiName, leftEmpty: empty = [] }) =>
     empty.filter(({ rows }) => rows > 0).map(({ field, rows }) => ({ objectApiName, field, rows })),
   );
@@ -582,7 +599,8 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
     linkedToTarget.length > 0 ||
     currencyReplaced.length > 0 ||
     eventCopies.length > 0 ||
-    series.length > 0
+    series.length > 0 ||
+    leftToThePlatform.length > 0
       ? {
           leftOut: {
             writtenBefore,
@@ -598,6 +616,7 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
             ...(currencyReplaced.length > 0 ? { currencyReplaced } : {}),
             ...(eventCopies.length > 0 ? { eventCopies } : {}),
             ...(series.length > 0 ? { series } : {}),
+            ...(leftToThePlatform.length > 0 ? { leftToThePlatform } : {}),
           },
         }
       : {}),
@@ -729,11 +748,32 @@ export function pricesForLinesOf(plan: Pick<WritePlan, 'objects'>): { pricesForL
 export function rolesMayBeOf(
   plan: Pick<WritePlan, 'objects'>,
 ): Pick<WriteConfirmation, 'rolesMayBeByThePlatform'> {
-  const may = plan.objects.find((object) => object.mayBeByThePlatform)?.mayBeByThePlatform;
-  if (!may || may.rows <= 0) return {};
+  const may = mayBeOf(plan, OPPORTUNITY_CONTACT_ROLE);
+  if (!may) return {};
   return {
     rolesMayBeByThePlatform: { rows: may.rows, ...(may.before === true ? { before: true } : {}) },
   };
+}
+
+/** Of a plan, the rows of an object counted that the platform may write itself, at most. */
+function mayBeOf(
+  { objects }: Pick<WritePlan, 'objects'>,
+  objectApiName: string,
+): ForgeMayBeByThePlatform | undefined {
+  const may = objects.find((each) => each.objectApiName === objectApiName)?.mayBeByThePlatform;
+  return may && may.rows > 0 ? may : undefined;
+}
+
+/**
+ * The relations of emails a plan counts that the run may send none of, at
+ * most, as a run's question says them: tied to a contact, a lead or a user it
+ * does not copy, whom the target may hold no match for.
+ */
+export function relationsMayBeOf(
+  plan: Pick<WritePlan, 'objects'>,
+): Pick<WriteConfirmation, 'relationsMayBeUntied'> {
+  const may = mayBeOf(plan, EMAIL_RELATION);
+  return may ? { relationsMayBeUntied: may.rows } : {};
 }
 
 /** The parents from outside the run a plan counts, by object, as a run's question says them. */
@@ -2431,6 +2471,8 @@ export interface WholeOrgDryRun {
   wouldInsert: Array<{ objectApiName: string; rows: number; jobs: number; byRest: number }>;
   /** The records in all. */
   totalRows: number;
+  /** Of them, the relations of emails it may send none of, at most: see {@link relationsMayBeOf}. */
+  relationsMayBeUntied?: number;
   /** The target's API requests, every part together, against what it has left today. */
   targetRequests: ApiBudgetCheck;
   /** The requests its reads would still take of the source, against what the source has left today. */
@@ -2622,6 +2664,7 @@ export async function wholeOrgDryRunOf(input: {
       return { objectApiName, rows, jobs: jobs.length, byRest: rest };
     }),
     totalRows: plan.totalRows,
+    ...relationsMayBeOf(plan),
     targetRequests: requests.api,
     sourceRequests: wholeOrg.source,
     ...(wholeOrg.bulkBatches ? { bulkBatches: wholeOrg.bulkBatches } : {}),
@@ -4497,6 +4540,14 @@ export function writePlanLines(plan: WritePlan, check: StorageCheck, target: str
   }
   for (const { objectApiName, mayBeByThePlatform } of plan.objects) {
     if (mayBeByThePlatform === undefined) continue;
+    if (objectApiName === EMAIL_RELATION) {
+      lines.push(
+        `  counted in: up to ${mayBeByThePlatform.rows} ${objectApiName} record(s) tied to a ` +
+          'contact, a lead or a user the run does not copy, of which one with no match in the ' +
+          'target is not sent',
+      );
+      continue;
+    }
     lines.push(
       `  counted in: up to ${mayBeByThePlatform.rows} ${objectApiName} record(s) the platform ` +
         (mayBeByThePlatform.before === true
@@ -4543,8 +4594,8 @@ export function writePlanLines(plan: WritePlan, check: StorageCheck, target: str
  * What the command line says of the rows a run read or counted and will not
  * write, left out of the records to write: those the run it retries or
  * resumes wrote, an object held back whole for a record type, the rows the
- * platform writes itself with a record the run creates, and those holding a
- * unique value the target holds, which the write links to.
+ * platform writes itself, with a record the run creates or on its own, and
+ * those holding a unique value the target holds, which the write links to.
  */
 export function leftOutLines(leftOut: WritePlanLeftOut | undefined): string[] {
   if (!leftOut) return [];
@@ -4627,6 +4678,9 @@ export function leftOutLines(leftOut: WritePlanLeftOut | undefined): string[] {
     lines.push(
       `  not counted: ${objectApiName}, ${rows} record(s), ${seriesInWords(objectApiName)}`,
     );
+  }
+  for (const left of leftOut.leftToThePlatform ?? []) {
+    lines.push(`  not counted: ${left.objectApiName}, ${leftAtTheGateWords(left)}`);
   }
   return lines;
 }

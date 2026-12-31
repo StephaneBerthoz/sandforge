@@ -23,6 +23,24 @@ describe('what a clone’s dry run ends on', () => {
     expect(verdict.notes).toBeUndefined();
   });
 
+  it('counts what its simulation would insert rather than what its gate counted at most', () => {
+    const rows = (Contact: number) => [{ objectApiName: 'Contact', rows: Contact }];
+    const of = (simulated?: ReturnType<typeof rows>) =>
+      cloneDryRunVerdict({
+        target: 'DEV',
+        words,
+        plan: { objects: rows(17) },
+        simulated,
+        refusals: [],
+        exists: () => false,
+      }).writes?.objects;
+
+    expect(of(rows(15))).toEqual([{ objectApiName: 'Contact', count: 15 }]);
+    expect(of([])).toEqual([]);
+    // One of a whole org stops at its gate.
+    expect(of()).toEqual([{ objectApiName: 'Contact', count: 17 }]);
+  });
+
   it('leaves out the files the dry run wrote, which a run refuses to write over, and says it', () => {
     const verdict = cloneDryRunVerdict({
       target: 'DEV',

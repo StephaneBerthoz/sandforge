@@ -15,6 +15,7 @@ import {
 import { EMAIL_MESSAGE, TASK, emailOnACase } from '../../core/common/platformRecords.js';
 import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { ForgeWriteBoundary } from './ForgeExecutor.js';
+import { rowsAskedAbout } from './stages/platformRowsAtTheGate.js';
 
 type ObjectsAtTheGate = ForgeWriteBoundary['objects'];
 type Row = Readonly<Record<string, unknown>>;
@@ -29,6 +30,10 @@ interface ObjectCounted {
 
 /** The statements that ask for so many ids. */
 const listsOf = (ids: number): number => Math.ceil(ids / RECORDS_PER_CALL);
+
+/** The relations of emails of rows in hand, those the run leaves out among them: it asks of whom each names. */
+const relationsAskedAbout = (objects: ObjectsAtTheGate): readonly Row[] =>
+  objects.filter(({ objectApiName }) => objectApiName === EMAIL_RELATION).flatMap(rowsAskedAbout);
 
 /** The people each email is told of by the relations read, by the email's id. */
 function peopleOf(relations: readonly Row[]): Map<unknown, Set<unknown>> {
@@ -52,7 +57,7 @@ export function emailTaskRequestsOf(objects: ObjectsAtTheGate): number {
     objects.find(({ objectApiName }) => objectApiName === name)?.rows ?? [];
   const emails = rowsOf(EMAIL_MESSAGE);
   if (emails.length === 0) return 0;
-  const people = peopleOf(rowsOf(EMAIL_RELATION));
+  const people = peopleOf(relationsAskedAbout(objects));
   const copied = new Set(objects.flatMap(({ rows }) => rows.map((row) => row['Id'])));
   const outside: Record<string, Set<unknown>> = {};
   for (const email of emails) {
@@ -119,9 +124,7 @@ export function lateTieRequestsOf(objects: ObjectsAtTheGate): number {
     objects.filter(({ objectApiName }) => objectApiName === name);
   if (!named(EMAIL_MESSAGE).some(({ leftOut }) => (leftOut?.writtenBefore ?? 0) > 0)) return 0;
   const written = new Set(named(EMAIL_MESSAGE).flatMap(({ rows }) => rows.map((row) => row['Id'])));
-  const late = [...peopleOf(named(EMAIL_RELATION).flatMap(({ rows }) => rows))].filter(
-    ([email]) => !written.has(email),
-  );
+  const late = [...peopleOf(relationsAskedAbout(objects))].filter(([email]) => !written.has(email));
   return lateTieRequests(
     late.length,
     late.reduce((sum, [, people]) => sum + people.size, 0),

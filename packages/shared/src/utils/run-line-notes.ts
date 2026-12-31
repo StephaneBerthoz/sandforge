@@ -108,6 +108,11 @@ const FORESEEN: readonly Wording[] = [
         `${products} in the same price book, which ${keep} amount`,
     ),
   ),
+  // Rows its gate leaves to Salesforce, or could tie to nobody: read, and never sent.
+  wording(
+    'monitor.liveOps.part.fewerNotSent',
+    '{{number}} fewer would be inserted, which the run does not send',
+  ),
   ...(
     [
       [

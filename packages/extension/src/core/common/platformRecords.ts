@@ -674,6 +674,17 @@ export function rowsNotThePlatforms(objectApiName: string): string[] {
 }
 
 /**
+ * The rows of an object the platform writes itself, as the SOQL condition that
+ * holds of them alone: what a run that counts a table before it reads it takes
+ * off it. None for an object that has none, nor for the copies of an event,
+ * which are counted with its series (`calendarRowsNotSent`).
+ */
+export function platformRowsCondition(objectApiName: string): string | undefined {
+  const [rule] = PLATFORM_WRITTEN_ROWS[objectApiName] ?? [];
+  return rule === undefined || areCopies(rule) ? undefined : ruleCondition(rule, '=');
+}
+
+/**
  * What a copy sends of an object, as SOQL conditions its filter is joined to
  * with AND: none of the rows the platform writes itself, and none that hang,
  * through a lookup they may not leave empty, from one of those the copy reads
@@ -933,7 +944,7 @@ export const ACCOUNT = 'Account';
 export const CONTACT = 'Contact';
 
 /** A lead: an email can be tied to one, as to a contact. */
-const LEAD = 'Lead';
+export const LEAD = 'Lead';
 
 /** A person account's lookup at the contact the platform writes with it. */
 export const PERSON_CONTACT_FIELD = 'PersonContactId';

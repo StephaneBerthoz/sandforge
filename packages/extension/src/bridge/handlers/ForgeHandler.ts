@@ -234,6 +234,7 @@ import {
   automationReadRequests,
   missingParentsOf,
   pricesForLinesOf,
+  relationsMayBeOf,
   rolesMayBeOf,
   unreadEmailOf,
   READ_CEILING_PER_OBJECT,
@@ -5977,6 +5978,7 @@ export class ForgeHandler implements DomainHandler {
         ...pricesForLinesOf(plan),
         ...missingParentsOf(plan),
         ...rolesMayBeOf(plan),
+        ...relationsMayBeOf(plan),
         ...(uncertain.length > 0 ? { mayBeInTarget: uncertain } : {}),
         ...(uncertain.length > 0 && run.jobsUnderway && run.jobsUnderway.length > 0
           ? { jobsUnderway: jobsUnderwayOf(run.jobsUnderway) }
