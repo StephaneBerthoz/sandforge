@@ -10,10 +10,15 @@
  * "?firstName=Astrid&lastName=Lindqvist". A first or a last name alone of someone else the run copies,
  * "www.lindqvist-plumbing.example", stays: it is a brand's as often.
  *
+ * An address written without its `https://`, "linkedin.com/in/astrid-lindqvist",
+ * is read so as well, and as a part of its sentence besides.
+ *
  * Pure: a link as its text reads it (`encodedText.ts`), what it says out.
  */
 
+import { apartFrom } from './textReading.js';
 import type { NameFound } from './textRedaction.js';
+import { linksOf } from './webAddresses.js';
 
 /** Whether a name found is the first and the last one of someone, together. */
 export const isFullName = ({ alone, last, beside }: NameFound): boolean =>
@@ -36,6 +41,30 @@ export const underscoredIn = (text: string): Array<[number, number]> =>
   text.includes('_')
     ? Array.from(text.matchAll(UNDERSCORED), ({ 0: words, index }) => [index, index + words.length])
     : [];
+
+/** The page of a site, the address written with no scheme nor "www.", and up to the end of its sentence. */
+const PAGE =
+  /(?<![\p{L}\p{N}@/\\:._-])(?![Ww]{3}\.)(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,62}[\p{L}\p{N}])?\.)+\p{L}{2,24}(?::\d{1,5})?\/[^\s<>"'|]*[^\s<>"'|.,;:!?)\]}]/gu;
+const MAY_HOLD_A_PAGE = /\.\p{L}{2,24}(?::\d{1,5})?\//u;
+
+/** Where a text gives the address of a page as one says it, "linkedin.com/in/astrid-lindqvist", start and end. */
+export const pagesIn = (text: string): Array<[number, number]> =>
+  MAY_HOLD_A_PAGE.test(text)
+    ? Array.from(text.matchAll(PAGE), ({ 0: page, index }) => [index, index + page.length])
+    : [];
+
+/** Every stretch of a text whose words a sign joins: its links, the pages it names, what an underscore joins out of them. */
+export function joinedIn(
+  text: string,
+  links: ReadonlyArray<readonly [number, number]> = linksOf(text),
+): Array<readonly [number, number]> {
+  const addresses = [...links, ...pagesIn(text)];
+  const isInNoAddress = apartFrom(addresses);
+  return [
+    ...addresses,
+    ...underscoredIn(text).filter(([start]) => isInNoAddress(start, start + 1)),
+  ];
+}
 
 /** What stands in a stretch of a text and what takes its place. */
 interface FoundInWords {

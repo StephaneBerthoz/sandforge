@@ -157,6 +157,7 @@ import {
   type NameFound,
   type NamesAround,
 } from './textRedaction.js';
+import { PARTED } from './wordsParted.js';
 import { mayBeATitleAfter, titleIn } from './titlesOfPeople.js';
 import { firstNamesOfACouple, wholeNamesOfACouple } from './couplesFirstNames.js';
 
@@ -218,6 +219,14 @@ const COMMA = /^\s*,\s*$/;
 
 /** A sign two words of one name may hold between them: "Dupont (Martin)", "Dupont/Martin". */
 const SIGNED = /^[^\S\r\n]?[()/&"][^\S\r\n]?$/;
+
+/**
+ * The mark of a note between two names, against the first one, or after a tag
+ * alone (`PARTED`): "Robert\u00b9 Kesselring", "Robert<sup>1</sup> Kesselring".
+ */
+const A_MARK = /^\p{N}{1,2}$/u;
+const MARKED = /^(?: \|{4} )?(?=\p{N}{1,2}(?:[^\S\r\n]|,))/u;
+const A_MARK_BEFORE = /^\p{N}{1,2}(?=[^\S\r\n]|,)/u;
 
 /** How two words of a text are joined; undefined where no name runs over what is between them. */
 type Join = 'space' | 'dot' | 'hyphen' | 'apostrophe' | 'sign' | 'comma' | undefined;
@@ -1504,13 +1513,14 @@ export class RunNames {
       }
       if (match.called) soFar.add(match.called);
       if (until === undefined) {
-        found.push({
+        const whole: NameFound = {
           start,
           end,
           replacement: match.replacement,
           ...(alone ? { alone } : {}),
           ...(match.together ? { together: match.together } : {}),
-        });
+        };
+        found.push(...(read.aroundItsMark(whole, at, match.end) ?? [whole]));
         const again =
           this.lastOfAnother(read, match, held, about) ??
           this.saidAgain(read, at, match, held, about);
@@ -2606,6 +2616,9 @@ class WordsOfText {
   /** Those a letter is joined to that begins a word as often, "הכהן": alone, none is surely a name. */
   private readonly unsure = new Set<number>();
 
+  /** Where the mark of a note stands right after a word, "1" of "Robert<sup>1</sup> Kesselring": none is a word. */
+  private marks?: Map<number, readonly [start: number, end: number]>;
+
   /** The names each word may be a form of, of those looked for (`declinedNames.ts`). */
   private readonly forms = new Map<number, readonly FormOfAName[]>();
 
@@ -2654,7 +2667,12 @@ class WordsOfText {
         continue;
       }
       const parts = mayBeGlued ? wordsRunTogether(piece, fold, isOfAName) : [piece];
-      for (const part of parts) {
+      for (const [nth, part] of parts.entries()) {
+        if (everyForm && isOfAName && this.isAMark(part, start, parts[nth - 1], isOfAName)) {
+          (this.marks ??= new Map()).set(this.count - 1, [start, start + part.length]);
+          start += part.length;
+          continue;
+        }
         const isAWord = /^\p{L}/u.test(part);
         if (isAWord && start > index && /\p{L}$/u.test(this.plain.slice(index, start))) {
           this.stuck.add(this.count - 1).add(this.count);
@@ -2671,6 +2689,43 @@ class WordsOfText {
         ? decliningIn(this.plain, areOfPoland)
         : undefined;
     if (language !== undefined && isOfAName) this.readForms(language, isOfAName);
+  }
+
+  /** Whether a number run together with a name looked for is the mark of a note, which another name follows: no word of the text. */
+  private isAMark(
+    part: string,
+    start: number,
+    before: string | undefined,
+    isOfAName: (word: string) => boolean,
+  ): boolean {
+    if (!A_MARK.test(part) || this.count === 0) return false;
+    const isPartedByATag = this.plain.slice(this.ends[this.count - 1], start) === PARTED;
+    const name = before === undefined ? this.words[this.count - 1] : this.fold(before);
+    if ((before === undefined && !isPartedByATag) || !isOfAName(name)) return false;
+    return /^(?:[^\S\r\n]|,)/u.test(this.plain.slice(start + part.length, start + part.length + 1));
+  }
+
+  /** What replaces two names a mark stands between, on either side of it; undefined where none does. */
+  aroundItsMark(found: NameFound, at: number, end: number): NameFound[] | undefined {
+    if (this.marks === undefined) return undefined;
+    for (let word = at; word < end - 1; word++) {
+      const mark = this.marks.get(word);
+      if (mark === undefined) continue;
+      const sign = this.plain.slice(...mark);
+      const split = found.replacement.indexOf(sign + this.plain.charAt(mark[1]));
+      if (split < 0) return undefined;
+      const { replacement } = found;
+      return [
+        { ...found, end: this.ends[word], replacement: replacement.slice(0, split) },
+        {
+          start: mark[1],
+          end: found.end,
+          replacement: replacement.slice(split + sign.length),
+          beside: true,
+        },
+      ];
+    }
+    return undefined;
   }
 
   /** Note the names each word may be a form of, itself among them. */
@@ -2727,14 +2782,17 @@ class WordsOfText {
 
   /** What the text holds between a word and the next one, an initial's dot left out. */
   between(at: number): string {
-    const between = this.text.slice(this.ends[at], this.starts[at + 1]);
+    const between = this.text.slice(this.ends[at], this.starts[at + 1]).replace(MARKED, '');
     return this.words[at].length === 1 ? between.replace(DOTTED, ' ') : between;
   }
 
   /** How a word is joined to the next one: undefined before the first, after the last, and at the edge of an address. */
   joinAfter(at: number): Join {
     if (at < 0 || at + 1 >= this.count || this.edges.has(at)) return undefined;
-    const between = this.plain.slice(this.ends[at], this.starts[at + 1]);
+    const written = this.plain.slice(this.ends[at], this.starts[at + 1]);
+    const between = this.everyForm
+      ? written.replace(MARKED, '').replace(A_MARK_BEFORE, '')
+      : written;
     if (between === ' ' || SPACED.test(between)) return 'space';
     // An initial's dot joins two names as a space does; another ends a word
     // shortened, "St. John", or a sentence.

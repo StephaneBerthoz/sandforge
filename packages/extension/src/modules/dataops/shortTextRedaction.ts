@@ -76,7 +76,7 @@ import { disguisedAddressesIn } from './disguisedAddresses.js';
 import { emailsIn, ownPartOf } from './emailsInText.js';
 import { namedNumbersIn } from './namedNumbers.js';
 import { withTheNameCut } from './namesCutShort.js';
-import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
+import { isFullName, joinedIn, wordsJoinedIn } from './namesInLinks.js';
 import { loginsIn, ownLogin, ownTogether, ownTogetherIn } from './namesRunTogether.js';
 import { phonesInLinks } from './phonesInLinks.js';
 import { nationalPhonesIn } from './nationalPhones.js';
@@ -570,9 +570,8 @@ function namesJoinedIn(
       (isAPage ? undefined : ownLogin(login, own)) ?? run?.loginOf?.(login, !isAPage)?.replacement;
     if (token !== undefined) spans.push({ start, end, token });
   }
-  const isInNoLink = apartFrom(links);
-  const underscored = underscoredIn(text).filter(([start]) => isInNoLink(start, start + 1));
-  if (links.length === 0 && underscored.length === 0) return spans;
+  const joined = joinedIn(text, links);
+  if (joined.length === 0) return spans;
   const several = known.filter(isOfSeveralWords).map((value) => ({
     words: wordsIn(value),
     replacement: replacementOf(value),
@@ -600,11 +599,10 @@ function namesJoinedIn(
     ),
     ...(run?.foundIn(said, []).filter(isFullName) ?? []),
   ];
-  for (const { start, end, replacement } of wordsJoinedIn(text, links, foundIn)) {
-    spans.push({ start, end, token: inALink(replacement) });
-  }
-  for (const { start, end, replacement } of wordsJoinedIn(text, underscored, foundIn)) {
-    spans.push({ start, end, token: replacement });
+  const isInNoLink = apartFrom(links);
+  for (const { start, end, replacement } of wordsJoinedIn(text, joined, foundIn)) {
+    const isIn = !isInNoLink(start, start + 1);
+    spans.push({ start, end, token: isIn ? inALink(replacement) : replacement });
   }
   return spans;
 }

@@ -10,10 +10,9 @@
 
 import { disguisedAddressesIn } from './disguisedAddresses.js';
 import { partsOfAMessage } from './mimeBodies.js';
-import { underscoredIn, wordsJoinedIn } from './namesInLinks.js';
+import { joinedIn, wordsJoinedIn } from './namesInLinks.js';
 import { emailsIn } from './emailsInText.js';
 import { linesReadIn } from './textRedaction.js';
-import { linksOf } from './webAddresses.js';
 import { joinedRead } from './wordsCut.js';
 
 /**
@@ -67,7 +66,7 @@ export function wordsJoined(text: string): string[] {
     read += text.slice(read.length, start) + '|'.repeat(end - start);
   }
   read += text.slice(read.length);
-  wordsJoinedIn(read, [...linksOf(read), ...underscoredIn(read)], (said) => {
+  wordsJoinedIn(read, joinedIn(read), (said) => {
     words.push(said.replaceAll('\n', ' '));
     return [];
   });

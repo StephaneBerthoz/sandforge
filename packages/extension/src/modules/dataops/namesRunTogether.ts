@@ -17,6 +17,7 @@
 
 import { readsAs } from './commonLastNames.js';
 import { initialsOf } from './lastNameParts.js';
+import { pagesIn } from './namesInLinks.js';
 import { REDACTED_VALUE_TOKEN, type KnownValue } from './textRedaction.js';
 import { withoutAccents } from './wordsAsWritten.js';
 import { isAWordBeforeALogin } from './wordsLikeALogin.js';
@@ -176,8 +177,12 @@ export function ownLogin(login: string, own: readonly OwnTogether[]): string | u
  * one, each looked for by the rarest of its letters. Begun by their first
  * ones, `l`, `i`, `a`, they took three times as long to find in none.
  */
-const MAY_SAY_ONE =
-  /[@\\]|g(?<=log)-?[io]n|u(?:ser|id|su|tente|tilis|(?<=benu)tz|(?<=kennu)ng|ntname)|f(?<=identif)iant|lias|m(?<=anm)elde/;
+const MAY_SAY_ONE = new RegExp(
+  String.raw`[@\\]|g(?:(?<=log)-?[io]n|(?<=(?:insta|tele)g)ram|(?<=messeng)er)|` +
+    String.raw`u(?:ser|id|su|tente|tilis|(?<=benu)tz|(?<=kennu)ng|ntname)|f(?<=identif)iant|lias|m(?:(?<=anm)elde|(?<=team)s)|` +
+    String.raw`k(?:(?<=sk)ype|(?<=slack|nick)|(?<=link)edin)|w(?:itter|echat)|c(?<=disc)ord|` +
+    String.raw`b(?:(?<=github|gitlab)|(?<=faceb)ook|(?<=vib)er|(?<=mailb)ox)|d(?:(?<=hand)le|(?<=pseud)o)`,
+);
 
 /** Whether a text may hold a login out of its links: one that cannot is not read for them. */
 export const mayHoldALogin = (text: string): boolean => MAY_SAY_ONE.test(text.toLowerCase());
@@ -190,7 +195,9 @@ const ENDS = String.raw`(?=\d{0,4}(?![\p{L}\p{M}\p{N}@]|[._-][\p{L}\p{N}]))`;
 /** The words that say one. */
 const SAYS_ONE =
   String.raw`log-?in|logon|user[ _-]?(?:name|id)?|uid|alias|samaccountname|identifiant|` +
-  String.raw`(?:nom d['\u2019])?utilisateur|benutzer(?:name|kennung)?|kennung|anmeldename|usu[a\u00e1]rio|utente`;
+  String.raw`(?:nom d['\u2019])?utilisateur|benutzer(?:name|kennung)?|kennung|anmeldename|usu[a\u00e1]rio|utente|` +
+  String.raw`skype|slack|teams|twitter|instagram|telegram|discord|github|gitlab|linkedin|facebook|messenger|viber|` +
+  String.raw`wechat|handle|pseudo|nick(?:name)?|mailbox`;
 
 /** One after the word that says it: "login: zquorvath", "user name = zquorvath", "/users/zquorvath" out of any link. */
 const NAMED_ONE = new RegExp(
@@ -224,9 +231,10 @@ const HOSTS =
 
 /** What a link says before a user, right before the part that names them: a folder, the name of an answer, `~`, `@`. */
 const SAYS_A_USER = new RegExp(
-  String.raw`(?:[~@]|\/(?:${FOLDERS})\/|(?:\/\/|\bwww\.)(?:[\w-]+\.)*(?:${HOSTS})(?::\d+)?\/|` +
+  String.raw`(?:[~@]|\/(?:${FOLDERS})\/|(?:^|\/\/|\bwww\.)(?:[\w-]+\.)*(?:${HOSTS})(?::\d+)?\/|` +
     String.raw`(?<![\p{L}\p{N}])(?:${SAYS_ONE}|u|(?:created|updated|modified|assigned|owned|sent|posted)?by|` +
-    String.raw`author|owner|assignee|reviewer|reporter|account|member|profile|nick(?:name)?|handle|screen_name)[=:])$`,
+    String.raw`author|owner|assignee|reviewer|reporter|account|member|profile|screen_name|` +
+    String.raw`e?-?mail|courriel|correo|to|from|cc|bcc|recipient|sender|contact|customer|client|person)[=:])$`,
   'iu',
 );
 
@@ -253,7 +261,7 @@ export interface LoginFound {
 /**
  * The logins of a text, their number left out.
  *
- * @param links - Where its links stand.
+ * @param links - Where its links stand; the pages it names without their scheme are read besides (`pagesIn`).
  * @param field - The API name of the field a text of one line is of.
  */
 export function loginsIn(
@@ -268,7 +276,7 @@ export function loginsIn(
       found.push({ start: end - login.length, end, login });
     }
   };
-  for (const [from, to] of links) {
+  for (const [from, to] of [...links, ...pagesIn(text)]) {
     const link = text.slice(from, to);
     const asked = ASKED_AS.exec(link);
     if (asked) {

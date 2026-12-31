@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { joinedIn, pagesIn } from './namesInLinks.js';
 import { RunNames } from './runNames.js';
 import { namesReadIn, redactText } from './textRedaction.js';
 
@@ -151,5 +152,37 @@ describe('the names the links of a text hold', () => {
     const text = 'https://people.example/astrid-lindqvist';
     const options = { names: names.around({}), digest: () => '0'.repeat(64) };
     expect(redactText(text, options)).toBe(text);
+  });
+});
+
+describe('the pages a text names without their scheme', () => {
+  const pages = (text: string): string[] => pagesIn(text).map(([from, to]) => text.slice(from, to));
+
+  it.each([
+    ['see linkedin.com/in/astrid-lindqvist.', ['linkedin.com/in/astrid-lindqvist']],
+    ['(fr.linkedin.com:443/in/a?b=c)', ['fr.linkedin.com:443/in/a?b=c']],
+    ['müller.example/kontakt, x.com/zq', ['müller.example/kontakt', 'x.com/zq']],
+  ])('are read up to the end of the sentence: %s', (text, expected) => {
+    expect(pages(text)).toEqual(expected);
+  });
+
+  it.each([
+    'https://social.example/in/astrid',
+    'www.social.example/in/astrid',
+    'zq@acme.example/x',
+    'and/or, 1.5/2.5, S.A./N.V., 12.06/kg',
+    '../src.old/file and C:\\\\tmp.old/x',
+    'nothing here',
+  ])('are no link, no address, no path and no number: %s', (text) => {
+    expect(pages(text)).toEqual([]);
+  });
+
+  it('are given once with the links and the words an underscore joins', () => {
+    const text = 'https://a.example/x_y b.example/z_t u_v';
+    expect(joinedIn(text).map(([from, to]) => text.slice(from, to))).toEqual([
+      'https://a.example/x_y',
+      'b.example/z_t',
+      'u_v',
+    ]);
   });
 });

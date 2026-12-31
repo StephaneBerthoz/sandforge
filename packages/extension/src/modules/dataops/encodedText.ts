@@ -2,7 +2,8 @@
  * What a text says in another form than its letters: an address escaped in a
  * link, `?email=zq%40acme.example`, a name a rich text spells with an entity,
  * `Z&eacute;lie`, the escapes of a payload pasted in it, `Hello,\nRobert`
- * (`escapedStrings.ts`), the encoded words of an email's headers (`encodedWords.ts`),
+ * (`escapedStrings.ts`), the encoded words of an email's headers (`encodedWords.ts`)
+ * and a parameter of theirs in several parts (`headerParts.ts`),
  * what quoted-printable writes of a letter (`mimeBodies.ts`), a digit of
  * another script than 0 to 9 (`digitsRead`). Every engine
  * that takes the personal data out of a text reads it here, and so does what
@@ -23,6 +24,7 @@ import { plainDigits } from '@sandforge/shared';
 import { charsetOf, windows1252 } from './charsets.js';
 import { encodedWordsRead } from './encodedWords.js';
 import { stringEscapesRead } from './escapedStrings.js';
+import { headerPartsRead } from './headerParts.js';
 import { quotedLettersRead } from './mimeBodies.js';
 import {
   digitsRead,
@@ -386,6 +388,7 @@ const READINGS: ReadonlyArray<(text: string) => Reading | undefined> = [
   entitiesRead,
   entitiesRead,
   stringEscapesRead,
+  headerPartsRead,
   (text) => encodedWordsRead(text, UNREADABLE_WORD),
   quotedLettersRead,
   escapesRead,

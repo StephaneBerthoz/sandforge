@@ -3,12 +3,14 @@ import {
   areLookedForTogether,
   isLookedForInALogin,
   loginsIn,
+  mayHoldALogin,
   writtenTogether,
 } from './namesRunTogether.js';
 import { lastKeyOf, PeopleOfTheRun } from '../forge/peopleOfTheRun.js';
 import { RunNames } from './runNames.js';
 import { redactShortText } from './shortTextRedaction.js';
 import { redactText, type KnownValue } from './textRedaction.js';
+import { linksOf } from './webAddresses.js';
 
 const digest = (): string => 'a'.repeat(64);
 
@@ -347,5 +349,32 @@ describe('loginsIn', () => {
     expect(read('Login: zquorvath12; ACME\\alindqvist')).toEqual(['zquorvath', 'alindqvist']);
     expect(read('zquorvath3', 'User_Name__c')).toEqual(['zquorvath']);
     expect(read('zquorvath3', 'Name')).toEqual([]);
+  });
+});
+
+describe('what says a login', () => {
+  const logins = (text: string): string[] =>
+    loginsIn(text, linksOf(text)).flatMap(({ login, isAPage }) => (isAPage ? [] : [login]));
+
+  it.each([
+    'login logon user username uid alias identifiant utilisateur benutzer kennung anmeldename usuario',
+    'utente skype slack teams twitter instagram telegram discord github gitlab linkedin facebook',
+    'messenger viber wechat handle pseudo nick nickname mailbox',
+  ])('is each of its words, whose look at a text lets it be read: %s', (words) => {
+    for (const word of words.split(' ')) {
+      expect([word, mayHoldALogin(`${word}: zquorvath`)]).toEqual([word, true]);
+      expect([word, logins(`${word}: zquorvath`)]).toEqual([word, ['zquorvath']]);
+    }
+  });
+
+  it('is an answer of a link that names whom it is of, and the page of a site that is of someone', () => {
+    for (const name of ['email', 'e-mail', 'mail', 'to', 'contact', 'customer']) {
+      expect(logins(`https://x.example/?${name}=zquorvath`)).toEqual(['zquorvath']);
+    }
+    expect(logins('github.com/zquorvath and linkedin.com/in/zquorvath')).toEqual([
+      'zquorvath',
+      'zquorvath',
+    ]);
+    expect(logins('https://x.example/?colour=zquorvath x.example/zquorvath')).toEqual([]);
   });
 });

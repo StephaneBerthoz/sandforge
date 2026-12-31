@@ -480,7 +480,7 @@ describe('a name a number or a word stands against', () => {
     'JeanPaul Martin called',
     'McDonald Duck',
     'LeRobert Kesselring',
-    'Robert12 Kesselring',
+    'Robert12 Kesselberg',
     'RobertHalf, KesselringGroup',
     'A4Rose5 garden',
   ])('is not, within the name of another: %s', (text) => {
@@ -831,5 +831,62 @@ describe('the first name of a couple', () => {
     expect(read('Marc a appelé', 3)).toBe('Marc a appelé');
     expect(read('The development of the site', 4)).toBe('The development of the site');
     expect(read('It will arrive in May 2026', 2)).toBe('It will arrive in May 2026');
+  });
+});
+
+describe('a name in an address, a header or a page as a text keeps them', () => {
+  const { read, found } = running([
+    ['Robert', 'Kesselring'],
+    ['Rose', 'Price'],
+  ]);
+
+  it.each([
+    ['https://x.example/?email=rkesselring', 'https://x.example/?email=aashbury'],
+    ['https://x.example/?to=rkesselring&n=2', 'https://x.example/?to=aashbury&n=2'],
+    ['skype: rkesselring', 'skype: aashbury'],
+    ['Slack rkesselring, GitHub: rkesselring42', 'Slack aashbury, GitHub: aashbury42'],
+    ['linkedin.com/in/robert-kesselring-42', 'linkedin.com/in/Alex-Ashbury-42'],
+    ['see linkedin.com/in/rkesselring.', 'see linkedin.com/in/aashbury.'],
+    ['github.com/rkesselring', 'github.com/aashbury'],
+    ['acme.example/robert-kesselring, then', 'acme.example/Alex-Ashbury, then'],
+    [
+      '&lt;b&gt;Robert&lt;/b&gt; &lt;i&gt;Kesselring&lt;/i&gt;',
+      '&lt;b&gt;Alex&lt;/b&gt; &lt;i&gt;Ashbury&lt;/i&gt;',
+    ],
+    [
+      String.raw`{"body":"\u003cb\u003eRobert\u003c/b\u003e \u003ci\u003eKesselring\u003c/i\u003e"}`,
+      String.raw`{"body":"\u003cb\u003eAlex\u003c/b\u003e \u003ci\u003eAshbury\u003c/i\u003e"}`,
+    ],
+    [
+      '&lt;p title="x"&gt;Mme &lt;b&gt;Kesselring&lt;/b&gt;',
+      '&lt;p title="x"&gt;Mme &lt;b&gt;Ashbury&lt;/b&gt;',
+    ],
+    ['<p>Robert<sup>1</sup> Kesselring</p>', '<p>Alex<sup>1</sup> Ashbury</p>'],
+    ['&lt;Robert Kesselring&gt; wrote', '&lt;Alex Ashbury&gt; wrote'],
+    ['Robert¹ Kesselring', 'Alex¹ Ashbury'],
+    ['KESSELRING2, Robert', 'Ashbury2, Alex'],
+    [
+      "filename*0*=UTF-8''Robert; filename*1*=%20Kesselring.pdf",
+      "filename*0*=UTF-8''Alex%20Ashbury; filename*1*=.pdf",
+    ],
+    ['name*0="Robert Kes";\r\n name*1="selring.pdf"', 'name*0="Alex Ashbury";\r\n name*1=".pdf"'],
+  ])('is replaced in the text of another record, and found there: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  it.each([
+    'https://x.example/?email=sales&to=rprice',
+    'skype meeting with the price team',
+    'acme.example/rose-garden and kesselring.example/robert',
+    'a &lt; b and c &gt; d, &lt;b&gt;Robert&lt;/b&gt; &lt;i&gt;Brannock&lt;/i&gt;',
+    '<p>Robert<sup>1</sup> Brannock</p>',
+    'Room1 Robert, Robert12 Kesselberg',
+    'filename*0="report"; filename*1="_2026.pdf"',
+    'width=2; name*1=3',
+  ])('leaves a page, a mark and a header of no one: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(found(text)).toEqual([]);
   });
 });

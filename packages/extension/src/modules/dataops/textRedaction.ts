@@ -97,7 +97,7 @@ import { partsOfAMessage, type PartOfAMessage } from './mimeBodies.js';
 import { namedNumbersIn } from './namedNumbers.js';
 import { mayNameApart, withTagsAsSigns } from './labelledNames.js';
 import { withTheNameCut, type NameCut } from './namesCutShort.js';
-import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
+import { isFullName, joinedIn, wordsJoinedIn } from './namesInLinks.js';
 import { isSaidNoPhone, phonesSaidIn } from './nationalPhones.js';
 import {
   loginsIn,
@@ -1802,12 +1802,35 @@ function readInPlain(
   digest: (input: string) => string,
 ): readonly Change[] {
   const { decoded, text, back } = readable(written, known.encoded);
-  const changes = changesIn(text, decoded, known, digest);
+  const tagged = holdsTagsEscaped(written, decoded, known.encoded);
+  const changes = tagged
+    ? // `&lt;b&gt;Robert&lt;/b&gt; &lt;i&gt;Kesselring&lt;/i&gt;` reads as the page it writes, and as the text it is.
+      apartFromEachOther([
+        ...changesInThePageOf(decoded, known, digest),
+        ...changesIn(text, decoded, known, digest),
+      ])
+    : changesIn(text, decoded, known, digest);
   const joined = known.forms.cut ? joinedRead(decoded) : undefined;
   if (!joined) return back(changes);
   // What it holds once the words it cuts in two are read whole.
   const all = changesIn(asLookedUp(joined.text), joined.text, known, digest);
   return back(withWordsCut(text, changes, joined, all));
+}
+
+/** Whether a text with no tag of its own reads as one that holds some, their signs written as entities or by their codes. */
+const holdsTagsEscaped = (written: string, read: string, encoded: boolean): boolean =>
+  encoded && read !== written && read.includes('<') && tagsOf(read, true).length > 0;
+
+/** What a page written within a text becomes, cut at the tags it writes. */
+function changesInThePageOf(
+  page: string,
+  known: Known,
+  digest: (input: string) => string,
+): readonly Change[] {
+  const { forms } = known;
+  const changes = changesInRich(cutAtItsTags(page, known), known, digest);
+  known.forms = forms;
+  return changes;
 }
 
 /**
@@ -1906,10 +1929,8 @@ function changesIn(
     }
   }
   // By itself, for the two names of someone side by side, whatever joins them there.
-  const joined = known.encoded
-    ? [...links, ...underscoredIn(text).filter(([start]) => !inLink(start))]
-    : [];
-  /** Where an underscore joins two names: read on, the second would begin another, "astrid_lindqvist, astrid". */
+  const joined = known.encoded ? joinedIn(text, links) : [];
+  /** Where an underscore, or the sign of a page's address, joins two names: read on, the second would begin another, "astrid_lindqvist, astrid". */
   const underscored: Array<[number, number]> = [];
   if (joined.length > 0) {
     const { names } = known;
@@ -1943,7 +1964,7 @@ function changesIn(
       add(start, end - start, 1, replacement);
     }
   }
-  if (known.forms.login || (known.encoded && links.length > 0)) {
+  if (known.forms.login || joined.length > 0) {
     for (const { start, end, login, isAPage } of loginsIn(text, links)) {
       const written =
         (isAPage ? undefined : ownLogin(login, known.together)) ??
@@ -2172,7 +2193,17 @@ export function linesReadIn(
   isOfAName?: (word: string) => boolean,
 ): string[] {
   const { joined, parted, overTags } = linesAsRead(text, encoded, isOfAName);
-  return [...new Set([joined, parted, ...overTags])];
+  const readings = [...new Set([joined, parted, ...overTags])];
+  // A page it writes with its tags escaped, one within another as often as it holds one.
+  const pages = readings.filter((read) => holdsTagsEscaped(text, read, encoded));
+  return pages.length === 0 || text.length <= joined.length
+    ? readings
+    : [
+        ...new Set([
+          ...readings,
+          ...pages.flatMap((page) => linesReadIn(page, encoded, isOfAName)),
+        ]),
+      ];
 }
 
 /** How much of a part is read for its last words, each entity of it among them. */
@@ -2259,10 +2290,7 @@ function changesInTag(
       return shifted(changesInPlain(said, known, digest), at);
     }
     // What a comment leaves out of the page is read as the page is.
-    const { forms } = known;
-    const changes = changesInRich(cutAtItsTags(said, known), known, digest);
-    known.forms = forms;
-    return shifted(changes, at);
+    return shifted(changesInThePageOf(said, known, digest), at);
   }
   if (!tag.includes('=')) return [];
   return readOnce(tag, known, () => readInAttributes(tag, known, digest), 'tag');

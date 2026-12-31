@@ -30,7 +30,7 @@ import { isAParticle } from './commonLastNames.js';
 import { emailsIn, ownPartOf } from './emailsInText.js';
 import { folded } from './firstNameAlone.js';
 import { partsOfAMessage } from './mimeBodies.js';
-import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
+import { isFullName, joinedIn, wordsJoinedIn } from './namesInLinks.js';
 import { loginsIn } from './namesRunTogether.js';
 import { wordsJoined } from './textAsRead.js';
 import { countUpTo } from './textReading.js';
@@ -394,7 +394,7 @@ function halvesOfWords(
   { namesIn }: HalvesRead,
 ): HalfName[] {
   // The words of a name were to be replaced: they are none the text had besides.
-  const joined = wordsJoinedIn(before, [...linksOf(before), ...underscoredIn(before)], (words) =>
+  const joined = wordsJoinedIn(before, joinedIn(before), (words) =>
     namesIn(words, []).filter(isAName),
   );
   const isHeld = outOf([...names, ...joined, ...addressesOf(before)]);
