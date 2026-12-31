@@ -110,11 +110,8 @@ import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { ChangedBefore } from '../forge/changedBefore.js';
 import { lookupsAtObjectsLeftOut } from '../forge/excludedObjects.js';
 import { sayNotSent } from './autopilotRunStatus.js';
-import {
-  relationLeftOut,
-  relationsNotWritten,
-  type RelationsLeftOut,
-} from './planEmailRelations.js';
+import { relationLeftOut } from './planEmailRelations.js';
+import { INVITES_NOBODY, rowsNotWritten, type RowsLeftOutOfThePlan } from './planPlatformRows.js';
 import { ShortOfRows } from '../forge/stages/ShortOfRows.js';
 import { RowsNeverRead } from './rowsNeverRead.js';
 import { namesAUser } from '../forge/stages/usersInLookups.js';
@@ -631,12 +628,15 @@ export interface AutopilotRunOptions {
    */
   splitAllowance?: number;
   /**
-   * The relations of emails the plan counts apart, off its records to write:
-   * those of the `lists` of addresses its emails go in without, and those
-   * `tiedToNobody`. A run that ends short gives none of them as kept from the
-   * target. Absent, none is.
+   * The rows the plan counts apart, off its records to write: the relations of
+   * emails of the `lists` of addresses its emails go in without, those
+   * `tiedToNobody`, and what it leaves to the platform. A run that ends short
+   * gives none of them as kept from the target. Absent, none is.
    */
-  relationsLeftOut?: Pick<RelationsLeftOut, 'count' | 'lists' | 'tiedToNobody'>;
+  leftOutOfThePlan?: Pick<
+    RowsLeftOutOfThePlan,
+    'count' | 'lists' | 'tiedToNobody' | 'ofThePlatform'
+  >;
   /**
    * Keeps what the run creates, each call told to it (`AutopilotRunKeeper`):
    * what the next run between the two orgs is told of. Absent, none is kept.
@@ -1421,10 +1421,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   /** Source record types the target has no match for, reported once each. */
   private readonly unmappedRecordTypes = new Set<string>();
   /** The records read and left to the platform, kept for the run: what hangs from them goes too. */
-  private readonly leftToThePlatform = new RowsLeftToThePlatform(undefined, 'never');
-  /** What the plan counts apart (`relationsLeftOut`), and how many of them the run has yet to read. */
-  private relationsLeftOut: AutopilotRunOptions['relationsLeftOut'];
-  private relationsYetToLeaveOut = 0;
+  private readonly leftToThePlatform = new RowsLeftToThePlatform(undefined, INVITES_NOBODY);
+  /** What the plan counts apart, and per object how many of them the run has yet to read. */
+  private leftOutOfThePlan: AutopilotRunOptions['leftOutOfThePlan'];
+  private yetToLeaveOut = new Map<string, number>();
   /** The run's emails and their tasks, which Salesforce writes itself: see `emailTaskLinks.ts`. */
   private readonly emailTasks = new EmailTaskLinks();
   /**
@@ -2142,10 +2142,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         : undefined;
     this.lease = options.lease;
     this.kept = options.kept;
-    this.relationsLeftOut = options.relationsLeftOut;
-    this.relationsYetToLeaveOut = options.relationsLeftOut
-      ? relationsNotWritten(options.relationsLeftOut)
-      : 0;
+    this.leftOutOfThePlan = options.leftOutOfThePlan;
+    this.yetToLeaveOut = options.leftOutOfThePlan
+      ? rowsNotWritten(options.leftOutOfThePlan)
+      : new Map();
     this.calls = new AutopilotCalls(options.splitAllowance);
     this.updateCalls = 0;
     this.fit = options.fit ? fitHeldToOf(options.fit) : undefined;
@@ -2950,13 +2950,18 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
 
   /**
    * Of `rows` records of an object the run has yet to write, those of its plan:
-   * all of them, but for the relations of emails the plan counts apart, which
-   * the run was never to write. Counted with the others, a run stopped before
+   * all of them, but for those the plan counts apart, which the run was never
+   * to write. Counted with the others, a run stopped before
    * them had more records to write than the plan it was shown.
    */
   private ofThePlan(objectApiName: string, rows: number): number {
-    const apart = objectApiName === EMAIL_RELATION ? this.relationsYetToLeaveOut : 0;
-    return Math.max(0, rows - Math.max(0, apart));
+    return Math.max(0, rows - Math.max(0, this.yetToLeaveOut.get(objectApiName) ?? 0));
+  }
+
+  /** Note `rows` of an object read, which the plan counts apart. */
+  private leftAsPlanned(objectApiName: string, rows: number): void {
+    const yet = this.yetToLeaveOut.get(objectApiName);
+    if (yet !== undefined) this.yetToLeaveOut.set(objectApiName, yet - rows);
   }
 
   /**
@@ -3319,13 +3324,19 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     // to, whatever a describe says of the field.
     required.delete('OwnerId');
     if (objectApiName === EVENT_RELATION) required.add(TIED_TO);
-    return this.leftToThePlatform.keep(objectApiName, records, [...required]).filter((record) => {
-      const through = [...required].find((field) => namesAUser(record[field]));
-      if (through === undefined) return true;
-      const why = { rows: A_USER, through };
-      this.leftToThePlatform.leaveOutAs(objectApiName, String(record['Id']), why);
-      return false;
-    });
+    const kept = this.leftToThePlatform
+      .keep(objectApiName, records, [...required])
+      .filter((record) => {
+        const through = [...required].find((field) => namesAUser(record[field]));
+        if (through === undefined) return true;
+        const why = { rows: A_USER, through };
+        this.leftToThePlatform.leaveOutAs(objectApiName, String(record['Id']), why);
+        return false;
+      });
+    if (this.leftOutOfThePlan?.ofThePlatform.some((left) => left.objectApiName === objectApiName)) {
+      this.leftAsPlanned(objectApiName, records.length - kept.length);
+    }
+    return kept;
   }
 
   /**
@@ -3340,10 +3351,12 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     state: ObjectState,
     underTheSameId: Set<Record<string, unknown>>,
   ): Promise<Record<string, unknown>[]> {
-    const { lists = [], tiedToNobody } = this.relationsLeftOut ?? {};
+    const { lists = [], tiedToNobody } = this.leftOutOfThePlan ?? {};
     const rows = read.filter((record) => {
       const id = String(record['Id']);
-      if (relationLeftOut(lists, record) || tiedToNobody?.has(id)) this.relationsYetToLeaveOut--;
+      if (relationLeftOut(lists, record) || tiedToNobody?.has(id)) {
+        this.leftAsPlanned(EMAIL_RELATION, 1);
+      }
       if (!this.emailTasks.unlisted.has(id)) return true;
       this.leftToThePlatform.leaveOutAs(EMAIL_RELATION, id, emailRelationUntied('address'));
       return false;

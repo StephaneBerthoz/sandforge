@@ -89,6 +89,21 @@ describe('readFitRows', () => {
     expect(connection.calls.queries.join()).not.toContain('IsPersonAccount');
   });
 
+  it('reads what tells the rows the run leaves to the platform, where the object has it', async () => {
+    const { org, connection, scan } = await scanned(twoOfEach(), ['Task']);
+    await scanner.readFitRows(connection.read, scan);
+    expect(connection.calls.queries.join()).not.toContain('IsRecurrence');
+
+    const flag = { ...lookupField('IsRecurrence', []), type: 'boolean', relationshipName: null };
+    org.objects.get('Task')?.fields.push(flag);
+    const described = scan.objectDescribes.get('Task');
+    if (described && !described.fields.some(({ name }) => name === flag.name)) {
+      described.fields = [...described.fields, flag];
+    }
+    await scanner.readFitRows(connection.read, scan);
+    expect(connection.calls.queries.at(-1)).toMatch(/^SELECT Id, .*IsRecurrence FROM Task /);
+  });
+
   it('stops the fit on a read the source refuses: nothing is chosen from what was not read', async () => {
     const { connection, scan } = await scanned(twoOfEach(), ['Account']);
     const refused: AutopilotConnection = {

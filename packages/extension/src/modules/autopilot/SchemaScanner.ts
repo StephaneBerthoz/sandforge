@@ -39,7 +39,7 @@ import { FORGE_QUERY_MAX_RECORDS, queryAllPages } from '../forge/queryAllPages.j
 import { CURRENCY_FIELD, readRunCurrencies } from '../../core/common/recordCurrencies.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
-import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
+import { ACCOUNT, CONTACT, fieldsThatTellRowsNotSent } from '../../core/common/platformRecords.js';
 import { logger } from '../../logger.js';
 
 /** Abstraction over Salesforce describe API for testability. */
@@ -849,9 +849,11 @@ export class SchemaScanner {
         ...(name === PRICEBOOK_OBJECT && has.has(STANDARD_PRICEBOOK_FLAG)
           ? [STANDARD_PRICEBOOK_FLAG]
           : []),
-        ...(name === EMAIL_RELATION && has.has('RelationId') && has.has('RelationType')
-          ? ['RelationId', 'RelationType']
-          : []),
+        // Which of its rows the run reads and does not write.
+        ...[
+          ...fieldsThatTellRowsNotSent(name),
+          ...(name === EMAIL_RELATION ? ['RelationType'] : []),
+        ].filter((field) => has.has(field) && !lookups.some((lookup) => lookup.field === field)),
       ];
       const planned = scan.recordCounts.get(name) ?? 0;
       const bound = cut.has(name) ? planned : planned + 1;

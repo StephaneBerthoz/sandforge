@@ -30,7 +30,7 @@ describe('PlanNotesPart', () => {
             },
           ],
         }}
-        emailRelations={{ withoutAddress: 2 }}
+        rowsLeftOut={{ withoutAddress: 2 }}
         target="QA"
       />,
     );
@@ -53,7 +53,7 @@ describe('PlanNotesPart', () => {
         earlierCopies={null}
         runsUnread={null}
         picklists={null}
-        emailRelations={{ untied: 3, mayBeUntied: 7 }}
+        rowsLeftOut={{ untied: 3, mayBeUntied: 7 }}
         target="QA"
       />,
     );
@@ -67,6 +67,28 @@ describe('PlanNotesPart', () => {
     expect(screen.queryByTestId('step4-email-relations-left-out')).toBeNull();
   });
 
+  it('says, by object, the records the run reads and leaves to the platform', async () => {
+    render(
+      <PlanNotesPart
+        earlierCopies={null}
+        runsUnread={null}
+        picklists={null}
+        rowsLeftOut={{
+          leftToThePlatform: [
+            { objectApiName: 'FeedItem', rows: 1200 },
+            { objectApiName: 'FeedComment', rows: 2 },
+          ],
+        }}
+        target="QA"
+      />,
+    );
+
+    expect((await screen.findByTestId('step4-left-to-the-platform')).textContent).toMatch(
+      /^Read and not counted, as the run does not send them: FeedItem \(1.200\).*FeedComment \(2\)\. /,
+    );
+    expect(screen.queryByTestId('step4-email-relations-untied')).toBeNull();
+  });
+
   it('says in the interface language why the runs before it could not be read', async () => {
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
@@ -78,7 +100,7 @@ describe('PlanNotesPart', () => {
           reason: '2 files, old.ndjson the first: it does not read as the file of a run',
         }}
         picklists={null}
-        emailRelations={null}
+        rowsLeftOut={null}
         target="QA"
       />,
     );
@@ -96,7 +118,7 @@ describe('PlanNotesPart', () => {
         earlierCopies={null}
         runsUnread={null}
         picklists={null}
-        emailRelations={null}
+        rowsLeftOut={null}
         target="QA"
       />,
     );

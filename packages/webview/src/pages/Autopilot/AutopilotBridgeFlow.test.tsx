@@ -243,7 +243,7 @@ describe('Autopilot bridge flow', () => {
     respondTo('autopilot:generate-plan', 'autopilot:plan-ready', { plan: PLAN, graph: GRAPH });
   };
 
-  it('says the email relations the run leaves out, beside the records left to write, until a plan has none', async () => {
+  it('says the records the run reads and does not write, beside those left to write, until a plan has none', async () => {
     render(<AutopilotPage />);
     driveToReview();
     const planned = (rest: Record<string, unknown>) => {
@@ -255,12 +255,14 @@ describe('Autopilot bridge flow', () => {
       plan: { ...PLAN, totalRecords: 175 },
       emailRelationsWithoutAddress: 4,
       emailRelationsUntied: 1,
+      leftToThePlatform: [{ objectApiName: 'FeedItem', rows: 7 }],
     });
 
     expect((await screen.findByTestId('step4-email-relations-left-out')).textContent).toContain(
       ': 4.',
     );
     expect(screen.getByTestId('step4-email-relations-untied').textContent).toContain(': 1.');
+    expect(screen.getByTestId('step4-left-to-the-platform').textContent).toContain('FeedItem (7)');
     expect(screen.getByTestId('stat-records').textContent).toContain('175');
 
     act(() => {
@@ -269,6 +271,7 @@ describe('Autopilot bridge flow', () => {
     planned({ plan: PLAN });
     expect(screen.queryByTestId('step4-email-relations-left-out')).toBeNull();
     expect(screen.queryByTestId('step4-email-relations-untied')).toBeNull();
+    expect(screen.queryByTestId('step4-left-to-the-platform')).toBeNull();
     expect(screen.getByTestId('stat-records').textContent).toContain('180');
   });
 

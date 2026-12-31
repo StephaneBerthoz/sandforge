@@ -149,7 +149,7 @@ export async function relationsWithoutAddress(
 }
 
 /** Whether a plan copies the whole table of an object it copies. */
-const copiedWhole = (
+export const copiedWhole = (
   { parentIds, scope }: Pick<SchemaScanResult, 'parentIds' | 'scope'>,
   name: string,
 ): boolean =>
@@ -261,23 +261,26 @@ export async function relationsLeftOut(
 }
 
 /**
- * A plan and its graph as they are said: `count` relations of emails left out,
- * those the run reads and does not write. The run keeps its own.
+ * A plan and its graph as they are said: less the rows of each object the run
+ * reads and does not write (`notWritten`). The run keeps its own.
  */
-export function withoutRelations<
+export function withoutRowsNotWritten<
   P extends Pick<ExecutionPlan, 'totalRecords'>,
   G extends Pick<AutopilotGraph, 'nodes' | 'stats'>,
->({ plan, graph }: { plan: P; graph: G }, count: number): { plan: P; graph: G } {
-  if (count === 0) return { plan, graph };
+>(
+  { plan, graph }: { plan: P; graph: G },
+  notWritten: ReadonlyMap<string, number>,
+): { plan: P; graph: G } {
+  if (notWritten.size === 0) return { plan, graph };
+  const count = [...notWritten.values()].reduce((sum, rows) => sum + rows, 0);
   return {
     plan: { ...plan, totalRecords: plan.totalRecords - count },
     graph: {
       ...graph,
-      nodes: graph.nodes.map((node) =>
-        node.objectApiName === EMAIL_RELATION
-          ? { ...node, recordCount: node.recordCount - count }
-          : node,
-      ),
+      nodes: graph.nodes.map((node) => {
+        const left = notWritten.get(node.objectApiName);
+        return left === undefined ? node : { ...node, recordCount: node.recordCount - left };
+      }),
       stats: { ...graph.stats, totalRecords: graph.stats.totalRecords - count },
     },
   };

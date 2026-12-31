@@ -38,6 +38,11 @@ export interface PlanRows {
   /** How many records of an object's whole table a condition holds for, in one request. */
   countWhere: (objectApiName: string, condition: string) => Promise<number>;
   /**
+   * The same of a condition written here, never one a person typed: a list of
+   * ids is longer than a filter may be, and a filter holds no subquery.
+   */
+  countOf: (objectApiName: string, condition: string) => Promise<number>;
+  /**
    * Those records, with their id and `fields`, by Id.
    *
    * @throws When there are more than {@link ROWS_READ_AHEAD}, or a read fails.
@@ -86,16 +91,18 @@ export function planRowsOf(
     if (truncated) throw new Error(`more records than the ${ROWS_READ_AHEAD} read for it`);
     return records;
   };
+  const countOf: PlanRows['countOf'] = async (name, condition) => {
+    const { totalSize } = await paged.query(
+      `SELECT COUNT() FROM ${assertSoqlIdentifier(name)} WHERE ${condition}`,
+    );
+    if (typeof totalSize !== 'number') throw new Error('the source gave no count');
+    return totalSize;
+  };
   return {
     requests: () => requests,
     rowsWhere,
-    countWhere: async (name, condition) => {
-      const { totalSize } = await paged.query(
-        `SELECT COUNT() FROM ${assertSoqlIdentifier(name)} WHERE ${assertSoqlWhere(condition)}`,
-      );
-      if (typeof totalSize !== 'number') throw new Error('the source gave no count');
-      return totalSize;
-    },
+    countWhere: async (name, condition) => countOf(name, assertSoqlWhere(condition)),
+    countOf,
     idsWhere: async (name, condition) =>
       (await rowsWhere(name, [], condition)).map((record) => String(record['Id'])),
     rowsOf: async (name, fields) => {

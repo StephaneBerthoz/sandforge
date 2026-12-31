@@ -924,7 +924,7 @@ describe('AutopilotOrchestrator grappe bracketing', () => {
     expect(completed.payload.operationId).toBe(started.payload.operationId);
   });
 
-  it('counts among its records none of the email relations its plan counts apart', async () => {
+  it('counts among its records none of those its plan counts apart', async () => {
     const hundred = new Set(Array.from({ length: 100 }, (_, n) => `relation ${n}`));
     const { orchestrator, events } = bracketed(10_000);
 
@@ -936,10 +936,17 @@ describe('AutopilotOrchestrator grappe bracketing', () => {
       undefined,
       undefined,
       undefined,
-      { relationsLeftOut: { count: 400, lists: ['ToAddress'], tiedToNobody: hundred } },
+      {
+        leftOutOfThePlan: {
+          ...{ count: 400, lists: ['ToAddress'], tiedToNobody: hundred },
+          ofThePlatform: [
+            { objectApiName: 'FeedItem', why: { rows: { noun: 'tracked change' } }, count: 1_000 },
+          ],
+        },
+      },
     );
 
-    expect(events[0].payload).toMatchObject({ totalRecords: 11_500 });
+    expect(events[0].payload).toMatchObject({ totalRecords: 10_500 });
   });
 
   it('emits nothing below the threshold', async () => {

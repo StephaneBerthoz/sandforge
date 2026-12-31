@@ -9574,7 +9574,8 @@
       "orgClassified_other": "{{formatted}} fields the source org classifies as personal in Setup are anonymized too, though the detector does not name them.",
       "orgClassificationRefused": "How the source org classifies the fields of {{objects}} could not be read ({{message}}): a field it alone classifies as personal is written as it holds it, which the run asks you to accept before it writes. To have it anonymized, give the user SandForge connects to the source as the View Setup and Configuration permission, then make the plan again.",
       "orgClassifiedHidden_one": "{{formatted}} field the source org classifies is hidden from you: not read, not copied ({{fields}}). Give Read access to it (field-level security) to copy it anonymized.",
-      "orgClassifiedHidden_other": "{{formatted}} fields the source org classifies are hidden from you: not read, not copied ({{fields}}). Give Read access to them (field-level security) to copy them anonymized."
+      "orgClassifiedHidden_other": "{{formatted}} fields the source org classifies are hidden from you: not read, not copied ({{fields}}). Give Read access to them (field-level security) to copy them anonymized.",
+      "leftToThePlatform": "Read and not counted, as the run does not send them: {{objects}}. The platform writes them, or what they depend on, itself; or they are series, whose occurrences are written one by one, or name a user, and Autopilot copies none."
     },
     "rules": {
       "title": "Validation rules of {{target}}",

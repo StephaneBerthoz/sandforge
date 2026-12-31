@@ -33,7 +33,9 @@ import { describeOf } from '../src/test/largeOrg';
  * A target that closes a list of the addresses of an email to the user of the
  * run: each email goes in without it, and Salesforce takes no relation of an
  * address its email does not hold. The plan and its dry run counted those
- * relations among the records to write, and the run wrote none.
+ * relations among the records to write, and the run wrote none. Two of the
+ * five are by address alone, which Salesforce writes itself: of the eight
+ * records in the source, a run writes six at most.
  */
 
 const argv = (...rest: string[]) => [
@@ -105,12 +107,13 @@ interface Printed {
     storage: { estimateMB: number };
     refusalCodes: string[];
     sourceApiRequests?: { estimate: number };
-    sourceRequestsRead?: { emailRelations?: number };
+    sourceRequestsRead?: { emailRelations?: number; leftToThePlatform?: number };
   };
   emailRelationsWithoutAddress?: number;
   emailRelationsNotCounted?: string;
   emailRelationsUntied?: number;
   emailRelationsMayBeUntied?: number;
+  leftToThePlatform?: Array<{ objectApiName: string; rows: number; note: string }>;
 }
 
 const RELATION = 'EmailMessageRelation';
@@ -163,53 +166,65 @@ describe('sandforge-autopilot — the email relations its run leaves out for wan
   it('counts them apart, off the records to write, their object and the storage they take', async () => {
     orgs([]);
     const all = await dryRun();
-    expect(all).toMatchObject({ plan: { totalRecords: 8 }, writeGate: { records: 8 } });
+    expect(all).toMatchObject({ plan: { totalRecords: 6 }, writeGate: { records: 6 } });
     expect(all).not.toHaveProperty('emailRelationsWithoutAddress');
+    expect(all.leftToThePlatform).toEqual([
+      {
+        objectApiName: RELATION,
+        rows: 2,
+        note: expect.stringMatching(/^2 email relations left out: the platform writes them itself/),
+      },
+    ]);
 
     orgs(['ToAddress']);
     const plan = await dryRun();
 
     expect(plan.emailRelationsWithoutAddress).toBe(2);
-    expect(plan.plan.totalRecords).toBe(6);
-    expect(plan.graph.stats.totalRecords).toBe(6);
+    expect(plan.leftToThePlatform).toEqual(all.leftToThePlatform);
+    expect(plan.plan.totalRecords).toBe(4);
+    expect(plan.graph.stats.totalRecords).toBe(4);
     expect(
       plan.graph.nodes.find(({ objectApiName }) => objectApiName === 'EmailMessageRelation')
         ?.recordCount,
-    ).toBe(3);
-    expect(plan.writeGate.records).toBe(6);
+    ).toBe(1);
+    expect(plan.writeGate.records).toBe(4);
     expect(plan.writeGate.storage.estimateMB).toBeLessThan(all.writeGate.storage.estimateMB);
     // The run reads them all the same, and their count is said beside.
     expect(plan.writeGate.sourceApiRequests).toEqual(all.writeGate.sourceApiRequests);
-    expect(plan.writeGate.sourceRequestsRead).toMatchObject({ emailRelations: 1 });
+    expect(plan.writeGate.sourceRequestsRead).toMatchObject({
+      emailRelations: 1,
+      leftToThePlatform: 1,
+    });
   });
 
   it('counts apart those tied to a user the target does not hold, in every total of the plan', async () => {
     orgs([], undefined, withAUser());
 
-    // Ten in the source, two of which the run ties to nobody.
-    const plan = await dryRun('--max-total', '8');
+    // Ten in the source, two of which the run ties to nobody, and two by address alone.
+    const plan = await dryRun('--max-total', '6');
     expect(plan).toMatchObject({
       emailRelationsUntied: 2,
-      plan: { totalRecords: 8 },
-      graph: { stats: { totalRecords: 8 } },
-      writeGate: { records: 8, refusalCodes: [] },
+      leftToThePlatform: [{ rows: 2 }],
+      plan: { totalRecords: 6 },
+      graph: { stats: { totalRecords: 6 } },
+      writeGate: { records: 6, refusalCodes: [] },
     });
     expect(plan).not.toHaveProperty('emailRelationsMayBeUntied');
 
     out = [];
     await main(argv('--dry-run'));
     const printed = out.join('');
-    expect(printed).toMatch(/plan: \d wave\(s\), 8 record\(s\)\n/);
-    expect(printed).toContain('write gate: 8 record(s) to write to TGT');
+    expect(printed).toMatch(/plan: \d wave\(s\), 6 record\(s\)\n/);
+    expect(printed).toContain('write gate: 6 record(s) to write to TGT');
     expect(printed).toMatch(/ {2}2 email relations [^\n]*no match was found in the target/);
-    expect(printed).toContain('Would copy 8 records in 3 objects');
+    expect(printed).toContain('Would copy 6 records in 3 objects');
   });
 
   it('says how many may be tied to nobody, at most, where the source refuses to name them', async () => {
     orgs([], /^SELECT Id, RelationId, RelationType /, withAUser());
 
     const plan = await dryRun();
-    expect(plan).toMatchObject({ emailRelationsMayBeUntied: 7, writeGate: { records: 10 } });
+    expect(plan).toMatchObject({ emailRelationsMayBeUntied: 5, writeGate: { records: 8 } });
     expect(plan).not.toHaveProperty('emailRelationsUntied');
   });
 
@@ -219,20 +234,25 @@ describe('sandforge-autopilot — the email relations its run leaves out for wan
     await main(argv('--dry-run'));
 
     const printed = out.join('');
-    expect(printed).toMatch(/plan: \d wave\(s\), 6 record\(s\)\n/);
-    expect(printed).toContain('write gate: 6 record(s) to write to TGT');
+    expect(printed).toMatch(/plan: \d wave\(s\), 4 record\(s\)\n/);
+    expect(printed).toContain('write gate: 4 record(s) to write to TGT');
     expect(printed).toContain(
       '  2 email relations not written: their email in the target does not hold their address',
     );
-    expect(printed).toContain('the read of the email relations');
-    expect(printed).toContain('Would copy 6 records in 3 objects');
+    expect(printed).toContain(
+      `  not counted: ${RELATION}, 2 email relations left out: the platform writes them itself`,
+    );
+    expect(printed).toContain(
+      'the read of the email relations and the count of the records the run leaves to the platform',
+    );
+    expect(printed).toContain('Would copy 4 records in 3 objects');
   });
 
   it('holds --max-total to the records it writes', async () => {
     orgs(['ToAddress']);
 
-    expect((await dryRun('--max-total', '6')).writeGate.refusalCodes).toEqual([]);
-    expect((await dryRun('--max-total', '5')).writeGate.refusalCodes).toEqual([
+    expect((await dryRun('--max-total', '4')).writeGate.refusalCodes).toEqual([]);
+    expect((await dryRun('--max-total', '3')).writeGate.refusalCodes).toEqual([
       'MAX_TOTAL_EXCEEDED',
     ]);
   });
@@ -242,18 +262,19 @@ describe('sandforge-autopilot — the email relations its run leaves out for wan
 
     const plan = await dryRun('--fit-cap', 'EmailMessageRelation=4');
 
-    const left = plan.emailRelationsWithoutAddress ?? 0;
-    expect(left).toBeGreaterThan(0);
+    // Of the four it keeps, two of an address left out and one by address alone.
+    expect(plan.emailRelationsWithoutAddress).toBe(2);
+    expect(plan.leftToThePlatform).toMatchObject([{ rows: 1 }]);
     expect(
       plan.graph.nodes.map(({ objectApiName, recordCount }) => [objectApiName, recordCount]),
     ).toEqual(
       expect.arrayContaining([
         ['EmailMessage', 2],
-        ['EmailMessageRelation', 4 - left],
+        ['EmailMessageRelation', 1],
       ]),
     );
-    expect(plan.plan.totalRecords).toBe(7 - left);
-    expect(plan.writeGate.records).toBe(7 - left);
+    expect(plan.plan.totalRecords).toBe(4);
+    expect(plan.writeGate.records).toBe(4);
   });
 
   it('fits the plan to the records it writes: one that fits without them is not cut', async () => {
@@ -264,18 +285,18 @@ describe('sandforge-autopilot — the email relations its run leaves out for wan
       return { refusalCodes, records, counts: sourceRequestsRead?.emailRelations };
     };
 
-    // Eight records in the source, six of them written.
-    expect(await fitted('--max-total', '6')).toEqual({ refusalCodes: [], records: 6, counts: 1 });
-    const cut = await fitted('--max-total', '5');
+    // Eight records in the source, four of them written.
+    expect(await fitted('--max-total', '4')).toEqual({ refusalCodes: [], records: 4, counts: 1 });
+    const cut = await fitted('--max-total', '3');
     expect(cut).toMatchObject({ refusalCodes: [], counts: 1 });
-    expect(cut.records).toBeLessThanOrEqual(5);
+    expect(cut.records).toBeLessThanOrEqual(3);
   });
 
   it('counts them among the records to write where the source refused to count them, and says so', async () => {
     orgs(['ToAddress'], /RelationType IN/);
 
     const plan = await dryRun();
-    expect(plan.writeGate.records).toBe(8);
+    expect(plan.writeGate.records).toBe(6);
     expect(plan).not.toHaveProperty('emailRelationsWithoutAddress');
     expect(plan.emailRelationsNotCounted).toBe('QUERY_TIMEOUT');
 
@@ -296,7 +317,7 @@ describe('sandforge-autopilot — the email relations its run leaves out for wan
     const { result } = JSON.parse(out.join('')) as {
       result: { totalSuccess: number; totalNotSent?: number };
     };
-    // Six to write: the contact and the two emails went in, three relations did not.
-    expect(result).toMatchObject({ totalSuccess: 3, totalNotSent: 3 });
+    // Four to write: the contact and the two emails went in, one relation did not.
+    expect(result).toMatchObject({ totalSuccess: 3, totalNotSent: 1 });
   });
 });

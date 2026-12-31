@@ -48,7 +48,6 @@ import {
   autopilotSkipNodePayloadSchema,
 } from '../validatePayload.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { A_USER } from '../../core/common/platformRecords.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import type {
@@ -70,12 +69,14 @@ import {
   type RecordTypeAvailability,
 } from '../../core/metadata/recordTypeAvailability.js';
 import type { PlanPicklistReads } from '../../modules/autopilot/planPicklists.js';
+import { withoutRowsNotWritten } from '../../modules/autopilot/planEmailRelations.js';
 import {
-  relationsLeftOut,
-  relationsNotWritten,
-  withoutRelations,
-  type RelationsLeftOut,
-} from '../../modules/autopilot/planEmailRelations.js';
+  leftToThePlatformByObject,
+  rowsIn,
+  rowsLeftOutOfThePlan,
+  rowsNotWritten,
+  type RowsLeftOutOfThePlan,
+} from '../../modules/autopilot/planPlatformRows.js';
 import { lookupsOfCycles, planInWriteOrder } from '../../modules/autopilot/planOrder.js';
 import {
   DEFAULT_CONFIRM_ABOVE_RECORDS,
@@ -315,14 +316,14 @@ interface AutopilotOperation {
   targetRecordTypes?: Map<string, readonly RecordTypeAvailability[]>;
   /**
    * The requests that read what is under a record refused for such a field,
-   * and those that counted the email relations left out, plan after plan.
+   * and those that counted the rows left out of the plan, plan after plan.
    */
   requiredRequests?: number;
-  /** The relations of emails the run of a plan leaves out, counted once for its scan and its rules. */
-  relationsLeftOut?: {
+  /** The rows the run of a plan reads and does not write, counted once for its scan and its rules. */
+  leftOutOfThePlan?: {
     scan: SchemaScanResult;
     rules: readonly AutopilotAnonymizationRule[];
-    counted: Promise<RelationsLeftOut>;
+    counted: Promise<RowsLeftOutOfThePlan>;
   };
   /**
    * Per object, what the last run of the operation wrote, as its nodes
@@ -839,9 +840,9 @@ export class AutopilotHandler implements DomainHandler {
       },
     );
     const leftOut = scanResult
-      ? await this.relationsLeftOutOf(operation, plan, scanResult)
+      ? await this.leftOutOfThePlan(operation, plan, scanResult)
       : undefined;
-    const relationsApart = leftOut ? relationsNotWritten(leftOut) : 0;
+    const notWritten = leftOut ? rowsNotWritten(leftOut) : new Map<string, number>();
     // What the plan comes to is said beside it, never in its place: a plan
     // whose figures could not be told is shown without them.
     const gateOf = async (): Promise<AutopilotPlanWriteGate | undefined> => {
@@ -855,7 +856,7 @@ export class AutopilotHandler implements DomainHandler {
                 plan,
                 scanResult.recordCounts,
                 scanResult.personAccounts,
-                relationsApart,
+                notWritten,
               ),
               storage ?? (await this.readTargetDataStorage(operation.targetOrgId)),
             )
@@ -906,7 +907,8 @@ export class AutopilotHandler implements DomainHandler {
       this.planEarlierCopies(msg, operation, plan, scanResult),
     ]);
     if ((operation.fit ?? operation).plan !== plan) return;
-    const said = withoutRelations({ plan, graph }, relationsApart);
+    const said = withoutRowsNotWritten({ plan, graph }, notWritten);
+    const leftToThePlatform = leftOut ? leftToThePlatformByObject(leftOut) : [];
     const response = buildResponse(this.deps, msg, 'autopilot:plan-ready', {
       plan: { ...said.plan, estimatedApiCalls: expectedRequestsOf(plan, writeGate) },
       graph: withPersonalFields(
@@ -921,6 +923,7 @@ export class AutopilotHandler implements DomainHandler {
       ...(leftOut?.mayBeUntied !== undefined
         ? { emailRelationsMayBeUntied: leftOut.mayBeUntied }
         : {}),
+      ...(leftToThePlatform.length > 0 ? { leftToThePlatform } : {}),
       ...(writeGate ? { writeGate } : {}),
       ...requiredInTarget,
       ...(validationRules ? { validationRules } : {}),
@@ -1061,21 +1064,25 @@ export class AutopilotHandler implements DomainHandler {
   }
 
   /**
-   * The relations of emails a run of `plan` leaves out, for want of an address
-   * or tied to nobody, which it counted among the records to write: counted
-   * once for the plan's scan and rules, in the source, as the target describes
-   * its emails and answers of whom they name. None where the source would not
-   * say, which the log names: the next that asks asks again.
+   * The rows a run of `plan` reads and does not write, which its scan counted
+   * among the records to write: the relations of emails for want of an address
+   * or tied to nobody, and what it leaves to the platform. Counted once for the
+   * plan's scan and rules, in the source, as the target describes its emails
+   * and answers of whom they name. None where the source would not say, which
+   * the log names: the next that asks asks again.
    */
-  private relationsLeftOutOf(
+  private leftOutOfThePlan(
     operation: AutopilotOperation,
     plan: ExecutionPlan,
     scan: SchemaScanResult,
-  ): Promise<RelationsLeftOut> {
-    const { connections, rules = [], relationsLeftOut: held } = operation;
+  ): Promise<RowsLeftOutOfThePlan> {
+    const { connections, rules = [], leftOutOfThePlan: held } = operation;
     if (held?.scan === scan && held.rules === rules) return held.counted;
     if (!connections) {
-      return Promise.resolve({ count: 0, requests: 0, lists: [], tiedToNobody: new Set() });
+      return Promise.resolve({
+        ...{ count: 0, requests: 0, lists: [], tiedToNobody: new Set() },
+        ...{ ofThePlatform: [], platformRequests: 0 },
+      });
     }
     const { source, target } = connections;
     const until = Date.now() + AUTOMATION_TIMEOUT_MS;
@@ -1084,7 +1091,7 @@ export class AutopilotHandler implements DomainHandler {
         'autopilot:email-relations',
         read,
       );
-    const counting = relationsLeftOut(
+    const counting = rowsLeftOutOfThePlan(
       {
         targetFields: this.targetFieldsOf(operation, until),
         queryTarget: async (soql) => (await within(() => target.query(soql))).records,
@@ -1099,9 +1106,10 @@ export class AutopilotHandler implements DomainHandler {
       },
       { plan, scan, rules },
     ).then((counted) => {
-      operation.requiredRequests = (operation.requiredRequests ?? 0) + counted.requests;
+      operation.requiredRequests =
+        (operation.requiredRequests ?? 0) + counted.requests + counted.platformRequests;
       if (counted.unread !== undefined) {
-        operation.relationsLeftOut = undefined;
+        operation.leftOutOfThePlan = undefined;
         this.deps.log(
           `[WARN] the email relations a run leaves out for want of an address could not be ` +
             `counted, and stay among the records of its plan (${counted.unread})`,
@@ -1109,7 +1117,7 @@ export class AutopilotHandler implements DomainHandler {
       }
       return counted;
     });
-    operation.relationsLeftOut = { scan, rules, counted: counting };
+    operation.leftOutOfThePlan = { scan, rules, counted: counting };
     return counting;
   }
 
@@ -1480,7 +1488,7 @@ export class AutopilotHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
-      const { lists } = await this.relationsLeftOutOf(operation, plan, scanResult);
+      const { lists } = await this.leftOutOfThePlan(operation, plan, scanResult);
       let answer: AutopilotPlanFit;
       try {
         answer = await orchestrator.fitPlan(sourceConn, {
@@ -1700,11 +1708,11 @@ export class AutopilotHandler implements DomainHandler {
     tracked.catch(() => {});
     this.registry?.register(msg.id, 'autopilot', 'Autopilot run', tracked, abortController);
 
-    const leftOut = await this.relationsLeftOutOf(operation, plan, scanResult);
-    const relationsApart = relationsNotWritten(leftOut);
+    const leftOut = await this.leftOutOfThePlan(operation, plan, scanResult);
+    const notWritten = rowsNotWritten(leftOut);
     /** The records it sets out to write. */
     const totalRecords =
-      Array.from(scanResult.recordCounts.values()).reduce((s, c) => s + c, 0) - relationsApart;
+      Array.from(scanResult.recordCounts.values()).reduce((s, c) => s + c, 0) - rowsIn(notWritten);
     /** What the audit trail keeps of the fit the plan came from, when it was fitted. */
     const auditFit = fit
       ? autopilotAuditFitOf(
@@ -1770,7 +1778,7 @@ export class AutopilotHandler implements DomainHandler {
       plan,
       scanResult.recordCounts,
       scanResult.personAccounts,
-      relationsApart,
+      notWritten,
     );
     // Asked to mute, the run plans it from what the target runs on the
     // objects the plan writes, and its gate counts the emails of what still
@@ -2191,7 +2199,7 @@ export class AutopilotHandler implements DomainHandler {
           // What tells the encrypted fields read masked and, under the framework
           // that reads them, the texts of one line.
           sourceDescribes: scanResult.objectDescribes,
-          ...(relationsApart > 0 ? { relationsLeftOut: leftOut } : {}),
+          ...(notWritten.size > 0 ? { leftOutOfThePlan: leftOut } : {}),
           // And of whom the records point at, of an object the plan leaves out,
           // which no other framework looks for in a text.
           ...(plan.complianceFramework === 'every_personal_field' && source
@@ -2359,9 +2367,7 @@ export class AutopilotHandler implements DomainHandler {
             // graph and the compliance report's timeline said Completed of an
             // object nothing was written to; the audit did not list it, and
             // the entry read as a run that never met it.
-            const notSent =
-              (scanResult.recordCounts.get(name) ?? 0) -
-              (name === EMAIL_RELATION ? relationsApart : 0);
+            const notSent = (scanResult.recordCounts.get(name) ?? 0) - (notWritten.get(name) ?? 0);
             written.set(name, {
               ...emptyCounts(name),
               skipped: 'counted',

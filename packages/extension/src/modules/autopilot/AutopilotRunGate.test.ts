@@ -46,7 +46,7 @@ describe('autopilotSourceReads', () => {
     expect(reads('EmailMessage', 'EmailMessageRelation', 'Task')).toBe(9 + 3);
   });
 
-  it('counts the relations of emails read and not written, which the plan does not count among its records', () => {
+  it('counts the rows read and not written, which the plan does not count among its records', () => {
     const counts = new Map([
       ['EmailMessage', 450],
       ['EmailMessageRelation', 450],
@@ -54,8 +54,18 @@ describe('autopilotSourceReads', () => {
     ]);
     const plan = planOf(...counts.keys());
     const whole = autopilotWritePlan(plan, counts);
-    const some = autopilotWritePlan(plan, counts, new Map(), 300);
-    const none = autopilotWritePlan(plan, counts, new Map(), 450);
+    const some = autopilotWritePlan(
+      plan,
+      counts,
+      new Map(),
+      new Map([['EmailMessageRelation', 300]]),
+    );
+    const none = autopilotWritePlan(
+      plan,
+      counts,
+      new Map(),
+      new Map([['EmailMessageRelation', 450]]),
+    );
 
     expect(some.objects.map(({ objectApiName, rows }) => [objectApiName, rows])).toEqual([
       ['EmailMessage', 450],

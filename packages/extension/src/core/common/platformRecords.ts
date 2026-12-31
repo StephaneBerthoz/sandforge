@@ -45,6 +45,7 @@ import {
   COPY_FLAG,
   copiesInWords,
   invitesNobodyInWords,
+  relationsOfNoSeries,
   repeatedAs,
   withoutItsSeries,
 } from './calendarRows.js';
@@ -682,6 +683,48 @@ export function rowsNotThePlatforms(objectApiName: string): string[] {
 export function platformRowsCondition(objectApiName: string): string | undefined {
   const [rule] = PLATFORM_WRITTEN_ROWS[objectApiName] ?? [];
   return rule === undefined || areCopies(rule) ? undefined : ruleCondition(rule, '=');
+}
+
+/** A kind of rows no copy that creates records sends, and the SOQL conditions that tell them. */
+export interface RowsNotSentRule {
+  readonly why: LeftToThePlatform;
+  /** What holds of them, of rows the rules before it left. */
+  readonly left: string;
+  /** What holds of the others. */
+  readonly sent: string;
+}
+
+/**
+ * The rows of an object no copy that creates records sends, in the order a run
+ * tells them: those the platform writes itself, the series, and the relations
+ * of a series where the run `creates` the activities it leaves the series of.
+ *
+ * @param invitesNobody - Why the run invites no user in the target, when it does not.
+ */
+export function rulesOfRowsNotSent(
+  objectApiName: string,
+  creates: (objectApiName: string) => boolean,
+  invitesNobody?: EventInvitesNobody,
+): RowsNotSentRule[] {
+  const rules = (PLATFORM_WRITTEN_ROWS[objectApiName] ?? []).map((rows): RowsNotSentRule => ({
+    why: { rows, ...(areCopies(rows) && invitesNobody ? { invitesNobody } : {}) },
+    left: ruleCondition(rows, '='),
+    sent: ruleCondition(rows, '!='),
+  }));
+  const [series] = SERIES[objectApiName] ?? [];
+  if (series) {
+    const flag = String(series.field);
+    rules.push({ why: { rows: series }, left: `${flag} = true`, sent: `${flag} = false` });
+  }
+  const through = ACTIVITY_OF_RELATION[objectApiName];
+  const sent = relationsOfNoSeries(objectApiName);
+  const activity = objectApiName.replace(/Relation$/, '');
+  const [ofSeries] = SERIES[activity] ?? [];
+  if (through && sent && ofSeries && creates(activity)) {
+    const left = sent.replace(' = false', ' = true');
+    rules.push({ why: { rows: ofSeries, through }, left, sent });
+  }
+  return rules;
 }
 
 /** What hangs from a row the platform writes itself, by the lookup it may not leave empty. */

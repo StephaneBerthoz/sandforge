@@ -9574,7 +9574,8 @@
       "orgClassified_other": "{{formatted}} Felder, die die Quell-Org in Setup als personenbezogen klassifiziert, werden ebenfalls anonymisiert, obwohl der Detektor sie nicht erkennt.",
       "orgClassificationRefused": "Die Klassifizierung der Felder von {{objects}} in der Quell-Org konnte nicht gelesen werden ({{message}}): Ein Feld, das nur sie als personenbezogen klassifiziert, wird so geschrieben, wie sie es enthält; der Lauf bittet Sie vor dem Schreiben, das zu akzeptieren. Damit es anonymisiert wird, geben Sie dem Benutzer, mit dem sich SandForge mit der Quelle verbindet, die Berechtigung „Setup und Konfiguration anzeigen“ (View Setup and Configuration) und erstellen Sie den Plan neu.",
       "orgClassifiedHidden_one": "{{formatted}} Feld, das die Quell-Org klassifiziert, ist für Sie verborgen: weder gelesen noch kopiert ({{fields}}). Geben Sie Lesezugriff darauf (Sicherheit auf Feldebene), um es anonymisiert zu kopieren.",
-      "orgClassifiedHidden_other": "{{formatted}} Felder, die die Quell-Org klassifiziert, sind für Sie verborgen: weder gelesen noch kopiert ({{fields}}). Geben Sie Lesezugriff darauf (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren."
+      "orgClassifiedHidden_other": "{{formatted}} Felder, die die Quell-Org klassifiziert, sind für Sie verborgen: weder gelesen noch kopiert ({{fields}}). Geben Sie Lesezugriff darauf (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren.",
+      "leftToThePlatform": "Gelesen und nicht gezählt, da der Lauf sie nicht sendet: {{objects}}. Die Plattform schreibt sie, oder wovon sie abhängen, selbst; oder es sind Serien, deren Termine einzeln geschrieben werden, oder sie verweisen auf einen Benutzer, und Autopilot kopiert keine."
     },
     "rules": {
       "title": "Validierungsregeln von {{target}}",

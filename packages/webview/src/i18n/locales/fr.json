@@ -9574,7 +9574,8 @@
       "orgClassified_other": "{{formatted}} champs que l'org source classe comme personnels dans la Configuration sont anonymisés aussi, bien que le détecteur ne les repère pas.",
       "orgClassificationRefused": "La classification des champs de {{objects}} par l'org source n'a pas pu être lue ({{message}}) : un champ qu'elle seule classe comme personnel est écrit tel qu'elle le détient, ce que l'exécution vous demande d'accepter avant d'écrire. Pour qu'il soit anonymisé, donnez à l'utilisateur avec lequel SandForge se connecte à la source l'autorisation « Afficher la configuration » (View Setup and Configuration), puis refaites le plan.",
       "orgClassifiedHidden_one": "{{formatted}} champ que l'org source classe est caché pour vous : ni lu, ni copié ({{fields}}). Donnez à votre utilisateur l'accès en lecture à ce champ (sécurité au niveau du champ) pour le copier anonymisé.",
-      "orgClassifiedHidden_other": "{{formatted}} champs que l'org source classe sont cachés pour vous : ni lus, ni copiés ({{fields}}). Donnez à votre utilisateur l'accès en lecture à ces champs (sécurité au niveau du champ) pour les copier anonymisés."
+      "orgClassifiedHidden_other": "{{formatted}} champs que l'org source classe sont cachés pour vous : ni lus, ni copiés ({{fields}}). Donnez à votre utilisateur l'accès en lecture à ces champs (sécurité au niveau du champ) pour les copier anonymisés.",
+      "leftToThePlatform": "Lus et non comptés, car l'exécution ne les envoie pas : {{objects}}. La plateforme les écrit elle-même, ou ce dont ils dépendent ; ou ce sont des séries, dont les occurrences sont écrites une à une, ou ils désignent un utilisateur, et Autopilot n'en copie aucun."
     },
     "rules": {
       "title": "Règles de validation de {{target}}",

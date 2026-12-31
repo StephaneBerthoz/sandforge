@@ -182,6 +182,14 @@ export interface AutopilotPlanReady extends BaseMessage {
      */
     emailRelationsMayBeUntied?: number;
     /**
+     * Per object, the rows the run reads and leaves to the platform: those it
+     * writes itself, what hangs from one of them, a series whose occurrences
+     * are rows of their own, and those that name a user, whom no run copies.
+     * Counted in none of the records of `plan`, `graph` or `writeGate`. Absent
+     * when there are none, or when they could not be counted.
+     */
+    leftToThePlatform?: Array<{ objectApiName: string; rows: number }>;
+    /**
      * Of a plan that anonymizes every personal field, the texts of one line
      * its run reads for the personal data they hold, whose names it reads
      * first, and the requests to the source that takes, counted in

@@ -26,7 +26,8 @@ const RELATION = 'EmailMessageRelation';
 /*
  * The panel's Review of a plan of emails counted, among the records to write,
  * the relations of an address each email goes in without: the run writes
- * none, as the command's --dry-run says.
+ * none, as the command's --dry-run says. Two of the five are by address
+ * alone, which Salesforce writes itself.
  */
 describe('autopilot:plan-ready, the email relations its run leaves out for want of an address', () => {
   let handler: AutopilotHandler;
@@ -137,12 +138,13 @@ describe('autopilot:plan-ready, the email relations its run leaves out for want 
 
     const ready = readyOf('plan-none');
     expect(ready?.emailRelationsWithoutAddress).toBe(2);
-    expect(ready?.plan.totalRecords).toBe(6);
-    expect(ready?.graph.stats.totalRecords).toBe(6);
+    expect(ready?.leftToThePlatform).toEqual([{ objectApiName: RELATION, rows: 2 }]);
+    expect(ready?.plan.totalRecords).toBe(4);
+    expect(ready?.graph.stats.totalRecords).toBe(4);
     expect(
       ready?.graph.nodes.find(({ objectApiName }) => objectApiName === RELATION)?.recordCount,
-    ).toBe(3);
-    expect(ready?.writeGate?.records).toBe(6);
+    ).toBe(1);
+    expect(ready?.writeGate?.records).toBe(4);
     // A read of each of the three objects, the relations left out among them.
     expect(ready?.writeGate?.source?.estimate).toBe(3);
   });
@@ -175,14 +177,14 @@ describe('autopilot:plan-ready, the email relations its run leaves out for want 
     expect(ready).toMatchObject({
       emailRelationsWithoutAddress: 2,
       emailRelationsUntied: 1,
-      plan: { totalRecords: 5 },
-      graph: { stats: { totalRecords: 5 } },
-      writeGate: { records: 5 },
+      plan: { totalRecords: 3 },
+      graph: { stats: { totalRecords: 3 } },
+      writeGate: { records: 3 },
     });
 
     const checked = vi.spyOn(guard, 'check');
     await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
-    expect(checked.mock.calls[0]?.[0]).toMatchObject({ recordCount: 5 });
+    expect(checked.mock.calls[0]?.[0]).toMatchObject({ recordCount: 3 });
   });
 
   it('asks before its run about the records it writes, and counts the relations once for a plan', async () => {
@@ -192,7 +194,7 @@ describe('autopilot:plan-ready, the email relations its run leaves out for want 
 
     await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
 
-    expect(checked.mock.calls[0]?.[0]).toMatchObject({ recordCount: 6 });
+    expect(checked.mock.calls[0]?.[0]).toMatchObject({ recordCount: 4 });
     expect(countsAsked()).toHaveLength(1);
 
     // Another framework may empty another list: counted again.
@@ -218,13 +220,13 @@ describe('autopilot:plan-ready, the email relations its run leaves out for want 
     await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
 
     expect(executePlan.mock.calls[0]?.[7]).toMatchObject({
-      relationsLeftOut: { count: 2, lists: ['ToAddress'] },
+      leftOutOfThePlan: { count: 2, lists: ['ToAddress'], ofThePlatform: [{ count: 2 }] },
     });
     const settled = vi
       .mocked(deps.broker.postToWebview)
       .mock.calls.map(([m]) => m as unknown as BaseMessage & { payload: Record<string, unknown> })
       .filter(({ payload }) => payload?.['objectName'] === RELATION && 'notSent' in payload);
-    expect(settled.map(({ payload }) => payload['notSent'])).toEqual([3]);
+    expect(settled.map(({ payload }) => payload['notSent'])).toEqual([1]);
   });
 
   it('counts, of a fitted plan, those of the rows its fit read, asking no second time', async () => {
@@ -235,10 +237,11 @@ describe('autopilot:plan-ready, the email relations its run leaves out for want 
     await send('fit-1', 'autopilot:fit-plan', { mode: { caps: { [RELATION]: 4 } } });
 
     const ready = readyOf('fit-1');
-    const left = ready?.emailRelationsWithoutAddress ?? 0;
-    expect(left).toBeGreaterThan(0);
-    expect(ready?.plan.totalRecords).toBe(7 - left);
-    expect(ready?.writeGate?.records).toBe(7 - left);
+    // Of the four it keeps, two of an address left out and one by address alone.
+    expect(ready?.emailRelationsWithoutAddress).toBe(2);
+    expect(ready?.leftToThePlatform).toEqual([{ objectApiName: RELATION, rows: 1 }]);
+    expect(ready?.plan.totalRecords).toBe(4);
+    expect(ready?.writeGate?.records).toBe(4);
     expect(countsAsked()).toHaveLength(1);
   });
 
@@ -247,13 +250,13 @@ describe('autopilot:plan-ready, the email relations its run leaves out for want 
     refused = /RelationType IN/;
     await plan('none');
 
-    expect(readyOf('plan-none')?.plan.totalRecords).toBe(8);
+    expect(readyOf('plan-none')?.plan.totalRecords).toBe(6);
     expect(readyOf('plan-none')).not.toHaveProperty('emailRelationsWithoutAddress');
     expect(deps.log).toHaveBeenCalledWith(expect.stringContaining('QUERY_TIMEOUT'));
 
     refused = undefined;
     const checked = vi.spyOn(guard, 'check');
     await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
-    expect(checked.mock.calls[0]?.[0]).toMatchObject({ recordCount: 6 });
+    expect(checked.mock.calls[0]?.[0]).toMatchObject({ recordCount: 4 });
   });
 });

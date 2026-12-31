@@ -9574,7 +9574,8 @@
       "orgClassified_other": "{{formatted}} campos que la org de origen clasifica como personales en Configuración también se anonimizan, aunque el detector no los identifique.",
       "orgClassificationRefused": "No se pudo leer cómo clasifica la org de origen los campos de {{objects}} ({{message}}): un campo que solo ella clasifica como personal se escribe tal como ella lo tiene, lo que la ejecución le pide aceptar antes de escribir. Para que se anonimice, dé al usuario con el que SandForge se conecta al origen el permiso «Ver parámetros y configuración» (View Setup and Configuration) y vuelva a hacer el plan.",
       "orgClassifiedHidden_one": "{{formatted}} campo que la org de origen clasifica está oculto para usted: ni leído ni copiado ({{fields}}). Dele acceso de lectura (seguridad a nivel de campo) para copiarlo anonimizado.",
-      "orgClassifiedHidden_other": "{{formatted}} campos que la org de origen clasifica están ocultos para usted: ni leídos ni copiados ({{fields}}). Deles acceso de lectura (seguridad a nivel de campo) para copiarlos anonimizados."
+      "orgClassifiedHidden_other": "{{formatted}} campos que la org de origen clasifica están ocultos para usted: ni leídos ni copiados ({{fields}}). Deles acceso de lectura (seguridad a nivel de campo) para copiarlos anonimizados.",
+      "leftToThePlatform": "Leídos y no contados, pues la ejecución no los envía: {{objects}}. La plataforma los escribe ella misma, o aquello de lo que dependen; o son series, cuyas repeticiones se escriben una a una, o apuntan a un usuario, y Autopilot no copia ninguno."
     },
     "rules": {
       "title": "Reglas de validación de {{target}}",

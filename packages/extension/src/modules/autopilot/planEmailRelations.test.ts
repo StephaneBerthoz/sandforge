@@ -8,7 +8,7 @@ import {
   relationsLeftOutLines,
   relationsNotWritten,
   relationsWithoutAddress,
-  withoutRelations,
+  withoutRowsNotWritten,
   type PlanEmailRelations,
 } from './planEmailRelations.js';
 
@@ -349,7 +349,7 @@ describe('relationsLeftOut', () => {
   });
 });
 
-describe('withoutRelations', () => {
+describe('withoutRowsNotWritten', () => {
   const plan = { totalRecords: 8, waves: [] } as unknown as ExecutionPlan;
   const graph = {
     nodes: [
@@ -362,7 +362,7 @@ describe('withoutRelations', () => {
   } as unknown as AutopilotGraph;
 
   it('takes them off the plan, their object and the total of the graph', () => {
-    const said = withoutRelations({ plan, graph }, 2);
+    const said = withoutRowsNotWritten({ plan, graph }, new Map([[RELATION, 2]]));
 
     expect(said.plan.totalRecords).toBe(6);
     expect(said.graph.stats.totalRecords).toBe(6);
@@ -372,7 +372,7 @@ describe('withoutRelations', () => {
   });
 
   it('gives back the same plan and graph where none is left out', () => {
-    expect(withoutRelations({ plan, graph }, 0)).toEqual({ plan, graph });
+    expect(withoutRowsNotWritten({ plan, graph }, new Map())).toEqual({ plan, graph });
   });
 });
 

@@ -27,6 +27,7 @@ import type {
 } from '@sandforge/shared';
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { writeOrderOf } from '../../core/common/insertionOrder.js';
+import { notSentByACopy } from '../../core/common/platformRecords.js';
 import type { FitBudget } from '../forge/fitBudget.js';
 import type {
   SchemaScanner,
@@ -35,7 +36,8 @@ import type {
   ScanOptions,
   FitRow,
 } from './SchemaScanner.js';
-import { relationLeftOut, relationsNotWritten } from './planEmailRelations.js';
+import { relationLeftOut } from './planEmailRelations.js';
+import { rowsIn, rowsNotWritten } from './planPlatformRows.js';
 import {
   chooseFitRecords,
   fitLookupsOf,
@@ -422,7 +424,8 @@ export class AutopilotOrchestrator {
     const rows = await schemaScanner.readFitRows(counted, scan, onProgress);
     const lists = ask.addressListsLeftOut ?? [];
     const leftOut = (objectApiName: ApiName, row: FitRow): boolean =>
-      objectApiName === EMAIL_RELATION && relationLeftOut(lists, row);
+      notSentByACopy(objectApiName, row) !== undefined ||
+      (objectApiName === EMAIL_RELATION && relationLeftOut(lists, row));
 
     const chosen = await chooseFitRecords({
       order: order.filter((name) => selected.includes(name)),
@@ -445,7 +448,7 @@ export class AutopilotOrchestrator {
       room,
       mode,
       ...(maxRecords !== undefined ? { maxRecords } : {}),
-      ...(lists.length > 0 ? { notWritten: leftOut } : {}),
+      notWritten: leftOut,
       walk: (kept) => schemaScanner.walkFrom(counted, scan, kept, onProgress),
     });
 
@@ -540,7 +543,7 @@ export class AutopilotOrchestrator {
   ): Promise<ExecutionResult> {
     const totalRecords =
       Array.from(recordCounts.values()).reduce((s, c) => s + c, 0) -
-      (options.relationsLeftOut ? relationsNotWritten(options.relationsLeftOut) : 0);
+      (options.leftOutOfThePlan ? rowsIn(rowsNotWritten(options.leftOutOfThePlan)) : 0);
     const grappeActive = this.isGrappeActive(totalRecords);
     // One id for the run: the closing event names the run the opening one
     // started, not a second one minted when the executor returns.

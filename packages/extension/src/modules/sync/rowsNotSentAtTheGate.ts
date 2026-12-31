@@ -20,11 +20,7 @@ import type {
   SyncObjectConfig,
   SyncWriteCheck,
 } from '@sandforge/shared';
-import {
-  COPIES_FOR_INVITEES,
-  SERIES,
-  relationsOfNoSeries,
-} from '../../core/common/calendarRows.js';
+import { COPIES_FOR_INVITEES } from '../../core/common/calendarRows.js';
 import {
   EMAIL_RELATION,
   EMAIL_RELATION_UNTIED,
@@ -36,15 +32,15 @@ import {
   untiedRelations,
 } from '../../core/common/emailRelations.js';
 import {
-  ACTIVITY_OF_RELATION,
   CONTACT,
   EMAIL_MESSAGE,
   LEAD,
   PLATFORM_WRITTEN_ROWS,
   leftToThePlatformNote,
-  rowsNotThePlatforms,
+  rulesOfRowsNotSent,
   type LeftToThePlatform,
   type RowsLeftOut,
+  type RowsNotSentRule,
   type SoqlQuery,
 } from '../../core/common/platformRecords.js';
 import type { WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
@@ -90,12 +86,6 @@ export interface RunAtTheGate {
   readonly among?: (object: SyncObjectConfig, ids: readonly string[]) => Promise<readonly Row[]>;
 }
 
-/** A kind of rows a run does not send, and the condition of the others. */
-interface Rule {
-  readonly why: LeftToThePlatform;
-  readonly sent: string;
-}
-
 const keyOf = (id: unknown): string => String(id ?? '').slice(0, 15);
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
@@ -109,34 +99,25 @@ const sendsAsRead = (object: SyncObjectConfig): boolean =>
   object.transformRules.length === 0;
 
 /** The rows of an object no run sends, in the order a run tells them. */
-function rulesOf(object: SyncObjectConfig, run: RunAtTheGate): Rule[] {
+function rulesOf(
+  object: SyncObjectConfig,
+  run: RunAtTheGate,
+): Array<Pick<RowsNotSentRule, 'why' | 'sent'>> {
   const { objectApiName } = object;
-  const { invitesNobody } = run;
-  const rules: Rule[] = (PLATFORM_WRITTEN_ROWS[objectApiName] ?? []).map((rows, at) => ({
-    why: { rows, ...(rows === COPIES_FOR_INVITEES && invitesNobody ? { invitesNobody } : {}) },
-    sent: rowsNotThePlatforms(objectApiName)[at],
-  }));
-  // Of an update, the copies of events alone: the target says the rest.
-  if (!creates(object)) return rules;
-  const [series] = SERIES[objectApiName] ?? [];
-  if (series) rules.push({ why: { rows: series }, sent: `${series.field} = false` });
-  // The relations of a series, which the run leaves out where it leaves the series.
-  const through = ACTIVITY_OF_RELATION[objectApiName];
-  const ofNoSeries = relationsOfNoSeries(objectApiName);
-  const activity = objectApiName.replace(/Relation$/, '');
-  const [ofSeries] = SERIES[activity] ?? [];
-  const leavesTheSeries = run.ordered.some((o) => o.objectApiName === activity && creates(o));
-  if (through && ofNoSeries && ofSeries && leavesTheSeries) {
-    rules.push({ why: { rows: ofSeries, through }, sent: ofNoSeries });
-  }
-  return rules;
+  const created = (name: string): boolean =>
+    run.ordered.some((other) => other.objectApiName === name && creates(other));
+  const rules = rulesOfRowsNotSent(objectApiName, created, run.invitesNobody);
+  // Of an update, those the platform writes alone: the target says the rest.
+  return creates(object)
+    ? rules
+    : rules.filter(({ why }) => PLATFORM_WRITTEN_ROWS[objectApiName]?.includes(why.rows));
 }
 
 /** `rows`, less what each rule leaves of them, counted by the source. */
 async function countedOut(
   object: SyncObjectConfig,
   rows: number,
-  rules: readonly Rule[],
+  rules: ReadonlyArray<Pick<RowsNotSentRule, 'why' | 'sent'>>,
   run: RunAtTheGate,
 ): Promise<RowsLeftOut[]> {
   const { objectApiName } = object;

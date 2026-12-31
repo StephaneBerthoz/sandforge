@@ -120,6 +120,7 @@ export const AutopilotPage: React.FC = () => {
         emailRelationsWithoutAddress?: number;
         emailRelationsUntied?: number;
         emailRelationsMayBeUntied?: number;
+        leftToThePlatform?: Array<{ objectApiName: string; rows: number }>;
         oneLineTexts?: AutopilotOneLineTexts;
       };
     }
@@ -138,11 +139,14 @@ export const AutopilotPage: React.FC = () => {
       emailRelationsWithoutAddress: withoutAddress,
       emailRelationsUntied: untied,
       emailRelationsMayBeUntied: mayBeUntied,
+      leftToThePlatform,
     } = msg.payload;
     useAutopilotStore
       .getState()
-      .setEmailRelations(
-        withoutAddress || untied || mayBeUntied ? { withoutAddress, untied, mayBeUntied } : null,
+      .setRowsLeftOut(
+        withoutAddress || untied || mayBeUntied || leftToThePlatform
+          ? { withoutAddress, untied, mayBeUntied, leftToThePlatform }
+          : null,
       );
     useAutopilotStore.getState().setOneLineTexts(msg.payload.oneLineTexts ?? null);
     useAutopilotStore.getState().setStep('review');
