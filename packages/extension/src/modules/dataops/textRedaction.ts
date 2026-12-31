@@ -114,6 +114,7 @@ import {
 import { phonesInLinks } from './phonesInLinks.js';
 import { provenNumbersIn, type ProvenNumber } from './provenNumbers.js';
 import {
+  apartFrom,
   changed,
   digitsRead,
   matchesIn,
@@ -1142,6 +1143,7 @@ function madeUpPhone(digits: string, digest: (input: string) => string): string 
  */
 export function linksAndAddressesOf(text: string, encoded = true): Array<[number, number]> {
   const links = linksOf(text);
+  const isInNoLink = apartFrom(links);
   const addresses = (
     encoded
       ? emailsIn(text, { links }).map(ownPartOf)
@@ -1149,7 +1151,7 @@ export function linksAndAddressesOf(text: string, encoded = true): Array<[number
           index,
           index + found.length,
         ])
-  ).filter(([start, end]) => !links.some(([from, to]) => from < end && start < to));
+  ).filter(([start, end]) => isInNoLink(start, end));
   return [...links, ...addresses].sort((a, b) => a[0] - b[0]);
 }
 
@@ -1245,8 +1247,7 @@ export function heldPhonesIn(text: string, phones: ReadonlyMap<string, string>):
   if (phones.size === 0) return [];
   // Read once a phone is found: most texts hold none.
   let links: ReturnType<typeof linksOf> | undefined;
-  const inLink = (at: number): boolean =>
-    (links ??= linksOf(text)).some(([start, end]) => at >= start && at < end);
+  const inLink = (at: number): boolean => isInOneOf((links ??= linksOf(text)), at);
   const held: HeldPhone[] = [];
   for (const run of text.matchAll(DIGITS_AND_SIGNS)) {
     const groups = [...run[0].matchAll(/\d+/g)].map((group): [number, number] => [
@@ -1334,6 +1335,12 @@ interface NumberFound {
   /** The card it was written beside as one number, by its place in {@link Surer.cards}. */
   card?: number;
 }
+
+/** Where something found starts and ends. */
+const stretchOf = ({ start, end }: { start: number; end: number }): [number, number] => [
+  start,
+  end,
+];
 
 /** Those of stretches in order, apart from each other, that a stretch overlaps: the first of them, and the one past the last. */
 function overlappedBy<T>(
@@ -1697,8 +1704,7 @@ function changesIn(
   digest: (input: string) => string,
 ): Change[] {
   const links = linksOf(text);
-  const inLink = (index: number): boolean =>
-    links.some(([start, end]) => index >= start && index < end);
+  const inLink = (index: number): boolean => isInOneOf(links, index);
   const found: Found[] = [];
   const add = (
     index: number,
@@ -1838,19 +1844,16 @@ function changesIn(
   for (const { start, end, replaced } of machines) {
     if (replaced) addNumber(start, end, 4, madeUpMachineAddress(text.slice(start, end), digest));
   }
+  const isNoOther = apartFrom([...held, ...machines].map(stretchOf));
   const said = known.encoded
     ? phonesSaidIn(text, known.before).filter(
-        ({ start, end }) =>
-          !inLink(start) &&
-          ![...held, ...machines].some((each) => each.start < end && each.end > start),
+        ({ start, end }) => !inLink(start) && isNoOther(start, end),
       )
     : [];
   /** What is no one's number, but where the record's phone or one the text says is written so. */
-  const figures = (known.encoded ? figuresIn(text, known.before) : []).filter(
-    ([start, end]) =>
-      ![...held, ...said, ...named, ...machines].some(
-        (each) => each.start < end && each.end > start,
-      ),
+  const isNoOnes = apartFrom([...held, ...said, ...named, ...machines].map(stretchOf));
+  const figures = (known.encoded ? figuresIn(text, known.before) : []).filter(([start, end]) =>
+    isNoOnes(start, end),
   );
   for (const { index, found: nir } of matchesOf(NIR_IN_TEXT, text)) {
     // Fifteen digits after "IMEI" are a device's, though they have the shape.
@@ -1860,10 +1863,7 @@ function changesIn(
     addNumber(index, index + nir.length, 3, REDACTION_TOKENS.ssn);
   }
   /** What no number is read in: a bank account, a number named, a machine's address, a version, a figure. */
-  const apart = [
-    ...[...named, ...machines].map(({ start, end }): [number, number] => [start, end]),
-    ...figures,
-  ];
+  const apart = [...[...named, ...machines].map(stretchOf), ...figures];
   apart.sort((a, b) => a[0] - b[0]);
   const cards = cardNumbersIn(text, [...apart, ...held.map(ownDigitsOf)]).filter(
     ([start]) => !inLink(start),

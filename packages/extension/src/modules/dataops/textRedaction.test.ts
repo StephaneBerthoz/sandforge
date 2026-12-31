@@ -1299,6 +1299,18 @@ describe('a text that outgrows its field, where every form is read', () => {
   });
 });
 
+describe('a long text of numbers', () => {
+  it('is read in a time in proportion to its length, everything asked for', () => {
+    // An address of a server, the phones of a call, an hour beside a link: each is read apart.
+    for (const unit of ['1.1.1.1 ', '{"from":33612345678,', '14:30 http://a/ ']) {
+      const text = unit.repeat(Math.ceil(262_144 / unit.length));
+      const spent = cpuTimer();
+      redactText(text, { digest, machines: true, encoded: true });
+      expect(spent(), unit).toBeLessThan(2_500);
+    }
+  });
+});
+
 describe('knownValuesLeftIn', () => {
   const text =
     'Jean DUPONT wrote from Jean.Dupont@mail.test, call 06 12 34 56 78, ' +

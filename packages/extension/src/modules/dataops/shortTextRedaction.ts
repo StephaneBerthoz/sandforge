@@ -111,7 +111,7 @@ import {
   type NamesAround,
   type RedactionOptions,
 } from './textRedaction.js';
-import { changed, type Change } from './textReading.js';
+import { apartFrom, changed, countUpTo, type Change } from './textReading.js';
 import { addressesIn, linksOf } from './webAddresses.js';
 import { withoutAccents, type WordsAsWritten } from './wordsAsWritten.js';
 import { joinedRead, withWordsCut } from './wordsCut.js';
@@ -366,7 +366,8 @@ function provenSpans(
   const spans: Span[] = [];
   const links = linksOf(text);
   const plain = withoutAccents(text);
-  const inLink = (at: number): boolean => links.some(([start, end]) => at >= start && at < end);
+  const isInNoLink = apartFrom(links);
+  const inLink = (at: number): boolean => !isInNoLink(at, at + 1);
   const add = (start: number, length: number, token?: string): void => {
     if (!inLink(start)) spans.push({ start, end: start + length, ...(token ? { token } : {}) });
   };
@@ -573,9 +574,8 @@ function namesJoinedIn(
       (isAPage ? undefined : ownLogin(login, own)) ?? run?.loginOf?.(login, !isAPage)?.replacement;
     if (token !== undefined) spans.push({ start, end, token });
   }
-  const underscored = underscoredIn(text).filter(
-    ([start]) => !links.some(([from, to]) => start >= from && start < to),
-  );
+  const isInNoLink = apartFrom(links);
+  const underscored = underscoredIn(text).filter(([start]) => isInNoLink(start, start + 1));
   if (links.length === 0 && underscored.length === 0) return spans;
   const several = known.filter(isOfSeveralWords).map((value) => ({
     words: wordsIn(value),
@@ -619,11 +619,11 @@ const isPartOfAHost = (
   links: ReadonlyArray<readonly [number, number]>,
   at: number,
   to: number,
-): boolean =>
-  links.some(
-    ([start, end]) =>
-      at >= start && to <= end && /^https?:\/\/[^/?#]*$/i.test(text.slice(start, at)),
-  );
+): boolean => {
+  const link = links[countUpTo(links, ([, end]) => end <= at)];
+  if (link === undefined || at < link[0] || to > link[1]) return false;
+  return /^https?:\/\/[^/?#]*$/i.test(text.slice(link[0], at));
+};
 
 /** What a short text is redacted with: a long one's options, and the API name of its field. */
 export interface ShortTextOptions extends RedactionOptions {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  apartFrom,
   changed,
   matchesIn,
   overlapping,
@@ -108,6 +109,25 @@ describe('overlapping', () => {
     expect(overlapping(changes, { start: 3, end: 10 })).toEqual(changes);
     expect(overlapping(changes, { start: 6, end: 9 })).toEqual([]);
     expect(overlapping([], { start: 0, end: 9 })).toEqual([]);
+  });
+});
+
+describe('apartFrom', () => {
+  it('says whether a stretch is over none of some others, in any order and over each other', () => {
+    const isApart = apartFrom([
+      [9, 12],
+      [0, 4],
+      [2, 6],
+      [3, 5],
+    ]);
+    expect([isApart(6, 9), isApart(12, 20)]).toEqual([true, true]);
+    expect([isApart(5, 7), isApart(8, 10), isApart(3, 4), isApart(0, 20)]).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(apartFrom([])(0, 9)).toBe(true);
   });
 });
 

@@ -129,6 +129,23 @@ export function overlapping(
   return changes.slice(first, past);
 }
 
+/** Says whether a stretch is over none of some others, which may come in any order and be over each other. */
+export function apartFrom(
+  stretches: Iterable<readonly [number, number]>,
+): (start: number, end: number) => boolean {
+  // Joined where they touch, so that the first to end past a place says it.
+  const joined: Array<[number, number]> = [];
+  for (const [start, end] of [...stretches].sort((a, b) => a[0] - b[0])) {
+    const last = joined.at(-1);
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else joined.push([start, end]);
+  }
+  return (start, end) => {
+    const next = joined[countUpTo(joined, (stretch) => stretch[1] <= start)];
+    return next === undefined || next[0] >= end;
+  };
+}
+
 /** A text through several readings, each of what the one before it reads; undefined where it reads as written. */
 export function readThrough(
   written: string,
