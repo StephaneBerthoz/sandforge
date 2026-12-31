@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
@@ -367,6 +367,118 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
         expect(written).toEqual(subjectsOf(org));
       },
     );
+  });
+
+  describe('written to by an address and a number their own record holds too', () => {
+    let reached: string;
+
+    beforeEach(async () => {
+      settings = { 'backup.maxRecordsPerObject': 100 };
+      await send('dataops:anonymization-template:save', {
+        name: 'reached',
+        rules: [
+          { fieldPattern: 'Case.Subject', ruleType: 'redact', config: {} },
+          { fieldPattern: 'Case.SuppliedEmail', ruleType: 'fake', config: {} },
+          { fieldPattern: 'Case.SuppliedPhone', ruleType: 'fake', config: {} },
+          { fieldPattern: 'Contact.FirstName', ruleType: 'fake', config: {} },
+          { fieldPattern: 'Contact.LastName', ruleType: 'fake', config: {} },
+          { fieldPattern: 'Contact.Email', ruleType: 'fake', config: {} },
+          { fieldPattern: 'Contact.Work_Phone__c', ruleType: 'fake', config: {} },
+        ],
+      });
+      const { template } = last('dataops:anonymization-template:save:response') ?? {};
+      reached = (template as { id: string }).id;
+    });
+
+    /** A number of four digits as a phone writes it. */
+    const twoPairs = (four: number): string => String(four).replace(/(..)(..)/, '$1 $2');
+
+    /** Contacts, and a case written by each: every other one names no contact, as a web form leaves it. */
+    function orgOfForms(count: number): CasesAndContacts {
+      const contacts = contactsOf(count).map((contact, i) => ({
+        ...contact,
+        Email: `ottoline.${lettersOf(i)}@acme.example`,
+        Work_Phone__c: `+33 1 42 68 ${twoPairs(1000 + i)}; +33 6 42 68 ${twoPairs(5000 + i)}`,
+      }));
+      const cases = casesOf(contacts).map((row, i) => ({
+        ...row,
+        SuppliedEmail: contacts[i]!.Email,
+        SuppliedPhone: contacts[i]!.Work_Phone__c,
+        ContactId: i % 2 === 0 ? contacts[i]!.Id : null,
+      }));
+      const org = new CasesAndContacts(contacts, cases);
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      return org;
+    }
+
+    /** Where each case and the contact who wrote it say another address, or another number. */
+    const apart = (org: CasesAndContacts): string[] =>
+      org.cases.rows.flatMap((row, i) => {
+        const contact = org.contacts.rows[i]!;
+        const said = `${String(row.SuppliedEmail)} ${String(row.SuppliedPhone)}`;
+        const own = `${String(contact.Email)} ${String(contact.Work_Phone__c)}`;
+        return said === own && !/acme|42 68/.test(own) ? [] : [`${said} <> ${own}`];
+      });
+
+    const stopBeforeTheContacts = (org: CasesAndContacts): void => {
+      org.before = (soql) => {
+        if (/FROM Contact WHERE .*ORDER BY Id|FROM Contact ORDER BY Id/.test(soql)) {
+          registry.abort('run-1');
+        }
+      };
+    };
+
+    /** What is kept of what the maskings made values up with. */
+    const drawnKept = (): string[] => {
+      const journals = path.join(folder, 'masking-journal');
+      const files = existsSync(journals) ? readdirSync(journals) : [];
+      return [...keys.keys(), ...files.filter((name) => name.endsWith('.addresses'))];
+    };
+
+    it.each([
+      ['in slices', { snapshot: true, slices: true }],
+      ['of whole objects', {}],
+      ['of whole objects whose values are kept first', { snapshot: true }],
+    ])(
+      '%s: a resume in another window gives a contact the address and the number their case was given',
+      async (_what, how) => {
+        const org = orgOfForms(90);
+        const what = { templateId: reached, ...how };
+        stopBeforeTheContacts(org);
+        expect(await mask(what)).toMatchObject({ cancelled: true });
+        expect(org.contacts.rows[0]!.Email).toBe('ottoline.a@acme.example');
+        expect(drawnKept()).toEqual(['run-1', 'run-1.addresses']);
+
+        org.before = () => undefined;
+        handler = newHandler(config, keys);
+        await send('dataops:anonymize:coverage', {
+          orgId: 'org-1',
+          templateId: reached,
+          objects: OBJECTS,
+        });
+        const { checkpoint: kept } = last('dataops:anonymize:coverage:response') ?? {};
+        const { id } = kept as { id: string };
+        const again = { ...what, ...('slices' in how ? {} : { snapshot: false }) };
+        const resumed = await mask({ ...again, resumeFrom: id }, 'run-2');
+
+        expect(resumed).toMatchObject({ status: 'success' });
+        expect(apart(org)).toEqual([]);
+        // Ended with nothing left, nothing of what it drew is kept.
+        expect(drawnKept()).toEqual([]);
+      },
+    );
+
+    it('keeps no key of a masking that ends, and drops that of one another run takes the place of', async () => {
+      const org = orgOfForms(20);
+      stopBeforeTheContacts(org);
+      await mask({ templateId: reached });
+      expect(drawnKept()).toEqual(['run-1', 'run-1.addresses']);
+      org.before = () => undefined;
+
+      expect(await mask({ templateId: reached }, 'run-2')).toMatchObject({ status: 'success' });
+
+      expect(drawnKept()).toEqual([]);
+    });
   });
 
   describe('tied to an account a run masked before it stopped', () => {

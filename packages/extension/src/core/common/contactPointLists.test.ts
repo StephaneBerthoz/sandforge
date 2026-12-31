@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   AddressBook,
+  type AddressKept,
   addressesOf,
   asAddress,
   eachAddress,
@@ -172,5 +173,54 @@ describe('AddressBook', () => {
   it('draws the same with the same key alone', () => {
     expect(new AddressBook('a').of('x@acme.com')).toBe(new AddressBook('a').of('X@acme.com'));
     expect(new AddressBook('a').of('x@acme.com')).not.toBe(new AddressBook('b').of('x@acme.com'));
+  });
+
+  describe('carried on by another part of the run', () => {
+    /** A book, and what it told of itself. */
+    const told = (key = 'key'): { book: AddressBook; kept: AddressKept[] } => {
+      const kept: AddressKept[] = [];
+      const book = new AddressBook(key);
+      book.tell((one) => kept.push(one));
+      return { book, kept };
+    };
+
+    it('gives an address what the part before gave it, its own record and any other place alike', () => {
+      const { book, kept } = told();
+      const met = book.of('jane@acme.com');
+      book.own('bob@acme.com', '003B', 'kai@example.com');
+
+      const next = new AddressBook('key');
+      next.goOnFrom(kept);
+      expect(next.known('Jane@Acme.com')).toBe(met);
+      expect(next.own('jane@acme.com', '003A', 'alex@example.com')).toBe(met);
+      expect(next.of('bob@acme.com')).toBe('kai@example.com');
+      // Another record that shares it keeps its own; the same one takes what it is given now.
+      expect(next.own('bob@acme.com', '003C', 'lou@example.com')).toBe('lou@example.com');
+      expect(next.own('bob@acme.com', '003B', 'sam@example.com')).toBe('sam@example.com');
+      expect(next.of('bob@acme.com')).toBe('sam@example.com');
+    });
+
+    it('goes on through a third part, whose first record the second one met', () => {
+      const first = told();
+      const met = first.book.of('jane@acme.com');
+      const second = told();
+      second.book.goOnFrom(first.kept);
+      second.book.own('jane@acme.com', '003A', 'alex@example.com');
+
+      const third = new AddressBook('key');
+      third.goOnFrom([...first.kept, ...second.kept]);
+      expect(third.own('jane@acme.com', '003B', 'kai@example.com')).toBe('kai@example.com');
+      expect(third.own('jane@acme.com', '003A', 'alex@example.com')).toBe(met);
+    });
+
+    it('tells no address of the source and no record, and says nothing to a book of another key', () => {
+      const { book, kept } = told();
+      book.own('jane@acme.com', '003A', 'alex@example.com');
+      expect(JSON.stringify(kept)).not.toMatch(/jane|acme|003A/i);
+
+      const other = new AddressBook('another');
+      other.goOnFrom(kept);
+      expect(other.known('jane@acme.com')).toBeUndefined();
+    });
   });
 });

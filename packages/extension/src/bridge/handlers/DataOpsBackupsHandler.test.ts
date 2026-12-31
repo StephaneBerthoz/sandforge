@@ -119,11 +119,7 @@ beforeEach(() => {
     deps,
     {
       records: () => records,
-      runKeys: () => ({
-        save: async () => undefined,
-        load: async () => undefined,
-        delete: deletedKeys,
-      }),
+      letGo: deletedKeys,
       awaited: (orgId) => backupsAwaited(orgId === 'org-1' ? waiting : []),
       onCommandLine: () => false,
       busy,

@@ -1908,13 +1908,19 @@ mask:
 - **Reproducibility.** No template carries a salt, neither those that ship
   nor those you save: a salt written into a template is readable by anyone
   who has the template. Every rule, a hash included, draws from a key the
-  window generates when it starts and never writes down, so two runs in one
-  window mask a record identically and the next window masks it differently.
-  A resume in another window masks what the first run left with that window's
-  key, and still gives none of the names the first run made up. A run in
-  slices alone keeps its key, until its set ends, so that its resume in any
-  window masks as it did (see
-  [Stopped, resumed, given up](#stopped-resumed-given-up)).
+  window generates when it starts, so two runs in one window mask a record
+  identically and the next window masks it differently. A run keeps that key
+  while it can be resumed, in the editor's secret storage or in the store of
+  the command line, and with it the addresses it gave, each under a digest
+  from which no address of the org reads, in a file only its owner reads.
+  Since 1.96.0 its resume, in any window or command line on the same store,
+  gives the same address the same address, the same number the same number
+  and the same value the same digest. Both are deleted once the run ends with
+  nothing left to resume, is given up, or once the snapshot its resume needs
+  is deleted; a run in slices keeps them until its set ends (see
+  [Stopped, resumed, given up](#stopped-resumed-given-up)). A run stopped by
+  an earlier version kept neither: its resume masks what is left with the key
+  of its own window.
 
 #### What a masking leaves in the records tied to it
 

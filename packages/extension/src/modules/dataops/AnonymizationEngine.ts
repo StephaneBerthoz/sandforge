@@ -7,6 +7,7 @@ import type {
 } from '@sandforge/shared';
 
 import {
+  type AddressBook,
   NOWHERE,
   addressesOf,
   eachAddress,
@@ -323,6 +324,11 @@ export class AnonymizationEngine {
   forgetRecords(): void {
     this.personaRegistry.forgetRecords();
     for (const registry of this.saltedRegistries.values()) registry.forgetRecords();
+  }
+
+  /** The addresses it gives, but those a rule draws with a salt of its own. */
+  get addresses(): AddressBook {
+    return this.personaRegistry.addresses;
   }
 
   /** The people held now, every registry's: one per record masked since they were last forgotten. */

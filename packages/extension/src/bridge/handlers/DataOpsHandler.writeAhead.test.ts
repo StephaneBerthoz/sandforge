@@ -403,10 +403,19 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     vi.mocked(getJsforceConnection).mockReset();
   });
 
+  /** The file of the addresses a masking gave (`maskingDraws.ts`). */
+  const ADDRESSES = /\.addresses$/;
+
   /** The journals left in the store's folder. */
   function journals(): string[] {
     const dir = path.join(folder, 'masking-journal');
-    return existsSync(dir) ? readdirSync(dir) : [];
+    return existsSync(dir) ? readdirSync(dir).filter((name) => !ADDRESSES.test(name)) : [];
+  }
+
+  /** The addresses kept for a resume to give again: those of each masking left. */
+  function addressesKept(): string[] {
+    const dir = path.join(folder, 'masking-journal');
+    return existsSync(dir) ? readdirSync(dir).filter((name) => ADDRESSES.test(name)) : [];
   }
 
   it('offers the resume of a run killed during its second update, which reads that update back and masks the rest once', async () => {
@@ -439,6 +448,8 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     // Listed with what it had left, by its journal: the call no answer came for, and the rest.
     expect(next.handler.waiting.saidOn('org-1')).toMatchObject([{ id: 'run-1', left: 400 }]);
     expect(journals()).toEqual([]);
+    // What it gave as addresses stays for the resume, which gives them again.
+    expect(addressesKept()).toEqual(['run-1.addresses']);
 
     const updatesBefore = org.updates.length;
     const readsBefore = org.reads.length;
@@ -465,6 +476,7 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     expect(org.rows.slice(200, 400)).toEqual(landed);
     expect(unmasked(org.rows)).toBe(0);
     expect(journals()).toEqual([]);
+    expect(addressesKept()).toEqual([]);
     await next.send('dataops:anonymize:coverage', MASK, 'coverage-after');
     expect(next.last('dataops:anonymize:coverage:response')?.payload.checkpoint).toBeUndefined();
   });
@@ -863,6 +875,7 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     expect(one.last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
     expect(existsSync(path.join(folder, 'masking-journal'))).toBe(true);
     expect(journals()).toEqual([]);
+    expect(addressesKept()).toEqual([]);
   });
   describe('a resume carries on the last run of its template on its org, and no other', () => {
     /** The org's rows as they are now, to tell what a call wrote since. */

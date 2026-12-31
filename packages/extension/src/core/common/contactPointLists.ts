@@ -223,10 +223,34 @@ const keyOf = (address: string): string =>
  */
 const MOST_KEPT = 200_000;
 
+/**
+ * An address given, as a run keeps it for the one that carries it on: the
+ * made-up one, under a digest of the source's drawn with the book's key.
+ * Neither the source's address nor a record's id is in it.
+ */
+export interface AddressKept {
+  at: string;
+  made: string;
+  /** A digest of the record whose email it is. */
+  of?: string;
+  ahead?: true;
+}
+
+/** What a kept record's digest starts with, which no record's id does. */
+const KEPT_RECORD = '#';
+
+/** The digest a record is kept by. */
+const recordDigest = (record: string): string =>
+  createHash('sha256').update(record).digest('hex').slice(0, 12);
+
+/** Whether an address is the email of `record`, as this book or an earlier one met it. */
+const isOf = (of: string, record: string): boolean =>
+  of.startsWith(KEPT_RECORD) ? of === KEPT_RECORD + recordDigest(record) : of === record;
+
 /** The made-up address of one of the source, and whose own it is. */
 interface Given {
   made: string;
-  /** The record whose email it is; absent while none was met. */
+  /** The record whose email it is, or its digest where an earlier book met it; absent while none was met. */
   of?: string;
   /** Whether it was drawn before that record was met. */
   ahead?: true;
@@ -247,6 +271,12 @@ export class AddressBook {
   private readonly given = new Map<string, Given>();
   private readonly key: string;
 
+  /** What earlier parts of the run gave, by the digest it is kept under. */
+  private readonly earlier = new Map<string, Given>();
+
+  /** Told of each address given, and of each given otherwise: see {@link tell}. */
+  private told?: (kept: AddressKept) => void;
+
   /** @param key - What an address is drawn with; omitted, a random one, so one run's say nothing of another's. */
   constructor(key: string = randomBytes(32).toString('hex')) {
     this.key = key;
@@ -262,7 +292,55 @@ export class AddressBook {
 
   /** The made-up address of one already met. */
   known(address: string): string | undefined {
-    return this.given.get(keyOf(address))?.made;
+    return this.find(keyOf(address))?.made;
+  }
+
+  /** What an address is kept under for the run that carries this one on. */
+  private keptUnder(key: string): string {
+    return createHmac('sha256', this.key).update(`kept:${key}`).digest('hex').slice(0, 16);
+  }
+
+  private find(key: string): Given | undefined {
+    const given = this.given.get(key);
+    if (given !== undefined || this.earlier.size === 0) return given;
+    const before = this.earlier.get(this.keptUnder(key));
+    if (before !== undefined) this.given.set(key, before);
+    return before;
+  }
+
+  /**
+   * Tell each address given from here on, as the run that carries this one on
+   * takes it ({@link goOnFrom}); the last word on an address stands.
+   */
+  tell(listener: (kept: AddressKept) => void): void {
+    this.told = listener;
+  }
+
+  /**
+   * Go on from the addresses earlier parts of the run gave, drawn with the
+   * same key: each is given again wherever its own is met.
+   */
+  goOnFrom(kept: Iterable<AddressKept>): void {
+    for (const { at, made, of, ahead } of kept) {
+      this.earlier.set(at, {
+        made,
+        ...(of !== undefined ? { of: KEPT_RECORD + of } : {}),
+        ...(ahead ? { ahead } : {}),
+      });
+    }
+  }
+
+  private say(key: string, { made, of, ahead }: Given): void {
+    if (!this.told) return;
+    const record = of?.startsWith(KEPT_RECORD)
+      ? of.slice(KEPT_RECORD.length)
+      : of && recordDigest(of);
+    this.told({
+      at: this.keptUnder(key),
+      made,
+      ...(record ? { of: record } : {}),
+      ...(ahead ? { ahead } : {}),
+    });
   }
 
   /**
@@ -284,26 +362,34 @@ export class AddressBook {
    * @param drawn - The address of the person made up for it.
    */
   own(address: string, record: string, drawn: string): string {
-    const known = this.given.get(keyOf(address));
+    const key = keyOf(address);
+    const known = this.find(key);
     if (known === undefined) {
-      this.keep(keyOf(address), { made: drawn, of: record });
+      this.keep(key, { made: drawn, of: record });
       return drawn;
     }
     if (known.of === undefined) {
       known.of = record;
       known.ahead = true;
+      this.say(key, known);
     }
-    if (known.of !== record) return drawn;
-    if (known.ahead !== true) known.made = drawn;
+    if (!isOf(known.of, record)) return drawn;
+    if (known.ahead !== true && known.made !== drawn) {
+      known.made = drawn;
+      this.say(key, known);
+    }
     return known.made;
   }
 
   /** Forget every address. */
   clear(): void {
     this.given.clear();
+    this.earlier.clear();
   }
 
   private keep(key: string, given: Given): void {
-    if (this.given.size < MOST_KEPT) this.given.set(key, given);
+    if (this.given.size >= MOST_KEPT) return;
+    this.given.set(key, given);
+    this.say(key, given);
   }
 }

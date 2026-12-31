@@ -588,6 +588,7 @@ import {
   verificationRequests,
   type ObjectToVerify,
 } from '../../modules/dataops/verificationRequests.js';
+import { MaskingDraws, type DrawsOfARun } from '../../modules/dataops/maskingDraws.js';
 import { runKeyCheck, type RunKeyStore } from '../../modules/dataops/slices/runKeyStore.js';
 import { SLICE_HALVINGS, SliceWords } from '../../modules/dataops/slices/sliceWords.js';
 import {
@@ -1078,6 +1079,7 @@ export class DataOpsHandler implements DomainHandler {
     setOpen: (orgId, templateId) => this.sliceSets.openFor(orgId, templateId) !== undefined,
     filedUnder: (orgId) => runOrgIdOf(orgId, this.deps.orgManager),
     writtenByOthers: (orgId) => this.maskingsElsewhereOn(orgId),
+    letGo: (maskingId) => void this.draws.drop(maskingId),
   });
 
   /** The maskings that stopped before their end, whatever ran since: `maskingsWaiting.ts`. */
@@ -1102,20 +1104,28 @@ export class DataOpsHandler implements DomainHandler {
    * template replaced the same record with two different people, so nothing
    * the user saw in one run told them anything about the next. This handler is
    * built once per activation and shared by every panel, so the key is one per
-   * window. It stays out of storage, except for a run in slices, whose key is
-   * kept with its set until the set ends (`runKeys`): beside the slices'
+   * window. It stays out of storage, except for a run that may be resumed,
+   * whose key is kept until nothing of it is left to (`draws`): beside its
    * snapshots, which hold the values in clear, it exposes nothing more.
    */
   private readonly maskingKey = randomBytes(32).toString('hex');
 
   /**
-   * Where the key of each masking run in slices is kept until its set ends,
-   * so that a resume in another window or process masks as the run did: the
+   * Where the key of each masking run is kept while it may be resumed, so
+   * that a resume in another window or process masks as the run did: the
    * editor's secret storage, a file of the command line's store. Absent, a
    * set's slices are masked with the window's key, and a resume elsewhere is
    * refused rather than masking with another.
    */
   private runKeys?: RunKeyStore;
+
+  /** What each masking makes values up with, kept while it may be resumed. */
+  private readonly draws = new MaskingDraws({
+    keys: () => this.runKeys,
+    folder: () => this.journals.folder(),
+    left: (orgId, templateId) => this.journals.everyLeft(orgId, templateId),
+    log: (line) => this.deps.log(line),
+  });
 
   /** Bytes free where the backups go, as the file system says; undefined when it does not. */
   private freeBytes: () => Promise<number | undefined> = async () => {
@@ -1154,7 +1164,7 @@ export class DataOpsHandler implements DomainHandler {
       deps,
       {
         records: () => this.backupRecords,
-        runKeys: () => this.runKeys,
+        letGo: (id) => this.draws.drop(id),
         awaited: (orgId) => backupsAwaited(this.waiting.saidOn(orgId)),
         onCommandLine: () => this.onCommandLine,
         busy: (orgId) => this.activeOrgOperations.has(`backup:${orgId}`),
@@ -1296,7 +1306,7 @@ export class DataOpsHandler implements DomainHandler {
     this.syncRuns = runs;
   }
 
-  /** Inject where the key of a masking run in slices is kept until its set ends: see {@link runKeys}. */
+  /** Inject where the key of a masking run is kept while it may be resumed: see {@link runKeys}. */
   setRunKeyStore(store: RunKeyStore): void {
     this.runKeys = store;
   }
@@ -4699,13 +4709,7 @@ export class DataOpsHandler implements DomainHandler {
 
   /** The key a set was masked with, the one kept for it or the window's; undefined when neither is. */
   private async keyOfSet({ setId, keyCheck }: BackupSet): Promise<string | undefined> {
-    const kept = await this.runKeys?.load(setId).catch((err: unknown) => {
-      this.deps.log(
-        `[WARN] dataops:anonymize: the key of set ${setId} was not read: ${extractErrorMessage(err)}`,
-      );
-      return undefined;
-    });
-    const key = kept ?? this.maskingKey;
+    const key = (await this.draws.keyOf(setId)) ?? this.maskingKey;
     return keyCheck !== undefined && runKeyCheck(key) !== keyCheck ? undefined : key;
   }
 
@@ -4864,11 +4868,7 @@ export class DataOpsHandler implements DomainHandler {
     const org = dataChangeOrgOfRegistry(this.deps, orgId);
     await keepDataChange(org, { kind: 'finished', of: set.setId }, this.deps.log, set.setId);
     new MaskingCheckpointStore(this.deps.configStore).clearSet({ orgId, templateId, setId });
-    await this.runKeys?.delete(set.setId).catch((err: unknown) => {
-      this.deps.log(
-        `[WARN] dataops: the key of set ${set.setId} was not deleted: ${extractErrorMessage(err)}`,
-      );
-    });
+    await this.draws.drop(set.setId);
     const reached = slicesReachedWords(setReached(set));
     const ways = this.words.ways(replies.voice);
     this.deps.log(`[INFO] dataops: set ${set.setId} given up, ${reached}`);
@@ -5039,6 +5039,8 @@ export class DataOpsHandler implements DomainHandler {
     let checkpointSettled = false;
     /** The engine the run masks with, once made: what it drew is kept for a resume. */
     let drawing: AnonymizationEngine | undefined;
+    /** What keeps the addresses it gives, and its key, for a resume. */
+    let drawn: DrawsOfARun | undefined;
     /** What the run writes ahead of each call, outside slices: a run killed is resumed from it. */
     let journal: MaskingWriteAhead | undefined;
     /**
@@ -5546,10 +5548,10 @@ export class DataOpsHandler implements DomainHandler {
         return;
       }
       /**
-       * The key the run masks with: its set's, kept until the set ends, for a
-       * run in slices resumed; the window's otherwise.
+       * The key the run masks with: the one kept of the run it resumes, or of
+       * its set; the window's otherwise.
        */
-      let runKey = this.maskingKey;
+      let runKey = (carriesOn && (await this.draws.keyOf(carriesOn))) || this.maskingKey;
       if (resumed?.setId !== undefined && openSet) {
         const kept = await this.keyOfSet(openSet);
         if (kept === undefined) {
@@ -6122,12 +6124,7 @@ export class DataOpsHandler implements DomainHandler {
             })),
           };
           sets.save(sliceSet);
-          await this.runKeys?.save(sliceSet.setId, runKey).catch((err: unknown) => {
-            this.deps.log(
-              `[WARN] dataops:anonymize ${operationId}: the key of set ${operationId} was not ` +
-                `kept, so only this window resumes it: ${extractErrorMessage(err)}`,
-            );
-          });
+          await this.draws.keep(sliceSet.setId, runKey);
         }
         this.sliceRunsOn.set(payload.orgId, sliceSet.setId);
       }
@@ -6214,6 +6211,13 @@ export class DataOpsHandler implements DomainHandler {
             'names it made up, so this one may give again a name or an address that run gave.',
         );
       }
+      const id = sliceSet?.setId ?? carriesOn ?? operationId;
+      const { addresses } = engine;
+      drawn = await this.draws.begin(
+        { id, orgId, templateId },
+        addresses,
+        sliceSet ? undefined : runKey,
+      );
       copies = this.copiesOf(snapshot?.operationId, carriesOn);
       copies?.carryOn(work, since);
       // What someone changed on its records since they were read is kept with them, before it goes.
@@ -6818,6 +6822,7 @@ export class DataOpsHandler implements DomainHandler {
           });
 
           for (let bi = 0; bi < payloads.length; bi += MASKING_BATCH_SIZE) {
+            drawn?.flush();
             await forCheckpoints.beforeWrite(safeObj, sliceSet?.setId ?? carriesOn);
             // A cancel stops the run before each batch, with what the batches
             // before it masked counted. The first batch included, as in the
@@ -7198,13 +7203,7 @@ export class DataOpsHandler implements DomainHandler {
           keepSlicePosition();
         }
         if (sliceSet.state !== 'open') {
-          const setId = sliceSet.setId;
-          await this.runKeys?.delete(setId).catch((err: unknown) => {
-            this.deps.log(
-              `[WARN] dataops:anonymize ${operationId}: the key of set ${setId} was not ` +
-                `deleted: ${extractErrorMessage(err)}`,
-            );
-          });
+          await this.draws.drop(sliceSet.setId);
         }
       }
 
@@ -7388,6 +7387,7 @@ export class DataOpsHandler implements DomainHandler {
         this.activeOrgOperations.delete(`backup:${payload.orgId}`);
         this.sliceRunsOn.delete(payload.orgId);
       }
+      await drawn?.ended().catch((err: unknown) => this.deps.log(`[WARN] ${String(err)}`));
       changedMeanwhile.stop();
       room.close();
       noted.ended();

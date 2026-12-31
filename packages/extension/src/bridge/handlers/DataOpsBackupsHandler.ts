@@ -55,7 +55,6 @@ import {
   type BackupSet,
 } from '../../modules/dataops/slices/backupSet.js';
 import { refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
-import type { RunKeyStore } from '../../modules/dataops/slices/runKeyStore.js';
 import { UnlistedBackups } from '../../modules/dataops/unlistedBackups.js';
 import {
   dataOpsBackupDeletePayloadSchema,
@@ -196,8 +195,8 @@ const BACKUPS_KEPT_TYPES = new Set([
 export interface BackupsHeld {
   /** The files of their records; none in a host without a storage path, which keeps them in the config store. */
   records(): BackupRecordStore | undefined;
-  /** Where the key of each masking run in slices is kept until its set ends. */
-  runKeys(): RunKeyStore | undefined;
+  /** Let go of the key, and of the addresses given, kept of a masking its values gone can no longer be resumed. */
+  letGo(maskingId: string): Promise<void>;
   /** The backups of an org that maskings which did not end read to go on. */
   awaited(orgId: string): BackupsAwaited;
   /** Whether a backup or a restore of the org is running in this window. */
@@ -422,14 +421,7 @@ export class DataOpsBackupsHandler implements DomainHandler {
       const { orgId, templateId, setId } = set;
       new MaskingCheckpointStore(this.deps.configStore).clearSet({ orgId, templateId, setId });
     }
-    await this.held
-      .runKeys()
-      ?.delete(set.setId)
-      .catch((err: unknown) => {
-        this.deps.log(
-          `[WARN] the key of set ${set.setId} was not deleted: ${extractErrorMessage(err)}`,
-        );
-      });
+    await this.held.letGo(set.setId);
   }
 
   /**
@@ -476,6 +468,8 @@ export class DataOpsBackupsHandler implements DomainHandler {
     }
     if (!whole) this.unlisted.note(operationId);
     this.deps.configStore.delete(metaKey);
+    const [, maskingId] = /^(.+)-snapshot$/.exec(operationId) ?? [];
+    if (maskingId !== undefined) await this.held.letGo(maskingId);
   }
 
   /**

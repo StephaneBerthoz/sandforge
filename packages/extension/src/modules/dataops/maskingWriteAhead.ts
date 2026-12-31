@@ -266,6 +266,8 @@ export interface MaskingJournalsDeps {
   filedUnder?: (orgId: string) => string;
   /** The maskings of the org another process of this machine writes, by what each noted there. */
   writtenByOthers: (orgId: string) => Array<{ runId: string; startedAt: string; pid: number }>;
+  /** Told each masking given up, for what else is kept of it to go (`maskingDraws.ts`). */
+  letGo?: (id: string) => void;
 }
 
 /**
@@ -637,7 +639,7 @@ export class MaskingJournals {
   }
 
   /** The folder the journals go in; none when the host keeps no backups on its disk. */
-  private folder(): string | undefined {
+  folder(): string | undefined {
     const backups = this.deps.backups();
     return backups === undefined ? undefined : path.join(path.dirname(backups), JOURNAL_FOLDER);
   }
@@ -1144,6 +1146,7 @@ export class MaskingJournals {
     for (const one of kept) {
       this.takeOff(orgId, templateId, one);
       this.deps.checkpoints().withdrawn.note(orgId, one.id, why);
+      this.deps.letGo?.(one.id);
     }
     const unplaced = kept.filter((one) => !one.checkpoint && one.named).at(-1);
     return stoppedOf(unplaced ?? stopped);
