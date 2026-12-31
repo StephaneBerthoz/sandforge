@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -36,7 +36,23 @@ describe('readSyncSalt', () => {
       salt: { salt: 'from-the-environment-0', source: 'environment' },
     });
     expect(await readSyncSalt({}, file)).toEqual({ salt: { salt: SALT, source: 'file' } });
-    expect(await readSyncSalt({}, undefined)).toEqual({});
+    expect(await readSyncSalt({ SANDFORGE_JOURNAL_DIR: dir }, undefined)).toEqual({});
+  });
+
+  it('keeps the one it draws on this machine for the next runs, a dry run aside, and none where the disk keeps none', async () => {
+    const env = { SANDFORGE_JOURNAL_DIR: join(dir, 'journals') };
+    expect(await readSyncSalt(env, undefined)).toEqual({});
+    expect(existsSync(join(dir, 'journals'))).toBe(false);
+
+    const drawn = await readSyncSalt(env, undefined, true);
+    expect(drawn).toEqual({ salt: { salt: expect.stringMatching(/^.{40,}$/), source: 'machine' } });
+    expect(await readSyncSalt(env, undefined, true)).toEqual(drawn);
+    expect(await readSyncSalt(env, undefined)).toEqual(drawn);
+
+    // A file where the folder goes: the run draws its own, as it says.
+    const closed = join(dir, 'closed');
+    writeFileSync(closed, '');
+    expect(await readSyncSalt({ SANDFORGE_JOURNAL_DIR: closed }, undefined, true)).toEqual({});
   });
 
   it('refuses a file it cannot read, or that holds no salt or too short a one, before any org is reached', async () => {
@@ -90,7 +106,15 @@ describe('syncAnonymizeLine', () => {
         '(SANDFORGE_FROZEN_SALT or --salt-file): pseudonyms drawn for this run alone: the next ' +
         'run gives the same values other pseudonyms',
     );
-    expect(syncAnonymizeLine('everything', { anonymize: false }, true, kept)).toBe(
+    const kept = join('keys', 'salt.key');
+    expect(syncAnonymizeLine('everything', {}, true, undefined, true)).toMatch(
+      /: the run draws one and keeps it on this machine \(.+\), so that the next runs give the same values the same pseudonyms$/,
+    );
+    const machine = { salt: SALT, source: 'machine' as const };
+    const said = syncAnonymizeLine('everything', {}, true, machine);
+    expect(said).toContain(`salt ${fingerprintOf(SALT)} (kept on this machine, `);
+    expect(said).toContain(kept);
+    expect(syncAnonymizeLine('everything', { anonymize: false }, true, machine)).toBe(
       'anonymize: off, as the configuration says (anonymize: false)',
     );
   });

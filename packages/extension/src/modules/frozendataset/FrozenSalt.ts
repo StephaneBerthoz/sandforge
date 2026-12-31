@@ -33,8 +33,8 @@ export const FROZEN_SALT_SECRET_KEY = 'frozen.salt';
 /** The fewest characters a salt given by hand may hold. */
 export const MIN_SALT_LENGTH = 16;
 
-/** Where a salt came from. */
-export type FrozenSaltSource = 'environment' | 'secretStorage' | 'file';
+/** Where a salt came from; `machine`, the one the command lines keep here (`cli/keptSalt.ts`). */
+export type FrozenSaltSource = 'environment' | 'secretStorage' | 'file' | 'machine';
 
 /** A salt, where it came from, and whether it was made just now. */
 export interface FrozenSalt {

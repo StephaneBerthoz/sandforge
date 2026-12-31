@@ -31,6 +31,17 @@ describe('contactPointsOfRun', () => {
       ContactPointNeutralizer,
     );
     expect(contactPointsOfRun({ keepContactPoints: true })).toBeUndefined();
+    expect(contactPointsOfRun({ keepContactPoints: true }, 'salt')).toBeUndefined();
+  });
+
+  it('gives a number the same one in the next run of the same salt, and another in a run of its own', () => {
+    const written = (salt?: string): unknown => {
+      const rows = [{ LastName: 'Roe', Phone: '+1 415 555 7731' }];
+      neutralizeSyncRows(contactPointsOfRun({}, salt)!, 'Contact', FIELDS, rows);
+      return rows[0].Phone;
+    };
+    expect(written('a-salt-kept')).toBe(written('a-salt-kept'));
+    expect(new Set([written(), written(), written(), written()]).size).toBeGreaterThan(1);
   });
 });
 

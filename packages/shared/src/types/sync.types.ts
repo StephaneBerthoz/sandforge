@@ -184,10 +184,11 @@ export interface SyncRelatedOutcome {
 
 /**
  * Where the salt of a Sync run's pseudonyms came from: the one Frozen keeps
- * (`SANDFORGE_FROZEN_SALT`, VS Code's secret storage, `--salt-file`), or one
- * drawn for the run alone (`run`), when none is kept where it runs.
+ * (`SANDFORGE_FROZEN_SALT`, VS Code's secret storage, `--salt-file`), the one
+ * the command lines given none keep on the machine (`machine`), or one drawn
+ * for the run alone (`run`), when none is kept where it runs.
  */
-export type SyncSaltSource = 'environment' | 'secretStorage' | 'file' | 'run';
+export type SyncSaltSource = 'environment' | 'secretStorage' | 'file' | 'machine' | 'run';
 
 /**
  * What a Sync run anonymized before it wrote, or what a simulation finds it

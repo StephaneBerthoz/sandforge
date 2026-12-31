@@ -167,8 +167,9 @@ describe('the mode everything asked of a pipeline by the variable', () => {
     expect(plan.notes).toEqual([
       'Sync "Push one": personal data in the mode everything, as SANDFORGE_ANONYMIZATION asks. ' +
         `${EVERYTHING_LEAVES} The field an upsert matches on stays as read. ` +
-        'SANDFORGE_FROZEN_SALT is not set: each run gives the same values other pseudonyms, ' +
-        'and a delta configuration reads every record again.',
+        'SANDFORGE_FROZEN_SALT is not set: the runs of this machine share a salt kept here, and ' +
+        'a run elsewhere, on a fresh CI runner say, gives the same values other pseudonyms, and ' +
+        'reads every record of a delta configuration again.',
     ]);
 
     const run = await world.run(['run', '--file', file, '--json']);

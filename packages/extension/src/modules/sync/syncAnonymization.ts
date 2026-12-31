@@ -952,7 +952,8 @@ export class SyncRunAnonymizer {
   private readonly leftOut = new Map<string, ReadonlySet<string>>();
 
   private constructor(
-    salt: string,
+    /** What its pseudonyms and fictional numbers are drawn with: a secret, said nowhere. */
+    readonly salt: string,
     /** Where its salt came from. */
     readonly saltSource: SyncSaltSource,
     private readonly classification: OrgClassificationRead | undefined,
@@ -1495,6 +1496,7 @@ const SALT_SOURCE_WORDS: Readonly<Record<SyncSaltSource, string>> = {
   environment: 'SANDFORGE_FROZEN_SALT',
   secretStorage: "the editor's secret storage",
   file: 'the salt file',
+  machine: 'kept on this machine: the next run here gives the same values the same pseudonyms',
   run: 'none kept: drawn for this run alone, the next run gives the same values other pseudonyms',
 };
 

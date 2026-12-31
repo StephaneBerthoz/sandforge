@@ -6,8 +6,8 @@
  * `SANDFORGE_ANONYMIZATION=everything`), or when its configuration says so
  * (`anonymize` in a `--config-file`). Its pseudonyms are keyed by the salt
  * Frozen reads on the command line: `SANDFORGE_FROZEN_SALT`, else the file
- * `--salt-file` names. Neither given, it draws one of its own, and its
- * pseudonyms are its own.
+ * `--salt-file` names. Neither given, the first run draws one and keeps it on
+ * this machine for the next ones (`keptSalt.ts`).
  */
 
 import type { Connection } from 'jsforce';
@@ -25,7 +25,6 @@ import {
 } from '@sandforge/shared';
 import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
 import {
-  commandLineSaltKeeper,
   fingerprintOf,
   saltProblem,
   type FrozenSalt,
@@ -45,6 +44,7 @@ import {
   type SyncAnonymizationReportWithTexts,
 } from '../src/modules/sync/syncAnonymization.js';
 import { commandOf, typedWord } from './invocation.js';
+import { keepingSaltKeeper, keptSaltPath } from './keptSalt.js';
 
 /** The flag naming the file that holds the salt, as `sandforge frozen` reads it. */
 export const SALT_FILE_FLAG = '--salt-file';
@@ -58,20 +58,27 @@ export const FILES_AS_IS_FLAG = '--files-as-is';
 
 /**
  * The salt a run's pseudonyms are keyed by, from `SANDFORGE_FROZEN_SALT` or
- * the file given, or nothing when neither is given; or why the line is
+ * the file given, else the one this machine keeps; or why the line is
  * refused, before any org is reached: a file that cannot be read, or a salt
  * too short. A file given and unread fell back on a salt of the run's own,
  * and the next run, the file read, gave every record other pseudonyms.
  *
  * @param saltFile - The file `--salt-file` names.
+ * @param keeps - Whether the run keeps one from now on where there is none: a dry run does not.
  */
 export async function readSyncSalt(
   env: NodeJS.ProcessEnv,
   saltFile: string | undefined,
+  keeps = false,
 ): Promise<{ salt?: FrozenSalt } | { refused: string }> {
   let salt: FrozenSalt | undefined;
   try {
-    salt = await commandLineSaltKeeper(env, saltFile).read();
+    const keeper = keepingSaltKeeper(env, saltFile, keeps);
+    salt = await keeper.read();
+    // The one kept from now on; none where the disk keeps none, and the run draws its own.
+    if (salt === undefined && saltFile === undefined && keeps) {
+      salt = await keeper.forExtraction().catch(() => undefined);
+    }
   } catch (err: unknown) {
     return {
       refused:
@@ -90,6 +97,12 @@ export async function readSyncSalt(
   return problem === undefined ? { salt } : { refused: `${problem} Nothing was read or written.` };
 }
 
+/** Where a salt came from, as the line before a run says it. */
+function saltPlaceOf({ source }: FrozenSalt): string {
+  if (source === 'machine') return `kept on this machine, ${keptSaltPath()}`;
+  return source === 'environment' ? FROZEN_SALT_ENV_VAR : SALT_FILE_FLAG;
+}
+
 /**
  * What a run says before it reads anything of its anonymization: on, and
  * why — the flag or the variable, or its configuration — with the salt it
@@ -103,12 +116,14 @@ export async function readSyncSalt(
  * @param config - The configuration it runs.
  * @param flagGiven - Whether the line gave `--anonymize-everything`.
  * @param salt - The salt read; none, the run draws its own.
+ * @param dryRun - Whether it is a dry run, which keeps no salt: the run it announces does.
  */
 export function syncAnonymizeLine(
   mode: RunAnonymizationMode,
   config: Pick<SyncConfig, 'anonymize' | 'files'>,
   flagGiven: boolean,
   salt: FrozenSalt | undefined,
+  dryRun = false,
 ): string | undefined {
   if (!syncAnonymizes(config, mode)) {
     return mode === 'everything'
@@ -122,10 +137,12 @@ export function syncAnonymizeLine(
         ? ANONYMIZE_EVERYTHING_FLAG
         : `${ANONYMIZATION_ENV}=everything`;
   const keyed = salt
-    ? `pseudonyms keyed by the salt ${fingerprintOf(salt.salt)} (` +
-      `${salt.source === 'environment' ? FROZEN_SALT_ENV_VAR : SALT_FILE_FLAG})`
-    : `no salt given (${FROZEN_SALT_ENV_VAR} or ${SALT_FILE_FLAG}): pseudonyms drawn for this ` +
-      'run alone: the next run gives the same values other pseudonyms';
+    ? `pseudonyms keyed by the salt ${fingerprintOf(salt.salt)} (${saltPlaceOf(salt)})`
+    : `no salt given (${FROZEN_SALT_ENV_VAR} or ${SALT_FILE_FLAG}): ` +
+      (dryRun
+        ? `the run draws one and keeps it on this machine (${keptSaltPath()}), so that the next ` +
+          'runs give the same values the same pseudonyms'
+        : 'pseudonyms drawn for this run alone: the next run gives the same values other pseudonyms');
   const files =
     config.files?.acceptedAsIs === true
       ? '; the files of the records copied as the source holds them, content and name ' +

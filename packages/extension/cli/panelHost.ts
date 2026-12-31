@@ -36,6 +36,7 @@ import { loadOrg, takeLoadingRequests } from './sfSession.js';
 import { readOrgRecord } from './targetKind.js';
 import type { SfOrg } from './sfSession.js';
 import { fileConfigStore } from './fileConfigStore.js';
+import { saltSecretKept } from './keptSalt.js';
 import { ExtensionHandlers } from '../src/bridge/ExtensionHandlers.js';
 import { MessageBroker } from '../src/bridge/MessageBroker.js';
 import { MessageRouter } from '../src/bridge/MessageRouter.js';
@@ -311,9 +312,9 @@ export function createPanelHost(options: PanelHostOptions): PanelHost {
   const configStore = fileConfigStore(join(options.storeDir, 'configStore.json'));
   const secrets = new Map<string, string>();
   const secretVault = new SecretVault({
-    get: (key) => Promise.resolve(secrets.get(key)),
+    get: (key) => Promise.resolve(secrets.get(key) ?? saltSecretKept(key)),
     store: (key, value) => {
-      secrets.set(key, value);
+      secrets.set(key, saltSecretKept(key, value) ?? value);
       return Promise.resolve();
     },
     delete: (key) => {

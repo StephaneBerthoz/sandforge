@@ -2360,7 +2360,7 @@ export class SyncOrchestrator {
     const currencyChangesById = new Map<string, CurrencyChange>();
     // The emails and phone numbers of every row made unreachable before it is
     // written, unless the configuration keeps them: see `syncContactPoints`.
-    const contactPoints = contactPointsOfRun(config);
+    const contactPoints = contactPointsOfRun(config, anonymizer?.salt);
     this.namesOf(anonymizer, sortedObjects);
     // What reads the target for the keys of the objects matched on fields.
     const matchKeys = this.matchKeysOfRun();

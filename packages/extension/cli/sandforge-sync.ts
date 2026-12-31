@@ -506,7 +506,7 @@ import {
   syncCopiedAsHeldLines,
 } from './syncAnonymize.js';
 import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
-import { commandLineSaltKeeper } from '../src/modules/frozendataset/FrozenSalt.js';
+import { keepingSaltKeeper } from './keptSalt.js';
 import { toolingReadOf } from '../src/core/precheck/readOrgClassification.js';
 import { keysAsReadLines, keysToLeaveLines } from '../src/modules/sync/keysAsRead.js';
 import { syncNamesOf } from '../src/modules/sync/syncNames.js';
@@ -618,9 +618,9 @@ Options:
                          fields it copies, under personalFieldsCopied
   ${SALT_FILE_FLAG} <file>     the file holding the salt the pseudonyms are keyed
                          by, the one Frozen reads, when ${FROZEN_SALT_ENV_VAR}
-                         is not set. Neither given, a run that anonymizes
-                         draws one for itself, and says so: the next run
-                         gives the same values other pseudonyms
+                         is not set. Neither given, the first run that
+                         anonymizes draws one and keeps it on this machine
+                         for the next ones, and says where
   --json                 emit the run summary as JSON      (default: off)
                          Saved to a file, it is what --remove reads to
                          undo the run: it names what the run created.
@@ -2438,7 +2438,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   // Before anything is read: whether the run anonymizes, and the salt its
   // pseudonyms are keyed by; a salt file that cannot be read refuses the line.
   const anonymizes = syncAnonymizes(config, args.anonymizationMode);
-  const salt = anonymizes ? await readSyncSalt(process.env, args.saltFile) : {};
+  const salt = anonymizes ? await readSyncSalt(process.env, args.saltFile, !args.dryRun) : {};
   if ('refused' in salt) {
     process.stderr.write(`${saidLine(salt.refused)}\n`);
     process.exit(2);
@@ -2448,6 +2448,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     config,
     argv.includes(ANONYMIZE_EVERYTHING_FLAG),
     salt.salt,
+    args.dryRun,
   );
   if (anonymizeSaid !== undefined) say(anonymizeSaid);
   const copiedAsHeld = copiedAsHeldLine(args, config.objects, anonymizes);
@@ -3122,7 +3123,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // run's own, the source's classification read for the objects it writes.
     anonymization: syncAnonymizationOf(
       args.anonymizationMode,
-      commandLineSaltKeeper(process.env, args.saltFile),
+      keepingSaltKeeper(process.env, args.saltFile, !args.dryRun),
       toolingReadOf(sourceConn),
       syncNamesOf(sourceConn),
     ),

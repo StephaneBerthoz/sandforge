@@ -16,13 +16,18 @@ import type { FieldInfo } from '../forge/ForgeExecutor.js';
 
 /**
  * The neutralizer a run of `config` writes with: one per run, its fictional
- * numbers drawn with a key of its own. None when the configuration keeps the
- * emails and phone numbers as read.
+ * numbers drawn with a key of its own, or, for a run that anonymizes, with its
+ * salt: a number then gets the same one in the run that writes the rest of
+ * what this one left. None when the configuration keeps the emails and phone
+ * numbers as read.
+ *
+ * @param salt - The salt of a run that anonymizes.
  */
 export function contactPointsOfRun(
   config: Pick<SyncConfig, 'keepContactPoints'>,
+  salt?: string,
 ): ContactPointNeutralizer | undefined {
-  return config.keepContactPoints === true ? undefined : new ContactPointNeutralizer();
+  return config.keepContactPoints === true ? undefined : new ContactPointNeutralizer(salt);
 }
 
 /**
