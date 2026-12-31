@@ -77,6 +77,21 @@ import { isAWordToo } from './besideAWordName.js';
 import { mayNameThem, namesNoOther, namesThemAgain } from './firstNameAgain.js';
 import { isAParticle, isNoOnesName, readsAs } from './commonLastNames.js';
 import { isSomeoneBeside, namesThemAlone, saysWillThere } from './firstNameAlone.js';
+import {
+  decliningIn,
+  formsOf,
+  isAttachedByAHyphen,
+  isAWordInThisForm,
+  isNamedAfterThem,
+  isOfAFather,
+  isOfPoland,
+  itself,
+  mayDecline,
+  partsAttached,
+  standTogether,
+  type Declining,
+  type FormOfAName,
+} from './declinedNames.js';
 import { firstNamesBeside } from './firstNameBeside.js';
 import {
   givenNamesIn,
@@ -97,7 +112,7 @@ import {
 import { namedApartIn, type NameApart, type NameThere } from './labelledNames.js';
 import { otherLastNamesOf } from './lastNamesInUse.js';
 import { initialBeside, initialsOf, namesJoinedTo, type PartBeside } from './lastNameParts.js';
-import { lettersTypedBy, plainLetters } from './lettersFolded.js';
+import { lettersTypedBy, plainLetters, withoutPoints } from './lettersFolded.js';
 import {
   lastNameAgainAt,
   lastNameAloneAt,
@@ -351,6 +366,8 @@ interface LookedAround {
   readonly called: ByFirstWord;
   readonly lasts: readonly LastName[];
   readonly looked: LastNamesLooked;
+  /** Whether one of them is of Poland, whose texts without accents are told by their words. */
+  readonly areOfPoland: boolean;
   /** Whom each text named so far, by the list its caller holds. */
   readonly named: WeakMap<NamedInText[], NamedSoFar>;
 }
@@ -395,7 +412,11 @@ const foldedBy =
   (word) => {
     const lower = word.toLowerCase();
     if (/^[a-z0-9]*$/.test(lower)) return lower;
-    return plainLetters(lower.normalize('NFD').replace(/[\u0300-\u036f]+/g, ''), everyLetter);
+    const plain = plainLetters(
+      lower.normalize('NFD').replace(/[\u0300-\u036f]+/g, ''),
+      everyLetter,
+    );
+    return everyLetter ? withoutPoints(plain) : plain;
   };
 
 /** A word without its case nor its accents, each letter as it is typed: "Yıldırım" is "yildirim". */
@@ -680,6 +701,9 @@ export class RunNames {
   private readonly tiedPeople = new Map<string, readonly string[]>();
 
   private kept = 0;
+
+  /** Whether it holds someone of Poland, by their last name. */
+  holdsAPole = false;
 
   /** How many times someone was taken, or looked for in more texts. */
   private taken = 0;
@@ -991,6 +1015,7 @@ export class RunNames {
       called: byFirstWord([...(own?.calledAbout(about) ?? []), ...this.calledAbout(about)]),
       lasts,
       looked: lookedUp(lasts),
+      areOfPoland: held.some(({ holdsAPole }) => holdsAPole),
       named: new WeakMap(),
     };
   }
@@ -1081,6 +1106,7 @@ export class RunNames {
     const kept = make();
     if (!kept) return;
     this.kept++;
+    this.holdsAPole ||= isOfPoland(read.last ?? '');
     if (isPastTheSame) return;
     if (last) last.next = kept;
     else this.everywhere.people.set(key, kept);
@@ -1225,9 +1251,18 @@ export class RunNames {
         const isPlain = !/[\u0080-\uffff]/.test(lower);
         const pieces = isPlain ? lower.matchAll(PLAIN_WORD) : words.matchAll(pieceOf(words));
         let last = -1;
+        const isOfAName = (word: string): boolean => begin.some((begins) => begins.has(word));
+        const language = isPlain || !mayDecline(words) ? undefined : decliningIn(words, false);
         for (const { 0: word, index } of pieces) {
           const read = isPlain ? word : this.fold(word);
-          if (begin.some((begins) => begins.has(read))) last = index;
+          if (
+            isOfAName(read) ||
+            (language !== undefined &&
+              formsOf(read, language).some(({ name }) => isOfAName(name))) ||
+            (!isPlain && partsAttached(word, this.fold, isOfAName) !== undefined)
+          ) {
+            last = index;
+          }
         }
         return last;
       },
@@ -1339,7 +1374,9 @@ export class RunNames {
       behind,
       everyForm,
       this.isOfANameFor(around),
+      around.areOfPoland,
     );
+    const declined = read.asDeclined();
     const { about, own, held, wrote, called, looked: lasts } = around;
     const soFar = this.soFar(around, named);
     const take = (at: number, match: Match | undefined, isFree: IsFree): number => {
@@ -1398,13 +1435,25 @@ export class RunNames {
         ) ??
           (wrote && this.matchAt(wrote, read, at, about)) ??
           matchOf(firstOf(held, ({ lasts: of }) => of.afterACivility(read, at, lasts, SURELY))) ??
-          read.calledAt(at, called, everyForm ? NAMES_THEM : namesThemAlone) ??
-          (read.isStuck(at) ? undefined : matchOf(lastNameAloneAt(read, at, lasts, SURELY))),
+          (read.isUnsure(at)
+            ? undefined
+            : (read.calledAt(at, called, everyForm ? NAMES_THEM : namesThemAlone) ??
+              (read.isStuck(at)
+                ? undefined
+                : matchOf(lastNameAloneAt(read, at, lasts, SURELY))))) ??
+          (declined &&
+            declinedAt(read, declined, at, SURELY, () => [
+              matchOf(
+                firstOf(held, ({ lasts: of }) => of.afterACivility(declined, at, lasts, SURELY)),
+              ),
+              declined.calledAt(at, called, NAMES_THEM) ??
+                matchOf(lastNameAloneAt(declined, at, lasts, SURELY)),
+            ])),
         isFree,
       );
     }
     if (everyForm) this.takeApart(read, around, apart, soFar, found);
-    if (!soFar.isEmpty) this.takeAgain(read, soFar, found, take);
+    if (!soFar.isEmpty) this.takeAgain(read, declined, soFar, found, take);
     this.takeInJapanese(read.plain, around, found, everyForm, false, soFar);
     if (everyForm) this.takeGiven(read.plain, [called, soFar.others], found);
     // "marie_dupont" is both of her names, whichever of them stands alone in it.
@@ -1541,7 +1590,9 @@ export class RunNames {
     if (this.kept === 0) return [];
     const around = this.lookedAround(this.aboutOf(record));
     const isOfAName = this.isOfANameFor(around);
-    const read = new WordsOfText(text, this.fold, '', apart, '', everyForm, isOfAName);
+    const { areOfPoland } = around;
+    const read = new WordsOfText(text, this.fold, '', apart, '', everyForm, isOfAName, areOfPoland);
+    const declined = read.asDeclined();
     const { about, wrote, called, looked: lasts } = around;
     const wide: NameFound[] = [];
     for (let at = 0; at < read.count; at++) {
@@ -1550,7 +1601,13 @@ export class RunNames {
         (wrote && this.matchAt(wrote, read, at, about, { doubtful: true })) ??
         matchOf(this.lasts.afterACivility(read, at, lasts, MAYBE)) ??
         read.calledAt(at, called, everyForm ? MAY_NAME_THEM : mayNameThem) ??
-        (read.isStuck(at) ? undefined : matchOf(lastNameAloneAt(read, at, lasts, MAYBE)));
+        (read.isStuck(at) ? undefined : matchOf(lastNameAloneAt(read, at, lasts, MAYBE))) ??
+        (declined &&
+          declinedAt(read, declined, at, MAYBE, () => [
+            matchOf(this.lasts.afterACivility(declined, at, lasts, MAYBE)),
+            declined.calledAt(at, called, MAY_NAME_THEM) ??
+              matchOf(lastNameAloneAt(declined, at, lasts, MAYBE)),
+          ]));
       if (!match) continue;
       const { end, replacement, alone, last, until, together } = match;
       const start = read.starts[at];
@@ -1781,6 +1838,7 @@ export class RunNames {
    */
   private takeAgain(
     read: WordsOfText,
+    declined: WordsOfText | undefined,
     { theirs, others, lasts }: NamedSoFar,
     found: NameFound[],
     take: (at: number, match: Match | undefined, isFree: IsFree) => number,
@@ -1800,7 +1858,14 @@ export class RunNames {
         at,
         read.calledAt(at, theirs, everyForm ? NAMES_THEM_AGAIN : namesThemAgain) ??
           read.calledAt(at, others, everyForm ? NAMES_NO_OTHER : namesNoOther) ??
-          (read.isStuck(at) ? undefined : matchOf(lastNameAgainAt(read, at, lasts))),
+          (read.isStuck(at) ? undefined : matchOf(lastNameAgainAt(read, at, lasts))) ??
+          (declined &&
+            declinedAt(read, declined, at, SURELY, () => [
+              undefined,
+              declined.calledAt(at, theirs, NAMES_THEM_AGAIN) ??
+                declined.calledAt(at, others, NAMES_NO_OTHER) ??
+                matchOf(lastNameAgainAt(declined, at, lasts)),
+            ])),
         isFree,
       );
       if (found.length > held.length) past = found[found.length - 1].end;
@@ -1848,7 +1913,7 @@ export class RunNames {
     { doubtful = false, everyForm = true }: { doubtful?: boolean; everyForm?: boolean } = {},
   ): Match | undefined {
     const bits = looked.begins.get(read.words[at]) ?? 0;
-    if (bits === 0) return undefined;
+    if (bits === 0) return this.matchDeclined(looked, read, at, about, doubtful);
     // The end of a compound name is another name: "Anne-Marie Dupont" is no Marie Dupont.
     if (read.joinAfter(at - 1) === 'hyphen' || read.isCutBefore(at)) return undefined;
     let best: Match | undefined;
@@ -1956,6 +2021,7 @@ export class RunNames {
     if (best || !everyForm) return best;
     return (
       (read.everyForm ? this.matchPast(looked, read, at, about, doubtful) : undefined) ??
+      this.matchDeclined(looked, read, at, about, doubtful) ??
       ((bits & TOGETHER) === 0 ? undefined : togetherAt(looked, read, at, about))
     );
   }
@@ -2000,6 +2066,117 @@ export class RunNames {
     }
     return undefined;
   }
+
+  /**
+   * The two names of someone in a language that ends each by its role in the
+   * sentence, "Письмо от Владимира Зуева", in either order, their father's
+   * name or an initial among them (`declinedNames.ts`). The two have the same
+   * ending, or are for someone to read again.
+   */
+  private matchDeclined(
+    looked: Looked,
+    read: WordsOfText,
+    at: number,
+    about: About,
+    doubtful: boolean,
+  ): Match | undefined {
+    const here = read.formsAt(at);
+    if (here.length === 0 || read.joinAfter(at - 1) === 'hyphen') return undefined;
+    const isBetween = (word: number): boolean =>
+      read.joinAfter(word) === 'space' &&
+      (isOfAFather(read.words[word]) || (read.words[word].length === 1 && read.isInitial(word)));
+    let last = at + 1;
+    while (last < at + 3 && isBetween(last)) last++;
+    const theirs = (
+      first: FormOfAName,
+      own: FormOfAName,
+      end: number,
+      isTurned: boolean,
+    ): Match | undefined => {
+      if (first.name === own.name || !(doubtful || standTogether(first, own))) return undefined;
+      const kept = person(looked, `${first.name}|${own.name}`, about);
+      if (!kept || kept.isNoOne) return undefined;
+      const [one, other] = isTurned ? [kept.last, kept.first] : [kept.first, kept.last];
+      return {
+        end,
+        replacement: composed(one, ' ', other, kept),
+        ...namedBy(kept, first.name, own.name),
+      };
+    };
+    for (const first of read.joinAfter(at) === 'space' ? here : []) {
+      for (const { form, end } of lastsAt(read, last)) {
+        const found = theirs(first, form, end, false);
+        if (found) return found;
+      }
+    }
+    for (const { form: own, end } of lastsAt(read, at)) {
+      if (read.joinAfter(end - 1) !== 'space') continue;
+      const isFathers = read.joinAfter(end) === 'space' && isOfAFather(read.words[end + 1]);
+      for (const first of read.formsAt(end)) {
+        const found = theirs(first, own, isFathers ? end + 2 : end + 1, true);
+        if (found) return found;
+      }
+    }
+    return undefined;
+  }
+}
+
+/** The last names a word of a text may be a form of, one of two halves a hyphen joins among them, "Новак-Зуевой". */
+function* lastsAt(read: WordsOfText, at: number): Generator<{ form: FormOfAName; end: number }> {
+  const forms = read.formsAt(at);
+  if (read.joinAfter(at) === 'hyphen') {
+    for (const { name: one } of forms) {
+      for (const { name: other, roles } of read.formsAt(at + 1)) {
+        yield { form: { name: `${one} ${other}`, roles }, end: at + 2 };
+      }
+    }
+  }
+  for (const form of forms) yield { form, end: at + 1 };
+}
+
+/** The half of a match a full name read otherwise than written is said by: whose names a text goes on to say. */
+function namedBy(kept: Kept, first: string, last: string): Pick<Match, 'called' | 'last'> {
+  const { whole } = kept;
+  return {
+    last: { last, written: whole === undefined ? kept.last : lastOfWhole(whole) },
+    ...(isLongEnough(first)
+      ? {
+          called: {
+            words: first.split(' '),
+            written: whole === undefined ? kept.first : firstOfWhole(whole),
+          },
+        }
+      : {}),
+  };
+}
+
+/**
+ * A name alone that its language ends otherwise than its record holds it,
+ * "Позвонить Владимиру", on the records about its person, or after a title.
+ *
+ * With its capital it is theirs, but for a form that is a word as well, "Веры"
+ * a faith's, and for a street of that name; without one, someone reads it again.
+ *
+ * @param declined - The text with each such word as a name ({@link WordsOfText.asDeclined}).
+ * @param accepts - Whether what may be a word is taken as well.
+ * @param ask - What stands there after a title, then by itself.
+ */
+function declinedAt(
+  read: WordsOfText,
+  declined: WordsOfText,
+  at: number,
+  accepts: typeof SURELY,
+  ask: () => readonly [titled: Match | undefined, alone: Match | undefined],
+): Match | undefined {
+  const word = read.words[at];
+  if (declined.words[at] === word || read.isStuck(at)) return undefined;
+  if (isNamedAfterThem(read.plain.slice(Math.max(0, read.starts[at] - 40), read.starts[at]))) {
+    return undefined;
+  }
+  const [titled, alone] = ask();
+  if (titled) return titled;
+  const says = read.isCapital(at) && !isAWordInThisForm(word) ? 'person' : 'either';
+  return accepts(says) ? alone : undefined;
 }
 
 /** What the first of those asked that has an answer gives. */
@@ -2308,6 +2485,12 @@ class WordsOfText {
   /** The words another one stands against, "ClientRobert": none is a name alone. */
   private readonly stuck = new Set<number>();
 
+  /** Those a letter is joined to that begins a word as often, "הכהן": alone, none is surely a name. */
+  private readonly unsure = new Set<number>();
+
+  /** The names each word may be a form of, of those looked for (`declinedNames.ts`). */
+  private readonly forms = new Map<number, readonly FormOfAName[]>();
+
   /**
    * @param fold - How its words are compared to those of a name.
    * @param ahead - What stands right before the text on its line, of a part of a rich text.
@@ -2317,6 +2500,7 @@ class WordsOfText {
    *   apostrophe and a space close a quote or a plural, "'Invoice 45' Marie
    *   Dupont", which rules someone wrote read as within a name.
    * @param isOfAName - Whether a word, folded, is of a name looked for, by which words run together are told apart.
+   * @param areOfPoland - Whether a text of Polish is told by its words too.
    */
   constructor(
     private readonly text: string,
@@ -2326,6 +2510,7 @@ class WordsOfText {
     behind = '',
     readonly everyForm = true,
     isOfAName?: (word: string) => boolean,
+    areOfPoland = false,
   ) {
     this.plain = withPlainSeparators(text);
     const upToItsEnd = joinedOnALine(ahead, this.plain);
@@ -2334,11 +2519,22 @@ class WordsOfText {
     const isKorean = everyForm && isInKorean(this.plain);
     // Most texts run no two words together.
     const mayBeGlued = everyForm && isOfAName !== undefined && GLUED.test(this.plain);
+    const hasEndings = everyForm && isOfAName !== undefined && mayDecline(this.plain);
     for (const { 0: piece, index } of this.plain.matchAll(
       isKorean ? PIECE_IN_ANY : pieceOf(this.plain),
     )) {
       if (piece.startsWith('&')) continue;
       let start = index;
+      const attached =
+        hasEndings && !isOfAName(fold(piece)) ? partsAttached(piece, fold, isOfAName) : undefined;
+      if (attached) {
+        const { prefix, name, isSure } = attached;
+        if (!isSure) this.unsure.add(this.count + 1);
+        this.words.push(fold(prefix), name);
+        this.starts.push(start, start + prefix.length);
+        this.ends.push(start + prefix.length, start + piece.length);
+        continue;
+      }
       const parts = mayBeGlued ? wordsRunTogether(piece, fold, isOfAName) : [piece];
       for (const part of parts) {
         const isAWord = /^\p{L}/u.test(part);
@@ -2352,6 +2548,42 @@ class WordsOfText {
       }
     }
     for (const edge of apart.flat()) this.edges.add(this.wordsBefore(edge) - 1);
+    const language =
+      hasEndings || (everyForm && isOfAName !== undefined && areOfPoland)
+        ? decliningIn(this.plain, areOfPoland)
+        : undefined;
+    if (language !== undefined && isOfAName) this.readForms(language, isOfAName);
+  }
+
+  /** Note the names each word may be a form of, itself among them. */
+  private readForms(language: Declining, isOfAName: (word: string) => boolean): void {
+    for (const [at, word] of this.words.entries()) {
+      const forms = formsOf(word, language).filter(({ name }) => isOfAName(name));
+      if (isOfAName(word)) forms.unshift(itself(word, language));
+      if (forms.length > 0) this.forms.set(at, forms);
+    }
+  }
+
+  /** The names a word may be a form of, itself among them, in a language that ends them. */
+  formsAt(at: number): readonly FormOfAName[] {
+    return this.forms.get(at) ?? [];
+  }
+
+  /** The same text, each word that is no name looked for as the one it may be a form of; undefined where none is. */
+  asDeclined(): WordsOfText | undefined {
+    const words = [...this.words];
+    let isOther = false;
+    for (const [at, [form]] of this.forms) {
+      if (form.name === words[at]) continue;
+      words[at] = form.name;
+      isOther = true;
+    }
+    return isOther ? (Object.create(this, { words: { value: words } }) as WordsOfText) : undefined;
+  }
+
+  /** Whether what is joined to a word leaves in doubt that it is a name. */
+  isUnsure(at: number): boolean {
+    return this.unsure.has(at);
   }
 
   /** How many words of the text end at one of its places or before it. */
@@ -2389,7 +2621,10 @@ class WordsOfText {
     // An initial's dot joins two names as a space does; another ends a word
     // shortened, "St. John", or a sentence.
     if (DOTTED.test(between)) return this.words[at].length === 1 ? 'space' : 'dot';
-    if (HYPHEN.test(between)) return 'hyphen';
+    // "ל-Marie": what is joined to her name is none.
+    if (HYPHEN.test(between)) {
+      return this.everyForm && isAttachedByAHyphen(this.words[at]) ? undefined : 'hyphen';
+    }
     if (APOSTROPHE.test(between)) return 'apostrophe';
     if (SIGNED.test(between)) return 'sign';
     return COMMA.test(between) ? 'comma' : undefined;

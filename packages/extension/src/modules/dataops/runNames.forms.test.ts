@@ -572,3 +572,86 @@ describe('a first name alone in a script that has no capitals', () => {
     expect(foundIn('call 美咲 today', [], [], '', '', false)).toEqual([]);
   });
 });
+
+describe('a name with the ending of its role in the sentence, or a letter joined to it', () => {
+  const { read, found, doubts } = running([
+    ['Владимир', 'Зуев'],
+    ['Łukasz', 'Wiśniewski'],
+    ['Νίκος', 'Παπαδόπουλος'],
+    ['יעל', 'כהן'],
+    ['محمد', 'الخطيب'],
+    ['Мария', 'Вишневская'],
+    ['Marek', 'Nowak'],
+    ['Анна', 'Кац'],
+  ]);
+
+  it.each([
+    ['Письмо от Владимира Зуева.', 'Письмо от Alex Ashbury.'],
+    ['Передать Зуеву Владимиру Ивановичу', 'Передать Ashbury Alex'],
+    ['договор с Владимиром Ивановичем Зуевым', 'договор с Alex Ashbury'],
+    ['Встреча с Марией Вишневской', 'Встреча с Flynn Fairburn'],
+    ['Счёт для Анны Кац', 'Счёт для Harper Holloway'],
+    ['Umowa dla Łukasza Wiśniewskiego.', 'Umowa dla Blair Birchwood.'],
+    ['Spotkanie z Łukaszem Wiśniewskim', 'Spotkanie z Blair Birchwood'],
+    ['Umowa dla Marka Nowaka', 'Umowa dla Gale Garrick'],
+    ['Email του Νίκου Παπαδόπουλου', 'Email του Casey Cranmore'],
+    ['Μίλησα με τον Νίκο Παπαδόπουλο', 'Μίλησα με τον Casey Cranmore'],
+    ['להתקשר ליעל כהן', 'להתקשר לDrew Dunmere'],
+    ['יָעֵל כֹּהֵן התקשרה', 'Drew Dunmere התקשרה'],
+    ['شكوى من مُحَمَّد الخطيب', 'شكوى من Emery Eastlake'],
+    ['رسالة لمحمد الخطيب', 'رسالة لEmery Eastlake'],
+  ])('is replaced in the text of another record, and found there: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  it.each([
+    ['Позвонить Владимиру завтра', 'Позвонить Alex завтра', 0],
+    ['Договор Зуева подписан', 'Договор Ashbury подписан', 0],
+    ['Zadzwonić do Łukasza', 'Zadzwonić do Blair', 1],
+    ['Sprawa Wiśniewskiego', 'Sprawa Birchwood', 1],
+    ['Κύριε Παπαδόπουλε, καλημέρα', 'Κύριε Cranmore, καλημέρα', 2],
+    ['נשלח ליעל', 'נשלח לDrew', 3],
+    ['الرد للخطيب', 'الرد لEastlake', 4],
+  ])('is replaced alone on the records about its person: %s', (text, expected, nth) => {
+    expect(read(text, nth)).toBe(expected);
+    expect(found(text, nth)).not.toEqual([]);
+    expect(read(text)).toBe(text);
+    expect(found(text)).toEqual([]);
+  });
+
+  it('is replaced again in the text of another record that named its person', () => {
+    expect(read('Письмо от Владимира Зуева. Владимиру ответить.')).toBe(
+      'Письмо от Alex Ashbury. Alex ответить.',
+    );
+  });
+
+  it('is left to be read again where it is a word as well, or two people', () => {
+    expect(read('Marka: Toyota, zamówienie 12', 6)).toBe('Marka: Toyota, zamówienie 12');
+    expect(doubts('Marka: Toyota, zamówienie 12', 6)).not.toEqual([]);
+    expect(read('Владимир Зуеву не звонил')).toBe('Владимир Зуеву не звонил');
+    expect(doubts('Владимир Зуеву не звонил')).not.toEqual([]);
+  });
+
+  it.each([
+    'Встреча на улице Зуева',
+    'Mark Nowakowski called about the Paula Martina account',
+    'Владимирская область, Зуевский район',
+    'הכהן הגדול',
+  ])('leaves another name, a street and any other word: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(read(text, 0)).toBe(text);
+    expect(found(text)).toEqual([]);
+  });
+
+  it('is left with its ending by the rules someone wrote', () => {
+    const names = new RunNames(undefined, false);
+    names.addPerson({ id: idOf(0), first: 'Владимир', last: 'Зуев' }, () => ({
+      first: 'Alex',
+      last: 'Ashbury',
+    }));
+    const { foundIn } = names.around(about(0));
+    expect(foundIn('Письмо от Владимира Зуева.', [], [], '', '', false)).toEqual([]);
+  });
+});
