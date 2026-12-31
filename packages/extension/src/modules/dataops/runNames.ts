@@ -88,6 +88,7 @@ import {
 import { namedApartIn, type NameApart, type NameThere } from './labelledNames.js';
 import { otherLastNamesOf } from './lastNamesInUse.js';
 import { initialBeside, initialsOf, namesJoinedTo, type PartBeside } from './lastNameParts.js';
+import { lettersTypedBy, plainLetters } from './lettersFolded.js';
 import {
   lastNameAgainAt,
   lastNameAloneAt,
@@ -187,16 +188,6 @@ const ELIDED = /^(?:[cdjlmnst]|(?:jus|lors|puis|quoi)?qu)$/;
 
 /** What a name begins with before an apostrophe and a space, "O' Brien": after any other word, the two close a quote. */
 const BEGINS_ONE = /^(?:o|dell|dall|sant)$/;
-
-/** Letters no decomposition takes apart. */
-const LETTERS: Readonly<Record<string, string>> = {
-  ß: 'ss',
-  œ: 'oe',
-  æ: 'ae',
-  ø: 'o',
-  ł: 'l',
-  đ: 'd',
-};
 
 /**
  * What a first name field holds that is none: a title, or a service typed as
@@ -377,27 +368,35 @@ interface ReadOfAnObject {
 /** The most people of one name kept apart: past it, a text takes the name of one of them. */
 const SAME_NAME_MOST = 50;
 
-/** A word without its case nor its accents. */
-function folded(word: string): string {
-  const lower = word.toLowerCase();
-  if (/^[a-z0-9]*$/.test(lower)) return lower;
-  return lower
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]+/g, '')
-    .replace(/[ßœæøłđ]/g, (letter) => LETTERS[letter]);
-}
+/** How a word is compared to another: {@link folded}, or as the rules someone wrote do. */
+type Fold = (word: string) => string;
+
+const foldedBy =
+  (everyLetter: boolean): Fold =>
+  (word) => {
+    const lower = word.toLowerCase();
+    if (/^[a-z0-9]*$/.test(lower)) return lower;
+    return plainLetters(lower.normalize('NFD').replace(/[\u0300-\u036f]+/g, ''), everyLetter);
+  };
+
+/** A word without its case nor its accents, each letter as it is typed: "Yıldırım" is "yildirim". */
+const folded = foldedBy(true);
+
+/** The same but for the letters that hold no accent, "ı" being no "i". */
+const foldedAsUsual = foldedBy(false);
 
 /** The words of a name, folded. */
-function wordsOfName(name: string): string[] {
-  return (name.match(pieceOf(name)) ?? []).filter((piece) => !piece.startsWith('&')).map(folded);
+function wordsOfName(name: string, fold: Fold = folded): string[] {
+  const pieces = name.match(pieceOf(name)) ?? [];
+  return pieces.filter((piece) => !piece.startsWith('&')).map(fold);
 }
 
 /**
  * The words of a value a first name is looked for by, its title and a trailing
  * initial left out. "M." alone is none: "M. Martin" is any Mr Martin.
  */
-function firstNameWords(value: string): string[] | undefined {
-  const words = wordsOfName(value);
+function firstNameWords(value: string, fold?: Fold): string[] | undefined {
+  const words = wordsOfName(value, fold);
   while (words.length > 1 && TITLE.test(words[0])) words.shift();
   // "John Q." is John: an initial is read between the two names of any person.
   while (words.length > 1 && words[words.length - 1].length === 1) words.pop();
@@ -414,9 +413,9 @@ const ALONE_FEWEST = 3;
  * The words a value is looked for by as a first name alone, folded; undefined
  * for one no text is read for, an initial, "Info" or "Service Client".
  */
-export function wordsOfAFirstName(value: unknown): string[] | undefined {
+export function wordsOfAFirstName(value: unknown, fold?: Fold): string[] | undefined {
   if (typeof value !== 'string' || isPlaceholder(value)) return undefined;
-  const words = firstNameWords(value);
+  const words = firstNameWords(value, fold);
   return words && words.join('').length >= ALONE_FEWEST ? words : undefined;
 }
 
@@ -439,8 +438,8 @@ export function lastWordsOfAWhole(name: unknown): string[] {
 }
 
 /** The words of a value a last name is looked for by: one letter is an initial, "Plan B". */
-function lastNameWords(value: string): string[] | undefined {
-  const words = wordsOfName(value);
+function lastNameWords(value: string, fold?: Fold): string[] | undefined {
+  const words = wordsOfName(value, fold);
   if (words.length === 0 || words.length > LAST_WORDS || /^[a-z]$/.test(words.join(' '))) {
     return undefined;
   }
@@ -477,7 +476,7 @@ const LAST_NAME_FIRST = /^[\p{Script=Han}\p{Script=Hangul}]/u;
  * "Martin, Jean-Pierre". One word is no full name, nor a last name after its
  * title, "Mme Dupont" ({@link otherLastsOf}).
  */
-function wholeName(name: unknown): Whole | undefined {
+function wholeName(name: unknown, fold?: Fold): Whole | undefined {
   if (typeof name !== 'string' || isPlaceholder(name)) return undefined;
   const parts = withPlainSeparators(name).trim().split(/\s+/);
   while (parts.length > 2 && isATitle(parts[0])) parts.shift();
@@ -485,15 +484,15 @@ function wholeName(name: unknown): Whole | undefined {
   const [last, first] = parts.join(' ').split(/\s*,\s*/);
   const rest = parts.slice(1).join(' ');
   const isLastFirst = first === undefined && LAST_NAME_FIRST.test(last);
-  const firsts = firstNameWords(first ?? (isLastFirst ? rest : parts[0]));
+  const firsts = firstNameWords(first ?? (isLastFirst ? rest : parts[0]), fold);
   const written = first !== undefined ? last : isLastFirst ? parts[0] : rest;
-  const lasts = lastNameWords(written);
+  const lasts = lastNameWords(written, fold);
   return firsts && lasts ? { firsts, lasts, last: written } : undefined;
 }
 
 /** The two names of someone whose last name field holds their whole name, "Edgar Quillon"; undefined for any other. */
-function nameTypedAsALast(last: string): Whole | undefined {
-  const read = wholeName(last);
+function nameTypedAsALast(last: string, fold?: Fold): Whole | undefined {
+  const read = wholeName(last, fold);
   return read && isSomeoneTypedWhole(read.firsts, read.lasts) ? read : undefined;
 }
 
@@ -522,7 +521,11 @@ interface OtherLast {
  * - the first of two names where it has two letters: "Li Wei" is Mr Li as
  *   often as Mr Wei, after a civility, and "li" a word everywhere else.
  */
-function otherLastsOf(name: unknown, read: Whole | undefined): readonly OtherLast[] {
+function otherLastsOf(
+  name: unknown,
+  read: Whole | undefined,
+  fold: Fold = folded,
+): readonly OtherLast[] {
   if (typeof name !== 'string' || isPlaceholder(name)) return [];
   if (read) {
     const [first, ...more] = read.firsts;
@@ -533,7 +536,7 @@ function otherLastsOf(name: unknown, read: Whole | undefined): readonly OtherLas
   const inOneWord = beginningsOf(plain);
   if (inOneWord.length > 0) {
     return inOneWord.map((last, at) => ({
-      last: folded(last),
+      last: fold(last),
       // "王" alone is a king as well: before an honorific only.
       ...(last.length === 1 ? { titled: true } : {}),
       ...(at === 0 ? { isWhole: true } : {}),
@@ -543,7 +546,7 @@ function otherLastsOf(name: unknown, read: Whole | undefined): readonly OtherLas
   const { length } = parts;
   while (parts.length > 1 && isATitle(parts[0])) parts.shift();
   while (parts.length > 1 && isATitle(parts[parts.length - 1])) parts.pop();
-  const words = lastNameWords(parts.join(' '));
+  const words = lastNameWords(parts.join(' '), fold);
   if (!words || (parts.length === length && !(length > 1 && isAParticle(words[0])))) return [];
   return isNoOnesName(words) || words.some(isAWordOfNobody) ? [] : [{ last: words.join(' ') }];
 }
@@ -657,8 +660,20 @@ export class RunNames {
   /** What a bound left out: people or companies past it, or records whose companies are not kept. */
   readonly past: { people?: true; companies?: true } = {};
 
-  /** @param most - The most people it keeps, and the most companies. */
-  constructor(readonly most: number = RUN_NAMES_MOST) {}
+  /** How the names it holds and the words of a text are compared. */
+  private readonly fold: Fold;
+
+  /**
+   * @param most - The most people it keeps, and the most companies.
+   * @param everyLetter - Whether a letter that holds no accent is read as it
+   *   is typed too, "Yildirim" for Yıldırım; the rules someone wrote do not.
+   */
+  constructor(
+    readonly most: number = RUN_NAMES_MOST,
+    private readonly everyLetter = true,
+  ) {
+    this.fold = everyLetter ? folded : foldedAsUsual;
+  }
 
   /**
    * Note that an object holds more records than were read for their names:
@@ -699,10 +714,12 @@ export class RunNames {
     this.taken++;
     const { first, last } = person;
     if (typeof last !== 'string' || isPlaceholder(last)) return;
-    const lasts = lastNameWords(last);
+    const lasts = lastNameWords(last, this.fold);
     if (!lasts) return;
     const firsts =
-      typeof first === 'string' && !isPlaceholder(first) ? firstNameWords(first) : undefined;
+      typeof first === 'string' && !isPlaceholder(first)
+        ? firstNameWords(first, this.fold)
+        : undefined;
     if (!firsts) {
       this.keepLastAlone(person.id, last, lasts, written);
       return;
@@ -711,10 +728,10 @@ export class RunNames {
       const names = written();
       if (names.first === first && names.last === last) return undefined;
       if (names.last !== last) {
-        const initials = initialsOf(firsts[0], names.first);
+        const initials = initialsAs(firsts[0], names.first, this.everyLetter);
         this.lasts.add(idKey(person.id), lasts, names.last, { initials });
       }
-      const words = wordsOfAFirstName(first);
+      const words = wordsOfAFirstName(first, this.fold);
       if (words) {
         const next = this.called.get(idKey(person.id));
         this.called.set(idKey(person.id), {
@@ -725,7 +742,9 @@ export class RunNames {
       }
       if (person.other) this.others++;
       const middle =
-        typeof person.middle === 'string' ? wordsOfName(person.middle).join(' ') : undefined;
+        typeof person.middle === 'string'
+          ? wordsOfName(person.middle, this.fold).join(' ')
+          : undefined;
       return { id: person.id, ...names, ...(middle ? { middle } : {}) };
     });
   }
@@ -738,7 +757,7 @@ export class RunNames {
   addWhole(id: string, name: unknown, written: () => string | null): void {
     this.taken++;
     const about = idKey(id);
-    const read = wholeName(name);
+    const read = wholeName(name, this.fold);
     for (const one of this.othersOf(name, read, written)) {
       this.lasts.addByField(about, one);
       if (!read && !one.titled) this.lasts.add(undefined, one.last.split(' '), one.written);
@@ -755,7 +774,8 @@ export class RunNames {
       });
     }
     const kept = person(this.everywhere, key, new Set([about]));
-    const alone = kept && aloneOf(read, kept);
+    const { everyLetter } = this;
+    const alone = kept && aloneOf(read, kept, { everyLetter });
     if (!alone || alone.last.titled) return;
     this.lasts.addByField(about, alone.last);
     if (alone.called) this.callToo(about, alone.called);
@@ -771,7 +791,7 @@ export class RunNames {
     read: Whole | undefined,
     written: () => string | null,
   ): readonly LastName[] {
-    const others = otherLastsOf(name, read);
+    const others = otherLastsOf(name, read, this.fold);
     if (others.length === 0) return [];
     if (this.kept >= this.most) {
       this.past.people = true;
@@ -822,7 +842,7 @@ export class RunNames {
     if (names.last === last) return;
     this.lasts.add(idKey(id), lasts, names.last);
     this.kept++;
-    const whole = nameTypedAsALast(last);
+    const whole = nameTypedAsALast(last, this.fold);
     if (whole) {
       this.lookFor(whole, { id, first: null, last: null, whole: names.last ?? names.first });
     }
@@ -882,7 +902,7 @@ export class RunNames {
     if (typeof name !== 'string') return [];
     const held = this.sendersOthers.get(name);
     if (held) return held;
-    const read = wholeName(name);
+    const read = wholeName(name, this.fold);
     const others = this.othersOf(name, read, written);
     if (!read && others.length > 0) this.sendersByLast++;
     if (this.sendersOthers.size < this.most) this.sendersOthers.set(name, others);
@@ -891,7 +911,7 @@ export class RunNames {
 
   /** A sender by the name they gave, each name kept once: every email of one holds it again. */
   private senderOf(name: unknown, written: () => string | null): Sender | undefined {
-    const read = wholeName(name);
+    const read = wholeName(name, this.fold);
     if (!read || typeof name !== 'string') return undefined;
     if (this.senders.has(name)) return this.senders.get(name);
     if (this.kept >= this.most) {
@@ -913,7 +933,7 @@ export class RunNames {
     this.everywhere.people.set(key, { ...sender.kept });
     beginWith(this.everywhere, sender);
     this.lasts.add(undefined, sender.lasts, lastOfWhole(sender.kept.whole));
-    this.lasts.takeLogin(aloneOf(sender, sender.kept, true).last);
+    this.lasts.takeLogin(aloneOf(sender, sender.kept, { isTheirsByIt: true }).last);
   }
 
   /** How many names senders gave are looked for in the texts about their own message alone. */
@@ -1005,7 +1025,9 @@ export class RunNames {
   /** What a sender is looked for by alone, as their full name is written: of a record of that name before the one they gave. */
   private aloneOfASender(sender: Sender, about: About): Alone {
     const { firsts, lasts, kept, theirs } = sender;
-    return aloneOf(sender, person(this.everywhere, keyOf(firsts, lasts), about) ?? kept, theirs);
+    return aloneOf(sender, person(this.everywhere, keyOf(firsts, lasts), about) ?? kept, {
+      isTheirsByIt: theirs,
+    });
   }
 
   private keep(id: string, read: Whole, make: () => Kept | undefined): void {
@@ -1156,7 +1178,13 @@ export class RunNames {
         if (this.kept === 0 && !own) return [];
         const around = lookedNow();
         const found: NameFound[] = [];
-        this.takeApart(new WordsOfText(text), around, apart, this.soFar(around, named), found);
+        this.takeApart(
+          new WordsOfText(text, this.fold),
+          around,
+          apart,
+          this.soFar(around, named),
+          found,
+        );
         return found;
       },
       lastBeginning: (words) => {
@@ -1168,14 +1196,14 @@ export class RunNames {
         const pieces = isPlain ? lower.matchAll(PLAIN_WORD) : words.matchAll(pieceOf(words));
         let last = -1;
         for (const { 0: word, index } of pieces) {
-          const read = isPlain ? word : folded(word);
+          const read = isPlain ? word : this.fold(word);
           if (begin.some((begins) => begins.has(read))) last = index;
         }
         return last;
       },
       isOfAName: (word) => {
         if (this.kept === 0 && !own) return false;
-        const read = folded(word);
+        const read = this.fold(word);
         return this.lookedForIn(lookedNow()).some(
           ({ begins, goesOn }) => begins.has(read) || goesOn.has(read),
         );
@@ -1183,7 +1211,7 @@ export class RunNames {
       loginOf: (login, isSaid) =>
         own?.loginOf(login, lookedNow(), isSaid) ?? this.loginOf(login, lookedNow(), isSaid),
       isAName: (word) => {
-        const read = folded(word);
+        const read = this.fold(word);
         const isHeld = lookedNow().held.some(({ everywhere }) => everywhere.begins.has(read));
         return isHeld && readsAs(read) === 'name';
       },
@@ -1207,7 +1235,7 @@ export class RunNames {
     { about, lasts }: LookedAround,
     isSaid = true,
   ): LoginHeld | undefined {
-    const word = folded(login);
+    const word = this.fold(login);
     if (((this.everywhere.begins.get(word) ?? 0) & TOGETHER) !== 0) {
       const both = togetherIn(this.everywhere, word, login, about);
       if (both) return both;
@@ -1272,7 +1300,7 @@ export class RunNames {
     everyForm = true,
   ): NameFound[] {
     const found: NameFound[] = [];
-    const read = new WordsOfText(text, ahead, apart, behind, everyForm);
+    const read = new WordsOfText(text, this.fold, ahead, apart, behind, everyForm);
     const { about, own, held, wrote, called, looked: lasts } = around;
     const soFar = this.soFar(around, named);
     const take = (at: number, match: Match | undefined, isFree: IsFree): number => {
@@ -1471,7 +1499,7 @@ export class RunNames {
     everyForm = true,
   ): NameFound[] {
     if (this.kept === 0) return [];
-    const read = new WordsOfText(text, '', apart, '', everyForm);
+    const read = new WordsOfText(text, this.fold, '', apart, '', everyForm);
     const around = this.lookedAround(this.aboutOf(record));
     const { about, wrote, called, looked: lasts } = around;
     const wide: NameFound[] = [];
@@ -1606,15 +1634,15 @@ export class RunNames {
     const names = lastNamesInJapanese(text, {
       about: lasts.map((of) => ({ last: of.last.normalize('NFC'), of, titled: of.titled })),
       isGiven: (given, { last }) =>
-        ofWhom.some(({ everywhere }) => everywhere.people.has(`${folded(given)}|${last}`)),
-      held: (last) => firstOf(ofWhom, (each) => each.lasts.named(folded(last))),
+        ofWhom.some(({ everywhere }) => everywhere.people.has(`${this.fold(given)}|${last}`)),
+      held: (last) => firstOf(ofWhom, (each) => each.lasts.named(this.fold(last))),
       everyForm,
       doubtful,
     });
     for (const { start, end: past, of, given } of names) {
       const end = given?.[1] ?? past;
       if (held.some((other) => other.start < end && start < other.end)) continue;
-      const first = given && folded(text.slice(...given));
+      const first = given && this.fold(text.slice(...given));
       const whole =
         first &&
         firstOf(ofWhom, ({ everywhere }) => person(everywhere, `${first}|${of.last}`, about));
@@ -1653,7 +1681,8 @@ export class RunNames {
     if (!isInJapanese(text) && !isInKorean(text)) return [];
     const { people, letters } = this.everywhere;
     if (letters.size === 0) return [];
-    const keyFor = (last: string, given: string): string => `${folded(given)}|${folded(last)}`;
+    const keyFor = (last: string, given: string): string =>
+      `${this.fold(given)}|${this.fold(last)}`;
     return fullNamesInJapanese(
       text,
       (letter) => letters.has(letter),
@@ -1998,6 +2027,16 @@ function personInUse(
   return first;
 }
 
+/**
+ * The initial of a first name and the letter written for it, as many pairs as
+ * there are letters it stands for: "Ł. Nowak" is Łukasz, looked for as "lukasz".
+ */
+function initialsAs(first: string, written: string | null, everyLetter: boolean): string {
+  const [letter = ''] = first;
+  const each = everyLetter ? lettersTypedBy(letter) : [letter];
+  return each.map((one) => initialsOf(one, written)).join('');
+}
+
 /** The first of the two names the run writes for one held whole; null where it writes none. */
 function firstOfWhole(whole: string | null | undefined): string | null {
   const [last, first] = (whole ?? '').split(/\s*,\s*/);
@@ -2018,8 +2057,16 @@ function lastOfWhole(whole: string | null | undefined): string | null {
  * it, "Microsoft Teams" (`saysAPerson`).
  *
  * @param isTheirsByIt - Whether the address given beside it says the name is theirs.
+ * @param everyLetter - As {@link initialsAs} takes it.
  */
-function aloneOf({ firsts, lasts }: Whole, kept: Kept, isTheirsByIt = false): Alone {
+function aloneOf(
+  { firsts, lasts }: Whole,
+  kept: Kept,
+  {
+    isTheirsByIt = false,
+    everyLetter = true,
+  }: { isTheirsByIt?: boolean; everyLetter?: boolean } = {},
+): Alone {
   const says = saysAPerson(firsts, lasts) ?? (isTheirsByIt ? 'both' : undefined);
   const { whole } = kept;
   const isTurned = says === 'turned';
@@ -2031,7 +2078,9 @@ function aloneOf({ firsts, lasts }: Whole, kept: Kept, isTheirsByIt = false): Al
   const isLookedFor = says !== undefined && !isNoOnesName(last);
   // "fake_1" is no first name to take a letter from.
   const isOneWord = whole !== undefined && !/\s/.test((whole ?? '').trim());
-  const initials = isLookedFor ? initialsOf(first[0], isOneWord ? null : names[0]) : '';
+  const initials = isLookedFor
+    ? initialsAs(first[0], isOneWord ? null : names[0], everyLetter)
+    : '';
   return {
     last: {
       last: last.join(' '),
@@ -2104,6 +2153,7 @@ class WordsOfText {
   private readonly edges = new Set<number>();
 
   /**
+   * @param fold - How its words are compared to those of a name.
    * @param ahead - What stands right before the text on its line, of a part of a rich text.
    * @param apart - What no name is looked for in, start and end: an address, a link.
    * @param behind - What stands right after the text on its line, likewise.
@@ -2112,6 +2162,7 @@ class WordsOfText {
    */
   constructor(
     private readonly text: string,
+    private readonly fold: Fold,
     readonly ahead = '',
     apart: ReadonlyArray<readonly [number, number]> = [],
     behind = '',
@@ -2124,7 +2175,7 @@ class WordsOfText {
     const isKorean = closesQuotes && isInKorean(this.plain);
     for (const match of this.plain.matchAll(isKorean ? PIECE_IN_ANY : pieceOf(this.plain))) {
       if (match[0].startsWith('&')) continue;
-      this.words.push(folded(match[0]));
+      this.words.push(fold(match[0]));
       this.starts.push(match.index);
       this.ends.push(match.index + match[0].length);
     }
@@ -2231,7 +2282,7 @@ class WordsOfText {
       const end = at + words.length;
       if (this.name(at, words.length) !== alone) continue;
       // Copied as read, it is written as the text has it.
-      if (written && folded(written).replace(/[\s'\u2019-]+/g, ' ') === alone) continue;
+      if (written && this.fold(written).replace(/[\s'\u2019-]+/g, ' ') === alone) continue;
       // On its line, "Bonjour <b>Rose</b>,": a word as often, told by what stands beside it.
       const [from, to] = [this.starts[at], this.ends[end - 1]].map((each) => this.onItsLine + each);
       if (!namesThem(this.line, from, to)) continue;

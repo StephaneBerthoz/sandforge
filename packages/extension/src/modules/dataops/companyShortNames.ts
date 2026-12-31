@@ -32,6 +32,8 @@
 
 import { plainDigits } from '@sandforge/shared';
 
+import { plainLetters } from './lettersFolded.js';
+
 /** The letters of a legal form, each with its dot or without: "SAS", "S.A.S.", "S. A. S.". */
 const lettersOf = (forms: string): string[] =>
   forms.split(' ').map((form) => [...form].join(String.raw`(?:\.\s?)?`));
@@ -411,13 +413,15 @@ function pastItsLegalForm(text: string, end: number): number {
 /** A character as a pattern reads it, and no more than it. */
 const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** A word as a text in capitals writes it, each accent there or left out. */
+/** A word as a text in capitals writes it, each accent there or left out, "ł" as "L", "i" with its dot in Turkish. */
 const inCapitals = (word: string): string =>
   [...word.normalize('NFC')]
     .map((letter) => {
       const capital = letter.toUpperCase();
-      const plain = capital.normalize('NFD').replace(/\p{M}/gu, '');
-      return plain === capital ? literal(capital) : `(?:${literal(capital)}|${literal(plain)})`;
+      const lower = letter.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+      const plain = plainLetters(lower, true).toUpperCase();
+      const each = [...new Set([capital, plain, ...(plain === 'I' ? ['\u0130'] : [])])];
+      return each.length === 1 ? literal(capital) : `(?:${each.map(literal).join('|')})`;
     })
     .join('');
 

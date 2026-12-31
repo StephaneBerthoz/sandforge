@@ -210,7 +210,7 @@ const listed = (ids: readonly string[]): string =>
 
 /** The people of a masking's records: see the module's comment. */
 export class PeopleOfTheRows {
-  private names = new RunNames();
+  private names: RunNames;
 
   /** The people read, or that the org did not give, by the first fifteen characters of their ids. */
   private readonly known = new Set<string>();
@@ -238,6 +238,7 @@ export class PeopleOfTheRows {
   private readonly companies: CompaniesOfTheRows;
 
   constructor(private readonly reads: PeopleReads) {
+    this.names = this.nobodyYet();
     this.notMasked = this.others();
     this.parents = this.theirParents();
     const accounts = reads.objects.find(({ objectApiName }) => sameName(objectApiName, 'Account'));
@@ -290,6 +291,11 @@ export class PeopleOfTheRows {
       describe: (name) => this.asked(name, () => this.reads.describe(name)),
       rows: (name, ids, statement) => this.inParts(name, ids, (part) => statement(listed(part))),
     });
+  }
+
+  /** Names to take people into, each letter read as it is typed where the run anonymizes everything. */
+  private nobodyYet(): RunNames {
+    return new RunNames(undefined, this.reads.automatic !== undefined);
   }
 
   /** How the people the run does not mask are read, into the names it holds now. */
@@ -376,7 +382,7 @@ export class PeopleOfTheRows {
       return () => undefined;
     }
     if (this.known.size > PEOPLE_MOST || this.names.room === 0) {
-      this.names = new RunNames();
+      this.names = this.nobodyYet();
       this.known.clear();
       this.notMasked = this.others();
       this.parents = this.theirParents();

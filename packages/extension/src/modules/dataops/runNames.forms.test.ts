@@ -267,3 +267,53 @@ describe('a name of China or of Korea, its last name of one letter with the give
     },
   );
 });
+
+describe('a letter that holds no accent, typed as a plain keyboard has it', () => {
+  const { read, found } = running([
+    ['Aylin', 'Yıldırım'],
+    ['İbrahim', 'Yıldız'],
+    ['Guðrún', 'Þórsdóttir'],
+    ['Łukasz', 'Wiśniewski'],
+    ['Għażżali', 'Ħaż-Żabbar'],
+    ['Işıl', 'Ağaoğlu'],
+    ['Əli', 'Məmmədov'],
+    ['Ŋuyɛn', 'Ɖoŋgɔ'],
+  ]);
+
+  it.each([
+    ['Aylin Yildirim called.', 'Alex Ashbury called.'],
+    ['AYLIN YILDIRIM aradı.', 'Alex Ashbury aradı.'],
+    ['Aylin Yıldırım aradı.', 'Alex Ashbury aradı.'],
+    ['İBRAHİM YILDIZ aradı.', 'Blair Birchwood aradı.'],
+    ['Ibrahim Yildiz called', 'Blair Birchwood called'],
+    ['ibrahim yıldız', 'Blair Birchwood'],
+    ['Gudrun Thorsdottir called', 'Casey Cranmore called'],
+    ['GUÐRÚN ÞÓRSDÓTTIR', 'Casey Cranmore'],
+    ['Lukasz Wisniewski dzwonił', 'Drew Dunmere dzwonił'],
+    ['Ghazzali Haz-Zabbar called', 'Emery Eastlake called'],
+    ['ISIL AGAOGLU', 'Flynn Fairburn'],
+    ['Eli Memmedov called', 'Gale Garrick called'],
+    ['Nuyen Dongo called', 'Harper Holloway called'],
+    ['Mr Yildirim called', 'Mr Ashbury called'],
+  ])('is found in the text of another record: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  it('is found alone in the texts about their person, with the initial of the first name', () => {
+    expect(read('ISIL aradı', 5)).toBe('Flynn aradı');
+    expect(read('Yildirim called back', 0)).toBe('Ashbury called back');
+    expect(read('Ł. Wiśniewski, L. Wisniewski', 3)).toBe('D. Dunmere, D. Dunmere');
+  });
+
+  it.each([
+    'Yildiz Teknik ilan etti.',
+    'Mount Eli trail map',
+    'Aylin Yildirimoglu called',
+    'the Dongo river',
+  ])('leaves what is no name of theirs: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(found(text)).toEqual([]);
+  });
+});

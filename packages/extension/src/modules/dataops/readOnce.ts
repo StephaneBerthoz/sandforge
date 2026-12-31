@@ -36,3 +36,16 @@ export function onceOfEach<V extends object, T>(read: (value: V) => T): (value: 
     return held.read;
   };
 }
+
+/**
+ * `read`, asked once for each value and each of the two ways a letter is
+ * compared: by its accents alone, or folded whole, "ı" as "i"
+ * (`lettersFolded.ts`), as a run that anonymizes everything compares it.
+ */
+export function inBothWays<V extends object, T>(
+  read: (value: V, everyLetter: boolean) => T,
+): (value: V, everyLetter: boolean) => T {
+  const folded = onceOfEach((value: V) => read(value, true));
+  const byAccents = onceOfEach((value: V) => read(value, false));
+  return (value, everyLetter) => (everyLetter ? folded(value) : byAccents(value));
+}

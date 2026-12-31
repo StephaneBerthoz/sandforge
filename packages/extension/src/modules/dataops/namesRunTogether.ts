@@ -116,7 +116,7 @@ export interface OwnTogether extends TwoNames {
   isInOneWord: boolean;
 }
 
-const lettersOf = (name: string): string => withoutAccents(name).replace(/[^\p{L}]+/gu, '');
+const lettersOf = (name: string): string => withoutAccents(name, true).replace(/[^\p{L}]+/gu, '');
 
 /** The two names of a record, by the values of its fields: each first name with each last one. */
 export function ownTogether(

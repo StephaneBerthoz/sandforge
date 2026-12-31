@@ -187,7 +187,9 @@ const isAContactPoint = onceOfEach(({ original }: KnownValue) => isContactPointV
 const holdsPlaceholder = onceOfEach(({ original }: KnownValue) => isPlaceholder(original));
 
 /** A value as its words are looked for. */
-const wordsIn = onceOfEach(({ original, asWritten }: KnownValue) => wordsOf(original, asWritten));
+const wordsIn = onceOfEach(({ original, asWritten }: KnownValue) =>
+  wordsOf(original, asWritten, true),
+);
 
 /** Whether a value is of several words, "Marie Dupont": what a link that holds it is about. */
 const isOfSeveralWords = onceOfEach(({ original }: KnownValue) => /\S\s+\S/.test(original.trim()));
@@ -358,7 +360,7 @@ function provenSpans(
 ): Span[] {
   const spans: Span[] = [];
   const links = linksOf(text);
-  const plain = withoutAccents(text);
+  const plain = withoutAccents(text, true);
   const isInNoLink = apartFrom(links);
   const inLink = (at: number): boolean => !isInNoLink(at, at + 1);
   const add = (start: number, length: number, token?: string): void => {
@@ -481,7 +483,7 @@ function provenSpans(
   const others = (givenNames.some((value) => wordsIn(value).mayStandIn(plain)) ? names : []).map(
     (other) => ({
       ...other,
-      found: stretchesOf(wordsOf(other.name)),
+      found: stretchesOf(wordsOf(other.name, false, true)),
     }),
   );
   const isBare = (stretch: string): boolean => stretch.replace(AROUND, '') === '';
@@ -581,7 +583,7 @@ function namesJoinedIn(
         [last, first],
       ]) {
         several.push({
-          words: wordsOf(`${one.original.trim()} ${other.original.trim()}`),
+          words: wordsOf(`${one.original.trim()} ${other.original.trim()}`, false, true),
           replacement: `${replacementOf(one)} ${replacementOf(other)}`,
         });
       }

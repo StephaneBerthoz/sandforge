@@ -15,7 +15,7 @@
 
 import { namesSomeoneWhole } from './everyPersonalField.js';
 import { isFirstNameField, isLastNameField } from './firstNameFields.js';
-import { onceOfEach } from './readOnce.js';
+import { inBothWays, onceOfEach } from './readOnce.js';
 import { RunNames, type NamesOfARun } from './runNames.js';
 import {
   asRedactReadIt,
@@ -39,9 +39,13 @@ const isWhole = (value: KnownValue): boolean =>
  * own; undefined where its values hold no first and last name.
  *
  * @param values - The record's values, each with the field it came from.
+ * @param everyLetter - As {@link RunNames} takes it.
  */
-export function ownNamesOf(values: readonly KnownValue[]): NamesAround | undefined {
-  const names = namesHeldBy(values);
+export function ownNamesOf(
+  values: readonly KnownValue[],
+  everyLetter = true,
+): NamesAround | undefined {
+  const names = namesHeldBy(values, everyLetter);
   return names.empty ? undefined : names.around({ Id: ITS_ID });
 }
 
@@ -49,8 +53,8 @@ export function ownNamesOf(values: readonly KnownValue[]): NamesAround | undefin
  * The names a record's values hold, as those of a run are, under {@link ITS_ID}:
  * read once for all the texts of the record, which are given one same list.
  */
-const namesHeldBy = onceOfEach((values: readonly KnownValue[]): RunNames => {
-  const names = new RunNames();
+const namesHeldBy = inBothWays((values: readonly KnownValue[], everyLetter: boolean): RunNames => {
+  const names = new RunNames(undefined, everyLetter);
   const lasts = values.filter(isLast);
   for (const first of lasts.length > 0 ? values.filter(isFirst) : []) {
     for (const last of lasts) {
@@ -83,13 +87,16 @@ export const isOfCompaniesAlone = (names: NamesAround): names is CompaniesAlone 
  * The names a record's texts are read for: its own ({@link ownNamesOf}), and
  * those around it, on one reading of each text, a name both hold being the
  * record's own.
+ *
+ * @param everyLetter - As {@link RunNames} takes it, the names around having been taken so.
  */
 export function withOwnNames(
   values: readonly KnownValue[],
   around: NamesOfARun | CompaniesAlone | undefined,
+  everyLetter = true,
 ): NamesAround | undefined {
-  if (!around) return ownNamesOf(values);
-  const own = namesHeldBy(values);
+  if (!around) return ownNamesOf(values, everyLetter);
+  const own = namesHeldBy(values, everyLetter);
   if (own.empty) return around;
   return 'readWith' in around
     ? around.readWith(own, ITS_ID)
@@ -115,7 +122,7 @@ export function ownNamesLeftIn<V extends KnownValue>(
   const rest = asRedactReadIt(text, values, values, encoded);
   const whole = asRedactReadIt(text, values, [], encoded);
   const areLeft = (some: readonly KnownValue[]): boolean => {
-    const names = ownNamesOf(some);
+    const names = ownNamesOf(some, encoded);
     if (!names) return false;
     const found = namesReadIn(rest, names, encoded);
     const isIn = (read: readonly NameFound[], isAlone: boolean): boolean =>

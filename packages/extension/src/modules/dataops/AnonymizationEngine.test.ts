@@ -958,6 +958,23 @@ describe('AnonymizationEngine — redact, in a text', () => {
     },
   );
 
+  it('reads a letter that holds no accent as it is typed, everything asked for, and as its field writes it by a template of rules', () => {
+    const row = {
+      ...contact,
+      FirstName: 'Aylin',
+      LastName: 'Yıldırım',
+      Description: 'Aylin Yildirim called, AYLIN YILDIRIM aradı. Aylin Yıldırım: refund',
+    };
+    const [asRules] = engine().anonymize([row], rules);
+    expect(asRules.Description).toBe(
+      `${String(asRules.FirstName)} Yildirim called, ${String(asRules.FirstName)} YILDIRIM aradı. ` +
+        `${String(asRules.FirstName)} ${String(asRules.LastName)}: refund`,
+    );
+    const [all] = new AnonymizationEngine(undefined, 'k'.repeat(64), true).anonymize([row], rules);
+    const name = `${String(all.FirstName)} ${String(all.LastName)}`;
+    expect(all.Description).toBe(`${name} called, ${name} aradı. ${name}: refund`);
+  });
+
   it('writes the company of a lead in its title, named there without its legal form, and leaves a word of any text', () => {
     const lead = (Company: string, Title: string) => {
       const [masked] = engine().anonymize(

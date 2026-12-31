@@ -505,10 +505,15 @@ interface Needles {
   names: WordsAsWritten[];
 }
 
-/** The addresses, numbers and full name a record's kept values give, a phone held as a number among them. */
+/**
+ * The addresses, numbers and full name a record's kept values give, a phone held as a number among them.
+ *
+ * @param everyForm - Whether the masking read every form a text writes a name in.
+ */
 function needlesOf(
   kept: Readonly<Record<string, unknown>>,
   masked: ReadonlyArray<{ name: string; type: string }>,
+  everyForm: boolean,
 ): Needles {
   const needles: Needles = { emails: new Set(), phones: new Set(), names: [] };
   for (const field of masked) {
@@ -544,7 +549,7 @@ function needlesOf(
       isFilledValue(firstName) &&
       isFilledValue(lastName)
     ) {
-      needles.names.push(wordsOf(`${firstName} ${lastName}`));
+      needles.names.push(wordsOf(`${firstName} ${lastName}`, false, everyForm));
     }
   }
   return needles;
@@ -1061,9 +1066,9 @@ export async function verifyMasking(
               (field) => !writesItSo(field.rule, valueOf(row, field.name)),
             ),
           ];
-          const needles = needlesOf(row, takenAway);
+          const needles = needlesOf(row, takenAway, everyForm);
           const before = first.get(keyOf(id));
-          const earlier = before && needlesOf(before, takenAway);
+          const earlier = before && needlesOf(before, takenAway, everyForm);
           for (const address of earlier?.emails ?? []) needles.emails.add(address);
           for (const number of earlier?.phones ?? []) needles.phones.add(number);
           needles.names.push(...(earlier?.names ?? []));

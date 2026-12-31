@@ -23,11 +23,7 @@
  * Pure: a value and a text in, where it stands out.
  */
 
-/** Letters written as two without them. */
-const PAIRS: Readonly<Record<string, string>> = { œ: 'oe', æ: 'ae', ß: 'ss' };
-
-/** Letters with a stroke, no accent for Unicode, and the one they are typed as. */
-const STROKES: Readonly<Record<string, string>> = { ø: 'o', ł: 'l', đ: 'd' };
+import { LETTERS_FOLDED, LETTERS_FOR_ONE, plainLetters } from './lettersFolded.js';
 
 /** The marks a letter's accent is written with when it is apart from it. */
 const MARKS = String.raw`[\u0300-\u036f]`;
@@ -40,62 +36,70 @@ const APOSTROPHE = "['\u2019\u02bc\u2018`\u00b4]";
 /** What stands between two words of a value, where a space and a hyphen are one. */
 const BETWEEN = String.raw`(?:\s*-\s*|\s+)`;
 
-/** A text in lower case, its letters without their accents, "œ" as "oe". */
-export function withoutAccents(text: string): string {
+/**
+ * A text in lower case, its letters without their accents, "œ" as "oe".
+ *
+ * @param everyLetter - Whether each letter that holds no accent is read as it
+ *   is typed too, "ı" as "i" (`plainLetters`).
+ */
+export function withoutAccents(text: string, everyLetter = false): string {
   const lower = text.toLowerCase();
   // A text in plain English is read as it is.
   if (!/[\u0080-\uffff]/.test(lower)) return lower;
-  return lower
+  const plain = lower
     .replace(/[\u00c0-\u024f\u1e00-\u1eff]/gu, (letter) =>
       letter.normalize('NFD').replace(EVERY_MARK, ''),
     )
-    .replace(/([a-z])[\u0300-\u036f]+/gu, '$1')
-    .replace(/[œæßøłđ]/gu, (letter) => PAIRS[letter] ?? STROKES[letter]);
+    .replace(/([a-z])[\u0300-\u036f]+/gu, '$1');
+  return plainLetters(plain, everyLetter);
 }
 
 /** Each letter from A to Z, as a class of every letter it is written as with an accent. */
-let written: ReadonlyMap<string, string> | undefined;
+const written = new Map<boolean, ReadonlyMap<string, string>>();
 
-function lettersWritten(): ReadonlyMap<string, string> {
-  if (written) return written;
+function lettersWritten(everyLetter: boolean): ReadonlyMap<string, string> {
+  const known = written.get(everyLetter);
+  if (known) return known;
   const forms = new Map([...'abcdefghijklmnopqrstuvwxyz'].map((letter) => [letter, letter]));
   // Latin-1, Latin Extended-A and -B, and the letters with two accents of Vietnamese.
-  for (const [from, to] of [
-    [0xc0, 0x24f],
-    [0x1e00, 0x1eff],
-  ]) {
-    for (let code = from; code <= to; code++) {
-      const letter = String.fromCodePoint(code);
-      const plain = withoutAccents(letter);
-      const held = forms.get(plain);
-      if (held !== undefined) forms.set(plain, held + letter);
-    }
+  const all = [
+    ...Array.from({ length: 0x24f - 0xc0 + 1 }, (_, at) => String.fromCodePoint(0xc0 + at)),
+    ...Array.from({ length: 0x100 }, (_, at) => String.fromCodePoint(0x1e00 + at)),
+    ...LETTERS_FOLDED,
+  ];
+  for (const letter of all) {
+    const plain = withoutAccents(letter, everyLetter);
+    const held = forms.get(plain);
+    if (held !== undefined && !held.includes(letter)) forms.set(plain, held + letter);
   }
-  written = new Map([...forms].map(([letter, all]) => [letter, `[${all}]${MARKS}*`]));
-  return written;
+  const read = new Map([...forms].map(([letter, each]) => [letter, `[${each}]${MARKS}*`]));
+  written.set(everyLetter, read);
+  return read;
 }
 
+/** The parts of a value a pattern is made of: two letters typed for one, a letter, an apostrophe, what parts two words. */
+const PART = String.raw`[a-z]|['\u2019\u02bc\u2018\x60\u00b4]|[\s-]+|[\s\S]`;
+const USUAL_PART = new RegExp(`oe|ae|ss|${PART}`, 'gu');
+const EVERY_PART = new RegExp(`${[...LETTERS_FOR_ONE.keys()].join('|')}|${PART}`, 'gu');
+
 /** What a value's words are looked for by: its letters, its separators, and any other sign as it is. */
-function patternOf(value: string): RegExp {
-  const letters = lettersWritten();
-  const plain = withoutAccents(value);
-  const words = plain.replace(
-    /oe|ae|ss|[a-z]|['\u2019\u02bc\u2018`\u00b4]|[\s-]+|[\s\S]/gu,
-    (part, at: number) => {
-      const pair = Object.keys(PAIRS).find((letter) => PAIRS[letter] === part);
-      const each = [...part].map((letter) => letters.get(letter)).join('');
-      if (pair !== undefined) return `(?:${each}|${pair})`;
-      if (letters.has(part)) return each;
-      if (/^[\s-]+$/.test(part)) {
-        const joinsLetters =
-          /\p{L}$/u.test(plain.slice(0, at)) && /^\p{L}/u.test(plain.slice(at + part.length));
-        return joinsLetters ? BETWEEN : part.replace(/\s+/g, String.raw`\s+`);
-      }
-      return new RegExp(`^${APOSTROPHE}$`, 'u').test(part)
-        ? APOSTROPHE
-        : part.replace(/[.*+?^${}()|[\]\\/]/, String.raw`\$&`);
-    },
-  );
+function patternOf(value: string, everyLetter: boolean): RegExp {
+  const letters = lettersWritten(everyLetter);
+  const plain = withoutAccents(value, everyLetter);
+  const words = plain.replace(everyLetter ? EVERY_PART : USUAL_PART, (part, at: number) => {
+    const pair = LETTERS_FOR_ONE.get(part);
+    const each = [...part].map((letter) => letters.get(letter)).join('');
+    if (pair !== undefined) return `(?:${each}|${pair})`;
+    if (letters.has(part)) return each;
+    if (/^[\s-]+$/.test(part)) {
+      const joinsLetters =
+        /\p{L}$/u.test(plain.slice(0, at)) && /^\p{L}/u.test(plain.slice(at + part.length));
+      return joinsLetters ? BETWEEN : part.replace(/\s+/g, String.raw`\s+`);
+    }
+    return new RegExp(`^${APOSTROPHE}$`, 'u').test(part)
+      ? APOSTROPHE
+      : part.replace(/[.*+?^${}()|[\]\\/]/, String.raw`\$&`);
+  });
   return new RegExp(String.raw`(?<![\p{L}\p{N}])${words}(?![\p{L}\p{N}])`, 'giu');
 }
 
@@ -120,15 +124,20 @@ export class WordsAsWritten {
   /**
    * @param value - Its spaces and hyphens written as such (`withPlainSeparators`).
    * @param asWritten - Whether it is found as it is written alone.
+   * @param everyLetter - Whether "ı" is found as "i", as {@link withoutAccents} takes it.
    */
-  constructor(value: string, asWritten = false) {
+  constructor(
+    value: string,
+    asWritten = false,
+    private readonly everyLetter = false,
+  ) {
     this.value = value.trim();
     this.only = asWritten ? asOneLine(this.value) : undefined;
-    this.start = /[\p{L}\p{N}]+/u.exec(withoutAccents(this.value))?.[0] ?? '';
+    this.start = /[\p{L}\p{N}]+/u.exec(withoutAccents(this.value, everyLetter))?.[0] ?? '';
     this.several = /[\p{L}\p{N}][\s-]+[\p{L}\p{N}]/u.test(this.value);
   }
 
-  /** Whether a text may hold it, by its first word: `plain` is the text through {@link withoutAccents}. */
+  /** Whether a text may hold it, by its first word: `plain` is the text through {@link withoutAccents}, each letter read as here. */
   mayStandIn(plain: string): boolean {
     return this.value !== '' && plain.includes(this.start);
   }
@@ -153,7 +162,7 @@ export class WordsAsWritten {
    */
   *anyIn(text: string): Generator<{ index: number; found: string; isWritten: boolean }> {
     if (this.value === '') return;
-    this.pattern ??= patternOf(this.value);
+    this.pattern ??= patternOf(this.value, this.everyLetter);
     for (const { index, 0: found } of text.matchAll(this.pattern)) {
       if (this.only !== undefined && asOneLine(found) !== this.only) continue;
       yield { index, found, isWritten: this.several || this.isWritten(found) };
@@ -165,6 +174,9 @@ export class WordsAsWritten {
     const plain = (text: string): string =>
       text.normalize('NFC').toLowerCase().replace(new RegExp(APOSTROPHE, 'gu'), "'");
     const read = plain(found);
-    return read === plain(this.value) || (/^\p{Lu}/u.test(found) && read === withoutAccents(read));
+    return (
+      read === plain(this.value) ||
+      (/^\p{Lu}/u.test(found) && read === withoutAccents(read, this.everyLetter))
+    );
   }
 }

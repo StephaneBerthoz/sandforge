@@ -140,7 +140,7 @@ export function halvesSay(
 const keysOf = (found: readonly NameFound[], text: string): string[] =>
   found.flatMap(({ replacement, alone, last, beside, together, start, end }) => {
     if (together !== undefined) return [];
-    if (alone !== undefined) return [aloneKey(alone)];
+    if (alone !== undefined) return [aloneKey(nameWordsOf(alone))];
     if (last !== undefined) return [LAST + nameWordsOf(text.slice(start, end))];
     return !beside && replacement.startsWith(MARK)
       ? [replacement.slice(MARK.length).replaceAll(BETWEEN, ' ')]
@@ -166,7 +166,7 @@ export class PeopleOfTheRun {
   private readonly inTheirMessage = new Map<string, RunFullNames>();
 
   /** The names whoever wrote in gave, as the index takes one: for the texts about no message of theirs. */
-  private readonly senders = new RunNames(Infinity);
+  private readonly senders: RunNames;
 
   private readonly indexed = new Set<string>();
   private readonly keys = new Set<string>();
@@ -184,7 +184,8 @@ export class PeopleOfTheRun {
     most = Infinity,
     { apart = linksOf, everyForm = everything }: HowTextsAreRead = {},
   ) {
-    this.index = new RunNames(most);
+    this.index = new RunNames(most, everyForm);
+    this.senders = new RunNames(Infinity, everyForm);
     this.apart = apart;
     this.everyForm = everyForm;
   }

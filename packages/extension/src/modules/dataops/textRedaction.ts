@@ -131,7 +131,7 @@ import {
   type Piece,
   type Reading,
 } from './textReading.js';
-import { onceOfEach } from './readOnce.js';
+import { inBothWays, onceOfEach } from './readOnce.js';
 import { addressesIn, linksOf } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 import { isWithinAWord, joinedRead, mayBeCut, withWordsCut } from './wordsCut.js';
@@ -955,8 +955,8 @@ export function isContactPointValue(value: string): boolean {
 }
 
 /** A value as its words are looked for in a text read with plain separators ({@link withPlainSeparators}). */
-export function wordsOf(original: string, asWritten = false): WordsAsWritten {
-  return new WordsAsWritten(asItsTextIsRead(original), asWritten);
+export function wordsOf(original: string, asWritten = false, everyLetter = false): WordsAsWritten {
+  return new WordsAsWritten(asItsTextIsRead(original), asWritten, everyLetter);
 }
 
 /**
@@ -1023,15 +1023,17 @@ export const phonesHeldBy = onceOfEach(({ original }: KnownValue) => phonesOf(or
 export const isHeldAsWritten = onceOfEach(({ original }: KnownValue) =>
   isLookedForAsWritten(original.trim()),
 );
-const wordsHeldBy = onceOfEach((value: KnownValue) =>
-  isHeldAsWritten(value) ? wordsOf(value.original.trim(), value.asWritten) : undefined,
+const wordsHeldBy = inBothWays((value: KnownValue, everyLetter: boolean) =>
+  isHeldAsWritten(value) ? wordsOf(value.original.trim(), value.asWritten, everyLetter) : undefined,
 );
-const wordsOfItsName = onceOfEach(({ original, asWritten }: KnownValue) =>
-  wordsOf(original.trim(), asWritten),
+const wordsOfItsName = inBothWays(({ original, asWritten }: KnownValue, everyLetter: boolean) =>
+  wordsOf(original.trim(), asWritten, everyLetter),
 );
 /** The same, whatever its capitals: a verification looks for it so. */
-const wordsLeftOf = onceOfEach((value: KnownValue) =>
-  value.asWritten && wordsHeldBy(value) ? wordsOf(value.original.trim()) : wordsHeldBy(value),
+const wordsLeftOf = inBothWays((value: KnownValue, everyLetter: boolean) =>
+  value.asWritten && wordsHeldBy(value, everyLetter)
+    ? wordsOf(value.original.trim(), false, everyLetter)
+    : wordsHeldBy(value, everyLetter),
 );
 
 /** Whether a value names someone in a field of a kind, and is no placeholder. */
@@ -1107,7 +1109,7 @@ function knownOf({
       const its = numberOf && phones.length > 1 ? oneOfSeveral(key, original, replacement) : null;
       known.phones.set(key, { prefix, replacement: (its && numberOf?.(its)) || replacement });
     }
-    const words = wordsHeldBy(value);
+    const words = wordsHeldBy(value, encoded);
     if (words) known.words.push({ words, replacement, saysAWord: saysAWordOf(value) });
   }
   return known;
@@ -1131,8 +1133,8 @@ export function namesCompany(written: string, company: KnownValue, encoded = fal
     const apart = linksAndAddressesOf(text, encoded);
     const stands = (at: number): boolean => !apart.some(([start, end]) => at >= start && at < end);
     if (whole.length >= 3 && !isPlaceholder(whole)) {
-      const words = wordsOfItsName(company);
-      if (words.mayStandIn(withoutAccents(text))) {
+      const words = wordsOfItsName(company, encoded);
+      if (words.mayStandIn(withoutAccents(text, encoded))) {
         for (const { index } of words.in(text)) if (stands(index)) return true;
       }
     }
@@ -1533,7 +1535,7 @@ function holdsValue(text: string, plain: string, value: KnownValue, encoded: boo
   }
   const phones = new Map(phonesHeldBy(value).map(({ key, prefix }) => [key, prefix]));
   if (heldPhonesIn(text, phones).length > 0) return true;
-  const words = wordsLeftOf(value);
+  const words = wordsLeftOf(value, encoded);
   if (!words?.mayStandIn(plain)) return false;
   const saysAWord = saysAWordOf(value);
   for (const { index, found } of words.in(text)) {
@@ -1563,7 +1565,7 @@ export function knownValuesLeftIn<V extends KnownValue>(
     ...(encoded && text.includes('<')
       ? linesReadIn(withoutWritten(text, values, encoded), true).map(asLookedUp)
       : []),
-  ].map((read) => ({ read, plain: withoutAccents(read) }));
+  ].map((read) => ({ read, plain: withoutAccents(read, encoded) }));
   return values.filter((value) =>
     readings.some(({ read, plain }) => holdsValue(read, plain, value, encoded)),
   );
@@ -1858,7 +1860,7 @@ function changesIn(
   const addNumber = (start: number, end: number, rank: number, replacement: string): void =>
     add(start, end - start, rank, replacement, text.slice(start, end));
 
-  const plain = known.encoded || known.words.length > 0 ? withoutAccents(text) : '';
+  const plain = known.encoded || known.words.length > 0 ? withoutAccents(text, known.encoded) : '';
   const isSomeone = (local: string): boolean =>
     ownLogin(local, known.together) !== undefined || isSomeoneOf(known.names, local);
   const addAddress = (index: number, length: number, address: string): void =>
@@ -1911,7 +1913,7 @@ function changesIn(
     const inThem =
       names?.inALink ?? ((words: string) => names?.foundIn(words, []).filter(isFullName) ?? []);
     for (const { start, end, replacement } of wordsJoinedIn(text, joined, (words) => [
-      ...ownWordsIn(words, withoutAccents(words), known.words, true),
+      ...ownWordsIn(words, withoutAccents(words, true), known.words, true),
       ...inThem(words),
     ])) {
       add(start, end - start, 1, replacement);
@@ -2315,7 +2317,13 @@ export function wordsAsRead(words: string): string {
  * Where a name of the run, a value of the record, a login or a number may
  * begin in the words before a tag, and go on after it.
  */
-function lastBeginningOf({ names, words: values, emails, together }: Known): LastBeginning {
+function lastBeginningOf({
+  names,
+  words: values,
+  emails,
+  together,
+  encoded,
+}: Known): LastBeginning {
   const several = values.filter(({ words }) => words.several);
   const mayNameOne = names !== undefined || together.length > 0;
   // An address of theirs with the word alone, "zq at <b>acme.example</b>".
@@ -2326,7 +2334,7 @@ function lastBeginningOf({ names, words: values, emails, together }: Known): Las
     const last = names ? (names.lastBeginning?.(text) ?? 0) : -1;
     if (last >= 0) return Math.min(last, words.length - 1);
     if (several.length > 0) {
-      const plain = withoutAccents(text);
+      const plain = withoutAccents(text, encoded);
       if (several.some((value) => value.words.mayStandIn(plain))) return words.length - 1;
     }
     const lower = mailboxes.length > 0 ? text.toLowerCase() : '';

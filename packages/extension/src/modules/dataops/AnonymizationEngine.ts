@@ -853,7 +853,7 @@ export class AnonymizationEngine {
       known,
       names: withItsCompany(
         known,
-        !names || isOfCompaniesAlone(names) ? withOwnNames(known, names) : names,
+        !names || isOfCompaniesAlone(names) ? withOwnNames(known, names, this.everything) : names,
       ),
       digest: (input: string) => this.keyedDigest(input, rule),
       addressOf: (address: string, drawn: string) =>

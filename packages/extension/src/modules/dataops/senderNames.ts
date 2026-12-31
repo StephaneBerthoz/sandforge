@@ -24,6 +24,7 @@ import type { AutopilotAnonymizationRule } from '@sandforge/shared';
 import { type AddressBook, addressesOf } from '../../core/common/contactPointLists.js';
 import { addressOfASender, isTypedByASender } from './everyPersonalField.js';
 import type { NamesAround } from './textRedaction.js';
+import { plainLetters } from './lettersFolded.js';
 
 const setOf = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
 
@@ -78,10 +79,13 @@ const ADDRESS = /^([^\s@+]+)(?:\+[^\s@]*)?@([^\s@]+)$/;
 
 /** The words of a part of an address, without their accents, its digits left out: "zoe.bell2" is zoe and bell. */
 function wordsOf(part: string): string[] {
-  return part
-    .normalize('NFD')
-    .replace(/\p{M}+/gu, '')
-    .toLowerCase()
+  return plainLetters(
+    part
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/\p{M}+/gu, ''),
+    true,
+  )
     .split(/[^\p{L}]+/u)
     .filter((word) => word !== '');
 }

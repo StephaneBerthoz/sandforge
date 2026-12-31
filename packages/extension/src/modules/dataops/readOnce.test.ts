@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { onceOfEach, onceOfEachName } from './readOnce.js';
+import { inBothWays, onceOfEach, onceOfEachName } from './readOnce.js';
 
 describe('onceOfEach', () => {
   it('reads each value once, and another that says the same by itself', () => {
@@ -32,5 +32,22 @@ describe('onceOfEachName', () => {
 
     for (let n = 0; n < 50_000; n++) lengthOf(`Field_${n}__c`);
     expect(lengthOf('Phone')).toBe(5);
+  });
+});
+
+describe('inBothWays', () => {
+  it('reads each value once for each way its letters are compared', () => {
+    const read = vi.fn(({ original }: { original: string }, everyLetter: boolean) =>
+      everyLetter ? original.replace('ı', 'i') : original,
+    );
+    const wordOf = inBothWays(read);
+    const name = { original: 'Aydın' };
+
+    expect([wordOf(name, true), wordOf(name, false), wordOf(name, true)]).toEqual([
+      'Aydin',
+      'Aydın',
+      'Aydin',
+    ]);
+    expect(read).toHaveBeenCalledTimes(2);
   });
 });
