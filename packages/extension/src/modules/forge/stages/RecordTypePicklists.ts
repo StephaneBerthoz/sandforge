@@ -174,6 +174,8 @@ export interface PicklistChange {
   readonly replacedBy?: string;
   /** How `replacedBy` was chosen. */
   readonly replacement?: ForgePicklistReplacement;
+  /** Set where nothing was sent as the record an upsert finds in the target holds a value there. */
+  readonly keptInTarget?: true;
 }
 
 /** No field written under a rename. */
@@ -879,6 +881,7 @@ export class PicklistChangeTally {
         change.controllingField ?? '',
         change.replacement ?? '',
         change.replacedBy ?? '',
+        change.keptInTarget ?? '',
       ].join('\u0000');
       const known = this.entries.get(key);
       if (known) {
@@ -899,6 +902,7 @@ export class PicklistChangeTally {
             : {}),
           ...(change.replacedBy !== undefined ? { replacedBy: change.replacedBy } : {}),
           ...(change.replacement !== undefined ? { replacement: change.replacement } : {}),
+          ...(change.keptInTarget ? { keptInTarget: true } : {}),
         },
         values: new Set(valuesToSay(change)),
       });
@@ -934,7 +938,9 @@ export function describePicklistChange(change: ForgePicklistValuesChanged): stri
         : `not allowed with the value of ${change.controllingField ?? 'its controlling field'}`;
   const outcome =
     change.replacedBy === undefined
-      ? 'left out'
+      ? change.keptInTarget
+        ? 'the field left as the target holds it'
+        : 'left out'
       : change.replacement === 'first'
         ? `replaced by "${change.replacedBy}", the first value ` +
           (change.recordType ? `record type ${change.recordType} allows` : 'of its list') +

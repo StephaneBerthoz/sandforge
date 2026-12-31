@@ -48,6 +48,7 @@ const KEY_PREFIX: Record<string, string> = {
   Account: '001',
   Contract: '800',
   Lot__c: 'a02',
+  Opportunity: '006',
   Site__c: 'a01',
 };
 
@@ -503,6 +504,168 @@ describe('ForgeExecutor, run again with --upsert, over an activated contract', (
     await clone(graph, rooted);
 
     expect(held('Contract')).toMatchObject([{ Status: 'Activated' }]);
+  });
+});
+
+describe('ForgeExecutor, run with --upsert, on a value the list of the target does not hold', () => {
+  const RETIRED = 'Qualified out';
+  const stage = text('StageName', {
+    type: 'picklist',
+    restrictedPicklist: false,
+    nillable: false,
+    picklistValues: ['Prospecting', 'Qualification', 'Closed Won'],
+  });
+  const fields = {
+    Opportunity: [idField, text('Name'), key(), stage, text('Region__c')],
+  };
+  const deal = (n: number, more: Row = {}): Row => ({
+    Id: idOf('Opportunity', 'S', n),
+    Name: `Deal ${n}`,
+    Ext__c: `D-${n}`,
+    StageName: RETIRED,
+    ...more,
+  });
+  const graph = graphOf([node('Opportunity')]);
+  /** A source of two deals on a retired stage, the first of which the target holds as `won`. */
+  const oneHeld = (won: Row, rules: Rules = {}) => {
+    const orgs = twoOrgs(fields, { Opportunity: [deal(1), deal(2)] }, rules);
+    orgs.held('Opportunity').push({
+      Id: idOf('Opportunity', 'T', 1),
+      Name: 'Old',
+      Ext__c: 'D-1',
+      ...won,
+    });
+    return orgs;
+  };
+  const stagesOf = (rows: readonly Row[]) => rows.map((row) => [row['Ext__c'], row['StageName']]);
+  const refused = {
+    objectApiName: 'Opportunity',
+    field: 'StageName',
+    reason: 'not-in-target',
+    values: [RETIRED],
+    rows: 1,
+  };
+
+  it.each<[string, ExecuteOptions, { replacedBy: string; replacement: 'first' | 'decision' }]>([
+    ['the first of the list', {}, { replacedBy: 'Prospecting', replacement: 'first' }],
+    [
+      'the default chosen',
+      {
+        decisions: {
+          defaultValues: [{ object: 'Opportunity', field: 'StageName', value: 'Qualification' }],
+        },
+      },
+      { replacedBy: 'Qualification', replacement: 'decision' },
+    ],
+  ])(
+    'gives %s to the record it creates, and leaves the one the target holds its own, as its dry run says',
+    async (_, options, instead) => {
+      const { clone, held, upserted } = oneHeld({ StageName: 'Closed Won' });
+
+      const dryRun = await clone(graph, { ...options, dryRun: true });
+      const { summary, lines } = await clone(graph, options);
+
+      expect(upserted.flatMap(({ rows }) => rows)).toEqual([
+        { Name: 'Deal 1', Ext__c: 'D-1' },
+        { Name: 'Deal 2', Ext__c: 'D-2', StageName: instead.replacedBy },
+      ]);
+      expect(stagesOf(held('Opportunity'))).toEqual([
+        ['D-1', 'Closed Won'],
+        ['D-2', instead.replacedBy],
+      ]);
+      expect(summary).toMatchObject({ successCount: 1, updatedCount: 1, failedCount: 0 });
+      const said = [
+        { ...refused, keptInTarget: true },
+        { ...refused, ...instead },
+      ];
+      expect(summary.picklistValuesChanged).toEqual(said);
+      expect(dryRun.summary.picklistValuesChanged).toEqual(said);
+      expect(summary.decisionsApplied).toEqual(dryRun.summary.decisionsApplied);
+      expect(summary.decisionsApplied?.map(({ rows }) => rows)).toEqual(
+        instead.replacement === 'decision' ? [1] : undefined,
+      );
+      expect(lines.at(-1)).toContain(
+        `StageName on 1 row: "${RETIRED}" not a value of the field in the target, the field left ` +
+          'as the target holds it',
+      );
+    },
+  );
+
+  it('gives the value to a record the target holds without one', async () => {
+    const { clone, held } = oneHeld({ StageName: null });
+
+    await clone(graph);
+
+    expect(stagesOf(held('Opportunity'))).toEqual([
+      ['D-1', 'Prospecting'],
+      ['D-2', 'Prospecting'],
+    ]);
+  });
+
+  it('gives the default set for a field the source leaves empty to the records without a value alone', async () => {
+    const { clone, held } = twoOrgs(fields, {
+      Opportunity: [1, 2, 3].map((n) => deal(n, { StageName: 'Qualification', Region__c: null })),
+    });
+    held('Opportunity').push(
+      { Id: idOf('Opportunity', 'T', 1), Ext__c: 'D-1', Region__c: 'APAC' },
+      { Id: idOf('Opportunity', 'T', 2), Ext__c: 'D-2', Region__c: null },
+    );
+    const decisions = {
+      defaultValues: [{ object: 'Opportunity', field: 'Region__c', value: 'EMEA' }],
+    };
+
+    const dryRun = await clone(graph, { decisions, dryRun: true });
+    const { summary } = await clone(graph, { decisions });
+
+    expect(held('Opportunity').map((row) => row['Region__c'])).toEqual(['APAC', 'EMEA', 'EMEA']);
+    const given = {
+      kind: 'set_default',
+      objectApiName: 'Opportunity',
+      field: 'Region__c',
+      to: 'EMEA',
+      rows: 2,
+    };
+    expect(summary.decisionsApplied).toEqual([given]);
+    expect(dryRun.summary.decisionsApplied).toEqual([given]);
+  });
+
+  it('writes over no value when the target will not say which it holds, and says what to do of those it creates', async () => {
+    const { clone, deps, held } = oneHeld(
+      { StageName: 'Closed Won' },
+      { refuseRead: (soql) => soql.includes('WHERE Ext__c IN') },
+    );
+    const { upsertRecords } = deps;
+    deps.upsertRecords = async (org, object, field, rows) => {
+      const isHeld = (row: Row) => held(object).some((one) => one[field] === row[field]);
+      const sent = rows.filter((row) => row['StageName'] !== undefined || isHeld(row));
+      const answers = (await upsertRecords?.(org, object, field, sent)) ?? [];
+      return rows.map(
+        (row) =>
+          answers[sent.indexOf(row)] ?? {
+            id: '',
+            success: false,
+            errors: ['REQUIRED_FIELD_MISSING: Required fields are missing: [StageName]'],
+          },
+      );
+    };
+
+    const { summary, lines } = await clone(graph);
+
+    expect(stagesOf(held('Opportunity'))).toEqual([['D-1', 'Closed Won']]);
+    expect(summary).toMatchObject({ updatedCount: 1, failedCount: 1 });
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        /^Which Opportunity records the target already holds could not be read/,
+      ),
+    );
+    expect(
+      summary.errors.flatMap(({ samples }) => samples.map(({ messages }) => messages)),
+    ).toEqual([
+      [
+        expect.stringContaining('REQUIRED_FIELD_MISSING'),
+        expect.stringMatching(/QUERY_TIMEOUT.*Run the clone again once the target answers/),
+      ],
+    ]);
   });
 });
 

@@ -192,6 +192,23 @@ function isEmpty(value: unknown): boolean {
   return value === undefined || value === null || value === '';
 }
 
+/** What tells one decision of a run from another. */
+const keyOf = (applied: Omit<ForgeDecisionApplied, 'rows'>): string =>
+  [
+    applied.kind,
+    applied.objectApiName,
+    applied.field ?? '',
+    applied.recordType ?? '',
+    applied.from ?? '',
+    applied.to ?? '',
+  ].join('\u0000');
+
+/** A default given to a field a row leaves empty, as a text. */
+export interface DefaultGiven {
+  readonly field: string;
+  readonly to: string;
+}
+
 /**
  * The rows each decision changed, by what it did, in the order first met: the
  * run's summary says each once, with its count.
@@ -206,20 +223,20 @@ export class DecisionTally {
 
   /** Count one row a decision changed. */
   add(applied: Omit<ForgeDecisionApplied, 'rows'>, rows = 1): void {
-    const key = [
-      applied.kind,
-      applied.objectApiName,
-      applied.field ?? '',
-      applied.recordType ?? '',
-      applied.from ?? '',
-      applied.to ?? '',
-    ].join('\u0000');
+    const key = keyOf(applied);
     const known = this.entries.get(key);
     if (known) {
       known.rows += rows;
       return;
     }
     this.entries.set(key, { ...applied, rows });
+  }
+
+  /** Count one row less of a decision: the row went without what it gave. */
+  takeBack(applied: Omit<ForgeDecisionApplied, 'rows'>): void {
+    const key = keyOf(applied);
+    const known = this.entries.get(key);
+    if (known && --known.rows === 0) this.entries.delete(key);
   }
 
   /** The decisions applied, each with the rows it changed. */
@@ -375,6 +392,7 @@ export class RunDecisions {
    * @param kind - The kind an account goes in as: a field its kind cannot hold
    *   is given no default. Sent with one, a company's account was refused for
    *   a default meant for the person accounts.
+   * @returns The defaults given.
    */
   applyToRow(
     objectApiName: string,
@@ -383,7 +401,7 @@ export class RunDecisions {
     tally: DecisionTally,
     targetTypes?: readonly RecordTypeNameParts[],
     kind?: AccountKind,
-  ): void {
+  ): DefaultGiven[] {
     for (const mapping of this.picklists.get(objectApiName) ?? []) {
       if (!holdsForRecordType(mapping.recordType, recordType, targetTypes)) continue;
       const value = row[mapping.field];
@@ -404,12 +422,15 @@ export class RunDecisions {
         ...(mapping.to !== null ? { to: mapping.to } : {}),
       });
     }
+    const given: DefaultGiven[] = [];
     for (const { field, value } of this.defaults.get(objectApiName) ?? []) {
       if (!isEmpty(row[field])) continue;
       if (kind !== undefined && leftOutForAccountKind(objectApiName, field, kind)) continue;
       row[field] = value;
+      given.push({ field, to: String(value) });
       tally.add({ kind: 'set_default', objectApiName, field, to: String(value) });
     }
+    return given;
   }
 
   /**

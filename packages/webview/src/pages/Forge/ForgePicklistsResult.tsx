@@ -10,7 +10,14 @@ const REASON_KEYS: Record<ForgePicklistRefusal, string> = {
 };
 
 /** What stands in the place of a value, in the user's words. */
-function replacedKeyOf({ replacement, recordType }: ForgePicklistValuesChanged): string {
+function outcomeKeyOf({
+  replacedBy,
+  replacement,
+  recordType,
+  keptInTarget,
+}: ForgePicklistValuesChanged): string {
+  if (keptInTarget) return 'runResults.picklists.keptInTarget';
+  if (replacedBy === undefined) return 'runResults.picklists.leftOut';
   if (replacement === 'decision') return 'runResults.picklists.replacedDecision';
   if (replacement !== 'first') return 'runResults.picklists.replacedDefault';
   return recordType
@@ -31,7 +38,9 @@ export interface ForgePicklistsResultProps {
  * field: the target would have refused them — not a value of the field there,
  * or not one the record type the rows went in with allows — so each was
  * replaced by the record type's default or, for a required field it sets no
- * default for, by the one the user chose or by its first value, or left out. Said with how many rows, and why.
+ * default for, by the one the user chose or by its first value, or left out,
+ * the record an upsert found in the target keeping its own. Said with how many
+ * rows, and why.
  * A value that holds an address or a phone number comes left out, and is said so.
  */
 export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({
@@ -70,6 +79,7 @@ export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({
                 recordType,
                 change.controllingField ?? '',
                 change.replacedBy ?? '',
+                change.keptInTarget ?? '',
               ].join('|')}
               data-testid="forge-results-picklists-row"
             >
@@ -84,9 +94,7 @@ export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({
                 recordType,
                 field: change.controllingField ?? '',
               })}, `}
-              {change.replacedBy === undefined
-                ? t('runResults.picklists.leftOut')
-                : t(replacedKeyOf(change), { value: change.replacedBy, recordType })}
+              {t(outcomeKeyOf(change), { value: change.replacedBy ?? '', recordType })}
             </li>
           );
         })}

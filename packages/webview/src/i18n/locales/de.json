@@ -842,6 +842,7 @@
           "batch": "Batch {{at}} von {{of}}, Datensätze: {{done}} von {{number}}",
           "withoutFields": "Datensätze von {{apiName}} werden ohne die vom Ziel abgelehnten Felder erneut geschrieben: {{done}}",
           "heldUnread": "Welche Datensätze von {{apiName}} das Ziel enthält, konnte nicht gelesen werden ({{refusal}}): Die Zeilen werden wie gelesen gesendet, und das Ziel kann die bereits enthaltenen ablehnen",
+          "heldUnreadNotGiven": "Welche Datensätze von {{apiName}} das Ziel enthält, konnte nicht gelesen werden ({{refusal}}): Die Zeilen werden ohne die an die Stelle ihrer Werte gesetzten Werte gesendet, damit keiner überschrieben wird, und das Ziel kann die neu angelegten ablehnen",
           "afterTask": "{{apiName}}: die E-Mails, die auf ihre Aufgabe gewartet haben",
           "onceAccount": "{{apiName}}: die Beziehungen, die auf den Account ihres Kontakts gewartet haben",
           "page": "{{apiName}}: Seite {{at}} abgeschlossen",
@@ -1167,6 +1168,7 @@
         "picklistNotWith": "mit dem Wert von {{apiName}} nicht zulässig",
         "picklistNotForControlling": "mit dem Wert des steuernden Felds nicht zulässig",
         "picklistLeftOut": "ausgelassen",
+        "picklistKept": "das Feld bleibt, wie das Ziel es enthält",
         "picklistDefault": "ersetzt durch \"{{quotedValue}}\", den Standardwert des Datensatztyps {{type}}",
         "picklistFirstOfType": "ersetzt durch \"{{quotedValue}}\", den ersten für den Datensatztyp {{type}} zulässigen Wert, da das Feld erforderlich ist und dort keinen Standardwert hat",
         "picklistFirst": "ersetzt durch \"{{quotedValue}}\", den ersten Wert seiner Liste, da das Feld erforderlich ist und dort keinen Standardwert hat",
@@ -11607,6 +11609,7 @@
       "replacedFirstOfList": "ersetzt durch {{value}}, den ersten Wert der Auswahlliste: Das Feld ist ein Pflichtfeld und hat dort keinen Standardwert",
       "replacedDecision": "ersetzt durch {{value}}, den Standardwert, den Sie für das Feld gewählt haben",
       "leftOut": "weggelassen",
+      "keptInTarget": "das Feld bleibt, wie die Ziel-Org es enthält",
       "notShown": "eine Adresse oder eine Telefonnummer, hier nicht angezeigt",
       "plannedTitle": "Auswahllistenwerte, die dieser Lauf nicht wie gelesen schreibt",
       "plannedHint": "{{target}} führt diese Werte für diese Datensätze nicht auf. Jeder wird durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den von Ihnen gewählten oder den ersten Wert, den der Datensatztyp zulässt — oder weggelassen."
@@ -11928,6 +11931,7 @@
       "relationsCountedAsNew_one": "Das Ziel ließ {{count}} Account nicht lesen ({{why}}): Eine Beziehung, die es zu einem davon enthält, wird zu den einzufügenden gezählt, und der Lauf verwendet die vorhandene.",
       "relationsCountedAsNew_other": "Das Ziel ließ {{count}} Accounts nicht lesen ({{why}}): Eine Beziehung, die es zu einem davon enthält, wird zu den einzufügenden gezählt, und der Lauf verwendet die vorhandene.",
       "heldRecordsUnread": "Der Lauf konnte nicht lesen, welche Datensätze {{object}} das Ziel bereits enthält ({{why}}), und sendete diesen daher mit einem Wert, den nur ein neuer Datensatz annimmt. Führen Sie den Klon erneut aus, sobald das Ziel diese Abfrage beantwortet.",
+      "heldRecordsUnreadNotGiven": "Der Lauf konnte nicht lesen, welche Datensätze {{object}} das Ziel bereits enthält ({{why}}), und sendete diesen daher ohne den Wert, den ein neuer Datensatz braucht. Führen Sie den Klon erneut aus, sobald das Ziel diese Abfrage beantwortet.",
       "standardPriceChanged": "Nicht geschrieben: Der Standardpreis seines Produkts, ohne den er nicht auskommt, hat sich seit der Stichprobe geändert.",
       "relation": {
         "outsideTheClone": "Nicht geschrieben: Sein Kontakt wird ohne seinen Account übernommen, der außerhalb des Klons liegt, und das Ziel lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}). Nehmen Sie seinen Account in den Klon auf: {{names}}.",

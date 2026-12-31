@@ -82,11 +82,23 @@ export interface FittedToHeld {
   unread?: string;
 }
 
-/** Say, before the rows of `objectApiName` go, that the target would not say which it holds. */
+/** How the rows of an upsert go when the target would not say which of them it holds. */
+const HOW_THEY_GO = {
+  'as-read': 'its rows go as read, and the target may refuse those it holds',
+  'without-values-given':
+    'its rows go without the values given in place of theirs, so as to write over none, and the ' +
+    'target may refuse those it creates',
+} as const;
+
+/**
+ * Say, before the rows of `objectApiName` go, that the target would not say
+ * which it holds, and how they go.
+ */
 export function sayHeldUnread(
   onProgress: (event: ForgeProgressEvent) => void,
   objectApiName: string,
   unread: string | undefined,
+  how: keyof typeof HOW_THEY_GO = 'as-read',
 ): void {
   if (unread === undefined) return;
   onProgress({
@@ -95,31 +107,101 @@ export function sayHeldUnread(
     progress: 50,
     message:
       `Which ${objectApiName} records the target already holds could not be read (${unread}): ` +
-      'its rows go as read, and the target may refuse those it holds',
+      HOW_THEY_GO[how],
   });
 }
 
-/** What the target refuses an update with for what only an insert sets, or a status set back. */
-const REFUSED_FOR_WANT_OF_THE_READ = /INVALID_FIELD_FOR_INSERT_UPDATE|FAILED_ACTIVATION/;
+/**
+ * What the target refuses a record with that the read would have had sent
+ * otherwise, and how it was sent: an update for what only an insert sets, or a
+ * status set back; an insert for a value it was not given (`heldValues.ts`).
+ */
+const REFUSED_FOR_WANT_OF_THE_READ = {
+  'as-read': [
+    /INVALID_FIELD_FOR_INSERT_UPDATE|FAILED_ACTIVATION/,
+    'with a value only a new record takes',
+  ],
+  'without-values-given': [/REQUIRED_FIELD_MISSING/, 'without the value a new record needs'],
+} as const;
 
 /**
- * Add to each of `samples` the target refused for a value the read would have
- * had taken out why that value was sent, and what to do about it.
+ * Add to each of `samples` the target refused for want of the read why it was
+ * sent so, and what to do about it.
+ *
+ * @param unread - Why the target would not say which records it holds, by how
+ *   the rows then went.
  */
 export function explainRefusedUnread(
   samples: readonly ExecutionErrorSample[],
   objectApiName: string,
-  unread: string | undefined,
+  unread: Partial<Record<keyof typeof HOW_THEY_GO, string>>,
 ): void {
-  if (unread === undefined) return;
-  for (const { messages } of samples) {
-    if (!messages.some((message) => REFUSED_FOR_WANT_OF_THE_READ.test(message))) continue;
-    messages.push(
-      `The run could not read which ${objectApiName} records the target already holds ` +
-        `(${unread}), so it sent this one with a value only a new record takes. Run the clone ` +
-        'again once the target answers that read.',
-    );
+  for (const how of ['as-read', 'without-values-given'] as const) {
+    const why = unread[how];
+    if (why === undefined) continue;
+    const [refusal, sent] = REFUSED_FOR_WANT_OF_THE_READ[how];
+    for (const { messages } of samples) {
+      if (!messages.some((message) => refusal.test(message))) continue;
+      messages.push(
+        `The run could not read which ${objectApiName} records the target already holds ` +
+          `(${why}), so it sent this one ${sent}. Run the clone ` +
+          'again once the target answers that read.',
+      );
+    }
   }
+}
+
+/** What the target is asked of the records it holds under the keys of some rows. */
+export interface HeldRead {
+  readonly objectApiName: string;
+  /** The external id the rows are upserted by. */
+  readonly key: string;
+  readonly rows: readonly Readonly<Record<string, unknown>>[];
+  /** The object's fields as the target describes them. */
+  readonly fields: readonly Pick<FieldInfo, 'name' | 'type' | 'updateable' | 'caseSensitive'>[];
+  /** The fields read of them, beside their Id and their key. */
+  readonly select: readonly string[];
+  /** Query the target. */
+  readonly query: (soql: string) => Promise<Record<string, unknown>[]>;
+}
+
+/**
+ * The records the target holds under the keys of `rows`: the one of a row,
+ * found by its key as the target compares it. Rejects with what the target
+ * refuses the read with.
+ */
+export async function recordsHeld(
+  input: HeldRead,
+): Promise<(row: Readonly<Record<string, unknown>>) => Record<string, unknown> | undefined> {
+  const { objectApiName, key, rows, fields, select, query } = input;
+  const field = fields.find((f) => f.name === key);
+  // A statement compares a number bare.
+  const isNumber = holdsNumbers(field?.type);
+  /** A value of the key as the target compares it: letter case counts only where it says so. */
+  const compared = (value: unknown): string | undefined => {
+    const text = upsertKeyValue(value);
+    if (text === undefined) return undefined;
+    if (isNumber) return String(Number(text));
+    return field?.caseSensitive === true ? text : text.toLowerCase();
+  };
+  const literal = (value: string): string =>
+    (isNumber ? soqlNumber(value) : undefined) ?? soqlLiteral(value);
+  const columns = ['Id', key, ...select].map((name) => assertSoqlIdentifier(name));
+  const held = new Map<string, Record<string, unknown>>();
+  for (const batch of keyBatches(rows.flatMap((row) => upsertKeyValue(row[key]) ?? []))) {
+    const found = await query(
+      `SELECT ${columns.join(', ')} FROM ${assertSoqlIdentifier(objectApiName)} ` +
+        `WHERE ${key} IN (${batch.map(literal).join(', ')})`,
+    );
+    for (const record of found) {
+      const value = compared(record[key]);
+      if (value !== undefined) held.set(value, record);
+    }
+  }
+  return (row) => {
+    const value = compared(row[key]);
+    return value === undefined ? undefined : held.get(value);
+  };
 }
 
 /**
@@ -140,32 +222,10 @@ export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<Fit
   );
   if (concerned.length === 0) return { statusAsSent };
 
-  const field = fields.find((f) => f.name === key);
-  // A statement compares a number bare.
-  const isNumber = holdsNumbers(field?.type);
-  /** A value of the key as the target compares it: letter case counts only where it says so. */
-  const compared = (value: unknown): string | undefined => {
-    const text = upsertKeyValue(value);
-    if (text === undefined) return undefined;
-    if (isNumber) return String(Number(text));
-    return field?.caseSensitive === true ? text : text.toLowerCase();
-  };
-  const held = new Map<string, Record<string, unknown>>();
-  const values = concerned.flatMap((row) => upsertKeyValue(row[key]) ?? []);
-  const literal = (value: string): string =>
-    (isNumber ? soqlNumber(value) : undefined) ?? soqlLiteral(value);
+  let heldBy: Awaited<ReturnType<typeof recordsHeld>>;
   try {
-    for (const batch of keyBatches(values)) {
-      const found = await input.query(
-        `SELECT Id, ${assertSoqlIdentifier(key)}${statuses ? ', Status' : ''} ` +
-          `FROM ${assertSoqlIdentifier(objectApiName)} ` +
-          `WHERE ${key} IN (${batch.map(literal).join(', ')})`,
-      );
-      for (const record of found) {
-        const value = compared(record[key]);
-        if (value !== undefined) held.set(value, record);
-      }
-    }
+    const select = statuses ? ['Status'] : [];
+    heldBy = await recordsHeld({ ...input, key, fields, rows: concerned, select });
   } catch (err) {
     const unread = extractErrorMessage(err);
     logger.warn(
@@ -176,8 +236,7 @@ export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<Fit
   }
 
   rows.forEach((row, index) => {
-    const value = compared(row[key]);
-    const record = value === undefined ? undefined : held.get(value);
+    const record = heldBy(row);
     if (!record) return;
     for (const { name } of insertOnly) delete row[name];
     if (!pastDraft(row['Status']) || !pastDraft(record['Status'])) return;

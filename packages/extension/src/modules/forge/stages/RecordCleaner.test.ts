@@ -1229,6 +1229,7 @@ describe('cleanNodeRecords', () => {
           // A value mapped to one the target holds is kept; one mapped to a
           // value it refuses is left out by the check after.
           row['Status'] = row['Status'] === 'SourceOnlyValue' ? 'Closed' : 'AlsoRefused';
+          return [];
         },
       }),
     );

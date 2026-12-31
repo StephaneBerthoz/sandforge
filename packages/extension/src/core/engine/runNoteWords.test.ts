@@ -404,9 +404,11 @@ const limitNotes = (report: Partial<SmallerCalls>, allowed = 30): Reported[] =>
     allowance: { perObject: allowed, granted: allowed, spent: 0, taken: () => 0 },
   } as never);
 const refusedUnread = (): string[] => {
-  const sample = { recordSummary: 'Contract', messages: ['FAILED_ACTIVATION: no.'] };
-  explainRefusedUnread([sample], 'Contract', 'gone away');
-  return sample.messages.slice(1);
+  const activated = { recordSummary: 'Contract', messages: ['FAILED_ACTIVATION: no.'] };
+  explainRefusedUnread([activated], 'Contract', { 'as-read': 'gone away' });
+  const lacking = { recordSummary: 'Deal', messages: ['REQUIRED_FIELD_MISSING: no.'] };
+  explainRefusedUnread([lacking], 'Opportunity', { 'without-values-given': 'gone away' });
+  return [activated, lacking].flatMap(({ messages }) => messages.slice(1));
 };
 const rows = { field: 'IsWhat', value: true, noun: 'what relation', from: "the task's WhatId" };
 
@@ -597,6 +599,7 @@ const CLONED: ReadonlyArray<
       ['forge.lookup.retryFillsIn'],
       ['forge.picklistLeftOut'],
       ['forge.heldRecordsUnread'],
+      ['forge.heldRecordsUnreadNotGiven'],
     ],
   ],
   [

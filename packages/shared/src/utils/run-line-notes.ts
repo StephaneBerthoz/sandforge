@@ -182,6 +182,7 @@ const PICKLISTS: readonly Wording[] = [
     ),
   ]),
   wording('monitor.liveOps.part.picklistLeftOut', 'left out'),
+  wording('monitor.liveOps.part.picklistKept', 'the field left as the target holds it'),
   wording(
     'monitor.liveOps.part.picklistDefault',
     'replaced by "{{quotedValue}}", the default of record type {{type}}',

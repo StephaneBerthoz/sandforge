@@ -422,7 +422,15 @@ what such a value does — whether it closes the case, the probability it gives.
 Left out, the value takes the target's default. An opportunity's stage and an
 order's status have none, and the target requires them: a value it does not list
 is replaced by the first the row's record type keeps, or the first of the field's
-list on an object without record types. A record type
+list on an object without record types. Under `upsertMode`, what stands in the
+place of a value — the record type's default, yours, the first it allows — and
+the default you set for a field a row leaves empty go to the rows created and to
+those the target holds with nothing in the field: before the write, and in a dry
+run, the target is asked what the records it holds under the keys of those rows
+hold there, 180 rows a statement at most, and one that holds a value keeps it, an
+opportunity won in the target its stage. The line and the result say so
+(`keptInTarget` in `picklistValuesChanged`). When the target does not answer, those
+rows go without the value, and the lines name the refusal. A record type
 whose values could not be read is said once, in a `scope` report of the object
 that counts no row, and its rows are checked against the fields' values; so is a
 field its answer leaves out that its rows hold a value in. What a write did not

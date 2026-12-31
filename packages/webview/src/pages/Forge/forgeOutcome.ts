@@ -47,10 +47,11 @@ export function forgeShortfallsOf(result: ForgeExecutionResult | null): ForgeSho
     encrypted: fieldsOf(result?.encryptedFieldsLeftOut),
     fileContent: fieldsOf(result?.fileContentFieldsLeftOut),
     filesLeftOut: result?.files?.leftOut.length ?? 0,
-    // A value replaced went in: only those left out leave the field empty.
+    // A value replaced went in, and one the target's record keeps is there:
+    // only those left out leave the field empty.
     // Counted as values, a row that lost two of them being in two entries.
     picklistLeftOut: (result?.picklistValuesChanged ?? [])
-      .filter((change) => change.replacedBy === undefined)
+      .filter((change) => change.replacedBy === undefined && !change.keptInTarget)
       .reduce((sum, change) => sum + change.rows, 0),
     // Under `me` they are what the run was set to do, said apart (`userLookupsGivenUpOf`).
     userLookupsLeftEmpty:

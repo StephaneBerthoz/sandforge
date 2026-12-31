@@ -518,6 +518,12 @@ const HELD_SENTENCES: readonly Wording[] = [
       'sent this one with a value only a new record takes. Run the clone again once the target ' +
       'answers that read.',
   ),
+  wording(
+    'runNotes.forge.heldRecordsUnreadNotGiven',
+    'The run could not read which {{object}} records the target already holds ({{why}}), so it ' +
+      'sent this one without the value a new record needs. Run the clone again once the target ' +
+      'answers that read.',
+  ),
 ];
 
 /** Of an object skipped, and of what its read left out. */

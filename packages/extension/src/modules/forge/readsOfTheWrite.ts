@@ -34,8 +34,10 @@ import { emailTaskRequestsOf, lateTieRequestsOf } from './emailTasksAtTheGate.js
 import type { FieldInfo, ForgeWriteBoundary } from './ForgeExecutor.js';
 import { ownersNamed } from './ownersInTarget.js';
 import { readsToTellOf } from './stages/contactsLeftOut.js';
+import { heldValueReadsOf } from './stages/heldValues.js';
 import { targetFieldSetsOf } from './stages/RecordCleaner.js';
 import type { RecordTypePicklistReads } from './stages/RecordTypePicklists.js';
+import type { RunDecisions } from './stages/RunDecisions.js';
 import {
   OPPORTUNITY_OBJECT,
   PAIRED_PRODUCT_FIELD,
@@ -62,6 +64,10 @@ export interface WriteAtTheGate {
     referenceFallback?: 'nullify' | 'keep';
     /** The missing parents it copies at most. */
     maxOrphanParentExpansions: number;
+    /** `auto` writes over the records the target holds, which are asked what they hold. */
+    upsertMode?: 'auto' | 'off';
+    /** The defaults the user set, which a row whose field is empty is given. */
+    decisions?: Pick<RunDecisions, 'defaultOf'>;
   };
   /** The picklist values of the target's record types, those read so far. */
   recordTypePicklists: Pick<RecordTypePicklistReads, 'toRead'>;
@@ -226,7 +232,10 @@ function lastNameReadsOf(objects: ObjectsAtTheGate): number {
   return readsToTellOf(toCopy) + listsOf(without.length);
 }
 
-/** The record types of the target whose picklist values the write of an object reads. */
+/**
+ * The record types of the target whose picklist values the write of an object
+ * reads, and, of an upsert, what the records it finds hold where one is given.
+ */
 async function picklistReadsOf(
   { objectApiName, rows, counted }: ObjectAtTheGate,
   { sourceOrgId, targetOrgId, config, recordTypePicklists }: WriteAtTheGate,
@@ -241,7 +250,18 @@ async function picklistReadsOf(
   const read = new Set(source.filter((field) => field.createable).map((field) => field.name));
   const excluded = config.fieldExclusions[objectApiName] ?? [];
   const renamed = config.fieldMappings[objectApiName] ?? {};
-  return recordTypePicklists.toRead(
+  const held =
+    config.upsertMode === 'auto'
+      ? heldValueReadsOf({
+          objectApiName,
+          rows,
+          counted: counted?.rows,
+          source,
+          target,
+          defaultOf: (field) => config.decisions?.defaultOf(objectApiName, field),
+        })
+      : 0;
+  const types = recordTypePicklists.toRead(
     {
       objectApiName,
       rows,
@@ -256,6 +276,7 @@ async function picklistReadsOf(
     },
     counted && recordTypes.map((type) => type.recordTypeId),
   );
+  return types + held;
 }
 
 /** The reads that find in the target the users and the queues the rows name. */

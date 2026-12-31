@@ -29,7 +29,7 @@ type Node = Pick<ForgeGraphNode, 'objectApiName'>;
 /** The rows of a node as a run would send them, side by side with what was read. */
 interface Rows {
   records: readonly Row[];
-  cleaned: ReadonlyArray<Pick<CleanedRecord, 'source'>>;
+  cleaned: ReadonlyArray<Pick<CleanedRecord, 'source' | 'keptInTarget'>>;
 }
 
 /** What a simulation knows of the rows of a node before it counts them. */
@@ -125,12 +125,13 @@ export class SimulatedPrices {
     { linkedByTheirValue, upsertKey, fields }: SimulatedRows,
     onProgress: (event: ForgeProgressEvent) => void,
   ): Promise<{ places: readonly number[]; linked?: ReadonlyMap<number, 'held'> }> {
-    const places = records.flatMap((payload, at) =>
-      linkedByTheirValue.has(payload) ||
-      requiredLeftEmpty(objectApiName, payload, cleaned[at]?.source ?? {}, fields).length > 0
+    const places = records.flatMap((payload, at) => {
+      const { source, keptInTarget } = cleaned[at] ?? { source: {} };
+      return linkedByTheirValue.has(payload) ||
+        requiredLeftEmpty(objectApiName, payload, source, fields, keptInTarget).length > 0
         ? []
-        : [at],
-    );
+        : [at];
+    });
     const asked = places.map((at) => this.asTheTargetNamesIt(records[at], cleaned[at]?.source));
     const answer = await this.held.of(asked, { fields: [...fields] }, this.stoodFor);
     const say = (message: string): void =>

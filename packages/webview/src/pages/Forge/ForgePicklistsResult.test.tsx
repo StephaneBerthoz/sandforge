@@ -59,10 +59,18 @@ const CHANGES: ForgePicklistValuesChanged[] = [
     replacedBy: 'New',
     replacement: 'decision',
   },
+  {
+    objectApiName: 'Invoice__c',
+    field: 'Stage__c',
+    reason: 'not-in-target',
+    values: ['Old'],
+    rows: 2,
+    keptInTarget: true,
+  },
 ];
 
 describe('ForgePicklistsResult', () => {
-  it('says per object and field which values the run replaced or left out, on how many rows, and why', () => {
+  it('says per object and field which values the run replaced, left out or left as the target holds them, on how many rows, and why', () => {
     render(<ForgePicklistsResult changes={CHANGES} />);
 
     expect(
@@ -77,6 +85,7 @@ describe('ForgePicklistsResult', () => {
       'Invoice__c.Kind__c — 2 rows: Gone — not a value of the field in the target org, left out',
       'Invoice__c.Zone__c — 1 row: East — not a value of the field in the target org, replaced by North, the first value of its list: the field is required and has no default there',
       'Invoice__c.Stage__c — 1 row: Old — not a value of the field in the target org, replaced by New, the default you chose for the field',
+      'Invoice__c.Stage__c — 2 rows: Old — not a value of the field in the target org, the field left as the target org holds it',
     ]);
   });
 

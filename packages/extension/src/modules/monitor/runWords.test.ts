@@ -650,6 +650,14 @@ const STEPS: readonly Line[] = [
     'forge.step.heldUnread',
   ],
   [
+    `${STAGES}/UpsertedOver.ts`,
+    "'its rows go without the values given in place of theirs, so as to write over none, and the '",
+    'Which Lead records the target already holds could not be read (QUERY_TIMEOUT): its rows go ' +
+      'without the values given in place of theirs, so as to write over none, and the target may ' +
+      'refuse those it creates',
+    'forge.step.heldUnreadNotGiven',
+  ],
+  [
     `${FORGE}/ForgeExecutor.ts`,
     "'Simulated' : 'Completed'",
     'Completed Account: 38 succeeded, 2 failed',

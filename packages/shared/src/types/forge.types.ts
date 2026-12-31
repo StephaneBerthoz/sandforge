@@ -3567,6 +3567,11 @@ export interface ForgePicklistValuesChanged {
   replacedBy?: string;
   /** How `replacedBy` was chosen. */
   replacement?: ForgePicklistReplacement;
+  /**
+   * Set where the value was left out of records an upsert found in the target
+   * with a value of their own there, which they keep.
+   */
+  keptInTarget?: true;
 }
 
 /** What a contact point field holds: email addresses, or phone numbers. */

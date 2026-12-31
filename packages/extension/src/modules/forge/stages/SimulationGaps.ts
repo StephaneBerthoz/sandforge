@@ -146,6 +146,11 @@ export class SimulationGaps {
     if (!found.decisions.includes('skip_rows')) {
       known.decisions = known.decisions.filter((kind) => kind !== 'skip_rows');
     }
+    // Nothing done of the rows found first, whose records the target holds
+    // with a value of their own: what is done of the others is said.
+    if (known.defaultDecision === 'ignore' && found.defaultDecision !== undefined) {
+      known.defaultDecision = found.defaultDecision;
+    }
     const detail = { ...(found.detail ?? {}), ...(known.detail ?? {}) };
     for (const key of LARGEST_KEPT) {
       const was = known.detail?.[key];
@@ -297,9 +302,11 @@ export function picklistGapsOf(
         ),
         ...(change.replacedBy !== undefined
           ? { defaultDecision: 'map_value' as const }
-          : required(change.field)
-            ? {}
-            : { defaultDecision: 'leave_empty' as const }),
+          : change.keptInTarget
+            ? { defaultDecision: 'ignore' as const }
+            : required(change.field)
+              ? {}
+              : { defaultDecision: 'leave_empty' as const }),
       });
     }
   }
@@ -316,6 +323,8 @@ export interface RowToCheck {
   readonly source: Readonly<Record<string, unknown>>;
   /** Whether its record type's picklist values were read, and its dependent values checked against them. */
   readonly typed: boolean;
+  /** The fields it goes without as the target holds a value there. */
+  readonly kept?: readonly string[];
 }
 
 /** What {@link rowGapsOf} checks the rows of one object against. */
@@ -365,12 +374,15 @@ function isEmpty(value: unknown): boolean {
  * orders inserted whose account it had just counted refused.
  *
  * @param fields - The target's describe of the object.
+ * @param kept - The fields the target holds a value in, of a record an upsert
+ *   finds there: it goes without them and loses nothing.
  */
 export function requiredLeftEmpty(
   objectApiName: string,
   payload: Readonly<Record<string, unknown>>,
   source: Readonly<Record<string, unknown>>,
   fields: readonly FieldInfo[],
+  kept: readonly string[] = [],
 ): FieldInfo[] {
   const kind = accountKindOf(source, !isEmpty(payload['Name']));
   const names = accountNamesOf(objectApiName, fields);
@@ -382,6 +394,7 @@ export function requiredLeftEmpty(
         (field === nameOfItsKind && field.createable) ||
         (wantsItsAccount && field.createable && isAccountOfAnOrder(objectApiName, field.name))) &&
       isEmpty(payload[field.name]) &&
+      !kept.includes(field.name) &&
       !leftOutForAccountKind(objectApiName, field.name, kind),
   );
 }
@@ -460,8 +473,8 @@ export function rowGapsOf(input: RowChecksInput, gaps: SimulationGaps): void {
     (f) => f.createable && f.controllerName !== undefined && f.validFor !== undefined,
   );
 
-  for (const { payload, source, typed } of rows) {
-    for (const field of requiredLeftEmpty(objectApiName, payload, source, required)) {
+  for (const { payload, source, typed, kept } of rows) {
+    for (const field of requiredLeftEmpty(objectApiName, payload, source, required, kept)) {
       gaps.add({
         kind: 'required_field_missing',
         severity: 'blocking',

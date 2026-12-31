@@ -219,6 +219,13 @@ describe('forgeShortfallsOf', () => {
         { objectApiName: 'Account', field: 'Industry', values: ['Retail'], rows: 2 },
         {
           objectApiName: 'Account',
+          field: 'Industry',
+          values: ['Retail'],
+          rows: 7,
+          keptInTarget: true,
+        },
+        {
+          objectApiName: 'Account',
           field: 'Type',
           values: ['Partner'],
           rows: 5,

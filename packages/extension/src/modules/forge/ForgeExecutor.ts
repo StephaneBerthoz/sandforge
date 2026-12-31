@@ -190,6 +190,7 @@ import {
   rowsHeldBy,
   rowsOfStatement,
 } from './stages/PagedRows.js';
+import { leaveWhatIsHeld } from './stages/heldValues.js';
 import { explainRefusedUnread, fitToTheRecordsHeld, sayHeldUnread } from './stages/UpsertedOver.js';
 import { SimulatedSecondPass, type JudgesTheSecondPass } from './stages/SimulatedSecondPass.js';
 import { simulatedWrites } from './stages/SimulatedWrites.js';
@@ -18516,7 +18517,7 @@ export class ForgeExecutor {
     for (const [index, built] of round.cleaned.entries()) {
       const payload = round.records[index] ?? {};
       const missing = targetFields
-        ? requiredLeftEmpty(objectApiName, payload, built.source, targetFields)
+        ? requiredLeftEmpty(objectApiName, payload, built.source, targetFields, built.keptInTarget)
         : [];
       if (missing.length > 0) {
         tally.failureCount++;
@@ -18752,6 +18753,7 @@ export class ForgeExecutor {
             payload,
             source: rows.cleanedRecords[index]?.source ?? {},
             typed: typeof read === 'string' && rows.recordTypes?.has(read) === true,
+            kept: rows.cleanedRecords[index]?.keptInTarget,
           };
         }),
         targetFields,
@@ -19855,15 +19857,10 @@ export class ForgeExecutor {
         await state.emailTasks.tiedLate.about(state, cleanedRecords);
       }
       countOwners(state.ownersSent, cleanedRecords);
-      // The picklist values and the currencies this write does not send as
-      // read: said on the object's line, and counted for the run's result.
-      const changed = new PicklistChangeTally();
+      // The currencies this write does not send as read: said on the object's
+      // line, and counted for the run's result.
       const currenciesChanged = new CurrencyReplacementTally();
-      for (const { picklistChanges = [], currencyChange, source } of cleanedRecords) {
-        changed.add(node.objectApiName, picklistChanges);
-        config.decisions.countGiven(node.objectApiName, picklistChanges, state.decisionsApplied);
-        state.picklistChanges.add(node.objectApiName, picklistChanges);
-        page?.picklists.add(node.objectApiName, picklistChanges);
+      for (const { currencyChange, source } of cleanedRecords) {
         currenciesChanged.add(node.objectApiName, currencyChange);
         state.currencyChanges.add(node.objectApiName, currencyChange);
         page?.currencies.add(node.objectApiName, currencyChange);
@@ -19875,8 +19872,7 @@ export class ForgeExecutor {
       }
       // The prices replaced by the source's own in the currency written are
       // said once, at the end of the object's write.
-      const picklists =
-        picklistChangesNote(changed.list()) +
+      const notAsRead =
         currencyReplacementsNote(currenciesChanged.list()) +
         lookupsNotCarriedNote(countLookupsNotCarried(new Map(), cleanedRecords)) +
         ownersInactiveNote(countOwnersInactive(cleanedRecords)) +
@@ -19955,6 +19951,28 @@ export class ForgeExecutor {
       }
       // The fields whose value the run writes itself: see `WriteNodeInput.writtenByTheRun`.
       const written = writtenByTheRun(state, node.objectApiName, upsert);
+      // The values given in place of others, but over one the target holds.
+      const upsertedBy = upsert.writerKey(fieldInfos, recordsToInsert, cleanedRecords);
+      const notGiven = await leaveWhatIsHeld({
+        objectApiName: node.objectApiName,
+        key: upsertedBy,
+        rows: recordsToInsert,
+        built: cleanedRecords,
+        fields: targetFields,
+        writtenByTheRun: written,
+        decisions: state.decisionsApplied,
+        query: (soql) => this.deps.queryRecords(targetOrgId, soql),
+      });
+      sayHeldUnread(onProgress, node.objectApiName, notGiven.unread, 'without-values-given');
+      // The picklist values this write does not send as read, said and counted the same way.
+      const changed = new PicklistChangeTally();
+      for (const { picklistChanges = [] } of cleanedRecords) {
+        changed.add(node.objectApiName, picklistChanges);
+        config.decisions.countGiven(node.objectApiName, picklistChanges, state.decisionsApplied);
+        state.picklistChanges.add(node.objectApiName, picklistChanges);
+        page?.picklists.add(node.objectApiName, picklistChanges);
+      }
+      const picklists = picklistChangesNote(changed.list()) + notAsRead;
 
       // What a simulation finds the target would refuse or change in these
       // rows, as a real run would send them, and the rows it would link to a
@@ -19975,8 +19993,7 @@ export class ForgeExecutor {
       }
       // The contacts without their account, and those a simulation links or would upsert by a
       // value: see `PrivateContacts`.
-      const upsertKey =
-        state.simulated && upsert.writerKey(fieldInfos, recordsToInsert, cleanedRecords);
+      const upsertKey = state.simulated && upsertedBy;
       const simulation = state.simulated && {
         linkedByTheirValue,
         ...(upsertKey ? { upsertKey } : {}),
@@ -20033,7 +20050,7 @@ export class ForgeExecutor {
         ? undefined
         : await fitToTheRecordsHeld({
             objectApiName: node.objectApiName,
-            key: upsert.writerKey(fieldInfos, recordsToInsert, cleanedRecords),
+            key: upsertedBy,
             rows: recordsToInsert,
             fields: targetFields,
             statuses: () => this.lifecycleOf(state, node.objectApiName),
@@ -20256,7 +20273,10 @@ export class ForgeExecutor {
         // what the calls before had created in the remap table — the removal
         // takes them back — and out of what the run said it created, with
         // the rows they had refused out of what it said it lost.
-        explainRefusedUnread(writeResult.errorSamples, node.objectApiName, fitted?.unread);
+        explainRefusedUnread(writeResult.errorSamples, node.objectApiName, {
+          'as-read': fitted?.unread,
+          'without-values-given': notGiven.unread,
+        });
         this.countWrites(state, node.objectApiName, writeResult);
         state.notWritten.noteWrite(rounds, remapper, writeResult.refusedRows);
         if (node.objectApiName === EMAIL_RELATION) await this.settleTheEmailsTiedLate(state);

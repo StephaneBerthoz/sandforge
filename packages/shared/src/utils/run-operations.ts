@@ -305,6 +305,12 @@ const STEPS: readonly Wording[] = [
       'rows go as read, and the target may refuse those it holds',
   ),
   wording(
+    'monitor.liveOps.forge.step.heldUnreadNotGiven',
+    'Which {{apiName}} records the target already holds could not be read ({{refusal}}): its ' +
+      'rows go without the values given in place of theirs, so as to write over none, and the ' +
+      'target may refuse those it creates',
+  ),
+  wording(
     'monitor.liveOps.forge.step.written',
     'Completed {{apiName}}: {{done}} succeeded, {{failed}} failed',
   ),

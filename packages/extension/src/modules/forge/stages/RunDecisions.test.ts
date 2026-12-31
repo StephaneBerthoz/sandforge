@@ -45,7 +45,38 @@ describe('RunDecisions.countGiven', () => {
   });
 });
 
+describe('DecisionTally.takeBack', () => {
+  it('counts a decision for one record less, and says none it changed no record by', () => {
+    const tally = new DecisionTally();
+    const given = { kind: 'set_default', objectApiName: 'Case', field: 'Region__c', to: 'South' };
+    const applied = given as Parameters<DecisionTally['add']>[0];
+    tally.add(applied);
+    tally.add(applied);
+
+    tally.takeBack({ ...applied, to: 'North' });
+    tally.takeBack(applied);
+    expect(tally.list()).toEqual([{ ...given, rows: 1 }]);
+
+    tally.takeBack(applied);
+    expect(tally.list()).toEqual([]);
+  });
+});
+
 describe('RunDecisions.applyToRow', () => {
+  it('answers with the defaults it gave', () => {
+    const decisions = new RunDecisions({
+      defaultValues: [
+        { object: 'Case', field: 'Region__c', value: 'South' },
+        { object: 'Case', field: 'Origin', value: 'Web' },
+      ],
+    });
+    const row = { Origin: 'Phone' };
+
+    expect(decisions.applyToRow('Case', row, undefined, new DecisionTally())).toEqual([
+      { field: 'Region__c', to: 'South' },
+    ]);
+  });
+
   it('maps a picklist value for every row when the mapping names no record type', () => {
     const decisions = new RunDecisions({
       picklistValueMappings: [{ object: 'Case', field: 'Origin', from: 'Fax', to: 'Phone' }],

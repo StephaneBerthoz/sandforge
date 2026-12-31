@@ -34,6 +34,7 @@ import {
   type PicklistField,
   type RecordTypeValues,
 } from './RecordTypePicklists.js';
+import type { DefaultGiven } from './RunDecisions.js';
 import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
 import { contactPointsDrawn } from '../uniquePersonalFields.js';
 import { ownValueReplaced } from './mappedNames.js';
@@ -79,6 +80,13 @@ export interface CleanedRecord {
    * to refuse them. Always set by {@link cleanNodeRecords}; absent, there were none.
    */
   picklistChanges?: PicklistChange[];
+  /** The defaults the user set that the payload took in fields it left empty. Absent, there were none. */
+  defaultsGiven?: readonly DefaultGiven[];
+  /**
+   * The fields the payload goes without, as the record an upsert finds in the
+   * target holds a value there (`heldValues.ts`). Absent, there were none.
+   */
+  keptInTarget?: readonly string[];
   /**
    * The currency the payload goes in with, when it is not the one the row was
    * read in, and what became of its amounts (`core/common/recordCurrencies.ts`).
@@ -464,12 +472,13 @@ export interface CleanNodeRecordsInput {
    *
    * @param recordTypeId - The row's `RecordTypeId` as it was read.
    * @param kind - The kind an account goes in as.
+   * @returns The defaults given.
    */
   decide?: (
     row: Record<string, unknown>,
     recordTypeId: string | undefined,
     kind: AccountKind,
-  ) => void;
+  ) => readonly DefaultGiven[];
   /**
    * The value the user gives a field a row leaves empty: what a required
    * picklist takes in place of a value refused, when its list holds it.
@@ -1024,7 +1033,8 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     const recordTypeId = cleaned['RecordTypeId'];
     // What the user decided of the row's values comes first: a value mapped
     // to one the target still refuses is checked as any other.
-    decide?.(cleaned, typeof recordTypeId === 'string' ? recordTypeId : undefined, kind);
+    const defaultsGiven =
+      decide?.(cleaned, typeof recordTypeId === 'string' ? recordTypeId : undefined, kind) ?? [];
     // Two fields the describe calls createable that the platform accepts
     // one of. Nothing in the metadata says so, so this is the only place
     // that can know it. Left out before the amounts are converted: the
@@ -1108,6 +1118,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
       cleaned,
       nullifiedFks: nullifiedFks.filter((nf) => !filled.includes(nf.field)),
       picklistChanges,
+      ...(defaultsGiven.length > 0 ? { defaultsGiven } : {}),
       ...(currencyChange ? { currencyChange } : {}),
       ...(lookupsNotCarried.length > 0 ? { lookupsNotCarried } : {}),
       ...(lookupsOutsideTheRun.length > 0 ? { lookupsOutsideTheRun } : {}),

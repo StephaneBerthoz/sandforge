@@ -842,6 +842,7 @@
           "batch": "Batch {{at}} of {{of}}, records: {{done}} of {{number}}",
           "withoutFields": "Writing {{apiName}} records again without the fields the target refused: {{done}}",
           "heldUnread": "Which {{apiName}} records the target holds could not be read ({{refusal}}): the rows go as read, and the target may refuse those it holds",
+          "heldUnreadNotGiven": "Which {{apiName}} records the target holds could not be read ({{refusal}}): the rows go without the values given in place of theirs, so that none is written over, and the target may refuse those it creates",
           "afterTask": "{{apiName}}: the emails that waited for their task",
           "onceAccount": "{{apiName}}: the relations that waited for the account of their contact",
           "page": "{{apiName}}: page {{at}} ended",
@@ -1167,6 +1168,7 @@
         "picklistNotWith": "not allowed with the value of {{apiName}}",
         "picklistNotForControlling": "not allowed with the value of its controlling field",
         "picklistLeftOut": "left out",
+        "picklistKept": "the field left as the target holds it",
         "picklistDefault": "replaced by \"{{quotedValue}}\", the default of record type {{type}}",
         "picklistFirstOfType": "replaced by \"{{quotedValue}}\", the first value record type {{type}} allows, as the field is required and has no default there",
         "picklistFirst": "replaced by \"{{quotedValue}}\", the first value of its list, as the field is required and has no default there",
@@ -11607,6 +11609,7 @@
       "replacedFirstOfList": "replaced by {{value}}, the first value of its list: the field is required and has no default there",
       "replacedDecision": "replaced by {{value}}, the default you chose for the field",
       "leftOut": "left out",
+      "keptInTarget": "the field left as the target org holds it",
       "notShown": "an address or a phone number, not shown here",
       "plannedTitle": "Picklist values this run will not write as read",
       "plannedHint": "{{target}} does not list these values for these records. Each is replaced by the record type's default for the field — for a required field it sets no default for, by the default you chose, or the first value it allows — or left out."
@@ -11928,6 +11931,7 @@
       "relationsCountedAsNew_one": "The target did not let {{count}} account be read ({{why}}): a relation it holds of one of them is counted among those to insert, and the run links to it.",
       "relationsCountedAsNew_other": "The target did not let {{count}} accounts be read ({{why}}): a relation it holds of one of them is counted among those to insert, and the run links to it.",
       "heldRecordsUnread": "The run could not read which {{object}} records the target already holds ({{why}}), so it sent this one with a value only a new record takes. Run the clone again once the target answers that read.",
+      "heldRecordsUnreadNotGiven": "The run could not read which {{object}} records the target already holds ({{why}}), so it sent this one without the value a new record needs. Run the clone again once the target answers that read.",
       "standardPriceChanged": "Not written: the standard price of its product, which it may not go without, changed since the sample.",
       "relation": {
         "outsideTheClone": "Not written: its contact goes in without its account, which is outside the clone, and the target refuses the relation of a contact without an account ({{refusal}}). Add its account to the clone: {{names}}.",

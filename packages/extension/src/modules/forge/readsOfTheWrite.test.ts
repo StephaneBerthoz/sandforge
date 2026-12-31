@@ -4,6 +4,7 @@ import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvail
 import type { FieldInfo, ForgeWriteBoundary } from './ForgeExecutor.js';
 import { readsOfTheWrite, type AskedBeside, type WriteAtTheGate } from './readsOfTheWrite.js';
 import { RecordTypePicklistReads } from './stages/RecordTypePicklists.js';
+import { RunDecisions } from './stages/RunDecisions.js';
 
 type AtTheGate = ForgeWriteBoundary['objects'][number];
 
@@ -280,6 +281,43 @@ describe('what a clone reads of its target as it writes', () => {
         throw new Error('INVALID_TYPE');
       };
       expect(await readsOf([hot], { run: { config }, asked: { describe } })).toBe(1);
+    });
+  });
+
+  describe('of what the records an upsert finds hold where it gives a value', () => {
+    const stage = field('StageName', {
+      type: 'picklist',
+      nillable: false,
+      restrictedPicklist: false,
+      picklistValues: ['Prospecting', 'Closed Won'],
+    });
+    const key = field('Ext__c', { type: 'string', externalId: true });
+    const region = field('Region__c', { type: 'string' });
+    const fields = { Opportunity: [stage, key, region] };
+    const deals = (count: number, values: Record<string, unknown>): AtTheGate =>
+      rows('Opportunity', count, { Region__c: 'EMEA', StageName: 'Prospecting', ...values });
+    const upserts = { run: { config: { ...PLAIN, upsertMode: 'auto' as const } }, fields };
+    /** What is asked beside the dates of the rows. */
+    const heldOf = async (object: AtTheGate, how: Parameters<typeof readsOf>[1] = upserts) =>
+      (await readsOf([object], how)) - (await readsOf([object], { fields }));
+
+    it('asks once per 180 rows whose value the list of the target does not hold', async () => {
+      const asked = [deals(181, { StageName: 'Retired' }), deals(5, { StageName: 'prospecting' })];
+      expect(await Promise.all(asked.map((object) => heldOf(object)))).toEqual([2, 0]);
+      const counted: AtTheGate = { ...deals(0, {}), counted: { rows: 200 } };
+      expect(await heldOf(counted)).toBe(2);
+    });
+
+    it('asks for the rows a default is set for, and for none without an external id', async () => {
+      const decisions = new RunDecisions({
+        defaultValues: [{ object: 'Opportunity', field: 'Region__c', value: 'EMEA' }],
+      });
+      const how = { run: { config: { ...upserts.run.config, decisions } }, fields };
+      expect(await heldOf(deals(3, { Region__c: null }), how)).toBe(1);
+      expect(await heldOf(deals(3, {}), how)).toBe(0);
+      const without = { Opportunity: [stage, region] };
+      const retired = deals(1, { StageName: 'Retired' });
+      expect(await readsOf([retired], { ...upserts, fields: without })).toBe(1);
     });
   });
 

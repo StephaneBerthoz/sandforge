@@ -842,6 +842,7 @@
           "batch": "Lot {{at}} sur {{of}}, enregistrements : {{done}} sur {{number}}",
           "withoutFields": "Nouvelle écriture des enregistrements de {{apiName}} sans les champs que la cible a refusés : {{done}}",
           "heldUnread": "Les enregistrements de {{apiName}} que la cible contient n'ont pas pu être lus ({{refusal}}) : les lignes partent telles que lues, et la cible peut refuser celles qu'elle contient",
+          "heldUnreadNotGiven": "Les enregistrements de {{apiName}} que la cible contient n'ont pas pu être lus ({{refusal}}) : les lignes partent sans les valeurs données à la place des leurs, pour n'en écraser aucune, et la cible peut refuser celles qu'elle crée",
           "afterTask": "{{apiName}} : les e-mails qui attendaient leur tâche",
           "onceAccount": "{{apiName}} : les relations qui attendaient le compte de leur contact",
           "page": "{{apiName}} : page {{at}} terminée",
@@ -1167,6 +1168,7 @@
         "picklistNotWith": "non permise avec la valeur de {{apiName}}",
         "picklistNotForControlling": "non permise avec la valeur de son champ de contrôle",
         "picklistLeftOut": "laissée de côté",
+        "picklistKept": "le champ restant tel que la cible le contient",
         "picklistDefault": "remplacée par \"{{quotedValue}}\", la valeur par défaut du type d'enregistrement {{type}}",
         "picklistFirstOfType": "remplacée par \"{{quotedValue}}\", la première valeur que permet le type d'enregistrement {{type}}, le champ étant obligatoire et sans valeur par défaut",
         "picklistFirst": "remplacée par \"{{quotedValue}}\", la première valeur de sa liste, le champ étant obligatoire et sans valeur par défaut",
@@ -11607,6 +11609,7 @@
       "replacedFirstOfList": "remplacée par {{value}}, la première valeur de la liste : le champ est obligatoire et n'y a pas de valeur par défaut",
       "replacedDecision": "remplacée par {{value}}, la valeur par défaut que vous avez choisie pour le champ",
       "leftOut": "laissée de côté",
+      "keptInTarget": "le champ reste tel que l'org cible le contient",
       "notShown": "une adresse ou un numéro de téléphone, non affiché ici",
       "plannedTitle": "Valeurs de liste de sélection que cette exécution n'écrira pas telles que lues",
       "plannedHint": "{{target}} ne liste pas ces valeurs pour ces enregistrements. Chacune est remplacée par la valeur par défaut du type d'enregistrement pour le champ — pour un champ obligatoire sans valeur par défaut, par celle que vous avez choisie, ou par la première valeur qu'autorise le type d'enregistrement — ou laissée de côté."
@@ -11928,6 +11931,7 @@
       "relationsCountedAsNew_one": "La cible n'a pas laissé lire {{count}} compte ({{why}}) : une relation qu'elle contient de l'un d'eux est comptée parmi celles à insérer, et l'exécution réutilise la relation existante.",
       "relationsCountedAsNew_other": "La cible n'a pas laissé lire {{count}} comptes ({{why}}) : une relation qu'elle contient de l'un d'eux est comptée parmi celles à insérer, et l'exécution réutilise la relation existante.",
       "heldRecordsUnread": "L'exécution n'a pas pu lire quels enregistrements {{object}} la cible contient déjà ({{why}}), et a donc envoyé celui-ci avec une valeur que seul un nouvel enregistrement accepte. Relancez le clone quand la cible répondra à cette lecture.",
+      "heldRecordsUnreadNotGiven": "L'exécution n'a pas pu lire quels enregistrements {{object}} la cible contient déjà ({{why}}), et a donc envoyé celui-ci sans la valeur qu'il faut à un nouvel enregistrement. Relancez le clone quand la cible répondra à cette lecture.",
       "standardPriceChanged": "Pas écrit : le prix standard de son produit, dont il ne peut pas se passer, a changé depuis l'échantillon.",
       "relation": {
         "outsideTheClone": "Pas écrit : son contact entre sans son compte, qui est hors du clone, et la cible refuse la relation d'un contact sans compte ({{refusal}}). Ajoutez son compte au clone : {{names}}.",

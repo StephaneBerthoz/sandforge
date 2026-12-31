@@ -244,10 +244,19 @@ describe('what a run says when the target would not say what it holds', () => {
     const said: string[] = [];
     sayHeldUnread((event) => said.push(event.message ?? ''), 'Lot__c', undefined);
     sayHeldUnread((event) => said.push(event.message ?? ''), 'Lot__c', 'QUERY_TIMEOUT');
+    sayHeldUnread(
+      (event) => said.push(event.message ?? ''),
+      'Lot__c',
+      'QUERY_TIMEOUT',
+      'without-values-given',
+    );
 
     expect(said).toEqual([
       'Which Lot__c records the target already holds could not be read (QUERY_TIMEOUT): its rows ' +
         'go as read, and the target may refuse those it holds',
+      'Which Lot__c records the target already holds could not be read (QUERY_TIMEOUT): its rows ' +
+        'go without the values given in place of theirs, so as to write over none, and the target ' +
+        'may refuse those it creates',
     ]);
   });
 
@@ -255,15 +264,21 @@ describe('what a run says when the target would not say what it holds', () => {
     const samples = [
       { recordSummary: 'a', messages: ['INVALID_FIELD_FOR_INSERT_UPDATE: Site__c'] },
       { recordSummary: 'b', messages: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: no'] },
+      { recordSummary: 'c', messages: ['REQUIRED_FIELD_MISSING: [StageName]'] },
     ];
 
-    explainRefusedUnread(samples, 'Lot__c', undefined);
+    explainRefusedUnread(samples, 'Lot__c', {});
     expect(samples[0].messages).toHaveLength(1);
 
-    explainRefusedUnread(samples, 'Lot__c', 'QUERY_TIMEOUT');
+    explainRefusedUnread(samples, 'Lot__c', { 'as-read': 'QUERY_TIMEOUT' });
     expect(samples[0].messages[1]).toMatch(
       /could not read which Lot__c records .*\(QUERY_TIMEOUT\).*Run the clone again/,
     );
     expect(samples[1].messages).toHaveLength(1);
+    expect(samples[2].messages).toHaveLength(1);
+
+    explainRefusedUnread(samples, 'Lot__c', { 'without-values-given': 'QUERY_TIMEOUT' });
+    expect(samples[2].messages[1]).toMatch(/so it sent this one without the value a new record/);
+    expect(samples.map(({ messages }) => messages.length)).toEqual([2, 1, 2]);
   });
 });

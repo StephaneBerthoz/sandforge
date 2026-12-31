@@ -1164,6 +1164,20 @@ describe('PicklistChangeTally', () => {
     expect(tally.list()).toMatchObject([{ rows: 3, values: ['Mail'] }]);
   });
 
+  it('tells the rows whose record the target holds with a value of its own', () => {
+    const tally = new PicklistChangeTally();
+    const refused = { field: 'StageName', reason: 'not-in-target' as const, values: ['Retired'] };
+    tally.add('Opportunity', [{ ...refused, keptInTarget: true }]);
+    tally.add('Opportunity', [refused]);
+    tally.add('Opportunity', [{ ...refused, keptInTarget: true }]);
+
+    expect(tally.list().map(describePicklistChange)).toEqual([
+      'StageName on 2 rows: "Retired" not a value of the field in the target, the field left as ' +
+        'the target holds it',
+      'StageName on 1 row: "Retired" not a value of the field in the target, left out',
+    ]);
+  });
+
   it('counts the rows of each object, field, reason and outcome, with every value refused', () => {
     const tally = new PicklistChangeTally();
     const replaced = {

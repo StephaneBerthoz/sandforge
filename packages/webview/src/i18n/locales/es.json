@@ -842,6 +842,7 @@
           "batch": "Lote {{at}} de {{of}}, registros: {{done}} de {{number}}",
           "withoutFields": "Escribiendo de nuevo los registros de {{apiName}} sin los campos que el destino rechazó: {{done}}",
           "heldUnread": "No se pudo leer qué registros de {{apiName}} contiene el destino ({{refusal}}): las filas van tal como se leyeron, y el destino puede rechazar las que ya contiene",
+          "heldUnreadNotGiven": "No se pudo leer qué registros de {{apiName}} contiene el destino ({{refusal}}): las filas van sin los valores puestos en lugar de los suyos, para no sobrescribir ninguno, y el destino puede rechazar las que crea",
           "afterTask": "{{apiName}}: los correos que esperaban su tarea",
           "onceAccount": "{{apiName}}: las relaciones que esperaban la cuenta de su contacto",
           "page": "{{apiName}}: página {{at}} terminada",
@@ -1167,6 +1168,7 @@
         "picklistNotWith": "no permitido con el valor de {{apiName}}",
         "picklistNotForControlling": "no permitido con el valor de su campo de control",
         "picklistLeftOut": "omitido",
+        "picklistKept": "el campo queda como lo tiene el destino",
         "picklistDefault": "reemplazado por \"{{quotedValue}}\", el valor predeterminado del tipo de registro {{type}}",
         "picklistFirstOfType": "reemplazado por \"{{quotedValue}}\", el primer valor que permite el tipo de registro {{type}}, pues el campo es obligatorio y no tiene valor predeterminado",
         "picklistFirst": "reemplazado por \"{{quotedValue}}\", el primer valor de su lista, pues el campo es obligatorio y no tiene valor predeterminado",
@@ -11607,6 +11609,7 @@
       "replacedFirstOfList": "sustituido por {{value}}, el primer valor de la lista: el campo es obligatorio y allí no tiene un valor predeterminado",
       "replacedDecision": "sustituido por {{value}}, el valor predeterminado que eligió para el campo",
       "leftOut": "dejado fuera",
+      "keptInTarget": "el campo queda como lo tiene la org de destino",
       "notShown": "una dirección o un número de teléfono, que no se muestra aquí",
       "plannedTitle": "Valores de lista de selección que esta ejecución no escribirá tal como se leyeron",
       "plannedHint": "{{target}} no incluye estos valores para estos registros. Cada uno se sustituye por el valor predeterminado del tipo de registro para el campo — en un campo obligatorio sin valor predeterminado, por el que eligió o por el primer valor que el tipo de registro permite — o se deja fuera."
@@ -11928,6 +11931,7 @@
       "relationsCountedAsNew_one": "El destino no dejó leer {{count}} cuenta ({{why}}): una relación que tiene de una de ellas se cuenta entre las que se van a insertar, y la ejecución reutiliza la existente.",
       "relationsCountedAsNew_other": "El destino no dejó leer {{count}} cuentas ({{why}}): una relación que tiene de una de ellas se cuenta entre las que se van a insertar, y la ejecución reutiliza la existente.",
       "heldRecordsUnread": "La ejecución no pudo leer qué registros {{object}} tiene ya el destino ({{why}}), así que envió este con un valor que solo acepta un registro nuevo. Vuelva a ejecutar el clon cuando el destino responda a esa lectura.",
+      "heldRecordsUnreadNotGiven": "La ejecución no pudo leer qué registros {{object}} tiene ya el destino ({{why}}), así que envió este sin el valor que necesita un registro nuevo. Vuelva a ejecutar el clon cuando el destino responda a esa lectura.",
       "standardPriceChanged": "No escrito: el precio estándar de su producto, sin el cual no puede entrar, cambió desde la muestra.",
       "relation": {
         "outsideTheClone": "No escrito: su contacto entra sin su cuenta, que está fuera del clon, y el destino rechaza la relación de un contacto sin cuenta ({{refusal}}). Añada su cuenta al clon: {{names}}.",

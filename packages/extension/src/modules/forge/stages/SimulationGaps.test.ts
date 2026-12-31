@@ -316,6 +316,35 @@ describe('picklistGapsOf', () => {
     expect(gapsOf([change], true)).toEqual([{ leaves: false, defaultDecision: undefined }]);
   });
 
+  it.each(['the record held', 'the one created'])(
+    'says of a value the target keeps its own in place of nothing done, and what is written where it creates the record: %s first',
+    (first) => {
+      const change = { field: 'StageName', reason: 'not-in-target', values: ['X'] } as const;
+      const kept: PicklistChange = { ...change, keptInTarget: true };
+      const given: PicklistChange = { ...change, replacedBy: 'New', replacement: 'first' };
+      const gapsOf = (changes: PicklistChange[]) => {
+        const gaps = new SimulationGaps();
+        for (const each of changes) {
+          for (const gap of picklistGapsOf(
+            'Opportunity',
+            [each],
+            () => ['New'],
+            () => true,
+          )) {
+            gaps.add(gap);
+          }
+        }
+        return gaps.list(new Set());
+      };
+
+      expect(gapsOf([kept])).toMatchObject([{ rows: 1, defaultDecision: 'ignore' }]);
+      const both = first === 'the record held' ? [kept, given] : [given, kept];
+      expect(gapsOf(both)).toMatchObject([
+        { rows: 2, defaultDecision: 'map_value', detail: { replacement: 'New' } },
+      ]);
+    },
+  );
+
   it('takes the holding back of the rows off a gap one of whose rows its controlling value refused', () => {
     const gaps = new SimulationGaps();
     const [byRecordType] = picklistGapsOf(
@@ -347,6 +376,17 @@ describe('picklistGapsOf', () => {
 });
 
 describe('rowGapsOf', () => {
+  it('finds nothing missing of a record the target holds with a value there', () => {
+    const fields = [
+      field('Region__c', { type: 'string', nillable: false }),
+      field('Zone__c', { type: 'string', nillable: false }),
+    ];
+
+    const gaps = check([{ ...rowOf({}), kept: ['Region__c'] }], fields);
+
+    expect(gaps.map((gap) => gap.field)).toEqual(['Zone__c']);
+  });
+
   it('finds a field the target requires and gives no value of its own, absent or empty', () => {
     const fields = [
       field('Region__c', { type: 'string', nillable: false }),
