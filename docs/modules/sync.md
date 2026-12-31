@@ -761,7 +761,13 @@ Before execution, the Review step shows:
   (`writeCheck.notWritten`), those an earlier run copied that it leaves as they
   are, then the data storage, the API requests and the emails the target's
   automation sends, measured on what a run counts, against what the target has
-  left, and whether the run writes, asks first or is refused. When it would
+  left, and whether the run writes, asks first or is refused. What it reads and
+  does not send is in none of these counts, and said with why
+  (`writeCheck.leftToThePlatform`): a feed's tracked changes, the relations of
+  emails tied to nobody or of an address alone, the series of events and tasks,
+  the copies of an event. Where the rows cannot tell, as in a delta,
+  `writeCheck.relationsMayBeUntied` says how many of the relations it counts may
+  not be sent, at most. When it would
   write none of the records a run counts, it says it has nothing to write:
   with `--json`, `writeCheck.total` is `0` and `writeCheck.verdict` is
   `nothing`, unless a run would be asked or refused first. It asks the

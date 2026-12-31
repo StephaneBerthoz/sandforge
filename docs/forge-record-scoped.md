@@ -1125,6 +1125,19 @@ what is missing, and no row fails for it. A relation whose contact, lead or user
 has no match in the target is tied to nobody: the platform writes it from the
 email's addresses. Take the contact or the lead into the run to have it tied.
 
+None of the relations a run leaves to the platform is among the records it says
+it will write: those of an address alone, and those of a contact, a lead or a
+user the target will not hold, are out of its totals and said apart -- in the
+dry run, its `--json`, the write gate and `--max-total`, the plan or the preview
+in the panel, and the question before the run --, `not counted:
+EmailMessageRelation, …`. So are a feed's tracked changes, which Salesforce
+writes itself too. Whom a relation names is asked of the target first, a request
+for 200 of them. A clone of the whole org counts its tables without reading
+them: it leaves out the relations of an address alone, and says of the others
+how many may not be sent, at most, their contact, lead or user being one it does
+not copy. So does a Sync set to delta, or one that maps the fields of the
+relations.
+
 A relation whose address the target's email does not hold is not written, and
 is not in the target: Salesforce takes no new address on an email already saved,
 whatever its contact, lead or user has for `Email`, and refuses every relation of
