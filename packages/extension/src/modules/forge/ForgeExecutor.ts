@@ -7382,10 +7382,7 @@ export class ForgeExecutor {
     });
   }
 
-  /**
-   * The requests to the target that read what the copies the run before wrote
-   * are named: past its gate, of a run that writes as it reads.
-   */
+  /** The requests that read the names of its copies past the gate, in a run that writes as it reads. */
   private async namesOfTheCopies(state: ExecutionState): Promise<number> {
     if (!state.names || state.readsEverythingFirst) return 0;
     const run = this.namesRead(state);
