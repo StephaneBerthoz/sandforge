@@ -1187,9 +1187,11 @@ describe('a company called by a word, in the texts tied to it', () => {
 
   it.each([
     ['Total', ['Total: 12 500 EUR', 'Total 12 500 EUR', 'Grand Total', 'Total due on Monday']],
-    ['Next', ['Next step: call', 'Next Step', 'Next week']],
+    ['Total', ['the Total is wrong', 'Facture Total 4417,50', 'Facture Total 4417 EUR']],
+    ['Next', ['Next step: call', 'Next Step', 'Next week', 'the Next meeting']],
     ['Box', ['PO Box 123', 'P.O. Box 123', 'Drop Box']],
     ['Free', ['Free shipping', 'Free of charge', 'Feel Free to call', 'free shipping']],
+    ['Orange', ['Colour: Orange', 'an orange box']],
   ])('leaves the word %s where it says itself', (name, texts) => {
     const read = tied(name);
     for (const text of texts) expect(read(text)).toBe(text);
@@ -1203,6 +1205,19 @@ describe('a company called by a word, in the texts tied to it', () => {
     ['Next', 'order of Next', 'order of Nova Industries'],
     ['Box', 'meeting at Box', 'meeting at Nova Industries'],
     ['Free', 'client Free', 'client Nova Industries'],
+    // It has an article before it as a word does, and numbers of its own.
+    ['Apple', 'An Apple employee called', 'An Nova Industries employee called'],
+    ['Apple', 'the Apple headquarters', 'the Nova Industries headquarters'],
+    ['Apple', 'Our Apple contact left', 'Our Nova Industries contact left'],
+    ['Orange', 'The Orange technician came', 'The Nova Industries technician came'],
+    ['Orange', 'notre Orange Livebox', 'notre Nova Industries Livebox'],
+    ['Total', 'the Total refinery called us', 'the Nova Industries refinery called us'],
+    ['Shell', 'the Shell buyer', 'the Nova Industries buyer'],
+    ['Boots', 'the Boots pharmacy in Leeds', 'the Nova Industries pharmacy in Leeds'],
+    ['Next', 'the Next headquarters', 'the Nova Industries headquarters'],
+    ['Target', 'their Target store', 'their Nova Industries store'],
+    ['Total', 'Facture Total 4417', 'Facture Nova Industries 4417'],
+    ['Total', 'Contrat Total 45 sites', 'Contrat Nova Industries 45 sites'],
   ])('replaces the company %s: %s', (name, text, expected) =>
     expect(tied(name)(text)).toBe(expected),
   );

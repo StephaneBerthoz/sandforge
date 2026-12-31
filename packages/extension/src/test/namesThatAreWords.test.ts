@@ -52,6 +52,8 @@ const COMPANIES = [
   ['Next', 'Next step: call', 'Order of *. Next step: call'],
   ['Box', 'PO Box 123', 'Meeting at *, PO Box 123'],
   ['Free', 'Free shipping', 'Client: *. Free shipping'],
+  ['Orange', 'Colour: Orange', 'The * technician came. Colour: Orange'],
+  ['Apple', 'an apple a day', 'Our * contact left, an apple a day'],
 ] as const;
 
 const WORLD: World = {

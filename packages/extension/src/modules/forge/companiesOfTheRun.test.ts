@@ -52,6 +52,18 @@ describe('CompaniesOfTheRun', () => {
     expect(companies(name).leftIn(COPY, `${text}, ${name}`, `${text}, ${name}`)).toBe(true);
   });
 
+  it.each([
+    ['Apple', 'An Apple employee called about the refund', 'an apple a day'],
+    ['Orange', 'The Orange technician came', 'Colour: Orange'],
+    ['Total', 'the Total refinery called us', 'the Total is wrong'],
+    ['Total', 'Facture Total 4417', 'Total: 4417 EUR'],
+    ['Boots', 'the Boots pharmacy in Leeds', 'a pair of boots'],
+    ['Next', 'the Next headquarters', 'the Next meeting'],
+  ])('counts %s where it is the company, and not where it is the word', (name, left, word) => {
+    expect(companies(name).leftIn(COPY, left, left)).toBe(true);
+    expect(companies(name).leftIn(COPY, word, word)).toBe(false);
+  });
+
   it('looks for it through the record a record points at, and in none tied to no company', () => {
     const run = companies('Lumiere Fictive SAS');
     const [through, untied] = ['00aT00000000001AAA', '00aT00000000002AAA'];

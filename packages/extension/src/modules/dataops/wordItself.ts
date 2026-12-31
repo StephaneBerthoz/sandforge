@@ -103,6 +103,17 @@ const OF_MONEY: ReadonlySet<string> = new Set(
     'amount montant betrag importe balance solde saldo marge net gross brut netto brutto rent loyer miete deposit caution'
   ).split(' '),
 );
+/** A document or a job right before a word, "Facture Total 4417", and a number right after it that is no amount: whose it is. */
+const DOCUMENT_BEFORE = before(
+  'factures?|contrats?|devis|commandes?|cde|avoirs?|avenants?|dossiers?|affaires?|projets?|offres?|relances?|abonnements?|chantiers?|' +
+    'contracts?|quotes?|quotations?|proposals?|agreements?|renewals?|deals?|tickets?|projects?|invoices?|orders?|' +
+    'rechnung(?:en)?|vertrag|angebote?|auftrag|bestellung(?:en)?|projekte?|facturas?|contratos?|pedidos?|presupuestos?|ofertas?|proyectos?|' +
+    'faturas?|or[çc]amentos?|propostas?|projetos?|fattur[ae]|contratt[oi]|preventiv[oi]|ordin[ei]|offert[ae]|progett[oi]',
+);
+const BARE_NUMBER_AFTER = new RegExp(
+  `^[^\\S\\r\\n]*[(,\\u2013\\u2014-]?[^\\S\\r\\n]*\\d+(?![\\d.,]*\\d|[^\\S\\r\\n]\\d{3}(?!\\d)|[^\\S\\r\\n]?${CURRENCY}(?![\\p{L}\\p{N}]))`,
+  'iu',
+);
 const VALUE_AFTER =
   /^["'*]{0,2}[^\S\r\n]*[:=][^\S\r\n]*["'*]{0,2}(?:[-+]?\d|(?:yes|no|true|false|null|oui|non|n\/a|ja|nein|s[íi]|n[ãa]o)(?![\p{L}\p{N}]))/iu;
 
@@ -129,19 +140,31 @@ const OF_AN_OBJECT = before(
 interface Phrases {
   before?: RegExp;
   after?: RegExp;
+  /** What stands so beside whoever is called by it as often: "Next headquarters", "order for Free". */
+  maybeBefore?: RegExp;
+  maybeAfter?: RegExp;
   /** Whether someone may be meant all the same, "Long call yesterday". */
   isUnsure?: true;
 }
 
+/** The same, each as the words it is made of. */
+interface PhrasesSaid {
+  before?: string;
+  after?: string;
+  maybeBefore?: string;
+  maybeAfter?: string;
+  isUnsure?: true;
+}
+
 /** Of a list of words, those another one, "Total"'s and "Price"'s, is said with. */
-const phrases = (
-  words: Readonly<Record<string, { before?: string; after?: string; isUnsure?: true }>>,
-): ReadonlyMap<string, Phrases> =>
+const phrases = (words: Readonly<Record<string, PhrasesSaid>>): ReadonlyMap<string, Phrases> =>
   new Map(
     Object.entries(words).flatMap(([names, said]) => {
       const read: Phrases = {
         ...(said.before === undefined ? {} : { before: before(said.before) }),
         ...(said.after === undefined ? {} : { after: after(said.after) }),
+        ...(said.maybeBefore === undefined ? {} : { maybeBefore: before(said.maybeBefore) }),
+        ...(said.maybeAfter === undefined ? {} : { maybeAfter: after(said.maybeAfter) }),
         ...(said.isUnsure ? { isUnsure: true } : {}),
       };
       return names.split(' ').map((name) => [name, read] as const);
@@ -168,23 +191,33 @@ const PHRASES = phrases({
       'pre[çc]o|importo|prezzo',
     after:
       'amounts?|price|cost|costs|due|of|numbers?|value|hours?|days?|count|paid|incl\\S*|excl\\S*|ht|ttc|net|gross|weight|qty|quantity|units?|' +
-      'items?|to\\s+pay|invoiced|billed|sales|revenue|time|loss|[àa]\\s+(?:payer|r[ée]gler|facturer)|g[ée]n[ée]ral|hors|des?|du|a\\s+pagar|general|' +
+      'items?|to\\s+pay|invoiced|billed|sales(?!\\s+(?:teams?|reps?|managers?|directors?|offices?|contacts?|people|agents?))|revenue|time|loss|' +
+      '[àa]\\s+(?:payer|r[ée]gler|facturer)|g[ée]n[ée]ral|hors|d(?:es?|u)(?!\\s+(?-i:\\p{Lu}))|a\\s+pagar|general|' +
       'geral|generale|da\\s+pagare|dovuto|para',
   },
   next: {
-    before: "what['\u2019]?s|up",
-    after: `${ANY_THING}|step|steps|week|month|year|day|time|action|actions|meeting|call|quarter|one|visit|to|of|in|on`,
+    before: "what['\u2019]?s|(?<!follow\\s+)up",
+    after:
+      'steps?|weeks?|weekend|months?|years?|days?|time|morning|afternoon|evening|quarter|season|actions?|meetings?|calls?|one|visits?|' +
+      'appointments?|deliver(?:y|ies)|shipments?|payments?|instal?ments?|releases?|versions?|phases?|stages?|milestones?|reviews?|tasks?|topics?|' +
+      `(?:${MONTHS_AND_DAYS})|to\\s+(?:the|an?|my|our|your|his|her|their|it|them|nothing)|of\\s+kin|in\\s+(?:line|the\\s+(?:queue|list|series))|` +
+      'on\\s+(?:the|our|my|your)\\s+(?:list|agenda)',
+    maybeAfter: `${ANY_THING}|to|of|in|on`,
   },
   free: {
-    before:
-      'feel|toll|duty|tax|cost|sugar|gluten|lead|hands|risk|error|ad|rent|trouble|for|is|are|was|be|get|set|when|if|completely|buy|\\d+',
-    after: `${ANY_THING}|shipping|delivery|trial|text|gift|sample|entry|returns?|wi-?fi|access|space|call|quote|of|from|on|until|when|if|as`,
+    before: 'feel|toll|duty|tax|cost|sugar|gluten|hands|risk|rent|trouble|completely|\\d+',
+    maybeBefore: 'lead|error|ad|for|is|are|was|be|get|set|when|if|buy',
+    after:
+      'shipping|deliver(?:y|ies)|trials?|texts?|gifts?|samples?|entry|returns?|wi-?fi|access|space|quotes?|until|of\\s+(?:charge|cost|any|all)',
+    maybeAfter: `${ANY_THING}|call|of|from|on|when|if|as`,
   },
   box: {
     before:
-      'p\\.?\\s?o\\.?|post\\s+office|postal|mail|black|white|check|drop|dialog(?:ue)?|text|search|tool|sand|letter|set[- ]?top|cardboard|gift|phone|juke|' +
-      'empty|full|delivery|parcel|shipping|bo[îi]te',
-    after: 'office|number|no|nr|set|size|contents?|of|#?\\d+',
+      'p\\.?\\s?o\\.?|post\\s+office|postal|black|white|drop|dialog(?:ue)?|tool|sand|letter|set[- ]?top|cardboard|gift|juke|' +
+      'empty|full|parcel|shipping|bo[îi]te',
+    maybeBefore: 'mail|check|text|search|phone|delivery',
+    after: 'numbers?|(?:no|nr)\\.?\\s*\\d+|size|contents?|of|#?\\d+',
+    maybeAfter: 'office|set',
   },
   page: {
     before:
@@ -383,6 +416,10 @@ const TOLD_TO =
 const THEIR_THING =
   /^(?:['\u2019]s|[^\S\r\n]+(?:accounts?|appointments?|calls?|cases?|contracts?|deals?|emails?|files?|folders?|famil(?:y|ies)|invoices?|meetings?|messages?|orders?|parcels?|quotes?|requests?|tickets?|visits?|project|site|group|team|renewal|opportunity|dossier|famille|contrat|konto|vertrag|familie|cuenta|contrato|familia)(?![\p{L}\p{M}]))/iu;
 
+/** Who works for a company, and where: "a new Total employee". */
+const THEIR_PEOPLE =
+  /^[^\S\r\n]+(?:employees?|staff|contacts?|technicians?|engineers?|managers?|reps?|buyers?|drivers?|agents?|stores?|shops?|branch(?:es)?|offices?|headquarters|stations?|plants?|warehouses?|customers?|clients?|employ[ée]e?s?|salari[ée]e?s?|techniciens?|commercial|magasins?|agences?|si[èe]ge|mitarbeiter\p{L}*|techniker\p{L}*|filialen?|empleados?|t[ée]cnicos?|tiendas?|funcion[áa]ri[oa]s?|lojas?)(?![\p{L}\p{M}])/iu;
+
 /** What a word says of the thing where it stands: itself, itself most likely, or nothing beside it does. */
 export type SaysItself = 'word' | 'either' | undefined;
 
@@ -395,7 +432,18 @@ export interface WordThere {
   word: string;
   /** Whether someone does something right after it: "Next called". */
   acts?: boolean;
+  /** Whether it is what a company is called by, which has sites, amounts and people of its own: "Shell: 45 sites". */
+  isACompany?: boolean;
 }
+
+/** Whether a word is one an amount or a number is said of: "Total 45", "Box 12", and not "Shell 45". */
+const isSaidWithANumber = (word: string): boolean => OF_MONEY.has(word) || PHRASES.has(word);
+
+/** Whether what a word that says money stands for is an amount. */
+export const saysMoney = (word: string): boolean => OF_MONEY.has(word);
+
+/** Whether an article, or whose a thing is, stands right before a place of a text. */
+export const isAfterAnArticle = (before: string): boolean => DETERMINER.test(before);
 
 /** Whether a word stands in a program, a query or a merge field. */
 function isInCode(text: string, start: number, near: string, next: string): boolean {
@@ -410,19 +458,28 @@ function isInCode(text: string, start: number, near: string, next: string): bool
  * What a word that is a name as well says of itself where it stands: see the
  * module's comment.
  */
-export function saysItself({ text, start, end, word, acts }: WordThere): SaysItself {
+export function saysItself({ text, start, end, word, acts, isACompany }: WordThere): SaysItself {
   const near = text.slice(Math.max(0, start - REACH), start);
   const next = text.slice(end, end + REACH);
-  if (AMOUNT_AFTER.test(next)) return 'word';
+  const valued = isACompany && !isSaidWithANumber(word) ? 'either' : 'word';
+  if (AMOUNT_AFTER.test(next)) return valued;
   if (PHONE_AFTER.test(next)) return undefined;
-  if (OF_MONEY.has(word) && AMOUNT_BESIDE.test(next)) return 'word';
-  if (VALUE_AFTER.test(next) || LABEL_OF_A_THING.test(near)) return 'word';
+  // "Contrat Total 45 sites", and "Invoice Total 4417", a phrase that says the amount.
+  const isOfADocument = DOCUMENT_BEFORE.test(near) && BARE_NUMBER_AFTER.test(next);
+  if (OF_MONEY.has(word) && !isOfADocument && AMOUNT_BESIDE.test(next)) return 'word';
+  if (VALUE_AFTER.test(next)) return valued;
+  if (LABEL_OF_A_THING.test(near)) return 'word';
   if (isInCode(text, start, near, next)) return 'word';
   if (isOfTheCalendar(word) && (DATE_AFTER.test(next) || DATE_BEFORE.test(near))) return 'word';
   const said = PHRASES.get(word);
   // "Der Preis hat angerufen": someone does it, but for the "you" of a sentence.
-  if (said && (!acts || word === 'you') && (said.after?.test(next) || said.before?.test(near))) {
-    return said.isUnsure ? 'either' : 'word';
+  if (said && (!acts || word === 'you')) {
+    // "the new Total contract" is theirs.
+    const isBefore = said.before?.test(near) && !THEIR_THING.test(next) && !THEIR_PEOPLE.test(next);
+    if ((!isOfADocument && said.after?.test(next)) || isBefore) {
+      return said.isUnsure ? 'either' : 'word';
+    }
+    if (said.maybeAfter?.test(next) || said.maybeBefore?.test(near)) return 'either';
   }
   if (A_COLOUR.test(word)) {
     if (COLOUR_AFTER.test(next) || COLOUR_BEFORE.test(near)) return 'either';

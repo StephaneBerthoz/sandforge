@@ -1649,7 +1649,12 @@ mask:
   name alone where the rest is short or any text says it, "Orange SA", "Total
   SE" or "Air SAS". Where any text says the whole name too, "Total", "Express"
   or "Le Monde", it is found, since 1.96.0, as its record writes it alone,
-  capitals included: "livraison express" stays. So is replaced, since 1.96.0,
+  capitals included: "livraison express" stays. What stands beside it may say the word
+  all the same, a label, an amount or a phrase of any text, "Colour: Orange",
+  "Total: 12 500 EUR", "the Total is wrong", "Next step" or "PO Box 123": it stays there.
+  Wherever nothing does, it is the company's and is replaced, after an article as well,
+  "the Apple headquarters", "our Total contact", or before a number, "Contrat Total 45
+  sites". So is replaced, since 1.96.0,
   the company of an account the run does not copy, which takes a made-up name,
   and the one an email, a comment or a task is about through a case or an
   opportunity the run does not copy. One the record is not tied to stays: a
