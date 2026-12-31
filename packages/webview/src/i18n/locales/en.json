@@ -3794,6 +3794,8 @@
     "notListedFirst_other": "{{count}} records hold a {{field}} the target's list does not hold: the run writes “{{value}}” there, the first value of its list, as the target requires one.",
     "notListedFirstOfType_one": "{{count}} record holds a {{field}} the target's list does not hold: the run writes “{{value}}” there, the first value its record type takes, as the target requires one.",
     "notListedFirstOfType_other": "{{count}} records hold a {{field}} the target's list does not hold: the run writes “{{value}}” there, the first value their record type takes, as the target requires one.",
+    "notListedRefused_one": "{{count}} record holds a {{field}} the target's list does not hold, and the target takes no other value there: it refuses it (REQUIRED_FIELD_MISSING). Add the value to the list in the target, and to the record type if the object has any.",
+    "notListedRefused_other": "{{count}} records hold a {{field}} the target's list does not hold, and the target takes no other value there: it refuses them (REQUIRED_FIELD_MISSING). Add the value to the list in the target, and to the record type if the object has any.",
     "textTooLong_one": "{{count}} record holds a {{field}} longer than the {{limit}} characters the target's field takes (the longest: {{longest}}): it refuses it (STRING_TOO_LONG).",
     "textTooLong_other": "{{count}} records hold a {{field}} longer than the {{limit}} characters the target's field takes (the longest: {{longest}}): it refuses them (STRING_TOO_LONG).",
     "numberTooLarge_one": "{{count}} record holds a {{field}} larger than the target's field takes: it refuses it (NUMBER_OUTSIDE_VALID_RANGE).",

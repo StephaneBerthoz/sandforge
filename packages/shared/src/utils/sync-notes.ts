@@ -642,6 +642,12 @@ const SENTENCES: readonly Wording[] = [
       'one.',
   ),
   wording(
+    'syncNotes.notListedRefused',
+    "{{count}} record(s) hold a {{field}} the target's list does not hold, and the target takes " +
+      'no other value there: it refuses them (REQUIRED_FIELD_MISSING). Add the value to the list ' +
+      'in the target, and to the record type if the object has any.',
+  ),
+  wording(
     'syncNotes.textTooLong',
     "{{count}} record(s) hold a {{field}} longer than the {{limit}} characters the target's " +
       'field takes (the longest, {{longest}}): it refuses them (STRING_TOO_LONG).',

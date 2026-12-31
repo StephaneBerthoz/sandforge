@@ -3338,6 +3338,7 @@
     "notListed_other": "{{count}} 件のレコードの {{field}} は、ターゲットのリストにない値です。その値を除いて書き込みます。",
     "notListedFirst_other": "{{count}} 件のレコードの {{field}} は、ターゲットのリストにない値です。ターゲットで値が必須のため、リストの最初の値「{{value}}」を書き込みます。",
     "notListedFirstOfType_other": "{{count}} 件のレコードの {{field}} は、ターゲットのリストにない値です。ターゲットで値が必須のため、そのレコードタイプで使用できる最初の値「{{value}}」を書き込みます。",
+    "notListedRefused_other": "{{count}} 件のレコードの {{field}} は、ターゲットのリストにない値です。ターゲットがその項目で受け付ける値はほかにないため、レコードは拒否されます (REQUIRED_FIELD_MISSING)。ターゲットのリストにその値を追加し、オブジェクトにレコードタイプがある場合はレコードタイプにも追加してください。",
     "textTooLong_other": "{{count}} 件のレコードの {{field}} は、ターゲットの項目が受け付ける {{limit}} 文字を超えています (最長 {{longest}} 文字)。ターゲットに拒否されます (STRING_TOO_LONG)。",
     "numberTooLarge_other": "{{count}} 件のレコードの {{field}} は、ターゲットの項目が受け付ける値より大きい数値です。ターゲットに拒否されます (NUMBER_OUTSIDE_VALID_RANGE)。",
     "withoutLookups_other": "{{count}} 件のレコードは {{fields}} なしで書き込まれます。参照項目がターゲットにないソース組織の Id を持っていたため、実行はその項目を除いてレコードを書き込みます。",

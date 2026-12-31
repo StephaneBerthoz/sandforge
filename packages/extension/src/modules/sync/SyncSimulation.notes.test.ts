@@ -618,11 +618,12 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
           new Map([['Kind__c', { values: type === 'type 1' ? ['Low'] : [], defaultValue: null }]]),
       }),
     );
-    expect(wordsOf(typed.notes[0])).toMatchObject([
+    expect(wordsOf(...typed.notes)).toMatchObject([
       {
         key: 'syncNotes.notListedFirstOfType',
         params: { count: 2, field: 'Kind__c', value: 'Low' },
       },
+      { key: 'syncNotes.notListedRefused', params: { count: 1, field: 'Kind__c' } },
     ]);
   });
 

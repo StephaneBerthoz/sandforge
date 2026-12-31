@@ -109,6 +109,11 @@ describe('the values a Sync’s simulation finds off the lists of the target', (
     );
 
     expect([...said.refused]).toEqual([1]);
+    expect(said.notes).toEqual([
+      "1 record(s) hold a Kind__c the target's list does not hold, and the target takes no other " +
+        'value there: it refuses them (REQUIRED_FIELD_MISSING). Add the value to the list in the ' +
+        'target, and to the record type if the object has any.',
+    ]);
     expect(said.refusedFor).toEqual([
       { code: 'REQUIRED_FIELD_MISSING', rows: 1, note: said.notes[0] },
     ]);

@@ -91,8 +91,9 @@ export async function valuesNotListed(
     }
     if (refused > 0) {
       const note =
-        `${refused} record(s) leave ${field} empty, which the target requires: it refuses ` +
-        `them (REQUIRED_FIELD_MISSING).`;
+        `${refused} record(s) hold a ${field} the target's list does not hold, and the target ` +
+        `takes no other value there: it refuses them (REQUIRED_FIELD_MISSING). Add the value to ` +
+        `the list in the target, and to the record type if the object has any.`;
       found.notes.push(note);
       found.refusedFor.push({ code: 'REQUIRED_FIELD_MISSING', rows: refused, note });
     }

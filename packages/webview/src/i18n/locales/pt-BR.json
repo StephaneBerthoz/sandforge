@@ -3794,6 +3794,8 @@
     "notListedFirst_other": "{{count}} registros têm em {{field}} um valor que a lista do destino não tem: a execução grava ali “{{value}}”, o primeiro valor da lista, porque o destino exige um.",
     "notListedFirstOfType_one": "{{count}} registro tem em {{field}} um valor que a lista do destino não tem: a execução grava ali “{{value}}”, o primeiro valor que seu tipo de registro permite, porque o destino exige um.",
     "notListedFirstOfType_other": "{{count}} registros têm em {{field}} um valor que a lista do destino não tem: a execução grava ali “{{value}}”, o primeiro valor que seu tipo de registro permite, porque o destino exige um.",
+    "notListedRefused_one": "{{count}} registro tem em {{field}} um valor que a lista do destino não tem, e o destino não aceita nenhum outro ali: ele o recusa (REQUIRED_FIELD_MISSING). Adicione o valor à lista no destino, e ao tipo de registro se o objeto tiver algum.",
+    "notListedRefused_other": "{{count}} registros têm em {{field}} um valor que a lista do destino não tem, e o destino não aceita nenhum outro ali: ele os recusa (REQUIRED_FIELD_MISSING). Adicione o valor à lista no destino, e ao tipo de registro se o objeto tiver algum.",
     "textTooLong_one": "{{count}} registro tem um {{field}} maior que os {{limit}} caracteres que o campo do destino aceita (o maior: {{longest}}): ele o recusa (STRING_TOO_LONG).",
     "textTooLong_other": "{{count}} registros têm um {{field}} maior que os {{limit}} caracteres que o campo do destino aceita (o maior: {{longest}}): ele os recusa (STRING_TOO_LONG).",
     "numberTooLarge_one": "{{count}} registro tem um {{field}} maior do que o campo do destino aceita: ele o recusa (NUMBER_OUTSIDE_VALID_RANGE).",
