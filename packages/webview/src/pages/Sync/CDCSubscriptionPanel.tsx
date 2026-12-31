@@ -9,6 +9,7 @@ import type { ConflictStrategy, RealTimeMatch, RealTimePublishingObject } from '
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
 import type { CDCConnectionStatus } from '../../stores/useCDCLiveStore';
 import { CopiedAsHeldNotice } from '../shared/CopiedAsHeldNotice';
+import { ObjectsGoingAlong } from './GoesAlong';
 
 /** Map connection status to badge variant color. */
 const statusVariantMap: Record<CDCConnectionStatus, BadgeVariant> = {
@@ -298,6 +299,7 @@ export const CDCSubscriptionPanel: React.FC<CDCSubscriptionPanelProps> = ({ obje
                           />
                           {t('sync.realtime.applyDeletes')}
                         </label>
+                        {config.applyDeletes && <ObjectsGoingAlong object={object} />}
                       </>
                     )}
                   </div>

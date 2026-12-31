@@ -127,7 +127,7 @@ function event(overrides: Partial<ChangeEvent> = {}): ChangeEvent {
 
 function applier(
   source: MemoryOrg,
-  target: MemoryOrg,
+  target: OrgReader,
   write: ReturnType<typeof recordingWrite>['write'],
   options: {
     plan?: Partial<ApplyPlan>;
@@ -1376,6 +1376,34 @@ describe('RealtimeApplier — deletions', () => {
 
     expect(results).toEqual([{ outcome: 'held' }]);
     expect(held[0]).toMatchObject({ kind: 'delete', targetId: '00QTARGET0000001AA' });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('counts what the target would delete along with a record whose deletion is held', async () => {
+    const { write } = recordingWrite();
+    const leads = new MemoryOrg([{ ...targetTwin, LastModifiedDate: AFTER }]);
+    const target: OrgReader = {
+      query: async (soql) =>
+        soql.includes('FROM Task')
+          ? [{ Id: '00TTARGET0000001AA', WhoId: '00QTARGET0000001AA' }]
+          : leads.query(soql),
+      describe: async (name) => ({
+        fields: LEAD_FIELDS,
+        childRelationships:
+          name === 'Lead' ? [{ childSObject: 'Task', field: 'WhoId', cascadeDelete: true }] : [],
+      }),
+      workedObjects: async () => new Set(['Lead', 'Task']),
+    };
+
+    const { held } = await applier(new MemoryOrg([], [deletedSource]), target, write, {
+      plan: { applyDeletes: true },
+      strategy: 'manual',
+    }).apply([event({ changeType: 'DELETE', values: {} })]);
+
+    expect(held[0]).toMatchObject({
+      kind: 'delete',
+      goesAlong: [{ objectApiName: 'Task', records: 1 }],
+    });
     expect(write).not.toHaveBeenCalled();
   });
 

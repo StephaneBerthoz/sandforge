@@ -510,6 +510,8 @@ function conflictOf(held: Partial<RealTimeHeldChange>): UIConflict {
     ),
     timestamp: held.targetLastModified ?? new Date().toISOString(),
     resolved: false,
+    ...(held.goesAlong ? { goesAlong: held.goesAlong } : {}),
+    ...(held.goesAlongUnread === undefined ? {} : { goesAlongUnread: held.goesAlongUnread }),
   };
 }
 
@@ -608,6 +610,8 @@ function handleExtensionMessage(event: MessageEvent): void {
         status: 'disconnected',
         sessionId: null,
         error: null,
+        // Those of its last batch, written as it stopped, among them.
+        ...(msg.payload?.notes ? { notes: msg.payload.notes } : {}),
         ...picksOfAnotherPair(),
       });
       break;

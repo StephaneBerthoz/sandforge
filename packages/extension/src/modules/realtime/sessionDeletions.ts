@@ -9,6 +9,10 @@
  *
  * What went before is remembered for as long as the session lasts: a contact
  * deleted an hour before its account comes back no more once the account goes.
+ *
+ * What the target deletes along with them, whoever made it, is read before
+ * each goes, said with the session's notes and named in its file
+ * (`sessionAlong.ts`).
  */
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -21,9 +25,11 @@ import {
   type RelationsLost,
 } from '../sync/deletionsCarried.js';
 import { DeletionsGone } from '../sync/deletionTies.js';
+import type { SyncCreationRecorder } from '../sync/SyncRunCreations.js';
 import { targetWriteFieldsOf } from '../sync/targetWriteFields.js';
 import { LateDeletions, type LateDeletionsDeps } from './lateDeletions.js';
 import type { OrgReader, OwnWriteLedger, TargetWrite } from './RealtimeApplier.js';
+import { SessionAlong, type HeldAlong } from './sessionAlong.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
 
 /** Most records an sObject Collections call takes. */
@@ -33,7 +39,10 @@ const RECORDS_PER_CALL = 200;
 export type DeletionsRecord = Required<
   Pick<DeletionsCarriedDeps, 'stamps' | 'creations' | 'onDeleted'>
 > &
-  Pick<DeletionsCarriedDeps, 'keepRelations'>;
+  Pick<DeletionsCarriedDeps, 'keepRelations'> & {
+    /** Told what the target deleted along with some of them (`SyncCreationRecorder.wentAlong`). */
+    wentAlong?: SyncCreationRecorder['wentAlong'];
+  };
 
 /** What the deletions are sent with. */
 export interface SessionDeletionsDeps {
@@ -50,7 +59,10 @@ export interface SessionDeletionsDeps {
   /** The user the session writes as, and its own writes: no change of theirs is someone's edit ({@link LateDeletions}). */
   user?: LateDeletionsDeps['user'];
   ownWrites?: Pick<OwnWriteLedger, 'editedAt'>;
-  /** Told what the session's deletions leave its removal unable to undo, each time in full. */
+  /**
+   * Told what went along with the session's deletions, and what they leave its
+   * removal unable to undo, each time in full.
+   */
   note?: (notes: readonly string[]) => void;
   /** Says those notes in the editor's language; English unless given. */
   say?: Say;
@@ -76,7 +88,16 @@ export class SessionDeletions {
   /** Per object, how many never come back. */
   private readonly lost = new Map<string, { count: number; onlyWithAnother: boolean }>();
 
-  constructor(private readonly deps: SessionDeletionsDeps) {}
+  private readonly along: SessionAlong;
+
+  constructor(private readonly deps: SessionDeletionsDeps) {
+    this.along = new SessionAlong(deps.target);
+  }
+
+  /** What the target would delete along with records held for a decision: see {@link HeldAlong}. */
+  wouldTake(objectApiName: string, ids: readonly string[]): Promise<Map<string, HeldAlong>> {
+    return this.along.withEach(objectApiName, ids);
+  }
 
   /**
    * Delete `wanted`, the ids of each object, what takes others along first.
@@ -100,6 +121,7 @@ export class SessionDeletions {
     });
     const any = [...wanted.values()].some((ids) => ids.length > 0);
     const deletedFrom = [...new Set([...wanted.keys(), ...objects])];
+    const along = this.along.before();
     const carried = new DeletionsCarried({
       objects: deletedFrom,
       describe: async (name) => targetWriteFieldsOf({ name, ...(await target.describe(name)) }),
@@ -126,19 +148,25 @@ export class SessionDeletions {
         ),
       ...(record ? { creations: record.creations } : {}),
       ...(record?.keepRelations ? { keepRelations: record.keepRelations } : {}),
-      onDeleted: record?.onDeleted ?? (() => undefined),
+      onDeleted: (name, ids, held) => {
+        record?.onDeleted(name, ids, held);
+        if (!record?.wentAlong) return;
+        for (const went of along.wentWith(ids)) record.wentAlong(went.objectApiName, went.rows);
+      },
       gone: this.gone,
     });
     let failure: string | undefined;
     try {
+      const details = any ? [...wanted].reverse() : [];
+      // Before any goes: what went cannot be read.
+      for (const [name, ids] of details) await along.under(name, [...new Set(ids)]);
       // Details first: one whose parent the target will not say goes at once.
-      for (const [name, ids] of any ? [...wanted].reverse() : []) {
-        await carried.take(name, [...new Set(ids)]);
-      }
+      for (const [name, ids] of details) await carried.take(name, [...new Set(ids)]);
       if (any) await carried.send();
     } catch (err: unknown) {
       failure = extractErrorMessage(err);
     }
+    this.along.add(along, wanted, (id) => carried.answerOf(id)?.success === true);
     this.note(carried, deletedFrom);
     const failures = new Map(
       [...wanted].flatMap(([name, ids]) => {
@@ -175,6 +203,8 @@ export class SessionDeletions {
     const counted = (count: number, one: string, some: string, object = ''): string[] =>
       count > 0 ? [say(count === 1 ? one : some, { object, count })] : [];
     const said = [
+      // Before what is gone for good, some of which went along.
+      ...this.along.notes(say),
       ...counted(this.relations.madeAgain, texts.relationMadeAgain, texts.relationsMadeAgain),
       ...counted(this.relations.unkept, texts.relationUnkept, texts.relationsUnkept),
       ...(this.relationsUnread === undefined

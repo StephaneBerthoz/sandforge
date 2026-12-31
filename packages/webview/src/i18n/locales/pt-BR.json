@@ -2944,6 +2944,8 @@
       },
       "conflictLabel": "{{object}}: quando o registro de destino foi editado após a alteração",
       "applyDeletes": "Aplicar exclusões",
+      "goesAlong": "Com um registro de {{object}}, o destino também exclui o que está ligado a ele, seja quem for que o criou ({{objects}}), e o que está ligado a esses registros por sua vez.",
+      "goesAlongUnread": "Não foi possível ler o que o destino excluiria com um registro de {{object}} ({{reason}}): podem ser excluídos mais registros do que esse.",
       "sessionError": "Sync em tempo real: {{message}}",
       "connectingAgain": "Reconectando: {{org}} não responde desde {{since}}. As alterações feitas lá nesse meio-tempo são lidas assim que houver resposta: o Salesforce as mantém por três dias.",
       "cutBack": "A conexão com {{org}} foi interrompida ({{period}}). As alterações feitas lá nesse meio-tempo são lidas entre as que o Salesforce mantém.",
@@ -3078,6 +3080,9 @@
       "deleteInTarget": "Excluí-lo no destino",
       "keepInTarget": "Mantê-lo no destino",
       "deleteOneDescription": "O registro é excluído na {{org}}, com as edições feitas lá desde então.",
+      "goesAlong": "Com ele, o destino também excluiria o que estava ligado a ele quando a alteração foi retida, seja quem for que o criou: {{along}}.",
+      "goesAlongAll": "Com os registros que exclui, o destino também exclui o que está ligado a eles, seja quem for que o criou ({{objects}}).",
+      "goesAlongUnread": "Não foi possível ler por completo o que está ligado no destino ao que é excluído ({{reason}}): pode ser excluído mais do que o indicado.",
       "confirmDeleteOne": "Excluir o registro",
       "deleteOneTargetUnknown": "Esta página não conhece a org em que a sessão grava, ou não a lista mais: o registro não pode ser excluído daqui. Mantenha-o e exclua-o você mesmo na org de destino se ele deve sair."
     },

@@ -2944,6 +2944,8 @@
       },
       "conflictLabel": "{{object}}: when the target record was edited after the change",
       "applyDeletes": "Apply deletions",
+      "goesAlong": "With a record of {{object}}, the target also deletes what hangs from it there, whoever made it ({{objects}}), and what hangs from those in turn.",
+      "goesAlongUnread": "What the target would delete along with a record of {{object}} could not be read ({{reason}}): more may be deleted than the record itself.",
       "sessionError": "Real-time sync: {{message}}",
       "connectingAgain": "Connecting again to {{org}}: no answer since {{since}}. The changes made there meanwhile are taken once it answers: Salesforce keeps them for three days.",
       "cutBack": "The connection to {{org}} was cut ({{period}}). The changes made there meanwhile are taken from those Salesforce keeps.",
@@ -3078,6 +3080,9 @@
       "deleteInTarget": "Delete it in the target",
       "keepInTarget": "Keep it in the target",
       "deleteOneDescription": "The record is deleted in {{org}}, with the edits made there since.",
+      "goesAlong": "With it, the target would also delete what hung from it there when the change was held, whoever made it: {{along}}.",
+      "goesAlongAll": "With the records it deletes, the target also deletes what hangs from them there, whoever made it ({{objects}}).",
+      "goesAlongUnread": "What hangs in the target from what is deleted could not all be read ({{reason}}): more may be deleted than is said.",
       "confirmDeleteOne": "Delete the record",
       "deleteOneTargetUnknown": "This page does not know the org the session writes to, or no longer lists it: the record cannot be deleted from here. Keep it, and delete it in the target org yourself if it should go."
     },

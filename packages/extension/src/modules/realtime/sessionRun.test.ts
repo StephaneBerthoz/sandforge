@@ -475,6 +475,25 @@ describe('openSessionRun — what a Real-Time session writes, kept as a Sync run
     expect(kept?.notComingBack).toEqual([{ objectApiName: 'Lead', ids: [GONE] }]);
   });
 
+  it('names what went along with its deletions, but nothing of the records it created, which its removal deletes', async () => {
+    const { store, run, write } = session();
+    await write(LEAD, [{ Ext__c: 'K2', Title: 'New' }]);
+    const { record } = run.deletions(async () => ({ outcomes: [], notes: [] }));
+    const [theirs, ours] = [fakeId('00T', 1), fakeId('00T', 2)];
+
+    record.onDeleted('Lead', [MADE, GONE], await record.stamps('Lead', [MADE, GONE]));
+    record.wentAlong?.('Lead', [{ id: MADE, under: GONE }]);
+    record.wentAlong?.('Task', [
+      { id: theirs, under: GONE },
+      { id: ours, under: MADE },
+    ]);
+    await run.end({ status: 'success' });
+
+    expect((await store.get(SESSION))?.wentAlong).toEqual([
+      { objectApiName: 'Task', rows: [{ id: theirs, under: GONE }] },
+    ]);
+  });
+
   it('keeps what the relations its deletions take hold, in its backup and its file, and nothing without a backup store', async () => {
     const { store, run, backups } = session();
     const relation = fakeId('07k', 1);

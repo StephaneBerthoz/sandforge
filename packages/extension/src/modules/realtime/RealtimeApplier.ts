@@ -35,6 +35,7 @@ import { ACCOUNT_FIELD, directRelationsOf } from '../sync/directRelations.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import { FieldMappingService } from '../sync/FieldMapping.js';
 import { TransformPipeline } from '../sync/TransformPipeline.js';
+import type { WorkedObjects } from '../sync/goneAlong.js';
 import type { ChangeEvent } from './changeEvent.js';
 import { eventResultOf, type EventResult, type RecordResult } from './eventOutcome.js';
 import {
@@ -49,6 +50,7 @@ import { LateChanges } from './lateChanges.js';
 import { pickWrites, type WrittenChange } from './laterWrites.js';
 import { priceTurns } from './priceTurns.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
+import type { HeldAlong } from './sessionAlong.js';
 import { SessionDeletions, type DeletionsSent } from './sessionDeletions.js';
 import { COPY_FLAG, isCopyForAnInvitee, withoutItsSeries } from '../../core/common/calendarRows.js';
 import { calendarChangesNotWritten, untoldWords } from './calendarChanges.js';
@@ -119,6 +121,11 @@ export interface OrgReader {
       restrictedDelete?: boolean;
     }>;
   }>;
+  /**
+   * The objects a person works with, by name: those a session counts of what
+   * goes along with a record it deletes (`GoneAlong`). Absent, it counts none.
+   */
+  workedObjects?(): Promise<WorkedObjects>;
 }
 
 /**
@@ -256,8 +263,11 @@ export interface ApplierDeps {
   say?: Say;
 }
 
-/** A change held back for a decision, because the target record was edited after it. */
-export interface HeldChange {
+/**
+ * A change held back for a decision, because the target record was edited after
+ * it: a deletion, with what the target would delete along with the record.
+ */
+export interface HeldChange extends HeldAlong {
   /** How the webview names it: `${objectApiName}:${recordId}:${replayId}`. */
   conflictId: string;
   objectApiName: string;
@@ -1381,8 +1391,9 @@ export class RealtimeApplier {
     { toDelete, keptBy }: DeletionsFound,
     { answerOf, editedAt, any }: DeletionsSent,
     report: (change: Change, result: RecordResult) => void,
-    { written }: Ledger,
+    { written, held }: Ledger,
   ): Promise<void> {
+    const heldBefore = held.length;
     const gone = ({ recordId, replayId }: Change): void =>
       void written.push({ recordId, replayId, did: 'deleted' });
     for (const { change, targetId, unlessEdited } of toDelete) {
@@ -1413,6 +1424,15 @@ export class RealtimeApplier {
       gone(change);
       report(change, { outcome: 'applied' });
     }
+    await this.sayWhatGoesWith(held.slice(heldBefore));
+  }
+
+  /** Say of deletions held for a decision what the target would delete along with each record. */
+  private async sayWhatGoesWith(held: readonly HeldChange[]): Promise<void> {
+    if (held.length === 0) return;
+    const ids = [...new Set(held.map(({ targetId }) => targetId))];
+    const goes = await this.carrier.wouldTake(this.plan.objectApiName, ids);
+    for (const change of held) Object.assign(change, goes.get(change.targetId));
   }
 
   /** Of `ids`, those the target still holds; all of them when it does not say. */

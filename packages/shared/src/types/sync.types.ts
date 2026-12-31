@@ -2597,6 +2597,10 @@ export interface UIConflict {
   fieldResolutions?: Record<string, FieldResolution>;
   /** Whether the decision was settled without a write: the target keeps what it holds. */
   nothingWritten?: true;
+  /** For a deletion, what the target would delete along with the record, as counted when it was held. */
+  goesAlong?: SyncGoneAlong[];
+  /** Why it could not all be counted: more may go. */
+  goesAlongUnread?: string;
 }
 
 // ─── CDC (Change Data Capture) Real-Time Sync Types ──────────────────────────

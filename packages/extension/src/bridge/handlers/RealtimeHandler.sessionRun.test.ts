@@ -696,6 +696,89 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     );
   });
 
+  describe('what the target deletes along with an account, whoever made it', () => {
+    const [account, task] = [fakeId('001', 1), fakeId('00T', 1)];
+    /** A target holding an account, last edited at `edited`, and a task someone made under it, read once `asked`. */
+    const holdingATask = (edited: string, asked?: Promise<void>): OrgReader => ({
+      query: async (soql) => {
+        if (!soql.includes(account)) return [];
+        await asked;
+        if (soql.includes('FROM Task')) return [{ Id: task, WhatId: account }];
+        return soql.includes('FROM Account') ? [{ Id: account, LastModifiedDate: edited }] : [];
+      },
+      describe: async (name) => ({
+        fields: LEAD_FIELDS,
+        childRelationships:
+          name === 'Account'
+            ? [{ childSObject: 'Task', field: 'WhatId', cascadeDelete: true }]
+            : [],
+      }),
+      workedObjects: async () => new Set(['Account', 'Task']),
+    });
+    const accountDeleted = () => {
+      const change = leadChange(9, 'DELETE', {});
+      Object.assign(change.payload.ChangeEventHeader, {
+        entityName: 'Account',
+        recordIds: [account],
+      });
+      return change;
+    };
+    const ACCOUNTS = {
+      watchedObjects: ['Account'],
+      apply: [{ objectApiName: 'Account', match: { kind: 'id' }, applyDeletes: true }],
+    };
+
+    it.each(['stopped from its page', 'cancelled from Live Operations'])(
+      'is named in the session’s file, and in its notes once %s',
+      async (how) => {
+        const { handler, access, transport, runs, ofType } = setup();
+        const { BackgroundOperationRegistry } =
+          await import('../../core/engine/BackgroundOperationRegistry.js');
+        const registry = new BackgroundOperationRegistry();
+        handler.setRegistry(registry);
+        let goOn: () => void = () => undefined;
+        const asked = new Promise<void>((resolve) => (goOn = resolve));
+        access.reader = () => holdingATask('2026-09-23T09:00:00.000+0000', asked);
+        await handler.handle(start(ACCOUNTS));
+        const sessionId = String(ofType('realtime:started')[0].payload.sessionId);
+
+        transport.send('/data/AccountChangeEvent', accountDeleted());
+        await vi.advanceTimersByTimeAsync(150);
+        // Stopped as its last batch is being written: no status is pushed after it.
+        const stopped =
+          how === 'stopped from its page'
+            ? handler.handle(request('realtime:stop', { sessionId }))
+            : registry.abort(sessionId);
+        goOn();
+        await stopped;
+        await vi.waitFor(() => expect(ofType('realtime:stopped')).toHaveLength(1));
+
+        expect(ofType('realtime:stopped')[0].payload.notes).toEqual([
+          'With the 1 record of Account the session deleted, the target also deleted what hung ' +
+            'from it there, whoever made it: Task: 1.',
+        ]);
+        expect((await runs.get(sessionId))?.wentAlong).toEqual([
+          { objectApiName: 'Task', rows: [{ id: task, under: account }] },
+        ]);
+      },
+    );
+
+    it('is counted with a deletion held for a decision, before anything goes', async () => {
+      const { handler, access, transport, sent, ofType } = setup();
+      access.reader = () => holdingATask('2026-09-23T11:00:00.000+0000');
+      await handler.handle(start({ ...ACCOUNTS, conflictStrategy: 'manual' }));
+
+      transport.send('/data/AccountChangeEvent', accountDeleted());
+      await vi.advanceTimersByTimeAsync(150);
+
+      expect(ofType('realtime:conflict')[0].payload).toMatchObject({
+        changeType: 'DELETE',
+        goesAlong: [{ objectApiName: 'Task', records: 1 }],
+      });
+      expect(sent).toEqual([]);
+    });
+  });
+
   it('says a session stopped from Live Operations was cancelled', async () => {
     const { handler, transport, runs, ofType } = setup();
     const { BackgroundOperationRegistry } =
@@ -1212,6 +1295,26 @@ describe('the stream of a source org, over its connection', () => {
     await closedWith('403::Organization concurrent user limit exceeded');
 
     expect(sessionRefusedOn).not.toHaveBeenCalled();
+  });
+});
+
+describe('the target a session reads, over its connection', () => {
+  it('names the objects a person works with there, and not the rows the org keeps behind a record', async () => {
+    const worked = { queryable: true, createable: true, layoutable: true };
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      describeGlobal: async () => ({
+        sobjects: [
+          { name: 'Task', label: 'Task', ...worked },
+          { name: 'AccountHistory', label: 'Account History', ...worked, createable: false },
+        ],
+      }),
+    } as never);
+
+    const objects = await liveOrgAccess({} as HandlerDeps)
+      .reader('org-target')
+      .workedObjects?.();
+
+    expect(['Task', 'AccountHistory'].map((name) => objects?.has(name))).toEqual([true, false]);
   });
 });
 

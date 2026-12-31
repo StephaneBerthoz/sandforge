@@ -41,6 +41,7 @@ import { extractErrorCode, extractErrorMessage } from '../../core/common/extract
 import { keyPrefixesOnce } from '../../core/common/keyPrefixes.js';
 import { inEnglish, type Say } from '../../core/common/say.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
+import { workedObjects } from '../../modules/dataops/RecordRemoval.js';
 import { queryAllPages } from '../../modules/forge/queryAllPages.js';
 import { BulkDataWriter, type WriterCalls } from '../../modules/sync/BulkDataWriter.js';
 import type { ClockedConnection } from '../../modules/sync/clockReadings.js';
@@ -208,6 +209,10 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
           );
           return { fields: described.fields, childRelationships: described.childRelationships };
         },
+        async workedObjects() {
+          const conn = await connect(orgId);
+          return workedObjects({ describeGlobal: async () => conn.describeGlobal() });
+        },
       };
     },
     writer(orgId, calls, onLimits, say = inEnglish) {
@@ -335,6 +340,10 @@ const DECISIONS_NAMED_MAX = 3;
 /** Most held changes a status carries, the latest: as many as the Conflicts list keeps. */
 const HELD_SHOWN_MAX = 500;
 
+/** The notes of a session that stopped, as the page is told them: nothing when it has none. */
+const notesOf = (notes: readonly string[]): { notes?: string[] } =>
+  notes.length > 0 ? { notes: [...notes] } : {};
+
 /** A held change as the Conflicts list shows it, the key it is written on left out. */
 function heldAsShown(change: HeldChange): RealTimeHeldChange {
   return {
@@ -348,6 +357,8 @@ function heldAsShown(change: HeldChange): RealTimeHeldChange {
     ),
     targetValues: change.targetValues,
     targetLastModified: change.targetLastModified,
+    ...(change.goesAlong ? { goesAlong: change.goesAlong } : {}),
+    ...(change.goesAlongUnread === undefined ? {} : { goesAlongUnread: change.goesAlongUnread }),
   };
 }
 
@@ -599,14 +610,12 @@ export class RealtimeHandler implements DomainHandler {
   }
 
   /** A session that stopped because its operation was cancelled, which no request asked. */
-  private pushStopped(sessionId: string, reason: string): void {
-    const message: BaseMessage & {
-      payload: { sessionId: string; reason: string; success: boolean };
-    } = {
+  private pushStopped(sessionId: string, reason: string, notes: readonly string[]): void {
+    const message: BaseMessage & { payload: PayloadOf<'realtime:stopped'> } = {
       id: this.deps.nextId(),
       type: 'realtime:stopped',
       timestamp: Date.now(),
-      payload: { sessionId, reason, success: true },
+      payload: { sessionId, reason, success: true, ...notesOf(notes) },
     };
     this.deps.broker.postToWebview(message);
   }
@@ -633,9 +642,10 @@ export class RealtimeHandler implements DomainHandler {
    * Stop the current session, if one runs: finish its batch, close its
    * subscription, and settle the operation the registry lists.
    *
-   * @returns The stopped session's id, or `undefined` when none ran.
+   * @returns The stopped session's id and its notes, its last batch's among
+   *   them, or `undefined` when none ran.
    */
-  private async stopCurrent(): Promise<string | undefined> {
+  private async stopCurrent(): Promise<{ sessionId: string; notes: string[] } | undefined> {
     const current = this.current;
     if (!current) return undefined;
     this.current = undefined;
@@ -681,7 +691,7 @@ export class RealtimeHandler implements DomainHandler {
         }),
       );
     }
-    return current.session.sessionId;
+    return { sessionId: current.session.sessionId, notes: current.session.snapshot().notes };
   }
 
   private async handleObjects(msg: InboundRequest): Promise<void> {
@@ -692,7 +702,7 @@ export class RealtimeHandler implements DomainHandler {
       const target = this.access.reader(parsed.targetOrgId);
       const objects = await publishingObjects(
         channelMembersOf(rows),
-        (objectApiName) => target.describe(objectApiName),
+        target,
         this.syncConfigs.list(),
         parsed,
         (message) => this.deps.log(message),
@@ -1052,8 +1062,8 @@ export class RealtimeHandler implements DomainHandler {
         live = listLive(this.liveTracker, session.sessionId, 'realtime', description);
         const onCancel = (): void => {
           if (this.current?.session !== session) return;
-          void this.stopCurrent().then((sessionId) => {
-            if (sessionId) this.pushStopped(sessionId, 'cancelled');
+          void this.stopCurrent().then((stopped) => {
+            if (stopped) this.pushStopped(stopped.sessionId, 'cancelled', stopped.notes);
           });
         };
         abort.signal.addEventListener('abort', onCancel, { once: true });
@@ -1158,12 +1168,13 @@ export class RealtimeHandler implements DomainHandler {
       this.post(buildResponse(this.deps, msg, 'realtime:status:response', this.statusPayload()));
       return;
     }
-    const sessionId = await this.stopCurrent();
+    const stopped = await this.stopCurrent();
     this.post(
       buildResponse(this.deps, msg, 'realtime:stopped', {
-        sessionId: sessionId ?? current.session.sessionId,
+        sessionId: stopped?.sessionId ?? current.session.sessionId,
         reason: 'stopped',
         success: true,
+        ...notesOf(stopped?.notes ?? []),
       }),
     );
   }

@@ -306,6 +306,15 @@ describe('useCDCLiveStore', () => {
     expect(useCDCLiveStore.getState().sessionTargetOrgId).toBe('org-tgt');
   });
 
+  it('takes the notes a session stopped with, those of its last batch among them', () => {
+    fromHost('realtime:started', { success: true, sessionId: 'session-1', notes: ['One went'] });
+    fromHost('realtime:stopped', { sessionId: 'session-1', notes: ['Two went'] });
+    expect(useCDCLiveStore.getState().notes).toEqual(['Two went']);
+
+    fromHost('realtime:stopped', { sessionId: 'session-1' });
+    expect(useCDCLiveStore.getState().notes).toEqual(['Two went']);
+  });
+
   it('keeps with each change of the feed when its session started', () => {
     vi.useFakeTimers({ now: Date.parse('2026-12-30T14:00:00.000Z') });
     try {
@@ -868,6 +877,19 @@ describe('useCDCLiveStore', () => {
     const envelope = mockPostMessage.mock.calls[0][0] as PostedEnvelope;
     expect(envelope.protocolVersion).toBe(PROTOCOL_VERSION);
     expect(envelope.payload.type).toBe('realtime:stop');
+  });
+
+  it('keeps with a held deletion what the target would delete along with the record', () => {
+    useConflictStore.setState({ conflicts: [] });
+    const goesAlong = [{ objectApiName: 'Task', records: 2 }];
+    const held = { objectApiName: 'Account', changeType: 'DELETE', replayId: 7 };
+
+    fromHost('realtime:conflict', { ...held, recordIds: ['001A'], goesAlong });
+    fromHost('realtime:conflict', { ...held, recordIds: ['001B'], goesAlongUnread: 'Cut' });
+
+    const [told, unread] = useConflictStore.getState().conflicts;
+    expect(told).toMatchObject({ conflictType: 'delete/edit', goesAlong });
+    expect(unread).toMatchObject({ goesAlongUnread: 'Cut' });
   });
 
   it('should forward realtime:conflict messages to useConflictStore', () => {

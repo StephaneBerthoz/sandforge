@@ -15,6 +15,7 @@ import { Badge } from '../../components/ui/Badge';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { cn } from '../../theme';
 import { ConflictRecord } from './ConflictRecord';
+import { RecordsGoingAlong } from './GoesAlong';
 import { withColon } from '../../i18n/typography';
 
 /** Conflict type display map keyed by ConflictType. */
@@ -68,9 +69,8 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
    * source to them deletes the target's records. The source's side is then
    * armed by typing the target's name, as every delete of the panel is.
    */
-  const deletions = allConflicts.filter(
-    (c) => !c.resolved && c.conflictType === 'delete/edit',
-  ).length;
+  const heldDeletions = allConflicts.filter((c) => !c.resolved && c.conflictType === 'delete/edit');
+  const deletions = heldDeletions.length;
 
   /** Per-field resolution state. */
   const [fieldResolutions, setFieldResolutions] = useState<Record<string, FieldResolution>>({});
@@ -268,7 +268,9 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
               ? { held: t('sync.conflictResolution.deleteOneTargetUnknown') }
               : {})}
             variant="danger"
-          />
+          >
+            <RecordsGoingAlong deletions={[conflict]} />
+          </DangerConfirm>
         </div>
       )}
 
@@ -399,7 +401,9 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
           ? { held: t('sync.conflictResolution.targetUnknown') }
           : {})}
         variant={deletions > 0 ? 'danger' : 'warning'}
-      />
+      >
+        <RecordsGoingAlong deletions={heldDeletions} />
+      </DangerConfirm>
       <DangerConfirm
         open={showBulkTarget}
         onClose={() => setShowBulkTarget(false)}

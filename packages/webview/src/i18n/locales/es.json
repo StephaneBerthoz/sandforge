@@ -2944,6 +2944,8 @@
       },
       "conflictLabel": "{{object}}: cuando el registro de destino se editó después del cambio",
       "applyDeletes": "Aplicar eliminaciones",
+      "goesAlong": "Con un registro de {{object}}, el destino elimina también lo que cuelga de él, lo haya creado quien lo haya creado ({{objects}}), y lo que cuelga a su vez de esos registros.",
+      "goesAlongUnread": "No se pudo leer lo que el destino eliminaría con un registro de {{object}} ({{reason}}): pueden eliminarse más registros que ese.",
       "sessionError": "Sync en tiempo real: {{message}}",
       "connectingAgain": "Reconectando: {{org}} no responde desde {{since}}. Los cambios que se hagan allí entretanto se toman en cuanto responda: Salesforce los conserva tres días.",
       "cutBack": "La conexión con {{org}} se cortó ({{period}}). Los cambios hechos allí entretanto se toman de los que Salesforce conserva.",
@@ -3078,6 +3080,9 @@
       "deleteInTarget": "Eliminarlo en el destino",
       "keepInTarget": "Conservarlo en el destino",
       "deleteOneDescription": "El registro se elimina en {{org}}, con las ediciones hechas allí desde entonces.",
+      "goesAlong": "Con él, el destino eliminaría también lo que colgaba de él cuando se retuvo el cambio, lo haya creado quien lo haya creado: {{along}}.",
+      "goesAlongAll": "Con los registros que elimina, el destino elimina también lo que cuelga de ellos, lo haya creado quien lo haya creado ({{objects}}).",
+      "goesAlongUnread": "No se pudo leer por completo lo que cuelga en el destino de lo que se elimina ({{reason}}): puede eliminarse más de lo que se dice.",
       "confirmDeleteOne": "Eliminar el registro",
       "deleteOneTargetUnknown": "Esta página no conoce la org en la que escribe la sesión, o ya no la lista: el registro no se puede eliminar desde aquí. Consérvelo y elimínelo usted mismo en la org de destino si debe desaparecer."
     },

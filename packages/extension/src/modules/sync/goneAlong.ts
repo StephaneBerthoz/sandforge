@@ -48,7 +48,7 @@ export interface GoneAlongReads {
   ) => Promise<Pick<TargetWriteFields, 'deletedWith' | 'heldBy' | 'fields'>>;
   query?: (soql: string) => Promise<readonly unknown[]>;
   /** The target's objects a person works with, by name. Absent, nothing is read. */
-  objects?: () => Promise<{ has: (objectApiName: string) => boolean }>;
+  objects?: () => Promise<WorkedObjects>;
   signal?: AbortSignal;
 }
 
@@ -68,6 +68,36 @@ interface TakingLookup {
   field: string;
   /** What its rows are read with, to tell those the platform makes with their parent. */
   own: readonly string[];
+}
+
+/** The objects of the target a person works with, by name (`workedObjects`). */
+export type WorkedObjects = { has: (objectApiName: string) => boolean };
+
+/**
+ * The lookups at an object whose record the platform deletes with the one it
+ * names, those of the objects a person works with.
+ *
+ * @param parent - The object, and its describe's word on the lookups at it.
+ */
+export function lookupsTakenAlong(
+  parent: { name: string } & Pick<TargetWriteFields, 'deletedWith' | 'heldBy'>,
+  worked: WorkedObjects,
+): Array<{ child: string; field: string }> {
+  return [...(parent.deletedWith ?? [])].flatMap((lookup) => {
+    const at = lookup.indexOf('.');
+    const [child, field] = [lookup.slice(0, at), lookup.slice(at + 1)];
+    if (!worked.has(child)) return [];
+    const kind = relationKindOf(
+      {
+        childSObject: child,
+        field,
+        cascadeDelete: true,
+        restrictedDelete: parent.heldBy?.has(lookup) === true,
+      },
+      parent.name,
+    );
+    return kind === 'cascade' ? [{ child, field }] : [];
+  });
 }
 
 /** What goes along with the deletions of an object, as its notes and its outcome say it. */
@@ -170,17 +200,24 @@ export class GoneAlong {
     goes?: (id: string) => boolean,
   ): GoneAlongSaid {
     if (deleted === 0) return { notes: [], delta: {} };
+    const delta = this.of(objectApiName, goes);
+    const { goneAlong: along, goneAlongUnread: unread } = delta;
+    return {
+      notes: [
+        ...(along ? [words(deleted, objectApiName, along)] : []),
+        ...(unread !== undefined ? [goneAlongUnreadWords(objectApiName, unread)] : []),
+      ],
+      delta,
+    };
+  }
+
+  /** What goes with the records of an object `goes` answers for, and why more may. */
+  of(objectApiName: string, goes?: (id: string) => boolean): GoneAlongSaid['delta'] {
     const along = this.with(objectApiName, goes);
     const unread = this.short.get(objectApiName);
     return {
-      notes: [
-        ...(along.length > 0 ? [words(deleted, objectApiName, along)] : []),
-        ...(unread !== undefined ? [goneAlongUnreadWords(objectApiName, unread)] : []),
-      ],
-      delta: {
-        ...(along.length > 0 ? { goneAlong: along } : {}),
-        ...(unread !== undefined ? { goneAlongUnread: unread } : {}),
-      },
+      ...(along.length > 0 ? { goneAlong: along } : {}),
+      ...(unread !== undefined ? { goneAlongUnread: unread } : {}),
     };
   }
 
@@ -340,20 +377,8 @@ export class GoneAlong {
       this.worked ??= this.reads.objects?.();
       const worked = await this.worked;
       const taking: TakingLookup[] = [];
-      for (const lookup of deletedWith) {
-        const at = lookup.indexOf('.');
-        const [child, field] = [lookup.slice(0, at), lookup.slice(at + 1)];
-        if (worked?.has(child) !== true) continue;
-        const kind = relationKindOf(
-          {
-            childSObject: child,
-            field,
-            cascadeDelete: true,
-            restrictedDelete: heldBy?.has(lookup) === true,
-          },
-          parent,
-        );
-        if (kind !== 'cascade') continue;
+      const at = { name: parent, deletedWith, ...(heldBy ? { heldBy } : {}) };
+      for (const { child, field } of worked ? lookupsTakenAlong(at, worked) : []) {
         const asked = fieldsOfMadeWithItsParent(child);
         const named =
           asked.length === 0

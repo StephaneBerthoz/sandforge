@@ -232,6 +232,13 @@ const SAME_IN_A_HOST_BUNDLE = new Map([
       why: 'an object before the note on it: no word, and these three write the colon as English does',
     },
   ],
+  [
+    '{object}: {count}',
+    {
+      bundles: ['bundle.l10n.de.json', 'bundle.l10n.es.json', 'bundle.l10n.pt-br.json'],
+      why: 'an object before the records counted of it: no word, and these three write the colon as English does',
+    },
+  ],
 ]);
 
 const flatten = (node, prefix = '', acc = {}) => {

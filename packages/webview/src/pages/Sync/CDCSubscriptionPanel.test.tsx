@@ -146,6 +146,21 @@ describe('CDCSubscriptionPanel', () => {
     expect(useCDCLiveStore.getState().autoSyncObjects['Lead'].applyDeletes).toBe(true);
   });
 
+  it('says what the target deletes along with a record, once a session is let delete, before it starts', () => {
+    useCDCLiveStore.getState().setWatchedObjects(['Account']);
+    const accounts = published('Account', { goesAlong: ['Contact', 'Opportunity', 'Task'] });
+    render(<CDCSubscriptionPanel objects={[accounts]} />);
+    fireEvent.click(screen.getByTestId('cdc-autosync-toggle-Account'));
+    expect(screen.queryByTestId('cdc-goes-along-Account')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('cdc-delete-toggle-Account'));
+
+    expect(screen.getByTestId('cdc-goes-along-Account').textContent).toBe(
+      'With a record of Account, the target also deletes what hangs from it there, whoever made ' +
+        'it (Contact, Opportunity and Task), and what hangs from those in turn.',
+    );
+  });
+
   it('names each strategy select after its object', () => {
     useCDCLiveStore.getState().setWatchedObjects(['Lead']);
     render(<CDCSubscriptionPanel objects={OBJECTS} />);

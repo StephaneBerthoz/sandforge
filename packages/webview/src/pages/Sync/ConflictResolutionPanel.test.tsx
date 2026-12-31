@@ -323,6 +323,30 @@ describe('ConflictResolutionPanel', () => {
       expect(resolutionsSent()).toEqual(['source_wins']);
     });
 
+    it('says what the target would delete along with the record, one deletion counted and several named', () => {
+      const along = (records: number) => [{ objectApiName: 'Contact', records }];
+      const one = {
+        ...deletion(),
+        goesAlong: [...along(1200), { objectApiName: 'Task', records: 1 }],
+      };
+      const other = { ...deletion(), id: 'Account:002:8', recordId: '002', goesAlong: along(1) };
+      useConflictStore.setState({ conflicts: [one, other] });
+      render(<ConflictResolutionPanel conflict={one} />);
+
+      fireEvent.click(screen.getByTestId('delete-target-record-btn'));
+      expect(screen.getByTestId('held-goes-along').textContent).toBe(
+        'With it, the target would also delete what hung from it there when the change was held, ' +
+          'whoever made it: Contact: 1,200, Task: 1.',
+      );
+      fireEvent.click(screen.getByTestId('danger-dismiss-btn'));
+
+      fireEvent.click(screen.getByTestId('bulk-source-btn'));
+      expect(screen.getAllByTestId('held-goes-along').at(-1)?.textContent).toBe(
+        'With the records it deletes, the target also deletes what hangs from them there, whoever ' +
+          'made it (Contact and Task).',
+      );
+    });
+
     it('cannot delete from a page that does not know the org the session writes to', () => {
       useCDCLiveStore.setState({ sessionTargetOrgId: null });
       useConflictStore.setState({ conflicts: [deletion()] });

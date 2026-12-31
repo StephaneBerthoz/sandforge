@@ -2944,6 +2944,8 @@
       },
       "conflictLabel": "{{object}} : quand l'enregistrement cible a été modifié après le changement",
       "applyDeletes": "Appliquer les suppressions",
+      "goesAlong": "Avec un enregistrement {{object}}, la cible supprime aussi ce qui lui est rattaché, quel qu'en soit l'auteur ({{objects}}), et ce qui est rattaché à ces enregistrements à leur tour.",
+      "goesAlongUnread": "Ce que la cible supprimerait avec un enregistrement {{object}} n'a pas pu être lu ({{reason}}) : d'autres enregistrements peuvent être supprimés avec lui.",
       "sessionError": "Sync temps réel : {{message}}",
       "connectingAgain": "Reconnexion en cours : {{org}} ne répond plus depuis {{since}}. Les modifications qui y sont faites entre-temps sont reprises dès sa réponse : Salesforce les conserve trois jours.",
       "cutBack": "La connexion avec {{org}} a été coupée ({{period}}). Les modifications qui y ont été faites entre-temps sont reprises parmi celles que Salesforce conserve.",
@@ -3078,6 +3080,9 @@
       "deleteInTarget": "Le supprimer dans la cible",
       "keepInTarget": "Le garder dans la cible",
       "deleteOneDescription": "L'enregistrement est supprimé dans {{org}}, et les modifications qui y ont été faites depuis sont perdues.",
+      "goesAlong": "Avec lui, la cible supprimerait aussi ce qui lui était rattaché quand la modification a été retenue, quel qu'en soit l'auteur : {{along}}.",
+      "goesAlongAll": "Avec les enregistrements qu'elle supprime, la cible supprime aussi ce qui leur est rattaché, quel qu'en soit l'auteur ({{objects}}).",
+      "goesAlongUnread": "Ce qui est rattaché dans la cible à ce qui est supprimé n'a pas pu être lu en entier ({{reason}}) : il peut en être supprimé plus qu'il n'est dit.",
       "confirmDeleteOne": "Supprimer l'enregistrement",
       "deleteOneTargetUnknown": "Cette page ne connaît pas l'org où la session écrit, ou ne la liste plus : l'enregistrement ne peut pas être supprimé d'ici. Gardez-le, et supprimez-le vous-même dans l'org cible s'il doit disparaître."
     },

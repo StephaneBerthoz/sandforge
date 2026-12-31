@@ -37,6 +37,7 @@ const PUBLISHED = [
     inTarget: true,
     externalIdFields: ['Legacy_Key__c'],
     syncConfigs: [],
+    goesAlong: ['AccountContactRelation', 'Contact', 'Event', 'Opportunity', 'Task'],
   },
   {
     objectApiName: 'Contact',
@@ -293,6 +294,29 @@ test.describe('Real-time CDC — the personal data a session writes', () => {
         'writes carries the personal data as the source holds it. Once the session has stopped, ' +
         'mask the target in DataOps with Recognized personal fields (automatic).',
     );
+    const results = await checkAccessibility(page);
+    expect(results.violations.length, formatViolations(results.violations)).toBe(0);
+  });
+});
+
+test.describe('Real-time CDC — what goes along with a record it deletes', () => {
+  test('is said before Start once deletions are ticked, within 400 px, axe at 0', async ({
+    page,
+  }) => {
+    await openRealtimeTab(page);
+    await page.setViewportSize({ width: 400, height: 900 });
+    await page.getByTestId('cdc-object-checkbox-Account').check();
+    await page.getByTestId('cdc-autosync-toggle-Account').check();
+    const along = page.getByTestId('cdc-goes-along-Account');
+    await expect(along).toHaveCount(0);
+
+    await page.getByTestId('cdc-delete-toggle-Account').check();
+    await expect(along).toHaveText(
+      'With a record of Account, the target also deletes what hangs from it there, whoever made ' +
+        'it (AccountContactRelation, Contact, Event, Opportunity and Task), and what hangs from ' +
+        'those in turn.',
+    );
+    expect(await along.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     const results = await checkAccessibility(page);
     expect(results.violations.length, formatViolations(results.violations)).toBe(0);
   });

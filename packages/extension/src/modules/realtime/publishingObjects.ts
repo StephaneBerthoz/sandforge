@@ -1,6 +1,9 @@
 import type { RealTimePublishingObject, SyncConfig } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { lookupsTakenAlong } from '../sync/goneAlong.js';
+import { targetWriteFieldsOf } from '../sync/targetWriteFields.js';
 import { objectOfChangeEntity } from './changeEvent.js';
+import type { OrgReader } from './RealtimeApplier.js';
 
 /**
  * The Tooling query that says which objects publish change events, and on
@@ -40,25 +43,43 @@ export function channelMembersOf(rows: ReadonlyArray<Record<string, unknown>>): 
   return [...members.values()].sort((a, b) => a.objectApiName.localeCompare(b.objectApiName));
 }
 
-/** One field of a target describe, as far as the key choice reads it. */
-interface KeyField {
-  name: string;
-  externalId?: boolean;
+/**
+ * The objects whose records the target deletes with one of an object, whoever
+ * made them, as its describe and the objects a person works with there tell:
+ * what the page says before a session is let delete. Nothing where the reader
+ * does not say which objects those are.
+ */
+async function goesAlongWith(
+  objectApiName: string,
+  described: Awaited<ReturnType<OrgReader['describe']>>,
+  worked: ReturnType<NonNullable<OrgReader['workedObjects']>> | undefined,
+): Promise<Pick<RealTimePublishingObject, 'goesAlong' | 'goesAlongUnread'>> {
+  if (!worked) return {};
+  try {
+    const { deletedWith, heldBy } = targetWriteFieldsOf(described);
+    if (!deletedWith) throw new Error(`its describe of ${objectApiName} names no lookup at it`);
+    const parent = { name: objectApiName, deletedWith, ...(heldBy ? { heldBy } : {}) };
+    const children = lookupsTakenAlong(parent, await worked).map(({ child }) => child);
+    return children.length > 0 ? { goesAlong: [...new Set(children)].sort() } : {};
+  } catch (err: unknown) {
+    return { goesAlongUnread: extractErrorMessage(err) };
+  }
 }
 
 /**
  * What the page offers for each publishing object: whether the target has it,
- * the external ids a change can be matched on there, and the saved Sync
- * configurations between the two orgs that carry it.
+ * the external ids a change can be matched on there, the saved Sync
+ * configurations between the two orgs that carry it, and the objects whose
+ * records the target deletes with one of it.
  *
  * @param members - The objects the source publishes.
- * @param describeTarget - Describes an object in the target org.
+ * @param target - Reads the target org.
  * @param savedConfigs - Every saved Sync configuration.
  * @param orgs - The pair the session would run between.
  */
 export async function publishingObjects(
   members: readonly ChannelMember[],
-  describeTarget: (objectApiName: string) => Promise<{ fields: readonly KeyField[] }>,
+  target: Pick<OrgReader, 'describe' | 'workedObjects'>,
   savedConfigs: readonly SyncConfig[],
   orgs: { sourceOrgId: string; targetOrgId: string },
   log: (message: string) => void = () => {},
@@ -66,16 +87,21 @@ export async function publishingObjects(
   const pairConfigs = savedConfigs.filter(
     (c) => c.sourceOrgId === orgs.sourceOrgId && c.targetOrgId === orgs.targetOrgId,
   );
+  const worked = members.length > 0 ? target.workedObjects?.() : undefined;
+  // Told by each object it is asked for, none of which may be in the target.
+  worked?.catch(() => undefined);
   return Promise.all(
     members.map(async ({ objectApiName, channel }) => {
       let inTarget = true;
       let externalIdFields: string[] = [];
+      let along: Awaited<ReturnType<typeof goesAlongWith>> = {};
       try {
-        const described = await describeTarget(objectApiName);
+        const described = await target.describe(objectApiName);
         externalIdFields = described.fields
           .filter((f) => f.externalId === true)
           .map((f) => f.name)
           .sort();
+        along = await goesAlongWith(objectApiName, described, worked);
       } catch (err: unknown) {
         inTarget = false;
         log(
@@ -90,6 +116,7 @@ export async function publishingObjects(
         syncConfigs: pairConfigs
           .filter((c) => c.objects.some((o) => o.objectApiName === objectApiName))
           .map((c) => ({ id: c.id, name: c.name })),
+        ...along,
       };
     }),
   );

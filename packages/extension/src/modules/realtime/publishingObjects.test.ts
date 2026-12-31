@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { SyncConfig } from '@sandforge/shared';
 import { channelMembersOf, publishingObjects } from './publishingObjects';
 
@@ -52,15 +52,17 @@ describe('publishingObjects', () => {
         { objectApiName: 'Lead', channel: 'ChangeEvents' },
         { objectApiName: 'Invoice__c', channel: 'ChangeEvents' },
       ],
-      async (objectApiName) => {
-        if (objectApiName === 'Invoice__c') throw new Error('NOT_FOUND: Invoice__c');
-        return {
-          fields: [
-            { name: 'Id' },
-            { name: 'Legacy_Key__c', externalId: true },
-            { name: 'Ext__c', externalId: true },
-          ],
-        };
+      {
+        describe: async (objectApiName) => {
+          if (objectApiName === 'Invoice__c') throw new Error('NOT_FOUND: Invoice__c');
+          return {
+            fields: [
+              { name: 'Id' },
+              { name: 'Legacy_Key__c', externalId: true },
+              { name: 'Ext__c', externalId: true },
+            ],
+          };
+        },
       },
       [
         savedConfig({
@@ -94,5 +96,59 @@ describe('publishingObjects', () => {
         syncConfigs: [],
       },
     ]);
+  });
+
+  describe('what the target deletes along with a record', () => {
+    const ORGS = { sourceOrgId: 'org-source', targetOrgId: 'org-target' };
+    const MEMBERS = ['Account', 'Lead'].map((name) => ({ objectApiName: name, channel: '' }));
+    const CHILDREN = [
+      { childSObject: 'Task', field: 'WhatId', cascadeDelete: true },
+      { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+      { childSObject: 'Contact', field: 'Second__c', cascadeDelete: true },
+      { childSObject: 'AccountHistory', field: 'AccountId', cascadeDelete: true },
+      { childSObject: 'Case', field: 'AccountId', restrictedDelete: true },
+      { childSObject: 'Entitlement', field: 'AccountId', cascadeDelete: true },
+      { childSObject: 'Partner', field: 'AccountToId' },
+    ];
+    const describeTarget = async (name: string) => ({
+      fields: [{ name: 'Id' }],
+      childRelationships: name === 'Account' ? CHILDREN : [],
+    });
+
+    it('names the objects a person works with there, each once, and none the org refuses the delete for', async () => {
+      const workedObjects = vi.fn(
+        async () => new Set(['Account', 'Case', 'Contact', 'Entitlement', 'Partner', 'Task']),
+      );
+
+      const [account, lead] = await publishingObjects(
+        MEMBERS,
+        { describe: describeTarget, workedObjects },
+        [],
+        ORGS,
+      );
+
+      expect(account.goesAlong).toEqual(['Contact', 'Task']);
+      expect(lead).not.toHaveProperty('goesAlong');
+      expect(lead).not.toHaveProperty('goesAlongUnread');
+      expect(workedObjects).toHaveBeenCalledTimes(1);
+    });
+
+    it('says why the target could not tell, and offers the object all the same', async () => {
+      const [account] = await publishingObjects(
+        MEMBERS,
+        {
+          describe: describeTarget,
+          workedObjects: async () => Promise.reject(new Error('REQUEST_LIMIT_EXCEEDED')),
+        },
+        [],
+        ORGS,
+      );
+
+      expect(account).toMatchObject({
+        inTarget: true,
+        goesAlongUnread: 'REQUEST_LIMIT_EXCEEDED',
+      });
+      expect(account).not.toHaveProperty('goesAlong');
+    });
   });
 });

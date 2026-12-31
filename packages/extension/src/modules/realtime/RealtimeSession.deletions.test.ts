@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as path from 'node:path';
 import { MemoryRemovalOrg, type MemoryChild, type MemoryRow } from '../../test/memoryRemovalOrg.js';
 import { fakeId } from '../../test/sampleSource.js';
+import { workedObjects } from '../dataops/RecordRemoval.js';
 import { SyncRunCreations, syncUndeletePlan } from '../sync/SyncRunCreations.js';
 import { undeleteRunDeletions } from '../sync/SyncRunUndelete.js';
 import type { ApplyPlan, OrgReader, TargetWrite } from './RealtimeApplier.js';
@@ -110,6 +111,7 @@ async function running(rows: ReadonlyArray<readonly [name: string, row: MemoryRo
       ...((await org.describe(name)) as Awaited<ReturnType<OrgReader['describe']>>),
       fields: FIELDS[name] ?? [],
     }),
+    workedObjects: () => workedObjects(org),
   });
   const write: TargetWrite = async ({ objectApiName, operation }, records) => {
     if (operation === 'delete') {
@@ -260,6 +262,49 @@ const ACCOUNT_AND_CONTACT: ReadonlyArray<readonly [string, MemoryRow]> = [
   ['Account', { Id: WINNER, Name: 'Winner' }],
   ['Contact', { Id: C1, LastName: 'One', AccountId: OLD }],
 ];
+
+describe('RealtimeSession — what goes along with what it deletes', () => {
+  it('says the opportunity made by hand in the target that went with an account, and its removal that it comes back', async () => {
+    const { session, target, batch, left, takenBack } = await running(ACCOUNT_AND_CONTACT);
+    target.add('Opportunity', { Id: OPEN, Name: 'By hand', AccountId: OLD });
+
+    await batch(deleted('Contact', C1), deleted('Account', OLD));
+
+    // The contact the source deleted too is counted among the session's own.
+    expect(left('Opportunity')).toEqual([]);
+    expect(session.snapshot().notes).toEqual([
+      'With the 1 record of Account the session deleted, the target also deleted what hung from ' +
+        'it there, whoever made it: Opportunity: 1.',
+    ]);
+
+    const { kept } = await takenBack();
+    expect(kept.wentAlong).toEqual([
+      { objectApiName: 'Opportunity', rows: [{ id: OPEN, under: OLD }] },
+    ]);
+    expect(syncUndeletePlan(kept)).toContainEqual({
+      objectApiName: 'Account',
+      ids: [OLD],
+      along: [{ objectApiName: 'Opportunity', ids: [OPEN] }],
+    });
+    expect(left('Opportunity')).toEqual([OPEN]);
+  });
+
+  it('adds up what went along over its batches, and keeps the notes of its last one once stopped', async () => {
+    const { session, target, batch } = await running(ACCOUNT_AND_CONTACT);
+    target.add('Opportunity', { Id: OPEN, Name: 'By hand', AccountId: OLD });
+    target.add('Opportunity', { Id: WON, Name: 'By hand too', AccountId: WINNER });
+    target.add('Contact', { Id: C2, LastName: 'Two', AccountId: WINNER });
+
+    await batch(deleted('Contact', C1), deleted('Account', OLD));
+    await batch(deleted('Account', WINNER));
+    await session.stop();
+
+    expect(session.snapshot().notes).toEqual([
+      'With the 2 records of Account the session deleted, the target also deleted what hung from ' +
+        'them there, whoever made it: Opportunity: 2, Contact: 1.',
+    ]);
+  });
+});
 
 describe('RealtimeSession — the deletions of a batch', () => {
   it.each([

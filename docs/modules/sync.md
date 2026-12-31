@@ -505,6 +505,19 @@ Before execution, the Review step shows:
   Salesforce restores no more is counted too, and the removal of the session
   makes it again, as that of a Sync run does. A record moved to another parent
   moves before its old one is deleted.
+- **What goes along with a deleted record** -- The target deletes with a record
+  what hangs from it by a lookup that cascades, whoever made it: a task or an
+  opportunity someone made by hand under an account goes with the account. Under
+  _Apply deletions_, once it is ticked, the tab names the objects this concerns
+  before the session starts. As it deletes, its notes count those records per
+  object, for the objects a person works with, and a deletion held under
+  Conflicts counts them in the question that deletes the record, as they were
+  when it was held. The session's file names each, so its removal says how many
+  come back with the record they went with, on the tab, and from that file with
+  `sync --remove`, its `--json` and MCP. What could not be read is said with why.
+  Reading them costs, before each deletion, one request for each such lookup and
+  200 records, those that go along included, level by level; the target's
+  objects are listed once a session.
 - **A target edited after the change** -- Before writing, the target record is
   read. When it was edited after the change was made, and not by the session,
   the change collides with that edit and the conflict strategy picked for its

@@ -278,6 +278,12 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
           const deleted = notCreated(ids);
           if (deleted.length > 0) recorder.deleted?.(objectApiName, deleted, held);
         },
+        // What the session created is deleted by its removal, whatever brings
+        // it back: named neither with what it went with, nor for what went with it.
+        wentAlong: (objectApiName, rows) => {
+          const kept = rows.filter(({ id, under }) => notCreated([id, under]).length === 2);
+          if (kept.length > 0) recorder.wentAlong?.(objectApiName, kept);
+        },
         ...keepingRelations(backup, recorder),
       },
     }),

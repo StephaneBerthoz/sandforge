@@ -20,6 +20,16 @@ export const SESSION_TEXTS = {
     '{object}: the org no longer holds the point it was last read to (replay id {replayId}), ' +
     'so every change it still holds — up to three days — is replayed instead. ' +
     'Changes older than that were not received; a Sync run brings the target up to date.',
+  alongCount: '{object}: {count}',
+  wentAlongOne:
+    'With the 1 record of {object} the session deleted, the target also deleted what hung from ' +
+    'it there, whoever made it: {along}.',
+  wentAlong:
+    'With the {count} records of {object} the session deleted, the target also deleted what hung ' +
+    'from them there, whoever made it: {along}.',
+  wentAlongUnread:
+    'What hung in the target from the records of {object} the session deleted could not all be ' +
+    'read ({reason}): more may have been deleted with them than is said.',
   notComingBackOne:
     '{object}: 1 record was deleted before a record it hangs from or names, which the session ' +
     'deleted too. Salesforce does not restore it from the recycle bin: the removal of the ' +

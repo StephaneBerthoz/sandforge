@@ -1,6 +1,6 @@
 import type { BaseMessage } from './base.messages.js';
 import type { ConnectionTold } from '../connectionFacts.types.js';
-import type { ConflictStrategy, RealTimeSyncMetrics } from '../sync.types.js';
+import type { ConflictStrategy, RealTimeSyncMetrics, SyncGoneAlong } from '../sync.types.js';
 
 /**
  * How a real-time session finds, in the target org, the record a change is
@@ -117,6 +117,13 @@ export interface RealTimePublishingObject {
   externalIdFields: string[];
   /** Saved Sync configurations between these two orgs that carry the object. */
   syncConfigs: Array<{ id: string; name: string }>;
+  /**
+   * The objects whose records the target deletes with one of this object,
+   * whoever made them, and what hangs from those in turn. Absent when none.
+   */
+  goesAlong?: string[];
+  /** Why the target could not tell them; absent when it did. */
+  goesAlongUnread?: string;
 }
 
 /** Request to start a real-time CDC sync session. */
@@ -227,6 +234,8 @@ export interface RealTimeStoppedResponse extends BaseMessage {
     sessionId: string;
     reason: string;
     success?: boolean;
+    /** The session's notes, those of its last batch among them; absent when it has none. */
+    notes?: string[];
   };
 }
 
@@ -371,6 +380,14 @@ export interface RealTimeHeldChange {
   sourceValues: Record<string, unknown>;
   targetValues: Record<string, unknown>;
   targetLastModified: string;
+  /**
+   * For a deletion: how many records of each object the target would delete
+   * along with this one, whoever made them, as counted when it was held.
+   * Absent when none.
+   */
+  goesAlong?: SyncGoneAlong[];
+  /** Why they could not all be counted: more may go. Absent when they were. */
+  goesAlongUnread?: string;
 }
 
 /** Push event when a conflict is detected during real-time sync. */

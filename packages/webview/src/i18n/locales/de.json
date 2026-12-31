@@ -2944,6 +2944,8 @@
       },
       "conflictLabel": "{{object}}: wenn der Zieldatensatz nach der Änderung bearbeitet wurde",
       "applyDeletes": "Löschungen übernehmen",
+      "goesAlong": "Mit einem Datensatz von {{object}} löscht das Ziel auch, was dort daran hängt, gleich wer es angelegt hat ({{objects}}), und was wiederum daran hängt.",
+      "goesAlongUnread": "Was das Ziel mit einem Datensatz von {{object}} löschen würde, konnte nicht gelesen werden ({{reason}}): Es kann mehr gelöscht werden als der Datensatz selbst.",
       "sessionError": "Echtzeit-Sync: {{message}}",
       "connectingAgain": "Die Verbindung mit {{org}} wird wiederhergestellt: keine Antwort seit {{since}}. Die Änderungen, die dort inzwischen erfolgen, werden übernommen, sobald eine Antwort kommt: Salesforce bewahrt sie drei Tage auf.",
       "cutBack": "Die Verbindung mit {{org}} war unterbrochen ({{period}}). Die Änderungen, die dort inzwischen erfolgt sind, werden aus denen übernommen, die Salesforce aufbewahrt.",
@@ -3078,6 +3080,9 @@
       "deleteInTarget": "Im Ziel löschen",
       "keepInTarget": "Im Ziel behalten",
       "deleteOneDescription": "Der Datensatz wird in {{org}} gelöscht, mit den dort seitdem gemachten Änderungen.",
+      "goesAlong": "Mit ihm würde das Ziel auch löschen, was dort daran hing, als die Änderung zurückgehalten wurde, gleich wer es angelegt hatte: {{along}}.",
+      "goesAlongAll": "Mit den Datensätzen, die es löscht, löscht das Ziel auch, was dort an ihnen hängt, gleich wer es angelegt hat ({{objects}}).",
+      "goesAlongUnread": "Was im Ziel an dem hängt, was gelöscht wird, konnte nicht vollständig gelesen werden ({{reason}}): Es kann mehr gelöscht werden als hier gesagt.",
       "confirmDeleteOne": "Datensatz löschen",
       "deleteOneTargetUnknown": "Diese Seite kennt die Org nicht, in die die Sitzung schreibt, oder listet sie nicht mehr: Der Datensatz kann hier nicht gelöscht werden. Behalten Sie ihn, und löschen Sie ihn selbst in der Ziel-Org, wenn er weg soll."
     },
