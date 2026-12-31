@@ -434,6 +434,27 @@ describe('AnonymizationEngine', () => {
         expect(same['Email']).not.toBe(jane['Email']);
       });
 
+      it('says in the texts of a record, and wherever the address is met next, the one the org took for the one refused', () => {
+        const by = new AnonymizationEngine();
+        const rules = [
+          fake('Contact', 'Email'),
+          { ...fake('Contact', 'Description'), method: 'redact' as const },
+        ];
+        const read = { Id: '003A', Email: 'jane@acme.com', Description: 'Write to Jane@acme.com' };
+        const first = masked(by, rules, read);
+        expect(first['Description']).toBe(`Write to ${String(first['Email'])}`);
+
+        const taken = { ...first, Email: 'someone@example.test' };
+        expect(by.textsBeside(read, taken, { rules })).toEqual({
+          Description: 'Write to someone@example.test',
+        });
+        const met = masked(by, [fake('Case', 'SuppliedEmail')], {
+          Id: '500A',
+          SuppliedEmail: 'jane@acme.com',
+        });
+        expect(met['SuppliedEmail']).toBe('someone@example.test');
+      });
+
       it('gives a person named ahead of their turn the address their record then takes', () => {
         const by = new AnonymizationEngine();
         const rules = [fake('Contact', 'Email')];

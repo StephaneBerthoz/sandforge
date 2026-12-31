@@ -363,7 +363,7 @@ import {
   rulesOfRefusals,
   type UpdateAnswer,
 } from '../../modules/dataops/maskedContactPoints.js';
-import { clockUnless, MaskedTexts } from '../../modules/dataops/maskedTexts.js';
+import { clockUnless, maskedBy, MaskedTexts } from '../../modules/dataops/maskedTexts.js';
 import {
   CreatedMeanwhile,
   createdMeanwhileSentence,
@@ -6703,22 +6703,18 @@ export class DataOpsHandler implements DomainHandler {
           rules: maskedRules,
           clock: orgClock,
           tookTexts: (rows) => changes?.tookAlone(rows),
-          again: async (ids) => {
+          again: async (ids, asRead) => {
             const reads = 2 + (await people.readsPerBatch(safeObj));
             if (halted() || !room.has(reads)) return undefined;
             const named = ids.map((id) => `'${id}'`).join(', ');
             const soql = `SELECT ${fields}, LastModifiedDate FROM ${safeObj} WHERE Id IN (${named})`;
-            const rows = await rowsById(conn, safeObj, soql);
+            const held = await rowsById(conn, safeObj, soql);
             noteApiUsage(`dataops:anonymize query ${safeObj}`);
-            await changes?.keep(tally, rows);
+            await changes?.keep(tally, held);
+            const rows = held.map(asRead);
             const around = await people.of(safeObj, rows, rulesOf);
             return (
-              around &&
-              rows.map((held) => {
-                const rules = rulesOf(held);
-                const [masked] = engine.anonymize([held], rules, lengths, around(held));
-                return { held, masked, rules };
-              })
+              around && rows.map((row) => maskedBy(engine, row, rulesOf(row), lengths, around(row)))
             );
           },
         });
@@ -6782,10 +6778,11 @@ export class DataOpsHandler implements DomainHandler {
             cancelled = stop.signal.aborted;
             return true;
           }
-          const anonymized = records.map(
-            (record, index) =>
-              engine.anonymize([record], rulesOfEach[index], lengths, around(record))[0],
+          const ofEach = records.map((record, index) =>
+            maskedBy(engine, record, rulesOfEach[index], lengths, around(record)),
           );
+          texts.writing(ofEach);
+          const anonymized = ofEach.map(({ masked }) => masked);
           invited.read(records);
           // The names drawn for the page, kept before any row of it is sent with one.
           journal?.page();

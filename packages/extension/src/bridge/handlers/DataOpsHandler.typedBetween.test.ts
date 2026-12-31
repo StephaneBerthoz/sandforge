@@ -538,7 +538,7 @@ describe('DataOpsHandler — what someone types between the stop of a masking an
       Object.assign(rows[1], { FirstName: 'Ottoline', LastName: 'Vance', Description: FIRST });
       const fields = [...FIELDS, 'Description'];
       const org = new SlicedOrg(rows, {
-        ...{ fields, types: { Description: 'textarea' }, runUser: RUN_USER },
+        ...{ fields, types: { Description: 'textarea', Phone: 'phone' }, runUser: RUN_USER },
       });
       const { connection } = org;
       const send = connection.request as (call: { url: string }) => Promise<unknown>;
@@ -580,6 +580,21 @@ describe('DataOpsHandler — what someone types between the stop of a masking an
         expect(given).toMatchObject({ status: 'success', changedSince: { latest: 1 } });
       },
     );
+
+    it('writes in a text the number the org took, once it refused the one of the template', async () => {
+      const org = changedOnTheWay();
+      Object.assign(org.row(idOf(2))!, { Description: 'Call +33 1 00 00 02, or +33.1.00.00.02.' });
+      org.notTaken.set('Phone', {
+        value: '************02',
+        statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+        message: 'Phone: write it as a number.',
+      });
+      const masked = await processOver().send('dataops:anonymize', NOTES, 'run-1');
+      expect(masked).toMatchObject({ status: 'success', recordsProcessed: 3 });
+      const { Phone, Description } = org.row(idOf(2))!;
+      expect(Phone).toMatch(/^\+3363998\d{4}$/);
+      expect(Description).toBe(`Call ${String(Phone)}, or ${String(Phone)}.`);
+    });
 
     describe('the records of an object the org follows in their feed, whose texts go in a call of their own', () => {
       const WRITTEN = 'Write to person2@example.com first.';
@@ -631,6 +646,21 @@ describe('DataOpsHandler — what someone types between the stop of a masking an
           });
         },
       );
+
+      it('writes in the text the number the org took, over the one it had written there first', async () => {
+        const org = followed(noStar());
+        Object.assign(org.row(idOf(2))!, { Description: 'Call +33 1 00 00 02 first.' });
+        const masked = await processOver().send('dataops:anonymize', NOTES, 'run-1');
+        expect(masked).toMatchObject({ status: 'success', recordsProcessed: 3 });
+        const { Phone, Description } = org.row(idOf(2))!;
+        expect(Phone).toMatch(/^\+3363998\d{4}$/);
+        expect(Description).toBe(`Call ${String(Phone)} first.`);
+
+        await restored();
+        expect(org.row(idOf(2))).toMatchObject({
+          ...{ Description: 'Call +33 1 00 00 02 first.', Phone: '+33 1 00 00 02' },
+        });
+      });
 
       it('gives back the text a colleague put over the one it had written, before the phone went again', async () => {
         let typed = false;

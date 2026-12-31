@@ -843,7 +843,9 @@ mask:
   for it, or the message is that of no rule the run could read, every phone and
   email of the record is written so, and emptied last: refused, the record
   would keep its real values. What
-  the org takes at once is written as the template says. The result says, field by field, how many
+  the org takes at once is written as the template says. A text of the record the template redacts
+  says the number, the address or the name its field ends up with, since 1.96.0: it said the one
+  the org had refused. The result says, field by field, how many
   records hold a fictional number or another address, and how many nothing
   (`contactPoints`, their first 2,000 Ids in `contactPointIds`, in `--json`).
   The range kept for fiction holds 10,000 numbers: past them it is gone through

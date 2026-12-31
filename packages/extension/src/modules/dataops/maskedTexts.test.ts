@@ -5,7 +5,9 @@ import { OrgClock } from '../../core/common/orgClock.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
 import type { UpdateAnswer } from './maskedContactPoints.js';
-import { MaskedTexts, type MaskedAgain } from './maskedTexts.js';
+import { AnonymizationEngine } from './AnonymizationEngine.js';
+import type { RuleOnItsField } from './fieldTakes.js';
+import { MaskedTexts, maskedBy, type MaskedAgain } from './maskedTexts.js';
 
 /** What the org's clock says first. */
 const ORG_BEGAN = Date.parse('2026-11-05T09:00:00.500Z');
@@ -222,5 +224,108 @@ describe('MaskedTexts', () => {
     const lost = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
 
     await expect(texts.send(rows(), async () => Promise.reject(lost))).rejects.toBe(lost);
+  });
+
+  describe('of a record a value of which the org refused, sent again another way', () => {
+    const TEXT = 'Ottoline called from +33 1 44 55 66 77, call back.';
+    const rules: RuleOnItsField[] = [
+      { objectApiName: 'Case', fieldApiName: 'Subject', method: 'redact', config: {} },
+      { objectApiName: 'Case', fieldApiName: 'SuppliedPhone', method: 'mask', config: {} },
+      { objectApiName: 'Case', fieldApiName: 'SuppliedName', method: 'fake', config: {} },
+    ];
+
+    /** A case whose text says its phone, as a run read it and masked it. */
+    function masking() {
+      const began = monotonicNow();
+      const org = new MemoryRestoreOrg({}, { now: () => ORG_BEGAN + (monotonicNow() - began) });
+      const read = {
+        ...{ Id: caseId(1), Subject: TEXT, SuppliedPhone: '+33 1 44 55 66 77' },
+        SuppliedName: 'Ottoline',
+      };
+      org.add('Case', read, LONG_AGO);
+      const engine = new AnonymizationEngine(undefined, 'key');
+      const texts = new MaskedTexts({
+        rules,
+        clock: new OrgClock(org),
+        again: async (ids, asRead) =>
+          org
+            .all('Case')
+            .filter((row) => ids.includes(row.Id))
+            .map((row) => maskedBy(engine, asRead({ ...row }), rules)),
+      });
+      const one = maskedBy(engine, read, rules);
+      texts.reading();
+      texts.writing([one]);
+      const { Subject, SuppliedPhone, SuppliedName } = one.masked;
+      const row = (): Row => ({ Id: caseId(1), Subject, SuppliedPhone, SuppliedName });
+      const call = async (rows: Row[], condition?: WriteCondition): Promise<UpdateAnswer[]> =>
+        (await org.update('Case', rows, condition)) as UpdateAnswer[];
+      const refused = async (rows: Row[]): Promise<UpdateAnswer[]> =>
+        rows.map((of) => ({ id: String(of.Id), success: false, errors: [] }));
+      /** The texts taken by a call of their own, the rest refused. */
+      const textsAlone = async (rows: Row[], condition?: WriteCondition) => {
+        const answers = await call(
+          rows.map(({ Id, Subject: text }) => ({ Id, Subject: text })),
+          condition,
+        );
+        if (answers.every(({ success }) => success)) {
+          texts.held(condition, rows)?.written?.([caseId(1)]);
+          return refused(rows);
+        }
+        return answers;
+      };
+      return { org, texts, row, call, refused, textsAlone };
+    }
+
+    it('has its text say the value it goes with then', async () => {
+      const { org, texts, row, call, refused } = masking();
+      await texts.send([row()], refused);
+
+      const again: Row = { ...row(), SuppliedPhone: '+33639980001' };
+      await texts.send([again], call);
+
+      expect(again.Subject).toMatch(/ called from \+33639980001, call back\.$/);
+      expect(org.all('Case')[0]).toMatchObject({ Subject: again.Subject });
+    });
+
+    it('has it say so over the text it had written there alone, as over one someone typed since', async () => {
+      const { org, texts, row, call, textsAlone } = masking();
+      await texts.send([row()], textsAlone);
+      expect(org.all('Case')[0]!.Subject).not.toContain('44 55 66 77');
+
+      const again: Row = { ...row(), SuppliedPhone: '+33639980001' };
+      await texts.send([again], textsAlone);
+      expect(org.all('Case')[0]!.Subject).toMatch(/ called from \+33639980001, call back\.$/);
+
+      org.edit('Case', caseId(1), { Subject: 'Paid, +33 1 44 55 66 77.' }, COLLEAGUE);
+      const last = { ...again, SuppliedPhone: '+33639980002' };
+      await texts.send([last], call);
+      expect(org.all('Case')[0]).toMatchObject({
+        ...{ Subject: 'Paid, +33639980002.', SuppliedPhone: '+33639980002' },
+      });
+    });
+
+    it('leaves out for good a field it took no value for, its text read again', async () => {
+      const { org, texts, row, call, textsAlone } = masking();
+      await texts.send([row()], textsAlone);
+
+      const { SuppliedPhone: _out, ...without } = row();
+      const answers = await texts.send([without], call);
+
+      expect(answers).toMatchObject([{ success: true }]);
+      expect(without).not.toHaveProperty('SuppliedPhone');
+      expect(org.all('Case')[0]).toMatchObject({ SuppliedPhone: '+33 1 44 55 66 77' });
+      expect(org.all('Case')[0]!.Subject).not.toContain('44 55 66 77');
+    });
+
+    it('leaves a text the org refused as the value it goes with in its place', async () => {
+      const { org, texts, row, call, refused } = masking();
+      await texts.send([row()], refused);
+
+      const again = { ...row(), Subject: 'made up', SuppliedPhone: '+33639980001' };
+      await texts.send([again], call);
+
+      expect(org.all('Case')[0]).toMatchObject({ Subject: 'made up' });
+    });
   });
 });

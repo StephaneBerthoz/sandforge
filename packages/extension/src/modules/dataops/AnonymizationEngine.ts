@@ -182,6 +182,13 @@ function holdsAddresses(value: string, { fieldApiName }: DataOpsAnonymizationRul
   );
 }
 
+/** What the texts of a record are redacted with: see {@link AnonymizationEngine.anonymize}. */
+interface MaskedBy {
+  rules: readonly RuleOnItsField[];
+  lengths?: ReadonlyMap<string, number>;
+  around?: NamesAround;
+}
+
 /** Thrown when a hash rule would produce an unkeyed, brute-forceable digest. */
 export class MissingHashSaltError extends Error {
   constructor(fieldApiName: string) {
@@ -398,20 +405,60 @@ export class AnonymizationEngine {
         }
       }
       if (redacted.length > 0) {
-        const known = knownValuesOf(record, copy, told, this.everything);
-        const emptied = emptiedLinksOf(record, copy, rules);
-        for (const rule of redacted) {
-          const read = record[rule.fieldApiName];
-          const length = lengths?.get(rule.fieldApiName);
-          const written = this.applyRedact(read, rule, known, length, around, emptied);
-          // Two texts apart by a name or a number alone are one once it is redacted.
-          copy[rule.fieldApiName] = rule.takes?.unique
-            ? this.apartFor(rule).of(rule, read, written, this.everything, !this.ahead)
-            : written;
-        }
+        this.redactInto(copy, record, redacted, { rules: told, lengths, around });
       }
       return copy;
     });
+  }
+
+  /** Write in `copy` the texts of `record` its `redacted` rules are for, beside what its other fields hold there. */
+  private redactInto(
+    copy: Record<string, unknown>,
+    record: Readonly<Record<string, unknown>>,
+    redacted: readonly RuleOnItsField[],
+    { rules, lengths, around }: MaskedBy,
+  ): void {
+    const known = knownValuesOf(record, copy, rules, this.everything);
+    const emptied = emptiedLinksOf(record, copy, rules);
+    for (const rule of redacted) {
+      const read = record[rule.fieldApiName];
+      const length = lengths?.get(rule.fieldApiName);
+      const written = this.applyRedact(read, rule, known, length, around, emptied);
+      // Two texts apart by a name or a number alone are one once it is redacted.
+      copy[rule.fieldApiName] = rule.takes?.unique
+        ? this.apartFor(rule).of(rule, read, written, this.everything, !this.ahead)
+        : written;
+    }
+  }
+
+  /**
+   * The texts of a record whose other fields end up holding `written`: the org
+   * refused what {@link anonymize} gave one, and it is written another way. The
+   * number, the name or the address its texts say is the one the field holds,
+   * and so is the address the run gives wherever it meets the person's next.
+   *
+   * @param written - What each field of the record holds, or is about to.
+   */
+  textsBeside(
+    record: Readonly<Record<string, unknown>>,
+    written: Readonly<Record<string, unknown>>,
+    masked: MaskedBy,
+  ): Record<string, unknown> {
+    const told = this.everything ? withNameParts(masked.rules) : masked.rules;
+    for (const rule of told) {
+      const [read, made] = [record[rule.fieldApiName], written[rule.fieldApiName]];
+      if (rule.method !== 'fake' || personaPartIn(rule, this.everything) !== 'email') continue;
+      if (typeof read !== 'string' || typeof made !== 'string' || !EMAIL_ADDRESS.test(made)) {
+        continue;
+      }
+      this.registryFor(rule).addresses.own(read, String(record['Id'] ?? ''), made);
+    }
+    const redacted = told.filter(
+      ({ method, fieldApiName }) => method === 'redact' && fieldApiName in record,
+    );
+    const copy = { ...written };
+    this.redactInto(copy, record, redacted, { ...masked, rules: told });
+    return Object.fromEntries(redacted.map(({ fieldApiName: of }) => [of, copy[of]]));
   }
 
   /**
