@@ -9,6 +9,12 @@
  * of everything reads it by (`redactText`, `redactShortText`), so that the two
  * never disagree on what names someone.
  *
+ * A masking of everything replaces the addresses and the numbers of anyone. An
+ * erasure is of one person: "bill to accounts@buyer.example" on a deal of
+ * theirs is their buyer's, and stays. A text of another record loses what is
+ * theirs alone; one of their own, once it says something of them, the others
+ * with it, which are theirs as often: "called from his new number".
+ *
  * Pure: values and a text in, the text without them out.
  */
 
@@ -22,11 +28,13 @@ import type { RuleOnItsField } from './fieldTakes.js';
 import { folded } from './firstNameAlone.js';
 import { isFirstNameField, isLastNameField } from './firstNameFields.js';
 import { isLookedForInOneLine, readsAsOneLine } from './oneLineTextsInPlace.js';
+import { ownLogin, ownTogether, type OwnTogether } from './namesRunTogether.js';
 import { ownNamesOf } from './ownNames.js';
 import { partOfAPersonsAddress } from './personAddress.js';
 import { redactShortText } from './shortTextRedaction.js';
 import {
   knownValuesLeftIn,
+  phonesOf,
   REDACTED_VALUE_TOKEN,
   redactText,
   type KnownValue,
@@ -65,6 +73,8 @@ export interface TextErased {
   unsure: boolean;
   /** Whether it lost its end to the length of its field. */
   cut: boolean;
+  /** Whether it still holds an address or a number that is none of theirs as their records hold them. */
+  others: boolean;
 }
 
 /** A value of theirs, and whether it is a part of an address. */
@@ -169,6 +179,85 @@ function writtenDates(year: number, month: number, day: number): string[] {
   return [...new Set([...inFigures, ...inWords])];
 }
 
+/** The least digits a phone is known by, its last ones: with or without its country code. */
+const DIGITS_OF_A_PHONE = 8;
+
+/** The least letters and digits two numbers share for one to be a part of the other: a RIB in its IBAN. */
+const SHARED = 8;
+
+/** A number by its letters and digits alone, whatever stands between them. */
+const lettersAndDigits = (text: string): string => folded(text).replace(/[^\p{L}\p{N}]+/gu, '');
+
+/**
+ * Whose an address or a number a text holds is, asked of each: theirs where
+ * their records hold it, however either is typed, and an address where it is
+ * made of their name, "rkessler@work.example".
+ */
+class Theirs {
+  private readonly phones: ReadonlySet<string>;
+  private readonly numbers: readonly string[];
+  private readonly names: ReadonlySet<string>;
+  private readonly together: readonly OwnTogether[];
+
+  constructor(values: readonly Held[]) {
+    const isOf = (isIts: (field: string) => boolean): Held[] =>
+      values.filter(({ field }) => field !== undefined && isIts(field));
+    const [firsts, lasts] = [isOf(isFirstNameField), isOf(isLastNameField)];
+    this.phones = new Set(
+      values.flatMap(({ original }) => phonesOf(original)).map(({ key }) => key),
+    );
+    this.numbers = [
+      ...new Set(
+        values.flatMap(({ original }) =>
+          isAnIdentifier(original.trim()) ? [lettersAndDigits(original)] : [],
+        ),
+      ),
+    ];
+    this.names = new Set(
+      [...firsts, ...lasts]
+        .map(({ original }) => folded(original).replace(/[^\p{L}]+/gu, ''))
+        .filter((name) => [...name].length > 1),
+    );
+    this.together = ownTogether(firsts, lasts);
+  }
+
+  /** Whether an address, or several, or a number, is theirs. */
+  has(written: string): boolean {
+    return written.includes('@')
+      ? written.split(', ').some((address) => this.isMadeOfTheirName(address))
+      : this.isTheirNumber(written);
+  }
+
+  private isTheirNumber(written: string): boolean {
+    const digits = written.replace(/\P{Nd}/gu, '');
+    if (digits.length >= DIGITS_OF_A_PHONE && this.phones.has(digits.slice(-DIGITS_OF_A_PHONE))) {
+      return true;
+    }
+    const said = lettersAndDigits(written);
+    return this.numbers.some(
+      (number) =>
+        number === said ||
+        (Math.min(number.length, said.length) >= SHARED &&
+          (number.includes(said) || said.includes(number))),
+    );
+  }
+
+  private isMadeOfTheirName(address: string): boolean {
+    const local = folded(address.slice(0, address.indexOf('@')));
+    const letters = local.replace(/[^\p{L}]+/gu, '');
+    // The last word of an address is a country's or a kind's: ".li" is no one's.
+    const words =
+      folded(address)
+        .replace(/\.\p{L}+$/u, '')
+        .match(/\p{L}+/gu) ?? [];
+    return (
+      words.some((word) => this.names.has(word)) ||
+      this.together.some(({ first, last }) => [first + last, last + first].includes(letters)) ||
+      ownLogin(local, this.together) !== undefined
+    );
+  }
+}
+
 /** What a text is read for: their values, the streets among them, and their names. */
 interface Reading {
   held: readonly Held[];
@@ -203,6 +292,9 @@ export class ErasedPeople {
   /** Their first and last names, each as a word of a text is compared with it. */
   private readonly words: RegExp | undefined;
   private readonly born: RegExp | undefined;
+  /** Their addresses, lowercased, and what else makes an address or a number theirs. */
+  private readonly emails: ReadonlySet<string>;
+  private readonly theirs: Theirs;
 
   /**
    * @param records - Their records, those of one person first or not: a value
@@ -223,6 +315,12 @@ export class ErasedPeople {
       said.length > 0
         ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${said.join('|')})(?![\\p{L}\\p{N}])`, 'u')
         : undefined;
+    this.emails = new Set(
+      this.all.held.flatMap(({ original }) =>
+        original.includes('@') ? [original.trim().toLowerCase()] : [],
+      ),
+    );
+    this.theirs = new Theirs(this.all.held);
     const dates = new Set(records.flatMap(bornOf));
     this.born =
       dates.size > 0
@@ -258,13 +356,39 @@ export class ErasedPeople {
     return this.last.reading;
   }
 
-  /** A text without them. */
-  outOf(text: string, { objectApiName, field, hangs, of }: TextRead): TextErased {
+  /** Whether an address or a number found in a text is theirs. */
+  private isTheirs(written: string): boolean {
+    return (
+      written.split(', ').some((address) => this.emails.has(address.toLowerCase())) ||
+      this.theirs.has(written)
+    );
+  }
+
+  /** A text without them: see the module's comment for what else goes. */
+  outOf(text: string, where: TextRead): TextErased {
+    const theirs = this.read(text, where, true);
+    const isAllOut = !theirs.others || where.hangs || theirs.text === text;
+    return isAllOut ? theirs : this.read(text, where, false);
+  }
+
+  /** @param alone - Whether what is theirs alone goes, or anyone's address and number with it. */
+  private read(
+    text: string,
+    { objectApiName, field, hangs, of }: TextRead,
+    alone: boolean,
+  ): TextErased {
     const { held, streets, names } = this.readingFor(of);
     const undated = this.born ? text.replace(this.born, REDACTED_VALUE_TOKEN) : text;
     const isBySomeStreet =
       !hangs || (streets.length > 0 && knownValuesLeftIn(text, streets).length > 0);
     const known = held.filter(({ part }) => part !== 'place' || isBySomeStreet);
+    let cut = false;
+    let others = false;
+    const isTheirs = (written: string): boolean => {
+      const isOne = this.isTheirs(written);
+      others ||= !isOne;
+      return isOne;
+    };
     const options = {
       names,
       digest: (input: string) => createHmac('sha256', this.key).update(input).digest('hex'),
@@ -272,8 +396,8 @@ export class ErasedPeople {
       // As read, a text fits its field.
       ...(field.length ? { length: Math.max(field.length, text.length) } : {}),
       lostItsEnd: () => void (cut = true),
+      ...(alone ? { isTheirs } : {}),
     };
-    let cut = false;
     const type = field.type.toLowerCase();
     const written = readsAsOneLine({ objectApiName, fieldApiName: field.name, takes: { type } })
       ? redactShortText(undated, {
@@ -282,7 +406,7 @@ export class ErasedPeople {
           field: field.name,
         })
       : redactText(undated, { ...options, known, machines: true });
-    return { text: written, unsure: this.words?.test(folded(written)) === true, cut };
+    return { text: written, unsure: this.words?.test(folded(written)) === true, cut, others };
   }
 }
 

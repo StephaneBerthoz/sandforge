@@ -68,6 +68,7 @@ describe('SubjectTextsNotice', () => {
       refused: 'the org refused the new text',
       notReached: 'Not reached before the erasure stopped',
       unsure: "one of the person's names and may mean something else",
+      mayBeTheirs: 'an address or a number that none of the erased records holds',
     };
     const left = (Object.keys(said) as SubjectTextLeft[]).map((why) => ({ ...text(why), why }));
     render(<SubjectTextsNotice mode="anonymize" texts={texts({ left })} testId="texts" />);

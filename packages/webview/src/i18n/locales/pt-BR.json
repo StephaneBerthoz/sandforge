@@ -4624,8 +4624,8 @@
         "title": "Textos que nomeiam a pessoa",
         "field_one": "{{object}}, {{field}} ({{formatted}} registro)",
         "field_other": "{{object}}, {{field}} ({{formatted}} registros)",
-        "replaces": "A pessoa também é retirada destes textos, assim como qualquer outro endereço ou número escrito neles: {{fields}}.",
-        "stays": "Estes registros permanecem na org, e seus textos dizem quem é a pessoa: {{fields}}.",
+        "replaces": "A pessoa também é retirada destes textos: {{fields}}. Em um texto dos próprios registros dela, qualquer outro endereço ou número escrito nele também é substituído; no de outro registro, só o que é dela.",
+        "stays": "Estes registros permanecem na org, e seus textos nomeiam a pessoa ou contêm um endereço, um número ou uma data de nascimento dela: {{fields}}.",
         "stayed": "Os textos destes registros, que permanecem na org, ainda dizem quem é a pessoa: {{fields}}.",
         "replacedDone": "A pessoa foi retirada destes textos: {{fields}}.",
         "wrote_one": "Para isso, um texto de mais {{formatted}} registro foi sobrescrito.",
@@ -4638,13 +4638,14 @@
           "anotherPerson": "Deixados como estão, pois estes campos dizem quem é outro registro e contêm o mesmo nome, endereço ou número da pessoa: {{fields}}. Se um desses registros também for da pessoa, inclua-o no apagamento.",
           "refused": "Deixados como estão, pois a org recusou o novo texto: {{fields}}. Altere-os à mão no Salesforce.",
           "notReached": "Não alcançados antes de o apagamento parar: {{fields}}. Execute-o de novo.",
-          "unsure": "Para você mesmo ler: estes textos ainda contêm uma palavra que é um dos nomes da pessoa e pode querer dizer outra coisa, uma empresa ou uma flor: {{fields}}."
+          "unsure": "Para você mesmo ler: estes textos ainda contêm uma palavra que é um dos nomes da pessoa e pode querer dizer outra coisa, uma empresa ou uma flor: {{fields}}.",
+          "mayBeTheirs": "Para você mesmo ler: estes textos contêm um endereço ou um número que nenhum dos registros apagados contém e que pode ser da pessoa: {{fields}}."
         },
         "many": "Nem todos lidos, pois registros demais dependem dos da pessoa: {{objects}}.",
         "unread": "Não lidos, pois a org recusou: {{objects}}.",
         "scope": "Lidos aqui: os textos destes registros e dos que apontam para eles, como casos, comentários, tarefas, eventos, e-mails e publicações. Não lidos: os arquivos, e os registros que não apontam para eles.",
         "replace": "Retirar a pessoa também destes textos, antes de excluir os registros",
-        "replaceHint": "Os nomes, endereços e números dela são substituídos ali, assim como qualquer outro endereço ou número. Isso não pode ser desfeito. Os registros que contêm estes textos permanecem."
+        "replaceHint": "Os nomes, endereços, números e a data de nascimento dela são substituídos ali, e nada mais: o endereço ou o número de outra pessoa permanece. Isso não pode ser desfeito. Os registros que contêm estes textos permanecem."
       }
     },
     "dsrLog": {

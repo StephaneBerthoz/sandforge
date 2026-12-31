@@ -21,6 +21,7 @@ const LEFT: Readonly<Record<SubjectTextLeft, string>> = {
   refused: 'dataops.dsr.texts.left.refused',
   notReached: 'dataops.dsr.texts.left.notReached',
   unsure: 'dataops.dsr.texts.left.unsure',
+  mayBeTheirs: 'dataops.dsr.texts.left.mayBeTheirs',
 };
 
 /** Texts, each by its object, its field and how many records say it. */

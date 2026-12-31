@@ -737,7 +737,7 @@ describe('SubjectRequestSection', () => {
     it('says what a delete leaves in the records that stay, and takes them out once asked', () => {
       reviewed('delete', texts());
       expect(screen.getByTestId('dsr-texts-replaced').textContent).toContain(
-        'These records stay in the org, and their texts say who the person is: Case, Subject (3 records).',
+        'These records stay in the org, and their texts name the person, or hold an address, a number or a birth date of theirs: Case, Subject (3 records).',
       );
       fireEvent.click(screen.getByTestId('dsr-erase-btn'));
       const box = screen.getByRole('checkbox', {

@@ -469,6 +469,77 @@ describe('ErasedTexts, on the records that hang from the person', () => {
   });
 });
 
+describe('ErasedTexts, on the texts that do not name the person', () => {
+  const OPPORTUNITY = 'Bill to accounts@buyer.example, quote sent by sales@vendor.example';
+  const TASK = 'Ask Jane at jane@partner.example first';
+  const CASE_TEXT = 'Robert Kessler wants the invoice sent to accounts@buyer.example.';
+  const org = (own: Record<string, unknown> = {}) =>
+    textsOrg(
+      objectsWith({
+        Contact: {
+          ...contact,
+          rows: [{ ...contact.rows[0], Title: 'Buyer', ...own }],
+          children: [
+            { childSObject: 'Opportunity', field: 'ContactId' },
+            { childSObject: 'Task', field: 'WhoId' },
+            { childSObject: 'Case', field: 'ContactId' },
+          ],
+        },
+        Case: {
+          ...caseObject,
+          rows: [{ Id: CASE, ContactId: CONTACT, Subject: 'Invoice', Description: CASE_TEXT }],
+        },
+        Opportunity: holding(
+          [lookupField('ContactId'), textField('Description', 'textarea', { length: 32_000 })],
+          [{ Id: id('006', 1), ContactId: CONTACT, Description: OPPORTUNITY }],
+        ),
+        Task: holding(
+          [
+            lookupField('WhoId'),
+            textField('Subject', 'combobox', { length: 255 }),
+            textField('Description', 'textarea', { length: 32_000 }),
+          ],
+          [{ Id: id('00T', 1), WhoId: CONTACT, Subject: TASK, Description: TASK }],
+        ),
+      }),
+    );
+
+  it.each([
+    { how: 'in place', mode: 'anonymize' as const },
+    { how: 'before a delete', mode: 'delete' as const },
+  ])('writes none of another record, and names none in its review, $how', async ({ mode }) => {
+    const held = org({ Description: 'Buyer since 2024' });
+    const { planned, written } = await erase(held, { mode, targets: [every[0]], replaces: true });
+    expect(held.rowsOf('Opportunity')[0].Description).toBe(OPPORTUNITY);
+    expect(held.rowsOf('Task')[0]).toMatchObject({ Subject: TASK, Description: TASK });
+    expect(written).toEqual([{ objectApiName: 'Case', records: 1 }]);
+    const said = [...(planned?.replaced ?? []), ...(planned?.left ?? [])];
+    expect(new Set(said.map(({ objectApiName }) => objectApiName))).toEqual(new Set(['Case']));
+    // Of a text that names them, what is theirs goes, and what may be is said.
+    expect(held.rowsOf('Case')[0].Description).toMatch(
+      /^\S+(?: \S+)? wants the invoice sent to accounts@buyer\.example\.$/,
+    );
+    expect(planned?.left).toMatchObject([{ fieldApiName: 'Description', why: 'mayBeTheirs' }]);
+  });
+
+  it('names one of their own records with an address or a number none of their fields hold', async () => {
+    const Description = 'New number: (212) 555-0199';
+    const held = org({ Description });
+    const { planned, outcome } = await erase(held, { targets: [every[0]] });
+    expect(held.rowsOf('Contact')[0].Description).toBe(Description);
+    for (const said of [planned, outcome]) {
+      expect(said?.left).toContainEqual(
+        expect.objectContaining({
+          objectApiName: 'Contact',
+          fieldApiName: 'Description',
+          records: 1,
+          why: 'mayBeTheirs',
+        }),
+      );
+    }
+  });
+});
+
 describe('ErasedTexts, on the records of other people', () => {
   const REPORT = id('003', 2);
   const SPOUSE = id('003', 3);

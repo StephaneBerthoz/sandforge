@@ -4624,8 +4624,8 @@
         "title": "Texts that name the person",
         "field_one": "{{object}}, {{field}} ({{formatted}} record)",
         "field_other": "{{object}}, {{field}} ({{formatted}} records)",
-        "replaces": "The person is taken out of these texts too, and so is any other address or number written there: {{fields}}.",
-        "stays": "These records stay in the org, and their texts say who the person is: {{fields}}.",
+        "replaces": "The person is taken out of these texts too: {{fields}}. In a text of their own records, any other address or number written there is replaced as well; in a text of another record, only what is theirs.",
+        "stays": "These records stay in the org, and their texts name the person, or hold an address, a number or a birth date of theirs: {{fields}}.",
         "stayed": "The texts of these records, which stay in the org, still say who the person is: {{fields}}.",
         "replacedDone": "The person was taken out of these texts: {{fields}}.",
         "wrote_one": "{{formatted}} other record had a text written over for it.",
@@ -4638,13 +4638,14 @@
           "anotherPerson": "Left as they are, since these fields say who another record is, and hold the same name, address or number as the person: {{fields}}. If one of those records is the person's too, include it in the erasure.",
           "refused": "Left as they are, since the org refused the new text: {{fields}}. Change them by hand in Salesforce.",
           "notReached": "Not reached before the erasure stopped: {{fields}}. Run it again.",
-          "unsure": "To read yourself: these texts still hold a word that is one of the person's names and may mean something else, a company or a flower: {{fields}}."
+          "unsure": "To read yourself: these texts still hold a word that is one of the person's names and may mean something else, a company or a flower: {{fields}}.",
+          "mayBeTheirs": "To read yourself: these texts hold an address or a number that none of the erased records holds, and that may be the person's: {{fields}}."
         },
         "many": "Not all read, since too many records hang from the person's: {{objects}}.",
         "unread": "Not read, since the org refused: {{objects}}.",
         "scope": "Read here: the texts of these records, and of the records that point at them, such as cases, comments, tasks, events, emails and posts. Not read: files, and records that do not point at them.",
         "replace": "Take the person out of these texts too, before the records are deleted",
-        "replaceHint": "Their names, addresses and numbers are replaced there, and so is any other address or number. This cannot be undone. The records that hold these texts stay."
+        "replaceHint": "Their names, addresses, numbers and birth date are replaced there, and nothing else: an address or a number of someone else stays. This cannot be undone. The records that hold these texts stay."
       }
     },
     "dsrLog": {

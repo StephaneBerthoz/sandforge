@@ -135,22 +135,25 @@ const frozen: Redactor = (text, length, lostItsEnd) => {
   return String(dataset.objects[0].records[0].fields[FIELD]);
 };
 
-/** What an erasure writes over the text of a record that hangs from theirs. */
+/** What an erasure writes over a text of the person's own: their address, the first of it, and the others with it. */
 const erasure: Redactor = (text, length, lostItsEnd) => {
+  const Id = '003000000000001AAA';
+  const Email = /\w+@[a-z]+\.fr/.exec(text)?.[0];
   const people = new ErasedPeople(
     [
       {
-        record: { Id: '003000000000001AAA', LastName: 'Quenneville' },
-        masked: { Id: '003000000000001AAA', LastName: 'Erased' },
-        rules: [{ objectApiName: 'Contact', fieldApiName: 'LastName', method: 'fake', config: {} }],
+        record: { Id, Email },
+        masked: { Id, Email: 'redacted-00000000@example.invalid' },
+        rules: [{ objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake', config: {} }],
       },
     ],
     'erasure-key',
   );
   const { text: written, cut } = people.outOf(text, {
-    objectApiName: 'Task',
+    objectApiName: 'Contact',
     field: { name: FIELD, type: 'textarea', ...(length !== undefined ? { length } : {}) },
-    hangs: true,
+    hangs: false,
+    of: Id,
   });
   if (cut) lostItsEnd?.(FIELD);
   return written;

@@ -16,8 +16,9 @@
  *
  * What is left is said, field by field: a text the user may not write, one of
  * an email sent, one the org refused, a key other records are found by, what
- * says who another record is, and one that still holds a word that is also
- * their name. Counts, object and field names only: never what a text says.
+ * says who another record is, one that still holds a word that is also their
+ * name, and one that holds an address or a number that may be theirs. Counts,
+ * object and field names only: never what a text says.
  */
 
 import type {
@@ -386,15 +387,19 @@ export class ErasedTexts {
     const value = record[field.name];
     if (typeof value !== 'string' || value.trim() === '') return false;
     if (POINTS.has(field.type.toLowerCase()) && !people.holds(value)) return false;
-    const { text, unsure } = people.outOf(value, readFrom(object, field, record, hangs));
+    const { text, unsure, others } = people.outOf(value, readFrom(object, field, record, hangs));
     if (text === value) {
       if (unsure) this.counted.add(object, field, 1, 'unsure');
+      // "New number: (212) 555-0199" on their own record is theirs as often
+      // as not; on another's that does not name them, it is no one's to say.
+      if (others && !hangs) this.counted.add(object, field, 1, 'mayBeTheirs');
       return false;
     }
     const kept = saysWhoItIs ? 'anotherPerson' : whyKept(object, field, record);
     this.counted.add(object, field, 1, kept);
     if (kept) return false;
     if (unsure) this.counted.add(object, field, 1, 'unsure');
+    if (others) this.counted.add(object, field, 1, 'mayBeTheirs');
     return true;
   }
 

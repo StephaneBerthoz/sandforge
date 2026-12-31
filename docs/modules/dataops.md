@@ -3337,11 +3337,16 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   lookup names the person -- with the comments and emails under those.
   - **In place** they always go. A name becomes the one made up for the person,
     a number or an address an invalid one, and what has nothing made up becomes
-    `[REDACTED]`. Any other email address, phone or account number written in
-    such a text goes with them. A town or a postal code goes from the text of
-    another record only beside the person's street: "Reading" alone says
-    nothing of them. The texts of other records are written first: once the
-    person's own are, nothing would say whose they were
+    `[REDACTED]`. A text that says nothing of the person is not written, though
+    it holds the address of someone else: "Bill to accounts@buyer.example" on a
+    deal of theirs stays. In a text of another record only what is theirs goes:
+    what their fields hold, however it is typed, and an email address made of
+    their name. In a text of their own records that names them, any other email
+    address, phone or account number goes too: "called from his new number" is
+    theirs as often. A town or a postal code goes from the text of another
+    record only beside the person's street: "Reading" alone says nothing of
+    them. The texts of other records are written first: once the person's own
+    are, nothing would say whose they were
   - **A delete** leaves the records that stay as they are, and its review says
     which of their texts still say who the person was. A box of the
     confirmation, **Take the person out of these texts too, before the records
@@ -3365,7 +3370,10 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     erasure
   - A word that is one of the person's names and may be something else, "rose"
     in "three dozen rose bushes" for a Rose, stays: the review and the result
-    name the text to read yourself
+    name the text to read yourself. So do they where an address or a number may
+    be theirs and no field of the records erased holds it: one that stays in a
+    text of another record that names them, or in a text of their own that
+    names nobody, "New number: (212) 555-0199"
   - Of one object, 10,000 records that point at the person are read, the newest
     first, and an object past 30 relationships is not: both are named. Each
     text is read again right before it is written, so what someone added since

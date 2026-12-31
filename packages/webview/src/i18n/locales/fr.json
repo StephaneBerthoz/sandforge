@@ -4624,8 +4624,8 @@
         "title": "Textes qui nomment la personne",
         "field_one": "{{object}}, {{field}} ({{formatted}} enregistrement)",
         "field_other": "{{object}}, {{field}} ({{formatted}} enregistrements)",
-        "replaces": "La personne est aussi retirée de ces textes, ainsi que toute autre adresse ou tout autre numéro qui y est écrit : {{fields}}.",
-        "stays": "Ces enregistrements restent dans l'org, et leurs textes disent qui est la personne : {{fields}}.",
+        "replaces": "La personne est aussi retirée de ces textes : {{fields}}. Dans un texte de ses propres enregistrements, toute autre adresse ou tout autre numéro qui y est écrit est remplacé aussi ; dans celui d'un autre enregistrement, seulement ce qui est à elle.",
+        "stays": "Ces enregistrements restent dans l'org, et leurs textes nomment la personne, ou contiennent une adresse, un numéro ou une date de naissance à elle : {{fields}}.",
         "stayed": "Les textes de ces enregistrements, qui restent dans l'org, disent encore qui est la personne : {{fields}}.",
         "replacedDone": "La personne a été retirée de ces textes : {{fields}}.",
         "wrote_one": "Pour cela, un texte de {{formatted}} autre enregistrement a été remplacé.",
@@ -4638,13 +4638,14 @@
           "anotherPerson": "Laissés tels quels, car ces champs disent qui est un autre enregistrement et contiennent le même nom, la même adresse ou le même numéro que la personne : {{fields}}. Si l'un de ces enregistrements est aussi celui de la personne, incluez-le dans l'effacement.",
           "refused": "Laissés tels quels, car l'org a refusé le nouveau texte : {{fields}}. Modifiez-les à la main dans Salesforce.",
           "notReached": "Pas atteints avant l'arrêt de l'effacement : {{fields}}. Relancez-le.",
-          "unsure": "À lire vous-même : ces textes contiennent encore un mot qui est un des noms de la personne et peut vouloir dire autre chose, une société ou une fleur : {{fields}}."
+          "unsure": "À lire vous-même : ces textes contiennent encore un mot qui est un des noms de la personne et peut vouloir dire autre chose, une société ou une fleur : {{fields}}.",
+          "mayBeTheirs": "À lire vous-même : ces textes contiennent une adresse ou un numéro qu'aucun des enregistrements effacés ne contient, et qui est peut-être à la personne : {{fields}}."
         },
         "many": "Pas tous lus, car trop d'enregistrements dépendent de ceux de la personne : {{objects}}.",
         "unread": "Non lus, car l'org a refusé : {{objects}}.",
         "scope": "Lus ici : les textes de ces enregistrements et de ceux qui pointent vers eux, comme les requêtes, commentaires, tâches, événements, e-mails et publications. Non lus : les fichiers, et les enregistrements qui ne pointent pas vers eux.",
         "replace": "Retirer aussi la personne de ces textes, avant la suppression des enregistrements",
-        "replaceHint": "Ses noms, ses adresses et ses numéros y sont remplacés, ainsi que toute autre adresse ou tout autre numéro. C'est irréversible. Les enregistrements qui contiennent ces textes restent."
+        "replaceHint": "Ses noms, ses adresses, ses numéros et sa date de naissance y sont remplacés, et rien d'autre : l'adresse ou le numéro de quelqu'un d'autre reste. C'est irréversible. Les enregistrements qui contiennent ces textes restent."
       }
     },
     "dsrLog": {

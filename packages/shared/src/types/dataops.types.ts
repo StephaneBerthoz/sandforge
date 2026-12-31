@@ -630,7 +630,9 @@ export interface SubjectTextField {
  * holds unique. `anotherPerson`: the field says who another record is, the
  * name, address, email or phone of someone or of a company that points at the
  * person, and holds the same as theirs. `unsure`: written over, or with nothing to write over, it
- * still holds a word that is also one of their names. `refused`: the org
+ * still holds a word that is also one of their names. `mayBeTheirs`: it still
+ * holds an address or a number that none of their records holds: one of their
+ * own records, or one that names them. `refused`: the org
  * refused what was written. `notReached`: the erasure stopped before it.
  */
 export type SubjectTextLeft =
@@ -639,6 +641,7 @@ export type SubjectTextLeft =
   | 'key'
   | 'anotherPerson'
   | 'unsure'
+  | 'mayBeTheirs'
   | 'refused'
   | 'notReached';
 

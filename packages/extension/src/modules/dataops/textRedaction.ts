@@ -367,6 +367,14 @@ export interface RedactionOptions {
   readWithin?: number | undefined;
   /** Told when the text lost its end to {@link length}: see {@link withinLength}. */
   lostItsEnd?: (() => void) | undefined;
+  /**
+   * Of a run that looks for some people alone, an erasure: whether an address
+   * or a number is theirs, asked of each found by how it is written and of no
+   * name. What is not stays as it is, whole; absent, each is replaced.
+   *
+   * @param written - The address or the number, as the text says it.
+   */
+  isTheirs?: ((written: string) => boolean) | undefined;
 }
 
 /**
@@ -635,6 +643,8 @@ interface Found {
   replacement: string;
   /** For a phone of the record's: where else it may start ({@link HeldPhone}). */
   starts?: readonly number[];
+  /** An address or a number found by how it is written: what {@link RedactionOptions.isTheirs} is asked. */
+  written?: string;
 }
 
 /** Whether a value says the word it also is and not the person, where it stands in a text. */
@@ -671,6 +681,8 @@ interface Known {
   together: readonly OwnTogether[];
   /** What the text read may hold, told once for all its parts. */
   forms: OtherForms;
+  /** Whose the addresses and the numbers are ({@link RedactionOptions.isTheirs}). */
+  isTheirs: ((written: string) => boolean) | undefined;
 }
 
 /** What a text may write a name or an address by, besides its letters: what it cannot is not looked for in it. */
@@ -985,6 +997,7 @@ function knownOf({
   addressOf = (_address, drawn) => drawn,
   machines = false,
   encoded = machines,
+  isTheirs,
 }: RedactionOptions): Known {
   const known: Known = {
     addressOf,
@@ -1005,6 +1018,7 @@ function knownOf({
     ahead: '',
     behind: '',
     before: NOTHING,
+    isTheirs,
     shorts: (names?.companies ?? []).flatMap((company) =>
       company.short === undefined
         ? []
@@ -1686,7 +1700,13 @@ function changesIn(
   const inLink = (index: number): boolean =>
     links.some(([start, end]) => index >= start && index < end);
   const found: Found[] = [];
-  const add = (index: number, length: number, rank: number, replacement: string): void => {
+  const add = (
+    index: number,
+    length: number,
+    rank: number,
+    replacement: string,
+    written?: string,
+  ): void => {
     // Written in a link as it is, what holds a space or a question mark would cut it.
     const isWrittenThere = known.encoded && links.length > 0 && inLink(index);
     found.push({
@@ -1694,14 +1714,18 @@ function changesIn(
       end: index + length,
       rank,
       replacement: isWrittenThere ? inALink(replacement) : replacement,
+      ...(written === undefined ? {} : { written }),
     });
   };
+  /** Add a number found by how it is written, which may be anyone's. */
+  const addNumber = (start: number, end: number, rank: number, replacement: string): void =>
+    add(start, end - start, rank, replacement, text.slice(start, end));
 
   const plain = known.encoded || known.words.length > 0 ? withoutAccents(text) : '';
   const isSomeone = (local: string): boolean =>
     ownLogin(local, known.together) !== undefined || isSomeoneOf(known.names, local);
   const addAddress = (index: number, length: number, address: string): void =>
-    add(index, length, 0, addressWritten(address, known, digest));
+    add(index, length, 0, addressWritten(address, known, digest), address);
   if (known.encoded) {
     for (const { start, end, addresses } of emailsIn(text, {
       links,
@@ -1709,7 +1733,7 @@ function changesIn(
       isSomeone,
     })) {
       const written = addresses.map((address) => addressWritten(address, known, digest));
-      add(start, end - start, 0, written.join(', '));
+      add(start, end - start, 0, written.join(', '), addresses.join(', '));
     }
   } else {
     for (const { index, found: address } of matchesOf(EMAIL_IN_TEXT, text)) {
@@ -1794,7 +1818,7 @@ function changesIn(
       ? [...bankAccountsIn(text, known.before), ...namedNumbersIn(text, known.before)]
       : ibansOf(text).map(([start, end]) => ({ start, end, kind: 'iban' as const }))
   ).filter(({ start }) => !inLink(start));
-  for (const { start, end, kind } of named) add(start, end - start, 2, REDACTION_TOKENS[kind]);
+  for (const { start, end, kind } of named) addNumber(start, end, 2, REDACTION_TOKENS[kind]);
   const held = heldPhonesIn(
     text,
     new Map([...known.phones].map(([key, { prefix }]) => [key, prefix])),
@@ -1810,7 +1834,7 @@ function changesIn(
       ),
   );
   for (const { start, end, replaced } of machines) {
-    if (replaced) add(start, end - start, 4, madeUpMachineAddress(text.slice(start, end), digest));
+    if (replaced) addNumber(start, end, 4, madeUpMachineAddress(text.slice(start, end), digest));
   }
   const said = known.encoded
     ? phonesSaidIn(text, known.before).filter(
@@ -1831,7 +1855,7 @@ function changesIn(
     const before = text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index);
     if (inLink(index) || isNamedNoCard(before, nir.replace(/\s/g, ''))) continue;
     if (isInOneOf(figures, index)) continue;
-    add(index, nir.length, 3, REDACTION_TOKENS.ssn);
+    addNumber(index, index + nir.length, 3, REDACTION_TOKENS.ssn);
   }
   /** What no number is read in: a bank account, a number named, a machine's address, a version, a figure. */
   const apart = [
@@ -1865,7 +1889,7 @@ function changesIn(
                 ? known.before() + text.slice(0, start)
                 : text.slice(start - CODE_REACH, start),
           );
-    if (replacement !== undefined) add(start, end - start, 4, replacement);
+    if (replacement !== undefined) addNumber(start, end, 4, replacement);
     else if (card !== undefined) {
       taken[card][0] = Math.min(taken[card][0], start);
       taken[card][1] = Math.max(taken[card][1], end);
@@ -1874,10 +1898,10 @@ function changesIn(
   for (const [start, end] of taken) {
     const named = ACCOUNT_BEFORE.test(text.slice(Math.max(0, start - ACCOUNT_LOOKBACK), start));
     const token = isNamedAnIban(text, start) ? REDACTION_TOKENS.iban : REDACTION_TOKENS.card;
-    add(start, end - start, 4, named ? REDACTION_TOKENS.account : token);
+    addNumber(start, end, 4, named ? REDACTION_TOKENS.account : token);
   }
   for (const { start, end, digits } of said) {
-    add(start, end - start, 4, madeUpPhone(digits, digest));
+    addNumber(start, end, 4, madeUpPhone(digits, digest));
   }
   for (const { start, starts, end, key } of held) {
     const phone = known.phones.get(key);
@@ -1892,8 +1916,10 @@ function changesIn(
   for (const each of all) {
     const start = startPast(each, at);
     if (start === undefined) continue;
-    changes.push({ start, end: each.end, replacement: each.replacement });
     at = each.end;
+    // Someone else's stays whole: no name is looked for in it.
+    if (each.written !== undefined && known.isTheirs?.(each.written) === false) continue;
+    changes.push({ start, end: each.end, replacement: each.replacement });
   }
   return changes;
 }
@@ -2664,14 +2690,15 @@ export function withItsEnd(
   text: string,
   changes: readonly Change[],
   { emails, addressOf }: Pick<Known, 'emails' | 'addressOf'>,
-  { digest, length, readWithin = length }: RedactionOptions,
+  { digest, length, readWithin = length, isTheirs }: RedactionOptions,
 ): Change[] {
   const all = [...changes];
   if (readWithin === undefined || !(readWithin > 0) || text.length < readWithin) return all;
   const cut = addressCutAtTheEnd(text, emails.keys());
   if (!cut || all.some(({ start, end }) => start < cut.start && end > cut.start)) return all;
   const isFound = all.some(({ start, end }) => start === cut.start && end === text.length);
-  if (isFound && !emails.has(cut.address.toLowerCase())) return all;
+  const isHeld = emails.has(cut.address.toLowerCase());
+  if (!isHeld && (isFound || isTheirs?.(cut.address) === false)) return all;
   return [
     ...all.filter(({ end }) => end <= cut.start),
     {

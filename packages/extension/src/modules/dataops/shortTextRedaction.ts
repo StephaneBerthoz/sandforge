@@ -141,6 +141,8 @@ interface Span {
   digits?: string;
   /** For an address, or several of one host: each as it is typed, "zq@acme.example" of "zq (at) acme.example". */
   addresses?: readonly string[];
+  /** Whether it was found by how it is written, and may be anyone's (`RedactionOptions.isTheirs`). */
+  isAnyones?: boolean;
 }
 
 /**
@@ -349,6 +351,7 @@ function lookedFor(values: readonly KnownValue[]): KnownValue[] {
  * @param run - The names of the run's other records, each written as found.
  * @param addresses - What the record holds in the fields the run empties, its web addresses among it.
  * @param labelled - The text as it is read for the numbers a word names (`withElementsNamed`).
+ * @param isTheirs - Whose an address or a number is, where the run looks for some people alone.
  */
 function provenSpans(
   text: string,
@@ -358,6 +361,7 @@ function provenSpans(
   run: NamesAround | undefined,
   addresses: readonly KnownValue[],
   labelled: string,
+  isTheirs: RedactionOptions['isTheirs'],
 ): Span[] {
   const spans: Span[] = [];
   const links = linksOf(text);
@@ -365,6 +369,10 @@ function provenSpans(
   const inLink = (at: number): boolean => links.some(([start, end]) => at >= start && at < end);
   const add = (start: number, length: number, token?: string): void => {
     if (!inLink(start)) spans.push({ start, end: start + length, ...(token ? { token } : {}) });
+  };
+  /** Add a number found by how it is written, which may be anyone's. */
+  const addNumber = (start: number, end: number, token?: string): void => {
+    if (!inLink(start)) spans.push({ start, end, isAnyones: true, ...(token ? { token } : {}) });
   };
   const ownAddresses = new Map(
     known.filter(isAnAddress).map(({ original }) => [original.trim().toLowerCase(), true]),
@@ -376,7 +384,7 @@ function provenSpans(
     held: ownAddresses,
     isSomeone,
   })) {
-    if (!isPartOfAHost(text, links, start)) spans.push({ start, end, addresses });
+    if (!isPartOfAHost(text, links, start)) spans.push({ start, end, addresses, isAnyones: true });
   }
   for (const { start, end, address } of disguisedAddressesIn(
     text,
@@ -384,7 +392,7 @@ function provenSpans(
     plain,
     isSomeone,
   )) {
-    spans.push({ start, end, addresses: [address] });
+    spans.push({ start, end, addresses: [address], isAnyones: true });
   }
   for (const value of addresses) {
     for (const [start, end] of addressesIn(text, value.original)) {
@@ -406,9 +414,9 @@ function provenSpans(
   }
   spans.push(...joined);
   const nirs = nirsWithTheirKey(text);
-  for (const [start, end] of nirs) add(start, end - start, REDACTION_TOKENS.ssn);
+  for (const [start, end] of nirs) addNumber(start, end, REDACTION_TOKENS.ssn);
   const named = [...bankAccountsIn(labelled), ...namedNumbersIn(labelled)];
-  for (const { start, end, kind } of named) add(start, end - start, REDACTION_TOKENS[kind]);
+  for (const { start, end, kind } of named) addNumber(start, end, REDACTION_TOKENS[kind]);
   /** What no other number is read in. */
   const apart = named.map(({ start, end }): [number, number] => [start, end]);
   const phones = new Map<string, string>();
@@ -431,16 +439,16 @@ function provenSpans(
   const held = heldPhonesIn(text, phones);
   const cards = cardNumbersIn(text, [...apart, ...nirs, ...held.map(ownDigitsOf)]);
   for (const { start, end, digits } of nationalPhonesIn(labelled, field)) {
-    if (!inLink(start)) spans.push({ start, end, digits });
+    if (!inLink(start)) spans.push({ start, end, digits, isAnyones: true });
   }
   for (const { start, end } of numbersApartFrom(text, { held, ibans: apart, cards })) {
     const proof = numberProof(text.slice(start, end), phones);
     if (proof === undefined) continue;
-    add(start, end - start, proof === 'phone' ? undefined : REDACTION_TOKENS[proof]);
+    addNumber(start, end, proof === 'phone' ? undefined : REDACTION_TOKENS[proof]);
   }
   for (const [start, end] of cards) {
     const token = isNamedAnIban(text, start) ? REDACTION_TOKENS.iban : REDACTION_TOKENS.card;
-    add(start, end - start, token);
+    addNumber(start, end, token);
   }
   // The record's phone whatever signs split its digits: a slash, an en dash, two spaces.
   for (const { start, starts, end } of held) spans.push({ start, end, starts });
@@ -520,8 +528,11 @@ function provenSpans(
   for (const span of spans) {
     const start = startPast(span, at);
     if (start === undefined) continue;
-    kept.push({ ...span, start });
     at = span.end;
+    const { isAnyones = false, addresses: written } = span;
+    // Someone else's stays whole: no name is looked for in it.
+    if (isAnyones && isTheirs?.(written?.join(', ') ?? text.slice(start, at)) === false) continue;
+    kept.push({ ...span, start });
   }
   return kept;
 }
@@ -651,6 +662,7 @@ export function redactShortText(text: string, options: ShortTextOptions): string
       names,
       options.addresses ?? [],
       withElementsNamed(plain, lines),
+      options.isTheirs,
     ).map(({ start, end, token, digits, addresses }): Change => {
       if (addresses) {
         const written = addresses.map((address) => addressWritten(address, own, digest));
