@@ -2,7 +2,7 @@ import { saysRunFileStop } from '@sandforge/shared';
 import { runFileStopWords } from '../../utils/runFileStop';
 import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
 import { storageCountedWords } from '../../utils/storageCounted';
-import { withColon } from '../../i18n/typography';
+import { withColon, semicolon } from '../../i18n/typography';
 
 /** A `frozen:*:error` payload: the host's English, its code, and what it names beside them. */
 export interface FrozenErrorPayload {
@@ -255,7 +255,7 @@ export function frozenErrorWords(
     case 'LOAD_CONFIG':
       return isWords(payload.gaps)
         ? `${t('frozen.refusal.loadConfig.explanation')} ${t('frozen.refusal.loadConfig.action', {
-            gaps: payload.gaps.join('; '),
+            gaps: payload.gaps.join(semicolon()),
           })}`
         : (recordTypesWords(payload.recordTypesUntold, t) ??
             uncomparableKeyWords(payload.uncomparableKey, t));
@@ -442,7 +442,7 @@ function automationWords(
           name: entry.name,
         })}`,
     )
-    .join('; ');
+    .join(semicolon());
   const explanation =
     named !== ''
       ? t('frozen.refusal.automationNotAccepted.explanation', { org, named })
@@ -737,7 +737,7 @@ function replayErrorWords(
       return t('frozen.replay.refusal.checkpointRefused');
     case 'LOAD_CONFIG':
       return isWords(payload.gaps)
-        ? t('frozen.replay.refusal.loadConfig', { gaps: payload.gaps.join('; ') })
+        ? t('frozen.replay.refusal.loadConfig', { gaps: payload.gaps.join(semicolon()) })
         : undefined;
     case 'TIMEOUT':
       return `${t('frozen.refusal.timeout.explanation')} ${t('frozen.refusal.timeout.action')}`;
@@ -831,7 +831,7 @@ function replayErrorWords(
               name: entry.name,
             })}`,
         )
-        .join('; ');
+        .join(semicolon());
       return runs !== ''
         ? t('frozen.replay.refusal.automation', { org, named: runs })
         : t('frozen.replay.refusal.automationUnread', { org });

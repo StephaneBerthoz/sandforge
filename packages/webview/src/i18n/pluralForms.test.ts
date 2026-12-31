@@ -315,6 +315,10 @@ function isValue(expression: ts.Expression): boolean {
   if (ts.isJsxElement(e) || ts.isJsxSelfClosingElement(e) || ts.isJsxFragment(e)) return false;
   if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return false;
   if (ts.isTemplateExpression(e)) return false;
+  // The mark between two clauses, as a language spaces it.
+  if (ts.isCallExpression(e) && /^(?:semicolon|colon|withColon)$/.test(e.expression.getText())) {
+    return false;
+  }
   if (ts.isConditionalExpression(e)) return isValue(e.whenTrue) && isValue(e.whenFalse);
   if (
     ts.isBinaryExpression(e) &&

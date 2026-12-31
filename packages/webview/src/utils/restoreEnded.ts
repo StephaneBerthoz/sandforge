@@ -1,4 +1,5 @@
 import type { RestoreEndedShort, RestoreShortObject, ValueLeftOut } from '@sandforge/shared';
+import { semicolon } from '../i18n/typography';
 import { formatNumber } from './formatters';
 
 /** Translates a key in the interface language. */
@@ -47,7 +48,7 @@ function valuesKeptWords({ total, fields }: ValuesKept, t: Translate): string {
   return t(`common.restoreEnded.${said}`, {
     count: total,
     formatted: formatNumber(total),
-    fields: each.join('; '),
+    fields: each.join(semicolon()),
   });
 }
 
@@ -67,7 +68,7 @@ export function restoreShortfallWords(
       ...(of !== undefined ? { of: formatNumber(of) } : {}),
     });
   });
-  return t('common.restoreEnded.short', { objects: objects.join('; ') });
+  return t('common.restoreEnded.short', { objects: objects.join(semicolon()) });
 }
 
 /**

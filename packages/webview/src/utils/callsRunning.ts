@@ -7,13 +7,16 @@ import {
 } from '@sandforge/shared';
 
 import { formatNumber, localInstant } from './formatters';
+import { semicolon } from '../i18n/typography';
 
 /** Translate a key with interpolation, `i18n.t` or a page's own `t`. */
 type Say = (key: string, options?: Record<string, unknown>) => string;
 
 /** What a sentence holds, itself a sentence of its own or a text. */
 const heldIn = (value: SyncNoteValue, t: Say): string | number =>
-  typeof value === 'object' ? value.map((each) => callRunningText(each, t)).join('; ') : value;
+  typeof value === 'object'
+    ? value.map((each) => callRunningText(each, t)).join(semicolon())
+    : value;
 
 /** One call the org may still be running, or whose calls they are, in the interface language. */
 export function callRunningText({ key, params }: SyncNoteWords, t: Say): string {

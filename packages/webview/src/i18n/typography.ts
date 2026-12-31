@@ -81,6 +81,11 @@ export function colon(locale: string = uiLocale()): string {
   return `${withColon('', locale)} `;
 }
 
+/** The semicolon, and the space around it, between two clauses or two items that hold commas. */
+export function semicolon(locale: string = uiLocale()): string {
+  return `${isFrench(locale) ? '\u202f' : ''}; `;
+}
+
 /** The post-processor that writes one mark where a value and its text each bring theirs. */
 export const oneStop: PostProcessorModule = {
   type: 'postProcessor',

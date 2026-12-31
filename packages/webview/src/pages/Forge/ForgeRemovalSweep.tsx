@@ -27,7 +27,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { MuteEntryList } from '../../components/ui/AutomationMuteBox';
 import { RedatedByAutomationLine } from '../../components/ui/RedatedByAutomationLine';
-import { colon } from '../../i18n/typography';
+import { colon, semicolon } from '../../i18n/typography';
 import { removalHeldParts } from './removalHeldParts';
 import { sweepListErrorWords } from './sweepListErrorWords';
 
@@ -590,7 +590,7 @@ const HandWorkRecords: React.FC<{ records: ForgeSweepHandWork['records'] }> = ({
         ? t('runRemoval.sweep.handWorkAlike', { record: recordNamed(one) })
         : recordNamed(one),
     )
-    .join(records.some(({ alike }) => alike) ? '; ' : ', ');
+    .join(records.some(({ alike }) => alike) ? semicolon() : ', ');
   return (
     <details className="ml-3">
       <summary className="cursor-pointer text-text-secondary">
@@ -669,7 +669,7 @@ export const CallsBeside: React.FC<{
           {counted(t, words, count, {
             ...(org !== undefined ? { org } : {}),
             object: objectApiName,
-            runs: runs.map((run) => besideWords(t, run)).join('; '),
+            runs: runs.map((run) => besideWords(t, run)).join(semicolon()),
           })}
         </p>
       ))}

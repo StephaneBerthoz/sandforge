@@ -7,7 +7,7 @@ import type {
   AutopilotValidationRule,
 } from '@sandforge/shared';
 import { VALIDATION_REFUSAL, ruleOfRefusal } from '@sandforge/shared';
-import { withColon } from '../../../i18n/typography';
+import { withColon, semicolon } from '../../../i18n/typography';
 
 /** Custom permissions as a formula names them, one or another of them. */
 function permissionsOf(names: readonly string[]): string {
@@ -152,7 +152,7 @@ export const ValidationRulesReview: React.FC<{
                   .map(
                     ({ objectApiName, names }) => `${withColon(objectApiName)} ${names.join(', ')}`,
                   )
-                  .join('; '),
+                  .join(semicolon()),
               })}
             </p>
           )}

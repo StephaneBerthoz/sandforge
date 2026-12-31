@@ -1,4 +1,5 @@
 import type { SyncNoteValue, SyncNoteWords } from '@sandforge/shared';
+import { semicolon } from '../i18n/typography';
 import { callRunningText } from './callsRunning';
 import { formatNumber, localInstant } from './formatters';
 
@@ -14,7 +15,7 @@ function written(name: string, value: SyncNoteValue, t: Translate): string {
     // A call the org may still be running, with when to ask again, is a sentence of its own.
     return name === 'calls'
       ? value.map((call) => callRunningText(call, t)).join('. ')
-      : value.map((item) => sentence(item, t, {})).join('; ');
+      : value.map((item) => sentence(item, t, {})).join(semicolon());
   }
   const text = String(value);
   if (COUNTS.has(name)) return formatNumber(Number(text.replace(/,/g, '')));

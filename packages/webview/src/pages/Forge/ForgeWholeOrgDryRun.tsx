@@ -20,6 +20,7 @@ import { copiedAllTheSame } from './copiedAllTheSame';
 import type { ForgeRunAnonymizationChoice } from './forgeRunMode';
 import { ForgeWholeOrgSample } from './ForgeWholeOrgSample';
 import { mbOf } from './sampleWords';
+import { semicolon } from '../../i18n/typography';
 
 /** Props for {@link ForgeWholeOrgDryRunResult}. */
 export interface ForgeWholeOrgDryRunResultProps {
@@ -83,7 +84,7 @@ function storageWords(t: TFunction, check: ForgeWholeOrgStorageCheck): string {
           (mb) => n(Math.ceil(mb * 100) / 100),
         );
   if (check.automationMB === undefined || check.automationMB <= 0) return takes;
-  return `${takes}; ${t('forgeRun.wholeOrgDryRun.storageAutomation', {
+  return `${takes}${semicolon()}${t('forgeRun.wholeOrgDryRun.storageAutomation', {
     automation: n(Math.round(check.automationMB * 10) / 10),
   })}`;
 }

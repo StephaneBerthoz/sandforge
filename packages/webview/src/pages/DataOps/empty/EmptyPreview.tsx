@@ -43,7 +43,7 @@ import {
   type EmptyBoxes,
 } from './emptyFacts';
 import { objectReasonWords } from '../dataOpsRefusal';
-import { colon } from '../../../i18n/typography';
+import { colon, semicolon } from '../../../i18n/typography';
 import { emptyReasonText } from './emptyNotes';
 import { emptyRefusedWords } from './emptyRefusal';
 
@@ -826,7 +826,9 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
       {answer.peopleActive.unread && answer.peopleActive.unread.length > 0 && (
         <p className="text-status-warning" data-testid="empty-preview-people-unread">
           {t('dataopsEmpty.preview.peopleUnread', {
-            objects: answer.peopleActive.unread.map((said) => emptyReasonText(said, t)).join('; '),
+            objects: answer.peopleActive.unread
+              .map((said) => emptyReasonText(said, t))
+              .join(semicolon()),
           })}
         </p>
       )}

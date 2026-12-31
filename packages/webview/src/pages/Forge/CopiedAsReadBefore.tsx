@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { personalFieldsFirst } from '@sandforge/shared';
 import type { ForgeCopiedAsRead } from '@sandforge/shared';
-import { colon } from '../../i18n/typography';
+import { colon, semicolon } from '../../i18n/typography';
 
 /** Props for {@link CopiedAsReadBefore}. */
 export interface CopiedAsReadBeforeProps {
@@ -33,7 +33,7 @@ export const CopiedAsReadBefore: React.FC<CopiedAsReadBeforeProps> = ({ copied }
               <>
                 <span className="font-mono">{personalFieldsFirst(fields, empty).join(', ')}</span>
                 {copied.notRead?.includes(objectApiName) &&
-                  `; ${t('forgeRun.copiedBefore.othersNotRead')}`}
+                  `${semicolon()}${t('forgeRun.copiedBefore.othersNotRead')}`}
               </>
             ) : (
               t('forgeRun.copiedBefore.notRead')

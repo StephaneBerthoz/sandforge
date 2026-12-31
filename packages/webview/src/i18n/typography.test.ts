@@ -4,7 +4,7 @@ import i18n from './index';
 import de from './locales/de.json';
 import fr from './locales/fr.json';
 import ja from './locales/ja.json';
-import { frenchSpaces, settleStops, withColon } from './typography';
+import { frenchSpaces, semicolon, settleStops, withColon } from './typography';
 
 const BUNDLES: Record<string, Record<string, unknown>> = { de, fr, ja };
 
@@ -106,5 +106,13 @@ describe('withColon', () => {
     expect(withColon('Traités')).toBe('Traités\u00a0:');
     await speak('de');
     expect(withColon('Verarbeitet')).toBe('Verarbeitet:');
+  });
+});
+
+describe('semicolon', () => {
+  it('sets a space before the mark in French, and none elsewhere', () => {
+    expect(['un', 'deux'].join(semicolon('fr'))).toBe('un\u202f; deux');
+    expect(['one', 'two'].join(semicolon('en'))).toBe('one; two');
+    expect(['eins', 'zwei'].join(semicolon('de'))).toBe('eins; zwei');
   });
 });

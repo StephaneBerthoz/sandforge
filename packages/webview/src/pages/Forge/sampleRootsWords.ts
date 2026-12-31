@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { ForgeSampleWindow, WholeOrgSampleRoots } from '@sandforge/shared';
 import { uiLocale, utcInstant } from '../../utils/formatters';
+import { semicolon } from '../../i18n/typography';
 
 /*
  * How a sample's roots were chosen, in the words of the Forge page itself:
@@ -65,5 +66,5 @@ export function rootsChosenWords(
   if (roots.strata === undefined && roots.strataFields && roots.strataFields.length > 0) {
     said.push(t('forge.sampleRoots.strataFields', { fields: roots.strataFields.join(', ') }));
   }
-  return said.join('; ');
+  return said.join(semicolon());
 }

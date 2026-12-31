@@ -16,6 +16,7 @@ import { muteRefusalWords } from '../../utils/muteRefusal';
 import { sendersNamed } from './RewindDeliverability';
 import type { RunKind } from './RewindResult';
 import { sinceRefusalWords } from './sinceRefusalWords';
+import { semicolon } from '../../i18n/typography';
 
 /** Translates a key in the interface language. */
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -47,7 +48,7 @@ function written(
   const said: Record<string, string | number> = {};
   for (const [name, value] of Object.entries(params)) {
     if (typeof value === 'object') {
-      said[name] = value.map((each) => sentence(each, t)).join('; ');
+      said[name] = value.map((each) => sentence(each, t)).join(semicolon());
     } else if (typeof value === 'number') {
       if (name === 'count') {
         said.count = value;

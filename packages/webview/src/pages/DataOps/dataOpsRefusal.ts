@@ -7,6 +7,7 @@ import { refusalSentences, type Translate } from '../../utils/refusalSentences';
 import { quotesAStatement, readRefusedWords, withoutItsStatement } from './readRefused';
 import { restoreErasedWords } from './restoreErased';
 import { templateFileWords } from './templateFile';
+import { semicolon } from '../../i18n/typography';
 
 /** What stops an act before its first write, said by its code: the question it was asked in lists the rest. */
 const GATE_KEYS: Readonly<Record<string, string>> = {
@@ -54,7 +55,7 @@ const ENDS_ON_ITS_REASON: ReadonlySet<string> = new Set([
 function whyWords(why: string, t: Translate, atTheEnd: boolean): string {
   const short = backupShortWords(why)?.map((object) => refusalSentences([object], t));
   return (
-    short?.join('; ') ??
+    short?.join(semicolon()) ??
     dataOpsReasonWords(why, t) ??
     (atTheEnd ? readRefusedWords(why, t) : undefined) ??
     withoutItsStatement(why)

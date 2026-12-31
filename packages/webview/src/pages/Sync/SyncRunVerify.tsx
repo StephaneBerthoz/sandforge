@@ -9,7 +9,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { formatNumber } from '../../utils/formatters';
 import { PeopleNotRead } from '../DataOps/PeopleNotRead';
 import { ForgeVerificationView } from '../Forge/ForgeResultsVerify';
-import { colon, withColon } from '../../i18n/typography';
+import { colon, withColon, semicolon } from '../../i18n/typography';
 
 /**
  * How long a verification may take: every record read back, after a pause
@@ -130,7 +130,7 @@ export const SyncVerificationParts: React.FC<SyncVerificationPartsProps> = ({ ve
               .filter(Boolean)
               .join(' · '),
           )
-          .join('; ')}
+          .join(semicolon())}
       </p>
       {/* Compared with the source they are the same: the verdict says nothing of them. */}
       {leftAsRead.length > 0 && (

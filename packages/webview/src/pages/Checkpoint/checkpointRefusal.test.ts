@@ -269,7 +269,9 @@ describe('a rewind or its undo that waits for a call of the rewind before', () =
     expect(said).toMatch(
       /^DEV-SB n'en a peut-être pas fini avec le retour arrière : Account \(1\s200\) : l'appel/,
     );
-    expect(said).toContain(`à partir du ${when()}, dans 6 min environ; Contact (3) : le job Bulk`);
+    expect(said).toContain(
+      `à partir du ${when()}, dans 6 min environ\u202f; Contact (3) : le job Bulk`,
+    );
     expect(said).toMatch(/Aucun enregistrement n'a été écrit\.$/);
     expect(said).not.toContain('record(s)');
   });

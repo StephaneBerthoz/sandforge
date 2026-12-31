@@ -29,7 +29,7 @@ import { configObjects, objectOfEntry, objectSetEntryOf } from '../Sync/objectSe
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { orgOptionLabel } from '../../utils/orgFormatters';
 import { useRefusalText } from '../../hooks/useRefusalText';
-import { withColon } from '../../i18n/typography';
+import { withColon, semicolon } from '../../i18n/typography';
 
 /** Response payload of `migration:import-sfdmu:response`. */
 type MigrationImportResult = MigrationImportSfdmuResponse['payload'];
@@ -92,7 +92,7 @@ function importFailureMessage(
   answer: MigrationImportResult,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): string {
-  const objects = (answer.objects ?? []).join('; ');
+  const objects = (answer.objects ?? []).join(semicolon());
   switch (answer.code) {
     case 'TARGET_OBJECT_MAPPED':
       return t('migration.targetObjectMapped', { objects });

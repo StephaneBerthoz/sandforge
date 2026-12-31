@@ -1,3 +1,4 @@
+import { semicolon } from '../i18n/typography';
 import type {
   OrgFailure,
   OrgFailureCode,
@@ -97,7 +98,7 @@ function leftOutWords(leftOut: readonly OrgLeftOut[], t: Translate): string {
     const named = orgs.map(({ org, reason }) =>
       t('common.orgReason.of', { org, reason: reasonWords(reason, t) }),
     );
-    return [t(key, { orgs: named.join('; ') })];
+    return [t(key, { orgs: named.join(semicolon()) })];
   }).join(' ');
 }
 

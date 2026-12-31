@@ -101,7 +101,7 @@ import { orgsToPick } from '../../utils/orgFormatters';
 import { useRunNoteText } from '../../utils/useRunNotes';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { PartSuspense } from '../../components/ui/PartSuspense';
-import { withColon } from '../../i18n/typography';
+import { withColon, semicolon } from '../../i18n/typography';
 
 /**
  * The code the extension refuses a reload with, before anything is written,
@@ -785,7 +785,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
       key: `${o.objectApiName}:${s.referenceId}`,
       object: o.objectApiName,
       referenceId: s.referenceId,
-      errors: s.errors.map((error) => noteText(error)).join('; '),
+      errors: s.errors.map((error) => noteText(error)).join(semicolon()),
     })),
   );
 

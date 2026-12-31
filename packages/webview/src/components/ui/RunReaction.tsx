@@ -14,7 +14,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { formatNumber } from '../../utils/formatters';
 import { Button } from './Button';
 import { ErrorBanner } from './ErrorBanner';
-import { withColon } from '../../i18n/typography';
+import { withColon, semicolon } from '../../i18n/typography';
 
 /** How long the read may take: the extension gives up after two minutes. */
 const READ_TIMEOUT_MS = 150_000;
@@ -119,7 +119,7 @@ const ReactionJobs: React.FC<{ reaction: RunOrgReaction }> = ({ reaction }) => {
   return (
     <>
       <li>
-        {t('runReaction.jobs')} <span className="text-text-primary">{said.join('; ')}</span>
+        {t('runReaction.jobs')} <span className="text-text-primary">{said.join(semicolon())}</span>
         {reaction.jobsOverBound === true && (
           <>
             {' '}

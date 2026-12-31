@@ -16,6 +16,7 @@ import {
   sampleNumber as n,
   wholeReasonWords,
 } from './sampleWords';
+import { semicolon } from '../../i18n/typography';
 
 /** What makes the bytes the sample may take: the share of what is left, the MB asked, the automation's room. */
 function termsWords(t: TFunction, budget: WholeOrgSampleBudget): string {
@@ -147,7 +148,9 @@ export const ForgeWholeOrgSample: React.FC<ForgeWholeOrgSampleProps> = ({
       ? [
           {
             id: 'in-the-draw',
-            text: t('forgeRun.wholeOrgDryRun.sample.inTheDraw', { objects: inTheDraw.join('; ') }),
+            text: t('forgeRun.wholeOrgDryRun.sample.inTheDraw', {
+              objects: inTheDraw.join(semicolon()),
+            }),
           },
         ]
       : []),
@@ -255,7 +258,7 @@ export const ForgeWholeOrgSample: React.FC<ForgeWholeOrgSampleProps> = ({
                     reason: dropWords(t, reason),
                   }),
                 )
-                .join('; '),
+                .join(semicolon()),
             }),
           },
         ]
@@ -297,7 +300,7 @@ export const ForgeWholeOrgSample: React.FC<ForgeWholeOrgSampleProps> = ({
                         rows: n(master.sourceRows ?? 0),
                       }),
                 )
-                .join('; '),
+                .join(semicolon()),
             }),
           },
         ]
