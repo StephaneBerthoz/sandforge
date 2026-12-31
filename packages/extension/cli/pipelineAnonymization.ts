@@ -14,6 +14,7 @@ import {
   type PipelineFileSyncConfig,
   type SandforgePipelineFile,
 } from '@sandforge/shared';
+import { onCiRunner } from '../src/core/common/onCiRunner.js';
 import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
 import {
   anonymizationSettingRefusal,
@@ -127,9 +128,13 @@ export function pipelineAsAsked<F extends StepsAndSyncs>(
   const words = `${anonymizationWords('everything')} The field an upsert matches on stays as read.`;
   const salt = env[FROZEN_SALT_ENV_VAR]
     ? ''
-    : ` ${FROZEN_SALT_ENV_VAR} is not set: the runs of this machine share a salt kept here, and ` +
-      'a run elsewhere, on a fresh CI runner say, gives the same values other pseudonyms, and ' +
-      'reads every record of a delta configuration again.';
+    : onCiRunner(env)
+      ? ` ${FROZEN_SALT_ENV_VAR} is not set, and a CI runner keeps no salt: each run gives the ` +
+        'same values other pseudonyms, and reads every record of a delta configuration again. ' +
+        'Keep a salt in a secret of the job, and give it in that variable.'
+      : ` ${FROZEN_SALT_ENV_VAR} is not set: the runs of this machine share a salt kept here, and ` +
+        'a run elsewhere, on a CI runner say, gives the same values other pseudonyms, and ' +
+        'reads every record of a delta configuration again.';
   const everything = (steps: readonly string[], why: string): string =>
     `${named('Sync', steps)}: personal data in the mode everything, as ${why}. ${words}${salt}`;
   // A plan the MCP server relays is run by a person, elsewhere: planned with

@@ -11,11 +11,16 @@
  * folder and a file their owner alone opens, never in the `--store` a project
  * may commit: whoever holds it and the target could try values until one gives
  * what was written. Delete the file, and the next run draws another.
+ *
+ * None is kept on a CI runner, whose job caches that folder for the next one,
+ * where every workflow that reads the cache would read it: the salt is given
+ * there from a secret of the job, or each run draws its own.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { onCiRunner } from '../src/core/common/onCiRunner.js';
 import { makeOwnerOnlyDirSync, OWNER_ONLY_FILE_MODE } from '../src/core/storage/ownerOnlyFiles.js';
 import { MissingSaltError } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
 import {
@@ -44,7 +49,7 @@ export function keptSalt(env: NodeJS.ProcessEnv = process.env): string | undefin
 
 /**
  * The salt kept here from now on: the one there, or a new one. Undefined where
- * the disk keeps none: a run then draws its own.
+ * the disk keeps none, and on a CI runner: a run then draws its own.
  *
  * @param drawn - The new one.
  */
@@ -53,7 +58,7 @@ export function saltKeptFromNowOn(
   drawn: string = newFrozenSalt(),
 ): string | undefined {
   const there = keptSalt(env);
-  if (there !== undefined) return there;
+  if (there !== undefined || onCiRunner(env)) return there;
   const file = keptSaltPath(env);
   try {
     makeOwnerOnlyDirSync(dirname(file));

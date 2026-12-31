@@ -7,7 +7,8 @@
  * (`anonymize` in a `--config-file`). Its pseudonyms are keyed by the salt
  * Frozen reads on the command line: `SANDFORGE_FROZEN_SALT`, else the file
  * `--salt-file` names. Neither given, the first run draws one and keeps it on
- * this machine for the next ones (`keptSalt.ts`).
+ * this machine for the next ones (`keptSalt.ts`), but for a CI runner, where
+ * each run draws its own.
  */
 
 import type { Connection } from 'jsforce';
@@ -23,6 +24,7 @@ import {
   filterInWords,
   valuesToType,
 } from '@sandforge/shared';
+import { onCiRunner } from '../src/core/common/onCiRunner.js';
 import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
 import {
   fingerprintOf,
@@ -97,6 +99,11 @@ export async function readSyncSalt(
   return problem === undefined ? { salt } : { refused: `${problem} Nothing was read or written.` };
 }
 
+/** What to do on a CI runner, where no salt is kept (`keptSalt.ts`). */
+const SALT_AS_A_SECRET =
+  'to have every run give the same ones, keep a salt in a secret of the job and give it as ' +
+  FROZEN_SALT_ENV_VAR;
+
 /** Where a salt came from, as the line before a run says it. */
 function saltPlaceOf({ source }: FrozenSalt): string {
   if (source === 'machine') return `kept on this machine, ${keptSaltPath()}`;
@@ -139,10 +146,11 @@ export function syncAnonymizeLine(
   const keyed = salt
     ? `pseudonyms keyed by the salt ${fingerprintOf(salt.salt)} (${saltPlaceOf(salt)})`
     : `no salt given (${FROZEN_SALT_ENV_VAR} or ${SALT_FILE_FLAG}): ` +
-      (dryRun
+      (dryRun && !onCiRunner()
         ? `the run draws one and keeps it on this machine (${keptSaltPath()}), so that the next ` +
           'runs give the same values the same pseudonyms'
-        : 'pseudonyms drawn for this run alone: the next run gives the same values other pseudonyms');
+        : 'pseudonyms drawn for this run alone: the next run gives the same values other pseudonyms' +
+          (onCiRunner() ? `. A CI runner keeps none: ${SALT_AS_A_SECRET}` : ''));
   const files =
     config.files?.acceptedAsIs === true
       ? '; the files of the records copied as the source holds them, content and name ' +

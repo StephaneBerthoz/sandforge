@@ -120,6 +120,9 @@ if (!isMainThread) {
  */
 const journals = mkdtempSync(join(tmpdir(), 'sandforge-journals-'));
 process.env['SANDFORGE_JOURNAL_DIR'] = journals;
+// A run on a CI runner keeps no salt and no key there (`onCiRunner.ts`): the
+// tests of those it keeps on a machine play as on one, wherever they run.
+for (const name of ['CI', 'TF_BUILD', 'JENKINS_URL']) delete process.env[name];
 // The leases of a run that mutes the target's automation are journaled in the
 // home directory whatever `SANDFORGE_JOURNAL_DIR` says: kept here instead.
 process.env['SANDFORGE_MUTE_LEASES_DIR'] = join(journals, 'mute-leases');

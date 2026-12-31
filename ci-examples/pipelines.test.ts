@@ -362,6 +362,8 @@ describe('the pipelines a Salesforce project copies', () => {
     expect(guide).toContain('Publish that folder alone, not the whole of `SANDFORGE_JOURNAL_DIR`');
 
     const store = mkdtempSync(join(tmpdir(), 'sandforge-published-'));
+    // On a CI runner none is kept at all: here, as on a machine that hands its folder over.
+    for (const name of ['CI', 'TF_BUILD', 'JENKINS_URL']) vi.stubEnv(name, '');
     try {
       const journals = nodeRunJournal(store);
       await journals.begin('forge-run-1', 'an-org', new Date());
@@ -377,6 +379,7 @@ describe('the pipelines a Salesforce project copies', () => {
       }
       expect(readdirSync(join(store, 'keys'))).toEqual(['forge-run-1.masking-key']);
     } finally {
+      vi.unstubAllEnvs();
       rmSync(store, { recursive: true, force: true });
     }
   });

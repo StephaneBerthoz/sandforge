@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fingerprintOf } from '../src/modules/frozendataset/FrozenSalt.js';
 import { SyncRunAnonymizer } from '../src/modules/sync/syncAnonymization.js';
@@ -106,6 +106,13 @@ describe('syncAnonymizeLine', () => {
         '(SANDFORGE_FROZEN_SALT or --salt-file): pseudonyms drawn for this run alone: the next ' +
         'run gives the same values other pseudonyms',
     );
+    vi.stubEnv('CI', 'true');
+    for (const dryRun of [true, false]) {
+      expect(syncAnonymizeLine('everything', {}, true, undefined, dryRun)).toMatch(
+        /: pseudonyms drawn for this run alone: .+\. A CI runner keeps none: to have every run give the same ones, keep a salt in a secret of the job and give it as SANDFORGE_FROZEN_SALT$/,
+      );
+    }
+    vi.unstubAllEnvs();
     const kept = join('keys', 'salt.key');
     expect(syncAnonymizeLine('everything', {}, true, undefined, true)).toMatch(
       /: the run draws one and keeps it on this machine \(.+\), so that the next runs give the same values the same pseudonyms$/,

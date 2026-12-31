@@ -645,6 +645,35 @@ describe('the launchers of an export', () => {
     }
   });
 
+  it('offer, on GitHub alone, whose runner keeps none, a secret for the salt of the Sync steps that anonymize', () => {
+    const input = launcherInput({
+      orgs: [{ key: 'org-uat', alias: 'UAT', label: 'UAT' }],
+      variables: [],
+      copiedAsHeld: [],
+      anonymizing: ['Contacts', 'Leads\nrm -rf ~'],
+    });
+    const { cron, taskScheduler, githubActions } = pipelineLaunchers(input);
+    for (const launcher of [cron, taskScheduler]) {
+      expect(launcher.text).not.toContain('SANDFORGE_FROZEN_SALT');
+    }
+    expect(githubActions.text).toContain(
+      '# Sync "Contacts", "Leads rm -rf ~": anonymized. A CI runner keeps no salt, so\n',
+    );
+    const envOf = (text: string): Record<string, string> => {
+      const workflow = parse(text) as {
+        jobs: { run: { steps: Array<{ name?: string; env?: Record<string, string> }> } };
+      };
+      return workflow.jobs.run.steps.find((s) => s.name === 'Run the pipeline')?.env ?? {};
+    };
+    expect(envOf(githubActions.text)).not.toHaveProperty('SANDFORGE_FROZEN_SALT');
+    expect(envOf(githubActions.text.replace(/^( *)# (?=SANDFORGE_)/gm, '$1'))).toMatchObject({
+      SANDFORGE_FROZEN_SALT: '${{ secrets.SANDFORGE_FROZEN_SALT }}',
+    });
+    // Offered once where another step is copied as the source holds it.
+    const both = pipelineLaunchers({ ...input, copiedAsHeld: ['Accounts'] }).githubActions.text;
+    expect(both.match(/# SANDFORGE_FROZEN_SALT: /g)).toHaveLength(1);
+  });
+
   it.skipIf(NO_BASH)(
     'hand the run, from the bash one, the variable once its line is uncommented, and the salt its env file holds',
     () => {

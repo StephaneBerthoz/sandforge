@@ -619,8 +619,8 @@ Options:
   ${SALT_FILE_FLAG} <file>     the file holding the salt the pseudonyms are keyed
                          by, the one Frozen reads, when ${FROZEN_SALT_ENV_VAR}
                          is not set. Neither given, the first run that
-                         anonymizes draws one and keeps it on this machine
-                         for the next ones, and says where
+                         anonymizes draws one, says where, and keeps it on
+                         this machine for the next ones; none on a CI runner
   --json                 emit the run summary as JSON      (default: off)
                          Saved to a file, it is what --remove reads to
                          undo the run: it names what the run created.

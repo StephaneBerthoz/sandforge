@@ -95,7 +95,7 @@ describe('the key a run makes names up with', () => {
       const store = journals.open(id);
       keys.push(store.maskingKey()!);
       new RunDraws(storage)
-        .addressesOf(journals.pathOf(id))
+        .addressesOf(journals.pathOf(id))!
         .append([{ at: '00112233aabbccdd', made: 'emery@example.invalid' }]);
       store.close();
       if (status !== undefined) {
@@ -138,6 +138,25 @@ describe('the key a run makes names up with', () => {
     expect(readFileSync(path.join(elsewhere, 'uat.addresses'), 'utf8')).toBe('an address book');
     expect(heldIn(elsewhere)).toEqual(['uat.addresses', 'uat.end.json', 'uat.key', 'uat.ndjson']);
     expect(heldIn(path.join(storage, 'keys'))).toEqual([]);
+  });
+
+  it('is kept nowhere on a CI runner, whose job may cache the whole storage', async () => {
+    vi.stubEnv('CI', 'true');
+    try {
+      const storage = folder();
+      const journals = nodeRunJournal(storage);
+      await journals.begin('run-1', 'tgt-org', new Date());
+      const store = journals.open('run-1');
+      expect(store.maskingKey()).toMatch(/^[0-9a-f]{64}$/);
+      store.close();
+      await journals.leaveKeyToRetry('run-1', { forgeId: 'forge-1', status: 'partial' });
+      await journals.stop('run-1', 'failure', 'forge-1');
+
+      expect(new RunDraws(storage).addressesOf(journals.pathOf('run-1'))).toBeUndefined();
+      expect(heldIn(storage).filter((name) => !name.startsWith('forge-runs'))).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('is not shared by two journals of one name in two folders', () => {
@@ -225,7 +244,7 @@ describe('the key a run makes names up with', () => {
     };
     for (const id of ['run-1', 'run-2', 'run-3']) await journals.begin(id, 'tgt-org', new Date());
     const key = keyOf('run-1');
-    const addressesOf = (id: string) => new RunDraws(storage).addressesOf(journals.pathOf(id));
+    const addressesOf = (id: string) => new RunDraws(storage).addressesOf(journals.pathOf(id))!;
     const given = { at: '00112233aabbccdd', made: 'emery@example.invalid' };
     addressesOf('run-1').append([given]);
 

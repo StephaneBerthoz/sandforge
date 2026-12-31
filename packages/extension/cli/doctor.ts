@@ -27,6 +27,7 @@ import { cutAtWord } from '../src/core/common/cutAtWord.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { isAuthError } from '../src/core/common/isAuthError.js';
 import { isNetworkError } from '../src/core/common/isNetworkError.js';
+import { onCiRunner } from '../src/core/common/onCiRunner.js';
 import { orgNotReachedOf } from '../src/core/common/orgNotReached.js';
 import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import {
@@ -194,16 +195,6 @@ const KIND_WRITES: Readonly<Record<OrgKind, string>> = {
 function counted(n: number, kind: OrgKind): string {
   const [one, more] = KIND_COUNTED[kind];
   return `${n} ${n === 1 ? one : more}`;
-}
-
-/** Whether the process runs in a CI job: its log is read by others, as a pasted output is. */
-export function inCi(env: NodeJS.ProcessEnv): boolean {
-  const ci = (env.CI ?? '').trim().toLowerCase();
-  return (
-    (ci !== '' && ci !== 'false' && ci !== '0') ||
-    (env.TF_BUILD ?? '') !== '' ||
-    (env.JENKINS_URL ?? '') !== ''
-  );
 }
 
 /** `value` with every character a regular expression would act on escaped. */
@@ -900,7 +891,7 @@ function processDeps(asked: DoctorAsked): Omit<DoctorDeps, 'version'> {
     node: { version: process.versions.node, path: process.execPath },
     env: process.env,
     cwd: process.cwd(),
-    terminal: !asked.json && process.stdout.isTTY === true && !inCi(process.env),
+    terminal: !asked.json && process.stdout.isTTY === true && !onCiRunner(),
     locate: () => locateSf(),
     ask: askSf,
     listOrgs: sfOrgListReader(),

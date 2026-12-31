@@ -471,6 +471,18 @@ function confirmedWhereItRuns(
   );
 }
 
+/** The configuration a Sync step runs; undefined for a step of another kind, or one the file holds none of. */
+function syncConfigOf(
+  gathered: Gathered,
+  step: PipelineStep,
+): Gathered['syncConfigs'][string] | undefined {
+  if (step.type !== 'sync') return undefined;
+  const configId = named(step.config['configId']);
+  return configId !== undefined && hasOwn(gathered.syncConfigs, configId)
+    ? gathered.syncConfigs[configId]
+    : undefined;
+}
+
 /**
  * Whether a Sync step anonymizes in this editor by its setting alone: its
  * configuration says nothing of it, and the file leaves that setting out, so
@@ -481,12 +493,7 @@ function anonymizesHereAlone(
   gathered: Gathered,
   step: PipelineStep,
 ): boolean {
-  if (step.type !== 'sync') return false;
-  const configId = named(step.config['configId']);
-  const config =
-    configId !== undefined && hasOwn(gathered.syncConfigs, configId)
-      ? gathered.syncConfigs[configId]
-      : undefined;
+  const config = syncConfigOf(gathered, step);
   if (config === undefined || typeof config['anonymize'] === 'boolean') return false;
   const setting = anonymizationModeSettingOf(input.setting<unknown>('anonymization.mode', 'ask'));
   return runModeOf(setting) === 'everything';
@@ -784,6 +791,9 @@ export function buildPipelineExport(input: PipelineExportInput): PipelineExportO
         }),
       copiedAsHeld: steps
         .filter((step) => step.notes.includes('SYNC_COPIES_AS_HELD'))
+        .map((step) => step.name),
+      anonymizing: gathered.steps
+        .filter((step) => syncConfigOf(gathered, step)?.['anonymize'] === true)
         .map((step) => step.name),
     }),
     notes,

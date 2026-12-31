@@ -78,6 +78,8 @@ export interface LauncherInput {
    * it unless `SANDFORGE_ANONYMIZATION` is set.
    */
   copiedAsHeld: readonly string[];
+  /** The Sync steps, by name, whose configuration anonymizes wherever it runs: a CI runner keeps them no salt. */
+  anonymizing?: readonly string[];
 }
 
 /** The oldest Node.js the `sandforge` package runs on. */
@@ -266,6 +268,22 @@ function copiedAsHeldLines(input: LauncherInput, how: readonly string[]): string
     ...how.map((line) => `# ${line}`),
     '# "SandForge: Copy Frozen Dataset Salt", in VS Code, copies the salt its own runs use: given',
     '# the same, a run here gives the same values the same pseudonyms.',
+  ];
+}
+
+/**
+ * The lines of a workflow's environment that give its runs a salt, each to
+ * stand commented out: a CI runner keeps none (`cli/keptSalt.ts`), and a run
+ * given none gives the same values other pseudonyms than the run before it.
+ */
+function saltSecretLines({ copiedAsHeld, anonymizing = [] }: LauncherInput): string[] {
+  const variable = `${FROZEN_SALT_ENV_VAR}: \${{ secrets.${FROZEN_SALT_ENV_VAR} }}`;
+  if (anonymizing.length === 0) return copiedAsHeld.length > 0 ? [variable] : [];
+  return [
+    `Sync ${anonymizing.map((name) => `"${oneLine(name)}"`).join(', ')}: anonymized. A CI runner keeps no salt, so`,
+    'each run gives the same values other pseudonyms. To have every run give the same ones, keep',
+    `a salt in a repository secret, ${FROZEN_SALT_ENV_VAR}, and remove the "# " of the line below.`,
+    variable,
   ];
 }
 
@@ -866,15 +884,11 @@ export function githubActionsWorkflow(raw: LauncherInput): PipelineLauncher {
       (variable) => `          ${variable.env}: \${{ secrets.${variable.env} }}`,
     ),
     ...copiedAsHeldLines(input, [
-      'remove the "# " of the last two lines below, and keep the salt of its pseudonyms in a',
+      'remove the "# " of the lines below that name a variable, and keep the salt of its pseudonyms in a',
       `repository secret, ${FROZEN_SALT_ENV_VAR}.`,
     ]).map((line) => `          ${line}`),
-    ...(input.copiedAsHeld.length > 0
-      ? [
-          `          # ${ANONYMIZATION_ENV}: everything`,
-          `          # ${FROZEN_SALT_ENV_VAR}: \${{ secrets.${FROZEN_SALT_ENV_VAR} }}`,
-        ]
-      : []),
+    ...(input.copiedAsHeld.length > 0 ? [`          # ${ANONYMIZATION_ENV}: everything`] : []),
+    ...saltSecretLines(input).map((line) => `          # ${line}`),
     '        run: |',
     ...run.map((line) => `          ${line}`),
     '',

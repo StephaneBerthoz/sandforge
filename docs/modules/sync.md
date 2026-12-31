@@ -275,7 +275,9 @@ Before execution, the Review step shows:
   salt and keeps it on this machine (`~/.sandforge/keys/salt.key`, or in the
   folder `SANDFORGE_JOURNAL_DIR` names, for your user alone), and the next ones
   key their pseudonyms by it, so that a run that ends what another began names
-  each person as that one did. Until 1.96.0 each run drew its own. Take `--dry-run` off to write. **Import…**, under the list, reads such a file,
+  each person as that one did. Until 1.96.0 each run drew its own, as a run on
+  a CI runner still does: its job may cache that folder where others read it,
+  so give the salt there from a secret of the job. Take `--dry-run` off to write. **Import…**, under the list, reads such a file,
   exported here or by a teammate, asks the two orgs it runs between on this
   machine, whatever orgs the file names, and saves it among the saved
   configurations, checked as a save is: a file that is not JSON, that holds no

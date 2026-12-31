@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -72,6 +72,26 @@ describe('the salt the command lines keep on this machine', () => {
     expect(await dryRun.forExtraction()).toEqual(kept);
     expect(await dryRun.read()).toEqual(kept);
   });
+
+  it.each([{ CI: 'true' }, { TF_BUILD: 'True' }, { JENKINS_URL: 'http://jenkins' }])(
+    'is kept on no CI runner (%o), whose job caches the folder: a run draws its own',
+    async (runner) => {
+      const job = { ...env, ...runner };
+      expect(saltKeptFromNowOn(job)).toBeUndefined();
+      await expect(keepingSaltKeeper(job, undefined, true).forExtraction()).rejects.toThrow(
+        MissingSaltError,
+      );
+      expect(existsSync(join(dir, 'journals'))).toBe(false);
+      // The one a secret of the job gives is read all the same.
+      expect(
+        await keepingSaltKeeper(
+          { ...job, SANDFORGE_FROZEN_SALT: GIVEN },
+          undefined,
+          true,
+        ).forExtraction(),
+      ).toEqual({ salt: GIVEN, source: 'environment' });
+    },
+  );
 
   it('is not written over a file that reads as none: the run draws its own', async () => {
     saltKeptFromNowOn(env);

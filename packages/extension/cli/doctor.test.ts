@@ -7,7 +7,6 @@ import { refusedWithoutAnAnswer } from '../src/core/common/webPage.js';
 import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import {
   fitToPaste,
-  inCi,
   runDoctor,
   type DoctorAnswer,
   type DoctorDeps,
@@ -968,16 +967,5 @@ describe('what a pasted line holds of what sf said', () => {
         'connect ECONNREFUSED <host>:8080; connect ECONNREFUSED 127.0.0.1:8080; getaddrinfo ' +
         'ENOTFOUND login.salesforce.com, test.salesforce.com',
     );
-  });
-});
-
-describe('whether the output goes to a CI log', () => {
-  it('reads the variables CI services set, and takes CI=false for none', () => {
-    expect(inCi({ CI: 'true' })).toBe(true);
-    expect(inCi({ CI: '1' })).toBe(true);
-    expect(inCi({ TF_BUILD: 'True' })).toBe(true);
-    expect(inCi({ JENKINS_URL: 'http://jenkins' })).toBe(true);
-    expect(inCi({ CI: 'false' })).toBe(false);
-    expect(inCi({})).toBe(false);
   });
 });

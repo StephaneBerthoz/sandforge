@@ -16,6 +16,11 @@
  * with nothing left of it. A run the panel may run the failures of again
  * leaves it for that one, under its own name
  * (`ForgeRunJournal.leaveKeyToRetry`), for as long as the history names it.
+ *
+ * None is kept on a CI runner, whose job may cache the whole storage for every
+ * workflow that reads the cache. A part that takes the run up without it reads
+ * in the target what the copies hold (`namesAlreadyWritten.ts`), as it does of
+ * a run of an earlier version.
  */
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -23,6 +28,7 @@ import { readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { onCiRunner } from '../../core/common/onCiRunner.js';
 import { addressesFile, type AddressesPlace } from '../../core/common/keptAddresses.js';
 import { makeOwnerOnlyDirSync, OWNER_ONLY_FILE_MODE } from '../../core/storage/ownerOnlyFiles.js';
 import { logger } from '../../logger.js';
@@ -104,20 +110,20 @@ export class RunDraws {
   /**
    * The key of the run whose journal is at `journalPath`: the one kept, or a
    * new one, kept for the part that takes the run up. One the disk does not
-   * take is this part's all the same: what it wrote is then read in the target
-   * (`namesAlreadyWritten.ts`), as that of a run of an earlier version is.
+   * take, or a CI runner does not keep, is this part's all the same.
    */
   keyOf(journalPath: string): string {
     const file = this.keyPathOf(journalPath);
     const kept = keyAt(file);
     if (kept !== undefined) return kept;
     const key = randomBytes(32).toString('hex');
-    this.keepKey(file, key);
+    if (!onCiRunner()) this.keepKey(file, key);
     return key;
   }
 
-  /** Where the addresses that run gives are kept. */
-  addressesOf(journalPath: string): AddressesPlace {
+  /** Where the addresses that run gives are kept; none where its key, which reads them, is not. */
+  addressesOf(journalPath: string): AddressesPlace | undefined {
+    if (onCiRunner()) return undefined;
     return addressesFile(this.addressesPathOf(journalPath), { makeFolder: true });
   }
 

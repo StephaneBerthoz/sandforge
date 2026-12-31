@@ -168,7 +168,7 @@ describe('the mode everything asked of a pipeline by the variable', () => {
       'Sync "Push one": personal data in the mode everything, as SANDFORGE_ANONYMIZATION asks. ' +
         `${EVERYTHING_LEAVES} The field an upsert matches on stays as read. ` +
         'SANDFORGE_FROZEN_SALT is not set: the runs of this machine share a salt kept here, and ' +
-        'a run elsewhere, on a fresh CI runner say, gives the same values other pseudonyms, and ' +
+        'a run elsewhere, on a CI runner say, gives the same values other pseudonyms, and ' +
         'reads every record of a delta configuration again.',
     ]);
 
@@ -215,6 +215,18 @@ describe('the mode everything asked of a pipeline by the variable', () => {
     const plan = JSON.parse((await world.run(['plan', '--file', file, '--json'])).stdout) as Answer;
 
     expect(plan.notes).toEqual([]);
+  });
+
+  it('says on a CI runner that no salt is kept there, and to give one from a secret of the job', async () => {
+    vi.stubEnv(ANONYMIZATION_ENV, 'everything');
+    vi.stubEnv('CI', 'true');
+    const { world, file } = pipelineOf(accounts('one'));
+
+    const said = (await world.run(['plan', '--file', file])).stdout;
+
+    expect(said).toContain('SANDFORGE_FROZEN_SALT is not set, and a CI runner keeps no salt: ');
+    expect(said).toContain('Keep a salt in a secret of the job, and give it in that variable.');
+    expect(said).not.toContain('kept here');
   });
 
   it('says nothing of the salt when the environment holds one', async () => {
