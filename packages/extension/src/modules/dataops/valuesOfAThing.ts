@@ -9,6 +9,7 @@
  * Pure: values in, those to look for by themselves out.
  */
 
+import { asItsCompany } from './companyWord.js';
 import { namesSomeoneWhole } from './everyPersonalField.js';
 import { isFirstNameField, isLastNameField } from './firstNameFields.js';
 import { plainLetters } from './lettersFolded.js';
@@ -33,12 +34,25 @@ export function isAThing(name: string): boolean {
 }
 
 /** What each list of values gives, for the many texts of a record. */
-const read = new WeakMap<readonly KnownValue[], readonly KnownValue[]>();
+type LookedFor = ReadonlyMap<KnownValue, KnownValue>;
+const read = new WeakMap<readonly KnownValue[], LookedFor>();
+const readAlone = new WeakMap<readonly KnownValue[], LookedFor>();
 
-/** The values of a record that are looked for by themselves: all, but the names of a contact typed for a service. */
-export function withoutAThing(values: readonly KnownValue[]): readonly KnownValue[] {
-  const held = read.get(values);
-  if (held) return held;
+/**
+ * The values of a record that are looked for by themselves, each as a text is
+ * read for it: all, but the names of a contact typed for a service, and that
+ * of a company any text says as it is written alone (`asItsCompany`).
+ *
+ * @param isReadWhole - Whether the names of the record are looked for whole
+ *   beside them; else a service's are looked for as any value is.
+ */
+export function lookedForAlone<V extends KnownValue>(
+  values: readonly V[],
+  isReadWhole = true,
+): ReadonlyMap<V, KnownValue> {
+  const cache = isReadWhole ? read : readAlone;
+  const held = cache.get(values);
+  if (held) return held as ReadonlyMap<V, KnownValue>;
   const isOf =
     (isIts: (field: string) => boolean) =>
     ({ field }: KnownValue): boolean =>
@@ -46,20 +60,24 @@ export function withoutAThing(values: readonly KnownValue[]): readonly KnownValu
   const lasts = values.filter(isOf(isLastNameField));
   const firsts = lasts.length === 0 ? [] : values.filter(isOf(isFirstNameField));
   const things = new Set<KnownValue>();
-  for (const last of lasts) {
+  for (const last of isReadWhole ? lasts : []) {
     if (isAThing(last.original)) things.add(last);
     for (const first of firsts) {
       if (isAThing(`${first.original} ${last.original}`)) things.add(first).add(last);
     }
   }
-  for (const value of values) {
+  for (const value of isReadWhole ? values : []) {
     const isWhole =
       value.whole === true ||
       (value.field !== undefined && namesSomeoneWhole('', value.field)) ||
       (value.field === 'Name' && lasts.length > 0);
     if (isWhole && isAThing(value.original)) things.add(value);
   }
-  const left = things.size === 0 ? values : values.filter((value) => !things.has(value));
-  read.set(values, left);
+  const left = new Map(
+    values
+      .filter((value) => !things.has(value))
+      .map((value) => [value, asItsCompany(value, lasts.length > 0)] as const),
+  );
+  cache.set(values, left);
   return left;
 }

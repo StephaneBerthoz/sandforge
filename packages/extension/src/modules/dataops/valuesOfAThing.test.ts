@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { redactShortText } from './shortTextRedaction.js';
 import { ownNamesLeftIn, ownNamesOf } from './ownNames.js';
 import { knownValuesLeftIn, redactText, type KnownValue } from './textRedaction.js';
-import { withoutAThing } from './valuesOfAThing.js';
+import { lookedForAlone } from './valuesOfAThing.js';
 
 const named = (first: string, last: string): KnownValue[] => [
   { field: 'FirstName', original: first, masked: 'Alex' },
@@ -15,13 +15,34 @@ describe('the values a record is read for by themselves', () => {
   it('are all of them, but the names of a contact typed for a service', () => {
     const [first, last, department] = named('Help', 'Desk');
     const whole = { field: 'SuppliedName', original: 'Front Office', masked: 'fake_2' };
-    expect(withoutAThing([first!, last!, department!, whole])).toEqual([department]);
-    expect(withoutAThing([{ ...last!, original: 'Purchase Order' }])).toEqual([]);
+    const alone = (values: KnownValue[]): KnownValue[] => [...lookedForAlone(values).values()];
+    expect(alone([first!, last!, department!, whole])).toEqual([department]);
+    expect(alone([{ ...last!, original: 'Purchase Order' }])).toEqual([]);
     const someone = named('Rose', 'Price');
-    expect(withoutAThing(someone)).toBe(someone);
+    expect(alone(someone)).toEqual(someone);
     // A department called so is no name.
     const other = [{ ...department!, original: 'Help Desk' }];
-    expect(withoutAThing(other)).toBe(other);
+    expect(alone(other)).toEqual(other);
+  });
+
+  it('are looked for as they are written alone, of a company any text says', () => {
+    const company = { field: 'Name', original: 'Total', masked: 'Nova Industries' };
+    expect([...lookedForAlone([company]).values()]).toEqual([{ ...company, asWritten: true }]);
+    const own = { ...company, original: 'Quorvath Reliures' };
+    expect([...lookedForAlone([own]).values()]).toEqual([own]);
+    // Where its names are looked for by themselves alone, a service's are too.
+    const [first, last] = named('Help', 'Desk');
+    expect([...lookedForAlone([first!, last!, company], false).values()]).toEqual([
+      first,
+      last,
+      company,
+    ]);
+    expect([...lookedForAlone([company], false).values()]).toEqual([
+      { ...company, asWritten: true },
+    ]);
+    // The whole name of a person is no company's.
+    const person = { ...company, whole: true as const };
+    expect([...lookedForAlone([person]).values()]).toEqual([person]);
   });
 
   it.each([

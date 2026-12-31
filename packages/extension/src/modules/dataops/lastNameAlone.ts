@@ -50,6 +50,7 @@ import {
 } from './firstNameAlone.js';
 import { isAFirstName } from './firstNamesKnown.js';
 import { isAStreetsTitle, isTitleAfter, titleBefore, type SaidByATitle } from './titlesOfPeople.js';
+import { saysItself, type SaysItself } from './wordItself.js';
 
 /** A last name where it stands in a text. */
 export interface LastNameThere {
@@ -65,7 +66,11 @@ export interface LastNameThere {
   isOwned?: boolean;
   /** What stood right before the text, of a rich text cut at its tags: "Mme " before "<b>Petit</b>". */
   ahead?: string;
-  /** Whether the titles no text is read for by the rules someone wrote call it too (`titlesOfPeople`). */
+  /**
+   * Whether the titles no text is read for by the rules someone wrote call it
+   * too (`titlesOfPeople`), and what stands beside the word it also is tells
+   * it, "Colour: White" (`wordItself`).
+   */
   everyTitle?: boolean;
 }
 
@@ -121,6 +126,11 @@ const DOES = new RegExp(
 /** Of what someone does, what is done to a thing as often: "Price confirmed", "Order sent". */
 const DONE_TO_A_THING =
   /^[^\S\r\n]+(?:(?:a|has|est|is|was|hat|ha)[^\S\r\n]+)?(?:approved|confirmed|signed|sent|paid|cancell?ed|ordered|refused|declined|requested|reported|valid[ée]e?|confirm[ée]e?|sign[ée]e?|refus[ée]e?|envoy[ée]e?|pay[ée]e?|re[çc]ue?|command[ée]e?|contact[ée]e?|pass[ée]e?|bestellt|bezahlt|confirmado|solicitado|pedido|left|call)(?![\p{L}\p{M}])/iu;
+
+/** Whether someone does something right after their name: "called", "a rappelé"; and not what is done to a thing as often, "Price confirmed". */
+export function doesSomething(after: string): boolean {
+  return (isSomeoneAfter(after) || DOES.test(after)) && !DONE_TO_A_THING.test(after);
+}
 
 /** A number right after a word, or right before it: "Page 3", "Case #0012", "May 5", "75008 Paris". */
 const NUMBER_AFTER = /^[^\S\r\n]*(?:n[°ºo]\.?[^\S\r\n]*)?[#:.]?[^\S\r\n]*\d/iu;
@@ -190,7 +200,7 @@ export function opensASentence(before: string): boolean {
 }
 
 /** What a last name a sentence may say as well says where it stands with its capital, or in a text about its person. */
-function wordSays(there: LastNameThere, beside: Beside): SaysThere {
+function wordSays(there: LastNameThere, beside: Beside, itself: SaysItself): SaysThere {
   const { text, start, end, words } = there;
   const { before, after } = beside;
   const name = text.slice(start, end);
@@ -218,7 +228,7 @@ function wordSays(there: LastNameThere, beside: Beside): SaysThere {
     return 'word';
   }
   // "Tour" with its capital says a tower as soon as "de la Tour".
-  if (there.part) return 'either';
+  if (there.part || itself === 'either') return 'either';
   if (!opensASentence(before)) return 'person';
   // Alone on its line, or between two signs, "Relance - Petit - 12/03"; or theirs, "Young's order".
   return ENDS_ITS_PART.test(after) || POSSESSED.test(after) ? 'person' : 'either';
@@ -322,6 +332,9 @@ export function saysInTheirText(there: LastNameThere): SaysThere {
   const reads = lastNameReadsAs(words);
   if (isAPartOfNoOnes(there, beside)) return 'word';
   if (reads === 'name') return 'person';
+  const isCapital = CAPITAL.test(text.slice(start, end));
+  const itself = there.everyTitle && isCapital ? itselfThere(there) : undefined;
+  if (itself === 'word') return 'word';
   if (HYPHEN_BEFORE.test(beside.before) || HYPHEN_AFTER.test(beside.after)) {
     return hasItsCapital(text.slice(start, end), words) ? 'either' : 'word';
   }
@@ -329,7 +342,33 @@ export function saysInTheirText(there: LastNameThere): SaysThere {
     // "Prices" and "Petits" are more of a thing: a German noun alone takes the "s" of its person.
     return hasItsCapital(text.slice(start, end), words) ? 'either' : 'word';
   }
-  return reads === 'small' ? smallWordSays(there, beside) : wordSays(there, beside);
+  return reads === 'small' ? smallWordSays(there, beside) : wordSays(there, beside, itself);
+}
+
+/** What a last name of one word says of the word it also is. */
+function itselfThere({ text, start, end, words, isOwned }: LastNameThere): SaysItself {
+  if (words.length > 1 || isOwned) return undefined;
+  const acts = doesSomething(text.slice(end, end + BESIDE_REACH));
+  return saysItself({ text, start, end, word: words[0], acts });
+}
+
+/**
+ * Whether a last name, with its capital or without, is the word it also is and
+ * no one, in a text of its person's own record, where it is replaced else
+ * wherever it stands: "Colour: White", "Sent: Monday, May 4", "list price".
+ *
+ * @param text - The text, its spaces and hyphens written as such (`withPlainSeparators`).
+ */
+export function saysTheWordItself(text: string, start: number, end: number): boolean {
+  const name = text.slice(start, end);
+  const words = (name.match(/[\p{L}\p{M}]+/gu) ?? []).map(folded);
+  if (words.length !== 1 || lastNameReadsAs(words) === 'name') return false;
+  const there: LastNameThere = { text, start, end, words, everyTitle: true };
+  // "I saw you", on the record of Mr You.
+  const isSmall = lastNameReadsAs(words) === 'small' && !CAPITAL.test(name);
+  const itself = isSmall ? 'word' : itselfThere(there);
+  if (itself === undefined || saysAfterACivility(there, true) === 'person') return false;
+  return itself === 'word' || saysInTheirText(there) !== 'person';
 }
 
 /** An article or a "this" before a thing, of the languages that put none before a last name, in lower case. */

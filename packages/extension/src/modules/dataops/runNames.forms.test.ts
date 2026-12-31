@@ -6,9 +6,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import { PeopleOfTheRun } from '../forge/peopleOfTheRun.js';
+import { withOwnNames } from './ownNames.js';
 import { RunNames } from './runNames.js';
 import { redactShortText } from './shortTextRedaction.js';
-import { redactText } from './textRedaction.js';
+import { knownValuesLeftIn, namesCompany, redactText } from './textRedaction.js';
 
 const digest = (): string => 'a'.repeat(64);
 
@@ -1065,4 +1066,144 @@ describe('a contact typed for a service, a role, a room or a place', () => {
     expect(read(text)).toContain('Alex Ashbury');
     expect(found(text)).not.toEqual([]);
   });
+});
+
+describe('a name that is a word as well, in the texts about whoever has it', () => {
+  const run = running([
+    ['Robert', 'White'],
+    ['Astrid', 'Monday'],
+    ['Tor', 'Case'],
+    ['Jin', 'You'],
+    ['Marcus', 'Price'],
+    ['Lucía', 'Blanco'],
+    ['Heike', 'Freitag'],
+  ]);
+  /** What the texts of a record that holds a first and a last name become. */
+  const itsOwn = (nth: number, first: string, last: string) => {
+    const [firstWritten, lastWritten] = WRITTEN[nth]!;
+    const known = [
+      { field: 'FirstName', original: first, masked: firstWritten },
+      { field: 'LastName', original: last, masked: lastWritten },
+    ];
+    const names = withOwnNames(known, undefined)!;
+    return (text: string): string => {
+      const written = redactText(text, { known, names, digest, machines: true });
+      expect(redactShortText(text, { known, names, digest })).toBe(written);
+      expect(knownValuesLeftIn(written, known, true)).toEqual([]);
+      return written;
+    };
+  };
+  const OWN = [
+    itsOwn(0, 'Robert', 'White'),
+    itsOwn(1, 'Astrid', 'Monday'),
+    itsOwn(2, 'Tor', 'Case'),
+    itsOwn(3, 'Jin', 'You'),
+    itsOwn(4, 'Marcus', 'Price'),
+    itsOwn(5, 'Lucía', 'Blanco'),
+    itsOwn(6, 'Heike', 'Freitag'),
+  ];
+
+  it.each([
+    [0, 'Colour: White'],
+    [0, '{"color": "White"}'],
+    [0, 'White: 45 EUR'],
+    [1, 'Sent: Monday, May 4, 2026 9:00 AM'],
+    [1, 'Open Monday to Friday'],
+    [1, 'On Monday, we call'],
+    [2, 'SELECT Id FROM Case'],
+    [2, 'the Case__c object'],
+    [2, 'Support Case 0012'],
+    [3, 'Thank You for your order'],
+    [3, 'If You are late'],
+    [4, 'List Price: 45 EUR'],
+    [4, 'Price | 45 EUR'],
+    [5, 'Color: Blanco'],
+    [6, 'Gesendet: Freitag, 4. Mai 2026 09:00'],
+  ] as const)('stays where it says the word, and is not listed (%i): %s', (nth, text) => {
+    expect(run.read(text, nth)).toBe(text);
+    expect(OWN[nth]!(text)).toBe(text);
+    expect(run.found(text, nth)).toEqual([]);
+    expect(run.doubts(text, nth)).toEqual([]);
+  });
+
+  it.each([
+    [0, 'a White shirt'],
+    [0, 'printed in White'],
+    [0, 'Black and White print'],
+    [4, 'our Price is too high'],
+    [5, 'papel Blanco'],
+  ] as const)('stays where it reads as the word, listed to read again (%i): %s', (nth, text) => {
+    expect(run.read(text, nth)).toBe(text);
+    expect(OWN[nth]!(text)).toBe(text);
+    expect(run.found(text, nth)).toEqual([]);
+    expect(run.doubts(text, nth)).toHaveLength(1);
+  });
+
+  it.each([
+    [0, 'Regards,\nWhite', 'Regards,\nAshbury'],
+    [0, 'Colour: White, says Robert White', 'Colour: White, says Alex Ashbury'],
+    [0, 'Owner: White', 'Owner: Ashbury'],
+    [0, 'Mr White wants it in white', 'Mr Ashbury wants it in white'],
+    [0, 'the White account', 'the Ashbury account'],
+    [0, 'Dear White,', 'Dear Ashbury,'],
+    [1, 'Monday called back', 'Birchwood called back'],
+    [1, 'Mrs Monday, on Monday', 'Mrs Birchwood, on Monday'],
+    [2, 'ask Case about it', 'ask Cranmore about it'],
+    [2, 'Case called: SELECT Id FROM Case', 'Cranmore called: SELECT Id FROM Case'],
+    [3, 'Dear Mr You,', 'Dear Mr Dunmere,'],
+    [3, 'Dear You, thank You', 'Dear Dunmere, thank You'],
+    [4, 'ask Price about it', 'ask Eastlake about it'],
+    [5, 'Llamar a Blanco mañana', 'Llamar a Fairburn mañana'],
+    [6, 'Freitag hat angerufen', 'Garrick hat angerufen'],
+    [6, 'Herr Freitag kommt am Freitag', 'Herr Garrick kommt am Freitag'],
+  ] as const)('goes where it stands as the name (%i): %s', (nth, text, expected) => {
+    expect(run.read(text, nth)).toBe(expected);
+    expect(OWN[nth]!(text)).toBe(expected);
+    expect(run.found(text, nth)).not.toEqual([]);
+    expect(run.found(expected, nth)).toEqual([]);
+  });
+});
+
+describe('a company called by a word, in the texts tied to it', () => {
+  const tied = (name: string) => {
+    const names = new RunNames();
+    names.addCompany('001000000000001AAA', name, () => 'Nova Industries');
+    const around = names.around({ Id: '500000000000001AAA', AccountId: '001000000000001AAA' });
+    const known = [{ field: 'Name', original: name, masked: 'Nova Industries' }];
+    const [company] = around.companies;
+    return (text: string): string => {
+      const written = redactText(text, { names: around, digest, machines: true });
+      expect(redactShortText(text, { names: around, digest })).toBe(written);
+      // And in those of the account itself.
+      const own = { known, names: withOwnNames(known, undefined), digest };
+      expect(redactText(text, { ...own, machines: true })).toBe(written);
+      expect(redactShortText(text, { ...own, names: around })).toBe(written);
+      expect(knownValuesLeftIn(text, known, true).length > 0).toBe(written !== text);
+      expect(namesCompany(text, company!, true)).toBe(written !== text);
+      expect(namesCompany(written, company!, true)).toBe(false);
+      return written;
+    };
+  };
+
+  it.each([
+    ['Total', ['Total: 12 500 EUR', 'Total 12 500 EUR', 'Grand Total', 'Total due on Monday']],
+    ['Next', ['Next step: call', 'Next Step', 'Next week']],
+    ['Box', ['PO Box 123', 'P.O. Box 123', 'Drop Box']],
+    ['Free', ['Free shipping', 'Free of charge', 'Feel Free to call', 'free shipping']],
+  ])('leaves the word %s where it says itself', (name, texts) => {
+    const read = tied(name);
+    for (const text of texts) expect(read(text)).toBe(text);
+  });
+
+  it.each([
+    ['Total', 'chez Total', 'chez Nova Industries'],
+    ['Total', 'Total called, Total: 45 EUR', 'Nova Industries called, Total: 45 EUR'],
+    ['Total', 'Total - renewal', 'Nova Industries - renewal'],
+    ['Total', 'Client: Total', 'Client: Nova Industries'],
+    ['Next', 'order of Next', 'order of Nova Industries'],
+    ['Box', 'meeting at Box', 'meeting at Nova Industries'],
+    ['Free', 'client Free', 'client Nova Industries'],
+  ])('replaces the company %s: %s', (name, text, expected) =>
+    expect(tied(name)(text)).toBe(expected),
+  );
 });

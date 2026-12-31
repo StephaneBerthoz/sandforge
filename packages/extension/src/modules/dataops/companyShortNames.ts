@@ -287,6 +287,15 @@ const WORDS_OF_A_PHRASE = `
   tape term thick thin thing things tip tire tool top touch track trail tree true tube turn twin
   under up very wait walk wall warm wash watch wave way weight west wet whole wide wild window
   wire wood words wrong zero
+  free later sooner page three four five seven eight nine ten hundred thousand double triple early
+  long short young major minor little tall tiny mini medium prime rapid swift sharp smooth steady
+  simply indeed always never ever maybe wish guess hope care share trust spark pulse drift flow
+  bolt stripe signal crown boot boots shoe shoes hat bird dove fox bear wolf lion tiger tide
+  subway metro casino diesel petrol ghost sketch buffer linear nest fossil lime mint sage clay
+  champion pioneer hero legend leaf root seed cloud clouds banks park night day days
+  libre libres gratuit gratuite gratuits seulement ensemble aussi parfois jamais bientot simple
+  simples utile boulanger boucher fleuriste coiffeur garagiste oiseau fleur fleurs arbre feuilles
+  frei gratis kostenlos immer niemals zusammen blume baum vogel libre gratis juntos nunca siempre
   apres arret aucun aucune aujourd avant bas basse bien blocage bout bras bruit cas chaud chaude
   chemin chose choses cinq cle clef coeur cote coup courant cours court courte debut demain demi
   depuis dernier derniere deux droite eau ecran encore enfant enfants entree epais etat etoiles

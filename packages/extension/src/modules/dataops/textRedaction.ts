@@ -84,6 +84,7 @@ import {
   showsSomething,
   startOfATagOver,
 } from './cutPage.js';
+import { saysACompanysWord } from './companyWord.js';
 import { disguisedAddressesIn, mayHoldADisguised } from './disguisedAddresses.js';
 import { addressCutAtTheEnd, emailsIn, ownPartOf } from './emailsInText.js';
 import { encodedRead, inALink, SPACE_IN_A_LINK } from './encodedText.js';
@@ -91,7 +92,7 @@ import { figuresIn } from './figuresInText.js';
 import { BESIDE_REACH, folded, saysTheWord } from './firstNameAlone.js';
 import { nameOfTheirRecord } from './senderNames.js';
 import { isFirstNameField, isLastNameField } from './firstNameFields.js';
-import { saysTheirWord } from './lastNameAlone.js';
+import { saysTheirWord, saysTheWordItself } from './lastNameAlone.js';
 import { machineAddressesIn, madeUpMachineAddress } from './machineAddresses.js';
 import { partsOfAMessage, type PartOfAMessage } from './mimeBodies.js';
 import { namedNumbersIn } from './namedNumbers.js';
@@ -133,7 +134,7 @@ import {
   type Reading,
 } from './textReading.js';
 import { inBothWays, onceOfEach } from './readOnce.js';
-import { withoutAThing } from './valuesOfAThing.js';
+import { lookedForAlone } from './valuesOfAThing.js';
 import { addressesIn, linksOf } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 import { isWithinAWord, joinedRead, mayBeCut, withWordsCut } from './wordsCut.js';
@@ -1010,15 +1011,30 @@ export function isPlaceholder(original: string): boolean {
 }
 
 /**
+ * Whether a last name says the word it also is, in lower case as with its
+ * capital.
+ */
+const saysItsOwnWord: SaysAWord = (text, start, end) =>
+  saysTheirWord(text, start, end) || saysTheWordItself(text, start, end);
+
+/**
  * How a value is told from the word it also is, by the field it says it came
  * from: of the record's values, a first and a last name alone are left where a
  * text says the word ({@link saysTheWord}, `saysTheirWord`). "The paris
  * office" names the city of its record.
+ *
+ * @param everyForm - Whether one with its capital is told so too, "Colour:
+ *   White", and the name of a company any text says, "Total: 45 EUR".
  */
-export function saysAWordOf({ field }: KnownValue): SaysAWord | undefined {
+export function saysAWordOf(
+  { field, asWritten }: KnownValue,
+  everyForm: boolean,
+): SaysAWord | undefined {
+  if (everyForm && asWritten) return saysACompanysWord;
   if (field === undefined) return undefined;
   if (isFirstNameField(field)) return saysTheWord;
-  return isLastNameField(field) ? saysTheirWord : undefined;
+  if (!isLastNameField(field)) return undefined;
+  return everyForm ? saysItsOwnWord : saysTheirWord;
 }
 
 /** What is told of a value of the record, once for all its texts: a placeholder, the phones it holds, its words. */
@@ -1033,9 +1049,9 @@ const wordsHeldBy = inBothWays((value: KnownValue, everyLetter: boolean) =>
 const wordsOfItsName = inBothWays(({ original, asWritten }: KnownValue, everyLetter: boolean) =>
   wordsOf(original.trim(), asWritten, everyLetter),
 );
-/** The same, whatever its capitals: a verification looks for it so. */
+/** The same, for a verification: whatever its capitals, but where a name that is a word is told from it. */
 const wordsLeftOf = inBothWays((value: KnownValue, everyLetter: boolean) =>
-  value.asWritten && wordsHeldBy(value, everyLetter)
+  value.asWritten && !everyLetter && wordsHeldBy(value, everyLetter)
     ? wordsOf(value.original.trim(), false, everyLetter)
     : wordsHeldBy(value, everyLetter),
 );
@@ -1069,7 +1085,7 @@ function knownOf({
   encoded = machines,
   isTheirs,
 }: RedactionOptions): Known {
-  const own = encoded && names ? withoutAThing(held) : held;
+  const own = encoded ? [...lookedForAlone(held, names !== undefined).values()] : held;
   const known: Known = {
     addressOf,
     numberOf,
@@ -1115,7 +1131,7 @@ function knownOf({
       known.phones.set(key, { prefix, replacement: (its && numberOf?.(its)) || replacement });
     }
     const words = wordsHeldBy(value, encoded);
-    if (words) known.words.push({ words, replacement, saysAWord: saysAWordOf(value) });
+    if (words) known.words.push({ words, replacement, saysAWord: saysAWordOf(value, encoded) });
   }
   return known;
 }
@@ -1128,7 +1144,7 @@ function knownOf({
  * @param encoded - Whether it is read as {@link RedactionOptions.encoded} says.
  */
 export function namesCompany(written: string, company: KnownValue, encoded = false): boolean {
-  const { original, short } = company;
+  const { original, asWritten, short } = company;
   const whole = original.trim();
   // "<b>Quorvath</b> Reliures", "Quor<wbr>vath": as redact reads it, over the tags and the cuts of its words.
   const readings = encoded
@@ -1140,7 +1156,11 @@ export function namesCompany(written: string, company: KnownValue, encoded = fal
     if (whole.length >= 3 && !isPlaceholder(whole)) {
       const words = wordsOfItsName(company, encoded);
       if (words.mayStandIn(withoutAccents(text, encoded))) {
-        for (const { index } of words.in(text)) if (stands(index)) return true;
+        for (const { index, found } of words.in(text)) {
+          const saysTheWord =
+            encoded && asWritten && saysACompanysWord(text, index, index + found.length);
+          if (stands(index) && !saysTheWord) return true;
+        }
       }
     }
     return short !== undefined && shortNamesIn(text, short, encoded).some(([at]) => stands(at));
@@ -1542,7 +1562,7 @@ function holdsValue(text: string, plain: string, value: KnownValue, encoded: boo
   if (heldPhonesIn(text, phones).length > 0) return true;
   const words = wordsLeftOf(value, encoded);
   if (!words?.mayStandIn(plain)) return false;
-  const saysAWord = saysAWordOf(value);
+  const saysAWord = saysAWordOf(value, encoded);
   for (const { index, found } of words.in(text)) {
     if (!saysAWord?.(text, index, index + found.length)) return true;
   }
@@ -1572,12 +1592,13 @@ export function knownValuesLeftIn<V extends KnownValue>(
       : []),
   ].map((read) => ({ read, plain: withoutAccents(read, encoded) }));
   // The name of a contact typed for a service is looked for whole, as redact does (`ownNamesLeftIn`).
-  const alone = encoded ? new Set<KnownValue>(withoutAThing(values)) : undefined;
-  return values.filter(
-    (value) =>
-      alone?.has(value) !== false &&
-      readings.some(({ read, plain }) => holdsValue(read, plain, value, encoded)),
-  );
+  const alone = encoded ? lookedForAlone(values) : undefined;
+  return values.filter((value) => {
+    const own = alone ? alone.get(value) : value;
+    return (
+      own !== undefined && readings.some(({ read, plain }) => holdsValue(read, plain, own, encoded))
+    );
+  });
 }
 
 /** Whether a number is one a run writes, its `+` left out where a JSON body holds it bare. */
@@ -1946,6 +1967,8 @@ function changesIn(
       ...ownWordsIn(words, withoutAccents(words, true), known.words, true),
       ...inThem(words),
     ])) {
+      // The name of an object, "Case__c", once its signs read as spaces.
+      if (saysTheWordItself(text, start, end)) continue;
       add(start, end - start, 1, replacement);
       if (!inLink(start)) underscored.push([start, end]);
     }
