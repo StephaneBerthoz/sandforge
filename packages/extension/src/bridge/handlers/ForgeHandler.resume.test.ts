@@ -653,7 +653,7 @@ describe('a run taken up where it stopped', () => {
 
   const unreadSetup = (text: string): string => text.replace('"config":{', '"config":7,"was":{');
 
-  const PLANS = `/storage/${REMOVAL_PLANS_FILE}`;
+  const PLANS = path.join('/storage', REMOVAL_PLANS_FILE);
 
   /** The removal plans, beside the journals of the window. */
   function plansOnMemory(): ForgeRemovalPlanStore {

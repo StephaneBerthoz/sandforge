@@ -12,7 +12,7 @@ import {
   SWEEP_MADE_RUNS_KEPT,
 } from './ForgeRemovalPlanStore.js';
 
-const STORAGE = '/storage';
+const STORAGE = path.normalize('/storage');
 const FILE = path.join(STORAGE, REMOVAL_PLANS_FILE);
 
 /** A fake record id: the object's prefix, then a counter. */
