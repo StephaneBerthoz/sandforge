@@ -17,7 +17,9 @@
  * writes one a person, the email naming the first.
  *
  * It takes an email on a case with the task it names, whether it holds that
- * task or not: see `beyondDelete`.
+ * task or not: see `beyondDelete`. Refusing some emails of a call and taking
+ * the others, it writes the task of each it takes again, whoever wrote the
+ * one it names; asked to take all of a call or none, it undoes the call.
  *
  * An email holds its sender twice: the target writes in `ValidatedFromAddress`,
  * a restricted picklist of the addresses its users may send from, the
@@ -131,6 +133,9 @@ export class EmailTarget {
   refusesWith: keyof typeof NO_NEW_ADDRESS = 'operation';
   /** The addresses of an email its user is not shown: a read that asks for one is refused whole. */
   hidden: readonly string[] = [];
+  /** A validation rule on emails: what it says of one it refuses, and of which field. */
+  rule: (email: Readonly<Record<string, unknown>>) => { message: string; field?: string } | void =
+    () => undefined;
   /** The addresses its users may send from: the values its `ValidatedFromAddress` lists. */
   readonly senders: readonly string[] = [OWN_SENDER];
   private issued = 0;
@@ -151,13 +156,40 @@ export class EmailTarget {
     if (rows.length > 0 && !this.order.includes(objectApiName)) this.order.push(objectApiName);
     (this.sent[objectApiName] ??= []).push(...rows.map((row) => ({ ...row })));
     if (objectApiName !== 'EmailMessageRelation') {
-      return rows.map((row) => this.add(objectApiName, row));
+      const answers = rows.map((row) => this.add(objectApiName, row));
+      if (objectApiName === 'EmailMessage' && answers.some(({ success }) => !success)) {
+        this.writeTasksAgain(answers.filter(({ success }) => success).map(({ id }) => id));
+      }
+      return answers;
     }
     const refused = this.refusedTogether(rows);
     if (refused) return rows.map(() => refused);
     const answers = rows.map((row) => this.insertRelation(row));
     this.writeTasksOfTheTied(rows.filter((_, i) => answers[i].success));
     return answers;
+  }
+
+  /** An insert that takes every row or none: one refused undoes the others, and each says which it is. */
+  insertTogether(objectApiName: string, rows: readonly Record<string, unknown>[]): Inserted[] {
+    const before = structuredClone(this.tables);
+    const deleted = this.deleted.length;
+    const answers = this.insert(objectApiName, rows);
+    if (answers.every(({ success }) => success)) return answers;
+    for (const [object, held] of Object.entries(this.tables)) {
+      held.splice(0, held.length, ...(before[object] ?? []));
+    }
+    this.deleted.length = deleted;
+    const [statusCode, message] = [
+      'ALL_OR_NONE_OPERATION_ROLLED_BACK',
+      'Record rolled back because not all records were valid and the request was using AllOrNone header',
+    ];
+    const undone: Inserted = {
+      id: '',
+      success: false,
+      errors: [`${statusCode}: ${message}`],
+      errorDetails: [{ statusCode, message, fields: [] }],
+    };
+    return answers.map((answer) => (answer.success ? undone : answer));
   }
 
   /** An update as the API answers it: a task keeps the subtype it was made with. */
@@ -288,6 +320,16 @@ export class EmailTarget {
     }
     const twice = objectApiName === 'EmailMessage' ? this.secondSender(row) : undefined;
     if (twice) return twice;
+    const ruled = objectApiName === 'EmailMessage' ? this.rule(row) : undefined;
+    if (ruled) {
+      const [statusCode, message] = ['FIELD_CUSTOM_VALIDATION_EXCEPTION', ruled.message];
+      return {
+        id: '',
+        success: false,
+        errors: [`${statusCode}: ${message}`],
+        errorDetails: [{ statusCode, message, fields: ruled.field ? [ruled.field] : [] }],
+      };
+    }
     const id = this.idFor(objectApiName);
     const record: FakeRow = { Id: id };
     const onAnotherRecord =
@@ -383,6 +425,16 @@ export class EmailTarget {
       if (named >= 0) this.deleted.push(...this.tables['Task'].splice(named, 1));
       const made = [...whos].map((who) => this.taskOf(email, who));
       email['ActivityId'] = made[0];
+    }
+  }
+
+  /** The task each of these emails names, deleted, and one of the platform's in its place. */
+  private writeTasksAgain(emails: readonly string[]): void {
+    for (const email of this.tables['EmailMessage']) {
+      const at = this.tables['Task'].findIndex((task) => task['Id'] === email['ActivityId']);
+      if (at < 0 || !emails.includes(String(email['Id']))) continue;
+      this.deleted.push(...this.tables['Task'].splice(at, 1));
+      email['ActivityId'] = this.taskOf(email, null);
     }
   }
 

@@ -28,7 +28,8 @@
  * compares with is hidden here (`filterWords.ts`).
  *
  * An update or a delete that broke so goes again, and so does any call lost
- * before it was sent (`sentAgain.ts`).
+ * before it was sent (`sentAgain.ts`). Emails that name their task go in all
+ * together or not at all (`emailsTogether.ts`).
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -52,6 +53,7 @@ import { refusalWithoutFilterValues } from '@sandforge/shared';
 import { tlsNotOpened, tlsRefusalOf } from '../common/tlsNotOpened.js';
 import { holdsWebPage, refusedWithoutAnAnswer } from '../common/webPage.js';
 import { sayingWhatItsAgentMet, type CallThroughAnAgent } from './editorsAgent.js';
+import { goesTogether, takenTogether } from './emailsTogether.js';
 import { holdsNoEarlierAnswer, onceItLeaves, type CallMade } from './freshConnection.js';
 import { goesAgainUnsent, goesTwice, sendingAgain } from './sentAgain.js';
 
@@ -259,15 +261,20 @@ export function sayingWhoAnswered<C extends object>(
       : goesAgainUnsent(request, options)
         ? untilItLeaves
         : undefined;
-    if (send) {
-      // Read whole, its answer: no send of it is one to stream.
-      return Object.assign(send(request, options), {
-        stream: () => new PassThrough(),
-      }) as ReturnType<Transport['httpRequest']>;
+    // Read whole, its answer: no send of it is one to stream.
+    const readWhole = (answer: Promise<Answer>) =>
+      Object.assign(answer, { stream: () => new PassThrough() }) as ReturnType<
+        Transport['httpRequest']
+      >;
+    const onItsOwn = (...call: Parameters<Transport['httpRequest']>) => {
+      const given = once(...call);
+      given.then(heard, () => undefined);
+      return given;
+    };
+    if (goesTogether(request)) {
+      return readWhole(takenTogether(send ?? onItsOwn, request, options));
     }
-    const given = once(request, options);
-    given.then(heard, () => undefined);
-    return given;
+    return send ? readWhole(send(request, options)) : onItsOwn(request, options);
   };
   return conn;
 }

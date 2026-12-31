@@ -71,6 +71,46 @@ export const tiedEmail = (): Record<string, FakeRow[]> => ({
   ],
 });
 
+/**
+ * A case of `count` emails tied to nobody, each with the task it names, on
+ * which a person typed: the emails go in after their tasks, and name them.
+ */
+export function emailsOfTheirTasks(count: number): Record<string, FakeRow[]> {
+  const places = Array.from({ length: count }, (_, at) => at + 1);
+  const task = (n: number): string => `00TSRC00000001${n}AAA`;
+  return {
+    Case: [{ Id: CASE, Subject: 'Broken' }],
+    Contact: [],
+    EmailMessage: places.map((n): FakeRow => ({
+      Id: `02sSRC00000001${n}AAA`,
+      Subject: `Email ${n}`,
+      FromAddress: 'someone@example.com',
+      ToAddress: 'help@example.com',
+      ParentId: CASE,
+      ActivityId: task(n),
+    })),
+    EmailMessageRelation: [],
+    Task: places.map((n): FakeRow => ({
+      Id: task(n),
+      TaskSubtype: 'Email',
+      WhoId: null,
+      WhatId: CASE,
+      Subject: `Email: Email ${n}`,
+      Description: `${TYPED.Description}, ${n}`,
+      Status: TYPED.Status,
+    })),
+  };
+}
+
+/** The task each email of the target names, as `subject of the email: status, description`. */
+export function tasksNamed(target: EmailTarget): string[] {
+  const held = new Map(target.tables['Task'].map((task) => [task['Id'], task]));
+  return target.tables['EmailMessage'].map((email) => {
+    const task = held.get(email['ActivityId'] ?? null);
+    return `${email['Subject']}: ${task ? `${task['Status']}, ${task['Description']}` : 'no task'}`;
+  });
+}
+
 /** The same source, its email read without the addresses it went to: left out of a run, or hidden from its user. */
 export function withoutItsRecipients(): Record<string, FakeRow[]> {
   const tables = tiedEmail();
