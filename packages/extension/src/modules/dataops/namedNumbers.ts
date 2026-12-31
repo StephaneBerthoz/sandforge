@@ -322,6 +322,8 @@ const PROVES_ITSELF = new RegExp(
 const DOCUMENT_WORD = /[a-z\d]+/iy;
 /** The letters that may stand a space before its digits. */
 const BEFORE_ITS_DIGITS = /^[A-Z]{1,3}$/;
+/** One of the groups an account and a card are written in. */
+const BY_FOUR = /^(?=\D*\d)[A-Z\d]{4}$/;
 /** The least and the most digits of such a number, and the most characters it has. */
 const DOCUMENT_LEAST_DIGITS = 5;
 const DOCUMENT_MOST_DIGITS = 16;
@@ -364,6 +366,14 @@ function endOfADocument(text: string, at: number): number | undefined {
     written += word;
     // "AB 123456", and not "expires 2027 1231".
     if (digits === 0 && !BEFORE_ITS_DIGITS.test(word)) return undefined;
+    // "RIB DE89 3704 0044": the groups of an account or of a card.
+    if (
+      isPastASpace &&
+      BY_FOUR.test(word) &&
+      BY_FOUR.test(text.slice(end + 1, end + 6).trimEnd())
+    ) {
+      return undefined;
+    }
     const sign = text.charAt(end);
     const isByThree = isAlone && /^\d{1,3}$/.test(word) && /^ \d{3}/.test(text.slice(end, end + 4));
     const least = /^\d+$/.test(written) ? DIGITS_ALONE_LEAST : DOCUMENT_LEAST_DIGITS;

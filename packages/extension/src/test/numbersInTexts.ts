@@ -222,6 +222,7 @@ export const TEXTS_THAT_GO: Readonly<Record<string, readonly TextThatGoes[]>> = 
     goes('RIB : 20041 01005 0500013M026 06', 'RIB : [ACCOUNT NUMBER]'),
     goes('RIB : 20041010050500013M02606', 'RIB : [ACCOUNT NUMBER]'),
     goes('Le RIB est 30006 00001 12345678901 89, merci.', 'Le RIB est [ACCOUNT NUMBER], merci.'),
+    goes('CNI - RIB DE89 3704 0044 0532 0130 00', 'CNI - RIB [IBAN]'),
     goes('Virement sur 20041 01005 0500013M026 06', 'Virement sur [ACCOUNT NUMBER]'),
     goes('IBAN FR14 20041 01005 0500013M026 06', 'IBAN [IBAN]'),
     goes('iban fr1420041010050500013m02606', 'iban [IBAN]'),

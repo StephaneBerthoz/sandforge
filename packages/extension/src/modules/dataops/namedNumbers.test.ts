@@ -100,6 +100,8 @@ describe('labelledIn', () => {
       'Passport 31122027',
       'Passport 12312027',
       'Passport 2027-2037',
+      'CNI - RIB DE89 3704 0044 0532 0130 00',
+      'Passport OK 4111 1111 1111 1111',
       'BSN 20271231',
       'Passport 12345',
       'Passports 1234500',

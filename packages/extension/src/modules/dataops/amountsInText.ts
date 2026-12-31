@@ -27,6 +27,7 @@
  */
 
 import { passesLuhn } from '../../core/precheck/paymentIdentifiers.js';
+import { provesItself } from './dataInText.js';
 import { besideItsCurrency } from './textRedaction.js';
 import { matchesIn } from './textReading.js';
 
@@ -299,7 +300,7 @@ export function fractionsIn(text: string): Array<[number, number]> {
   for (const { 0: written, 1: whole, 2: fraction, index } of matchesIn(text, FRACTION)) {
     if (fraction.length < FRACTION_LEAST && whole !== '0') continue;
     if (A_PHONES_DIGITS.test(fraction)) continue;
-    if (fraction.length >= 13 && passesLuhn(fraction)) continue;
+    if (provesItself(fraction)) continue;
     const end = index + written.length;
     found.push([end - fraction.length, end]);
   }

@@ -120,7 +120,7 @@ const UNDER_ZERO = new RegExp(
     String.raw`0x[\da-f]{8})[^\p{L}\p{N}]{0,6}-$`,
   'iu',
 );
-/** The lowest number of 32 bits, as an error's code is one: 2147483648 under zero. */
+/** The lowest number of 32 bits, 2147483648 under zero, as an error's code is one; read with no sign, one is under twice that. */
 const LOWEST = 2_147_483_648;
 
 /** Someone called, within a word too: "R\u00fcckruf", "Contact". */
@@ -154,7 +154,8 @@ export function machineNumberAt(text: string, at: number, before: string): numbe
   const digits = IN_A_ROW.exec(text)?.[0];
   if (digits === undefined) return undefined;
   const end = at + digits.length;
-  if (ERROR_CODE_BEFORE.test(before.replace(/-$/, ''))) return end;
+  const saysACode = ERROR_CODE_BEFORE.test(before.replace(/-$/, ''));
+  if (saysACode && Number(digits) < LOWEST * 2) return end;
   if (UNDER_ZERO.test(before) && Number(digits) <= LOWEST) return end;
   const label = labelAtTheEnd(before.replace(/-$/, ''));
   const saysATime = TIME_BEFORE.test(before) || (label !== undefined && TIME_IN_A_KEY.test(label));
