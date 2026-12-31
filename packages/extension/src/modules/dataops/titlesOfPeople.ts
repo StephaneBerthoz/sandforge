@@ -32,7 +32,7 @@ const SURE = `
   κος κον κου κα κασ κ.κ κυριος κυριον κυριε κυριου κυριο κυρια κυριας κυριαν δρ δις δεσποινις
   δεσποινιδα καθηγητης καθηγητη καθηγητρια
   sayin judr mudr rndr phdr paeddr mvdr jonkheer domnul domnului doamna doamnei
-  السيد السيدة الأستاذ الأستاذة الدكتور الدكتورة الآنسة المهندس المهندسة مر גב גברת ד"ר ד״ר עו"ד עו״ד
+  السيد السيدة الأستاذ الأستاذة الدكتور الدكتورة الآنسة المهندس المهندسة מר גב גברת ד"ר ד״ר עו"ד עו״ד
 `;
 
 /** Ranks and professions, which call whoever stands after them with a capital, whatever word their name is. */

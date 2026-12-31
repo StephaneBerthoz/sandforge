@@ -28,6 +28,7 @@ describe('titleBefore', () => {
     'السيدة ',
     'גב׳ ',
     'ד"ר ',
+    'מר ',
     'Capt. J. ',
     'Hello.Capt. ',
     'Dr h.c. ',
@@ -57,6 +58,10 @@ describe('titleBefore', () => {
       expect(says(before)).toBe('weak');
     },
   );
+
+  it('is none after the Arabic for "passed", which the Hebrew for Mr looks like', () => {
+    expect(says('مر ', 'الخطيب')).toBeUndefined();
+  });
 
   it('tells the Mr of Poland and of the Czechs from a pan, by the text or the name', () => {
     expect(says('Rozmowa: Pan ', 'Kowalski')).toBe('written');
