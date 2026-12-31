@@ -62,6 +62,13 @@ describe('Sparkline', () => {
     expect(svg.classList.contains('sparkline-animate')).toBe(true);
   });
 
+  it('draws a line of any width in figures CSS reads, never grouped as a page groups them', () => {
+    const { container } = render(<Sparkline data={[10, 20, 30]} width={480} animate />);
+    const css = container.querySelector('style')?.textContent;
+    expect(css).toContain('stroke-dasharray: 1440;');
+    expect(css).toContain('stroke-dashoffset: 1440;');
+  });
+
   it('should not have animation class when animate is false', () => {
     render(<Sparkline data={[10, 20, 30]} />);
     const svg = screen.getByTestId('sparkline');

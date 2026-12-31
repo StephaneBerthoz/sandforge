@@ -53,9 +53,9 @@ const UNIT_AFTER = /^\s?(?:%|(?:ms|min|s|h|[KMG]B)\b)/;
 const IN_A_STYLE =
   /^(?:style|line|className|key|d|viewBox|points|transform|gridTemplate\w*|width|height|left|top|minWidth|maxWidth)$/;
 
-/** Whether a node sits in a style, a class or a key, which no one reads. */
+/** Whether a node is or sits in a style, a class or a key, which no one reads. */
 function unread(node: ts.Node): boolean {
-  for (let at: ts.Node | undefined = node.parent; at; at = at.parent) {
+  for (let at: ts.Node | undefined = node; at; at = at.parent) {
     if (ts.isJsxAttribute(at) || ts.isPropertyAssignment(at)) {
       if (IN_A_STYLE.test(at.name.getText())) return true;
     }
@@ -79,7 +79,7 @@ function finishedByHand(name: string, text: string, isReport = false): string[] 
     found.push(`${name}:${line + 1} — ${node.getText(source).trim().slice(0, 60)}`);
   };
   const visit = (node: ts.Node): void => {
-    if (ts.isJsxElement(node) || ts.isJsxFragment(node)) {
+    if ((ts.isJsxElement(node) || ts.isJsxFragment(node)) && !unread(node)) {
       node.children.forEach((child, index) => {
         const before = node.children[index - 1];
         if (
@@ -144,6 +144,8 @@ describe('a label and its colon, a figure and its unit', () => {
       'const m = <label><input /><span>MB</span></label>;',
       "const n = clauses.join('; ');",
       "const o = clauses.join(semicolon()) + names.join(', ');",
+      'const p = <style>.bar {open} width: {share}% {close}</style>;',
+      'const q = <style>{`.bar { width: ${share}%` + rest}</style>;',
     ].join('\n');
     expect(finishedByHand('probe.tsx', page).map((one) => one.split(' — ')[0])).toEqual([
       'probe.tsx:1',
