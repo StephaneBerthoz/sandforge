@@ -21,6 +21,7 @@ import {
   type VerifyReads,
 } from './maskingVerification.js';
 import type { BackupSet } from './slices/backupSet.js';
+import { readTied } from './tiedRecordsHeld.js';
 
 /** Fields of Contact as a describe gives them, the text ones among them. */
 const CONTACT_FIELDS = [
@@ -1781,6 +1782,145 @@ function maskingSet(kind: BackupSet['kind'] = 'masking'): BackupSet {
     ],
   };
 }
+
+describe('the first name alone of the contact of a case, left in what is on the case', () => {
+  const ROBERT = '003000000000004AAA';
+  const NADIA = '003000000000005AAA';
+  const HIS = '500000000000004AAA';
+  const HERS = '500000000000005AAA';
+  const lookup = (name: string, to: string) => ({ name, type: 'reference', referenceTo: [to] });
+  const described: Record<string, Array<{ name: string; type: string }>> = {
+    Contact: CONTACT_FIELDS,
+    Case: [
+      { name: 'Id', type: 'id' },
+      lookup('ContactId', 'Contact'),
+      { name: 'Subject', type: 'string' },
+    ],
+    CaseComment: [
+      { name: 'Id', type: 'id' },
+      lookup('ParentId', 'Case'),
+      { name: 'CommentBody', type: 'textarea' },
+    ],
+    EmailMessage: [
+      { name: 'Id', type: 'id' },
+      lookup('ParentId', 'Case'),
+      { name: 'TextBody', type: 'textarea' },
+    ],
+  };
+  const redact = (objectApiName: string, fieldApiName: string): MaskingRuleKept => ({
+    objectApiName,
+    fieldApiName,
+    method: 'redact',
+    config: {},
+  });
+
+  /** An org where Robert Kesselring and Nadia Okafor were masked, `text` in what is on the case of each. */
+  const orgHolding = (text: string) => {
+    const contact = (Id: string, FirstName: string, LastName: string) => ({
+      Id,
+      FirstName,
+      LastName,
+      Name: `${FirstName} ${LastName}`,
+    });
+    const rows: Record<string, Array<Record<string, unknown>>> = {
+      Contact: [contact(ROBERT, 'Avery', 'Lane'), contact(NADIA, 'Robin', 'Hale')],
+      Case: [
+        { Id: HIS, ContactId: ROBERT, Subject: 'Livraison' },
+        { Id: HERS, ContactId: NADIA, Subject: 'Livraison' },
+      ],
+      CaseComment: [
+        { Id: '00a000000000004AAA', ParentId: HIS, CommentBody: text },
+        { Id: '00a000000000005AAA', ParentId: HERS, CommentBody: text },
+      ],
+      EmailMessage: [
+        { Id: '02s000000000004AAA', ParentId: HIS, TextBody: text },
+        { Id: '02s000000000005AAA', ParentId: HERS, TextBody: text },
+      ],
+    };
+    const kept: Record<string, BackupRecord[]> = {
+      contacts: [
+        { Id: ROBERT, FirstName: 'Robert', LastName: 'Kesselring' },
+        { Id: NADIA, FirstName: 'Nadia', LastName: 'Okafor' },
+      ],
+      cases: [HIS, HERS].map((Id) => ({ Id, Subject: 'Livraison' })),
+      comments: rows.CaseComment!.map(({ Id }) => ({ Id: String(Id), CommentBody: text })),
+    };
+    const query: VerifyReads['query'] = async (statement) => {
+      const [, columns, object, field, list] =
+        /^SELECT (.+?) FROM (\w+) WHERE (\w+) IN \(([^)]*)\)/.exec(statement) ?? [];
+      const found = (rows[object!] ?? []).filter((row) =>
+        list!.includes(`'${String(row[field!])}'`),
+      );
+      const records = found.map((row) =>
+        Object.fromEntries(columns!.split(', ').map((name) => [name, row[name] ?? null])),
+      );
+      return { totalSize: records.length, records };
+    };
+    return {
+      ...orgOf({}, kept),
+      query,
+      describe: async (name: string) => {
+        if (!described[name]) throw Object.assign(new Error('absent'), { errorCode: 'NOT_FOUND' });
+        return { name, fields: described[name] };
+      },
+    };
+  };
+  const NAMES = RULES.slice(0, 2);
+  const everything = { id: AUTO_PERSONAL_TEMPLATE_ID, name: 'Any' };
+  const CONTACTS = { objectApiName: 'Contact', snapshotId: 'contacts', records: 2 };
+  const CASES = { objectApiName: 'Case', snapshotId: 'cases', records: 2 };
+  const COMMENTS = { objectApiName: 'CaseComment', snapshotId: 'comments', records: 2 };
+
+  it.each([
+    ['masked with it', [CONTACTS, CASES, COMMENTS]],
+    ['masked with it, after its comments', [CONTACTS, COMMENTS, CASES]],
+    ['not masked', [CONTACTS, COMMENTS]],
+  ])('is left in a comment, the case %s', async (_, parts) => {
+    const verified = async (text: string) => {
+      const { objects, verdict } = await verifyMasking(
+        orgHolding(text),
+        {
+          ...snapshotOf(
+            [],
+            [...NAMES, redact('Case', 'Subject'), redact('CaseComment', 'CommentBody')],
+          ),
+          template: everything,
+          parts,
+        },
+        OPTIONS,
+      );
+      const comments = objects.find(({ objectApiName }) => objectApiName === 'CaseComment')!;
+      return { left: comments.elsewhere.flatMap(({ ids }) => ids), verdict };
+    };
+
+    // On the case of Nadia, Robert may be anyone.
+    expect(await verified('Robert injoignable')).toEqual({
+      left: ['00a000000000004AAA'],
+      verdict: 'left',
+    });
+    expect(await verified('Injoignable ce matin')).toEqual({ left: [], verdict: 'clean' });
+  });
+
+  it('is found in an email on it, neither of them masked', async () => {
+    const held = async (text: string) => {
+      const { tied, verdict } = await verifyMasking(
+        orgHolding(text),
+        { ...snapshotOf([], NAMES), template: everything, parts: [CONTACTS] },
+        { ...OPTIONS, readTied },
+      );
+      const emails = tied?.find(({ objectApiName }) => objectApiName === 'EmailMessage');
+      return { read: emails?.read, fields: emails?.fields, verdict };
+    };
+
+    // What the records tied to those masked hold changes no verdict.
+    expect(await held('Robert injoignable')).toEqual({
+      read: 2,
+      fields: [{ fieldApiName: 'TextBody', as: 'name', records: 1, ids: ['02s000000000004AAA'] }],
+      verdict: 'clean',
+    });
+    expect(await held('Injoignable ce matin')).toEqual({ read: 2, fields: [], verdict: 'clean' });
+  });
+});
 
 describe('maskingToVerifyOf', () => {
   it('reads a masking run’s snapshot with the rules it kept', () => {

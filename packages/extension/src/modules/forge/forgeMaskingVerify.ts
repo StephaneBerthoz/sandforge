@@ -845,6 +845,14 @@ async function verifyValues(
   const companies = new CompaniesOfTheRun(keyOf);
   /** The source requests the comparison itself takes, kept for it. */
   let ofTheComparison = 0;
+  /**
+   * What the records read before the comparison point at, noted again as it
+   * starts, once every name is known: the case of a comment read before their
+   * contact. Undefined since.
+   */
+  let readAhead: Array<Record<string, unknown>> | undefined = [];
+  /** Those whose records the source refused before the comparison, which reads who they point at. */
+  const refusedAhead = new Set<ObjectPlan>();
   const people =
     clone.mode === 'everything'
       ? new PeopleOfTheCopies(names, {
@@ -859,7 +867,13 @@ async function verifyValues(
           byId: (objectApiName) => sourceReads(objectApiName),
           users: clone.ownersKept !== true,
           companies: (accounts) => companies.takeOutside(accounts),
-          tie: (records) => companies.tieOutside(records),
+          tie: (records) => {
+            companies.tieOutside(records);
+            for (const record of readAhead ? records : []) {
+              const ids = Object.entries(record).filter(([, value]) => isRecordId(value));
+              if (ids.length > 1) readAhead?.push(Object.fromEntries(ids));
+            }
+          },
           hasRoom: () => shares.source.has(ofTheComparison + 1),
           onBound: () => {
             stopped = true;
@@ -1028,7 +1042,8 @@ async function verifyValues(
         if (toPeople) await people?.readFor(plan.objectApiName, plan.fields, rows);
       } catch (err: unknown) {
         refusalOf(err);
-        // Refused here, refused to the comparison too, which says its code.
+        // Refused here, refused to the comparison too, which says its code, unless the org answers it.
+        if (toPeople) refusedAhead.add(plan);
         break;
       }
     }
@@ -1379,7 +1394,7 @@ async function verifyValues(
                 continue;
               }
               if (named.includes(plan)) takeNames(plan, rows.values());
-              if (inOneBatch(plan) && leadsToSomeone(plan)) {
+              if ((inOneBatch(plan) || refusedAhead.has(plan)) && leadsToSomeone(plan)) {
                 await people?.readFor(plan.objectApiName, plan.fields, [...rows.values()]);
               }
               if (plan.company !== undefined)
@@ -1388,8 +1403,12 @@ async function verifyValues(
                 const row = source !== undefined ? rows.get(keyOf(source)) : undefined;
                 return row ? [{ target, row }] : [];
               });
+              if (readAhead) {
+                names.tie(readAhead);
+                companies.tieOutside(readAhead);
+                readAhead = undefined;
+              }
               companies.tie(read);
-              names.tie(read.map(({ row }) => row));
               recordsRead = new Map(read.map(({ target, row }) => [keyOf(target), row]));
               textsRead = new Map();
               const kept = batch.map((pair) => {

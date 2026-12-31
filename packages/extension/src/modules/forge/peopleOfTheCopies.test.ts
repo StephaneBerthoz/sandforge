@@ -269,6 +269,22 @@ describe('the people the copies of a clone point at', () => {
     expect(people.notRead()).toEqual({});
   });
 
+  it('are looked for on what is on a record read as the bound came, where the run copied them', async () => {
+    const { people, names, onBound, soql } = copiesOf(PEOPLE, { most: 0 });
+    people.copied('Contact', [PAUL], true);
+    names.addPerson(PAUL, 'Paul', 'Durand');
+
+    await people.readFor('Case', FIELDS['Case']!, [
+      { Id: CASE, ContactId: PAUL, OwnerId: OWNER },
+      { Id: id('500', 2), ContactId: ASTRID, OwnerId: OWNER },
+    ]);
+
+    expect([soql, onBound.mock.calls.length]).toEqual([[], 1]);
+    const on = (ParentId: string) => ({ Id: id('00a', 1), ParentId });
+    expect(names.foundIn('Rappeler Paul', on(CASE)).size).toBe(1);
+    expect(names.foundIn('Rappeler Paul', on(id('500', 2))).size).toBe(0);
+  });
+
   it('say the bound too when the object itself could not be read within it', async () => {
     const { people, onBound } = copiesOf(PEOPLE, {
       refuse: () => {

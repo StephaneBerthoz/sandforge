@@ -2202,6 +2202,7 @@ describe('verifyCloneMasking', () => {
       Case: [
         { name: 'Id', type: 'id' },
         { name: 'ContactId', type: 'reference', referenceTo: ['Contact'] },
+        { name: 'Subject', type: 'string' },
       ],
       CaseComment: [
         { name: 'Id', type: 'id' },
@@ -2210,8 +2211,16 @@ describe('verifyCloneMasking', () => {
       ],
     };
 
-    /** The two comments the verification finds a name in, the case and its contact copied or left out. */
-    const leftIn = async (body: string, copied: readonly string[]) => {
+    /**
+     * The two comments the verification finds a name in, the case and its
+     * contact copied or left out, the fields of the case compared as `cased`;
+     * the source does not answer the first read of `refusedOnce`.
+     */
+    const leftIn = async (
+      body: string,
+      copied: readonly string[],
+      { cased = [], refusedOnce }: { cased?: string[]; refusedOnce?: string } = {},
+    ) => {
       const org = (rows: Record<string, Record<string, unknown>>): ReturnType<typeof orgOf> => ({
         ...orgOf(rows),
         describe: async (object: string) => ({ name: object, fields: described[object] }),
@@ -2237,9 +2246,22 @@ describe('verifyCloneMasking', () => {
         ],
       };
       const pairs = copied.flatMap((object) => ids[object]!);
+      const source = org({ ...sourceRows(), ...cases('source', SOURCE_1, SOURCE_2) });
+      let refuses = refusedOnce !== undefined;
       const verified = await verifyCloneMasking(
         {
-          source: org({ ...sourceRows(), ...cases('source', SOURCE_1, SOURCE_2) }),
+          source: {
+            ...source,
+            query: async (soql) => {
+              if (!refuses || !soql.includes(` FROM ${String(refusedOnce)} `)) {
+                return source.query(soql);
+              }
+              refuses = false;
+              throw Object.assign(new Error('Your query request was running for too long.'), {
+                errorCode: 'QUERY_TIMEOUT',
+              });
+            },
+          },
           target: org({ ...targetRows(), ...cases('target', TARGET_1, TARGET_2) }),
         },
         cloneOf({
@@ -2249,7 +2271,11 @@ describe('verifyCloneMasking', () => {
             ids: ids[objectApiName]!.map(({ target }) => target),
           })),
           remapTable: Object.fromEntries(pairs.map(({ source, target }) => [source, target])),
-          anonymized: { Contact: ['FirstName', 'LastName'], CaseComment: ['CommentBody'] },
+          anonymized: {
+            Contact: ['FirstName', 'LastName'],
+            CaseComment: ['CommentBody'],
+            Case: cased,
+          },
         }),
         OPTIONS,
       );
@@ -2270,6 +2296,31 @@ describe('verifyCloneMasking', () => {
       ]);
       expect(await leftIn(`Le dossier ${String(LastName)} avance`, copied)).toEqual([ONE.target]);
       expect(await leftIn('Injoignable ce matin', copied)).toEqual([]);
+    });
+
+    it.each([
+      [['Contact', 'Case', 'CaseComment']],
+      [['Contact', 'CaseComment', 'Case']],
+      [['Case', 'Contact', 'CaseComment']],
+      [['Case', 'CaseComment', 'Contact']],
+      [['CaseComment', 'Case', 'Contact']],
+      [['CaseComment', 'Contact', 'Case']],
+    ])(
+      'finds it in a comment, the case compared as well, the copies made as %s',
+      async (copied) => {
+        const { FirstName } = sourceRows()[SOURCE_1]!;
+        expect(
+          await leftIn(`${String(FirstName)} injoignable`, copied, { cased: ['Subject'] }),
+        ).toEqual([ONE.target]);
+        expect(await leftIn('Injoignable ce matin', copied, { cased: ['Subject'] })).toEqual([]);
+      },
+    );
+
+    it('finds it in a comment the source did not answer the first read of', async () => {
+      const { FirstName } = sourceRows()[SOURCE_1]!;
+      const text = `${String(FirstName)} injoignable`;
+      const refusedOnce = 'CaseComment';
+      expect(await leftIn(text, ['Contact', 'CaseComment'], { refusedOnce })).toEqual([ONE.target]);
     });
   });
 

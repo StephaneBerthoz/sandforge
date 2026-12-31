@@ -161,12 +161,13 @@ export class PeopleOfTheCopies {
     this.from = objectApiName;
     try {
       await this.people.readFor(objectApiName, fields, rows);
-      this.names.tie(rows);
-      this.org.tie?.(rows);
     } catch (err: unknown) {
       if (!(err instanceof RequestBoundError)) throw err;
       this.org.onBound();
     }
+    // Whom the run copied is known, the bound come or not.
+    this.names.tie(rows);
+    this.org.tie?.(rows);
   }
 
   /**
