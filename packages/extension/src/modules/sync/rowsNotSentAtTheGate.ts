@@ -32,6 +32,7 @@ import {
   RELATION_ADDRESS,
   TIED_TO,
   emailRelationUntied,
+  mayBeUntiedLine,
   untiedRelations,
 } from '../../core/common/emailRelations.js';
 import {
@@ -348,12 +349,7 @@ export function rowsNotSentLines(
     ...leftToThePlatform.map(
       ({ objectApiName, note }) => `  not counted: ${objectApiName}, ${note}`,
     ),
-    ...(relationsMayBeUntied > 0
-      ? [
-          `  of them, up to ${relationsMayBeUntied} ${EMAIL_RELATION} record(s) tied to a contact, a ` +
-            'lead or a user the run may not copy: one with no match in the target is not sent',
-        ]
-      : []),
+    ...(relationsMayBeUntied > 0 ? [mayBeUntiedLine(relationsMayBeUntied)] : []),
   ];
 }
 

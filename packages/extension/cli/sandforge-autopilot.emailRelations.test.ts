@@ -48,8 +48,8 @@ const argv = (...rest: string[]) => [
 ];
 
 /** The two orgs, the target closing `closed` to its user; `refused` is what the source answers no count of. */
-function orgs(closed: readonly string[], refused?: RegExp) {
-  const source = fitConnection(emailOrg(EMAIL_ORG_ROWS));
+function orgs(closed: readonly string[], refused?: RegExp, inSource = emailOrg(EMAIL_ORG_ROWS)) {
+  const source = fitConnection(inSource);
   const answered = source.conn.query;
   source.conn.query = async (soql: string) => {
     if (refused?.test(soql)) throw new Error('QUERY_TIMEOUT');
@@ -63,7 +63,10 @@ function orgs(closed: readonly string[], refused?: RegExp) {
     query: async (soql: string) =>
       soql.includes('FROM Organization')
         ? { records: [{ Id: '00D000000000001AAA', IsSandbox: true }], totalSize: 1, done: true }
-        : target.conn.query(soql),
+        : soql.includes('FROM User')
+          ? // The target holds none of the source's users.
+            { records: [], totalSize: 0, done: true }
+          : target.conn.query(soql),
     request: async () => ({
       DataStorageMB: { Max: 200, Remaining: 150 },
       DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
@@ -106,6 +109,28 @@ interface Printed {
   };
   emailRelationsWithoutAddress?: number;
   emailRelationsNotCounted?: string;
+  emailRelationsUntied?: number;
+  emailRelationsMayBeUntied?: number;
+}
+
+const RELATION = 'EmailMessageRelation';
+
+/** The source, two of its relations of emails tied to a user, whom no plan copies. */
+function withAUser() {
+  const [first] = EMAIL_ORG_ROWS[RELATION];
+  const tied = ['0CZ000000000006AAA', '0CZ000000000007AAA'].map((Id) => ({
+    ...first,
+    Id,
+    RelationId: '005000000000001AAA',
+  }));
+  const org = emailOrg({ ...EMAIL_ORG_ROWS, [RELATION]: [...EMAIL_ORG_ROWS[RELATION], ...tied] });
+  const relation = org.objects.get(RELATION);
+  if (relation) {
+    relation.fields = relation.fields.map((field) =>
+      field.name === 'RelationId' ? { ...field, referenceTo: ['Contact', 'Lead', 'User'] } : field,
+    );
+  }
+  return org;
 }
 
 describe('sandforge-autopilot — the email relations its run leaves out for want of an address', () => {
@@ -156,6 +181,36 @@ describe('sandforge-autopilot — the email relations its run leaves out for wan
     // The run reads them all the same, and their count is said beside.
     expect(plan.writeGate.sourceApiRequests).toEqual(all.writeGate.sourceApiRequests);
     expect(plan.writeGate.sourceRequestsRead).toMatchObject({ emailRelations: 1 });
+  });
+
+  it('counts apart those tied to a user the target does not hold, in every total of the plan', async () => {
+    orgs([], undefined, withAUser());
+
+    // Ten in the source, two of which the run ties to nobody.
+    const plan = await dryRun('--max-total', '8');
+    expect(plan).toMatchObject({
+      emailRelationsUntied: 2,
+      plan: { totalRecords: 8 },
+      graph: { stats: { totalRecords: 8 } },
+      writeGate: { records: 8, refusalCodes: [] },
+    });
+    expect(plan).not.toHaveProperty('emailRelationsMayBeUntied');
+
+    out = [];
+    await main(argv('--dry-run'));
+    const printed = out.join('');
+    expect(printed).toMatch(/plan: \d wave\(s\), 8 record\(s\)\n/);
+    expect(printed).toContain('write gate: 8 record(s) to write to TGT');
+    expect(printed).toMatch(/ {2}2 email relations [^\n]*no match was found in the target/);
+    expect(printed).toContain('Would copy 8 records in 3 objects');
+  });
+
+  it('says how many may be tied to nobody, at most, where the source refuses to name them', async () => {
+    orgs([], /^SELECT Id, RelationId, RelationType /, withAUser());
+
+    const plan = await dryRun();
+    expect(plan).toMatchObject({ emailRelationsMayBeUntied: 7, writeGate: { records: 10 } });
+    expect(plan).not.toHaveProperty('emailRelationsUntied');
   });
 
   it('says them in the lines of the plan, and leaves them out of its verdict', async () => {

@@ -30,7 +30,7 @@ describe('PlanNotesPart', () => {
             },
           ],
         }}
-        emailRelationsLeftOut={2}
+        emailRelations={{ withoutAddress: 2 }}
         target="QA"
       />,
     );
@@ -53,14 +53,18 @@ describe('PlanNotesPart', () => {
         earlierCopies={null}
         runsUnread={null}
         picklists={null}
-        emailRelationsLeftOut={1}
+        emailRelations={{ untied: 3, mayBeUntied: 7 }}
         target="QA"
       />,
     );
 
-    expect((await screen.findByTestId('step4-email-relations-left-out')).textContent).toContain(
-      ': 1.',
+    expect((await screen.findByTestId('step4-email-relations-untied')).textContent).toMatch(
+      /^Email relations not sent, no match .* in the target .*: 3\./,
     );
+    expect(screen.getByTestId('step4-email-relations-may-be-untied').textContent).toMatch(
+      /^Of the email relations counted, .*: 7 at most\./,
+    );
+    expect(screen.queryByTestId('step4-email-relations-left-out')).toBeNull();
   });
 
   it('says in the interface language why the runs before it could not be read', async () => {
@@ -74,7 +78,7 @@ describe('PlanNotesPart', () => {
           reason: '2 files, old.ndjson the first: it does not read as the file of a run',
         }}
         picklists={null}
-        emailRelationsLeftOut={0}
+        emailRelations={null}
         target="QA"
       />,
     );
@@ -92,7 +96,7 @@ describe('PlanNotesPart', () => {
         earlierCopies={null}
         runsUnread={null}
         picklists={null}
-        emailRelationsLeftOut={0}
+        emailRelations={null}
         target="QA"
       />,
     );

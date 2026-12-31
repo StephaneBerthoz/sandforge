@@ -183,11 +183,11 @@ export interface SchemaScanResult {
    */
   namingCutShort?: FitParentNaming[];
   /**
-   * On a plan fitted to the target's storage, of the relations of emails it
-   * keeps, those its run leaves out for want of an address, counted from the
-   * rows the fit read (`planEmailRelations.ts`). Absent of any other plan.
+   * On a plan fitted to the target's storage, the relations of emails it
+   * keeps, as the fit read them: those its run leaves out are told from them
+   * (`planEmailRelations.ts`). Absent of any other plan.
    */
-  relationsLeftOut?: number;
+  emailRelationsKept?: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }
 
 /**

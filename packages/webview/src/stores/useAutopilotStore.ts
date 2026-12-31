@@ -18,6 +18,16 @@ import type {
 } from '@sandforge/shared';
 import { updateGraphNodeStatus, updateGraphNodeProgress } from '../utils/graphStoreUtils';
 
+/** What becomes of the relations of emails of a plan its run does not write. */
+export interface PlanEmailRelations {
+  /** Those left out for want of an address, in none of the plan's counts. */
+  withoutAddress?: number;
+  /** Those of somebody neither the plan nor the target holds, in none of them either. */
+  untied?: number;
+  /** Of those counted, how many may be of somebody the target does not hold, at most. */
+  mayBeUntied?: number;
+}
+
 /**
  * What a node came to once it settled: the records the target refused and
  * why, the records it already held and linked to, the statuses given back to
@@ -165,7 +175,7 @@ const INITIAL_STATE = {
   requiredInTarget: null as AutopilotPlanRequiredFields | null,
   /** The picklist values of the plan the target does not take, or null. */
   picklistValues: null as AutopilotPlanPicklists | null,
-  emailRelationsLeftOut: 0,
+  emailRelations: null,
   oneLineTexts: null as AutopilotOneLineTexts | null,
   executionStatus: 'idle' as ExecutionStatus,
   selectedNodeName: null as string | null,
@@ -251,8 +261,8 @@ export interface AutopilotState {
   requiredInTarget: AutopilotPlanRequiredFields | null;
   /** The picklist values of the plan's records its run will not write as read. */
   picklistValues: AutopilotPlanPicklists | null;
-  /** The relations of emails its run leaves out for want of an address, in none of the plan's counts. */
-  emailRelationsLeftOut: number;
+  /** The relations of emails its run leaves out, or may; null when there are none. */
+  emailRelations: PlanEmailRelations | null;
   /**
    * Of a plan under review that anonymizes everything, the texts of one line
    * its run reads and whose names it reads first; null for any other.
@@ -317,7 +327,7 @@ export interface AutopilotState {
   /** The picklist values the plan's run will not write as read, from the same message. */
   setPicklistValues: (picklistValues: AutopilotPlanPicklists | null) => void;
   /** The relations of emails the plan's run leaves out, from the same message. */
-  setEmailRelationsLeftOut: (emailRelationsLeftOut: number) => void;
+  setEmailRelations: (emailRelations: PlanEmailRelations | null) => void;
   /** Keep the texts of one line the plan under review said its run reads. */
   setOneLineTexts: (oneLineTexts: AutopilotOneLineTexts | null) => void;
   /** Set the execution status */
@@ -461,8 +471,8 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
   setPicklistValues(picklistValues: AutopilotPlanPicklists | null): void {
     set({ picklistValues });
   },
-  setEmailRelationsLeftOut(emailRelationsLeftOut: number): void {
-    set({ emailRelationsLeftOut });
+  setEmailRelations(emailRelations: PlanEmailRelations | null): void {
+    set({ emailRelations });
   },
   setRequiredInTarget(requiredInTarget: AutopilotPlanRequiredFields | null): void {
     set({ requiredInTarget });

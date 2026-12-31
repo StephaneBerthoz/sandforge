@@ -225,6 +225,58 @@ describe('SeedCloneHandler — the relations of an email', () => {
     expect(relationsOf(result)).toMatchObject({ emailRelationsWithoutAddress: 1 });
   });
 
+  it('leaves out of its preview, and of the question before its run, the relation of a contact neither the copy nor the target holds', async () => {
+    // Of the three, the first names nobody, and the third a contact no clone
+    // reads. None is of a BccAddress, which the org does not show.
+    fetcher.countRecords.mockImplementation((async (
+      _conn: unknown,
+      name: string,
+      _where?: string,
+      sends: string[] = [],
+    ) => {
+      if (name !== 'EmailMessageRelation') return 1;
+      if (sends.some((condition) => condition === "RelationType IN ('BccAddress')")) return 0;
+      return sends.length > 0 ? 2 : 3;
+    }) as never);
+    fetcher.fetchColumns.mockImplementation((async (
+      _conn: unknown,
+      name: string,
+      _columns: string[],
+      _where?: string,
+      sends: string[] = [],
+    ) => ROWS[name].filter((row) => sends.length === 0 || row['RelationId'] !== null)) as never);
+    const totals: unknown[] = [];
+    const services = deps.infraServices as unknown as { productionGuard: ProductionGuard };
+    services.productionGuard = new ProductionGuard({
+      requestRunConfirmation: async (question) => {
+        totals.push('total' in question ? question.total : question);
+        return true;
+      },
+    });
+
+    const result = await clone(['EmailMessageRelation', 'EmailMessage', 'Contact']).finally(() => {
+      fetcher.fetchColumns.mockImplementation(async () => []);
+    });
+
+    const preview = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: ClonePreviewResult })
+      .find(({ type }) => type === 'seed:clone:preview:response')?.payload;
+    expect(preview?.objects.find((o) => o.objectApiName === 'EmailMessageRelation')).toMatchObject({
+      recordCount: 1,
+      leftToThePlatform: 2,
+      emailRelationsUntied: 1,
+    });
+    // The run leaves the same two out, and writes the one.
+    expect(relationsOf(result)).toMatchObject({
+      insertedCount: 1,
+      leftToThePlatform: 2,
+      emailRelationsUntied: 1,
+    });
+    // The contact, the email and that relation.
+    expect(totals).toEqual([3]);
+  });
+
   it.each([
     ['made unreachable', {}, 'kim@example.com.invalid'],
     ['kept as read', { keepContactPoints: true }, 'kim@example.com'],

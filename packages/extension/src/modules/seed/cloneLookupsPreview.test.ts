@@ -20,6 +20,12 @@ const DESCRIBED = {
   EmailMessage: {
     fields: [lookup('ParentId', ['Case']), lookup('ActivityId', ['Task'])],
   },
+  EmailMessageRelation: {
+    fields: [
+      lookup('EmailMessageId', ['EmailMessage'], false),
+      lookup('RelationId', ['Contact', 'Lead', 'User']),
+    ],
+  },
   Task: { fields: [lookup('WhatId', ['Account', 'Case'])] },
 };
 const id = (prefix: string, n: number): string => `${prefix}000000000${n}AAAAA`;
@@ -196,5 +202,70 @@ describe('lookupsPreviewed', () => {
       Case: { lookupsNotCarried: [{ field: 'OwnerId', records: 1 }] },
     });
     expect(log).toHaveBeenCalledWith('Contact: its lookups could not be read: QUERY_TIMEOUT');
+  });
+
+  describe('of the relations of emails', () => {
+    const relation = (n: number, to: string): Row => ({
+      Id: id('0CZ', n),
+      EmailMessageId: id('02s', 1),
+      RelationId: to,
+    });
+    const rows = {
+      Account: accounts,
+      Contact: contacts.slice(0, 1),
+      EmailMessage: [{ Id: id('02s', 1) }],
+      EmailMessageRelation: [
+        relation(1, id('003', 1)),
+        relation(2, id('003', 5)),
+        relation(3, id('003', 6)),
+        relation(4, USER),
+      ],
+    };
+
+    it('counts those tied to nobody the clone copies nor the target holds, which it does not send', async () => {
+      // One contact outside the clone is in the target, under the same id.
+      const { said, query } = await preview(rows, {}, [id('003', 6), id('003', 8)]);
+
+      // None is said to go without whom it names.
+      expect(said).toEqual({ EmailMessageRelation: { relationsNotSent: { rows: 2, untied: 2 } } });
+      expect(query.mock.calls.flat()).toContain(
+        `SELECT Id FROM Contact WHERE Id IN ('${id('003', 5)}', '${id('003', 6)}')`,
+      );
+    });
+
+    it('counts one of a contact the clone holds back, whatever the target holds under its id', async () => {
+      const { said } = await preview(
+        { ...rows, Account: [], EmailMessageRelation: rows.EmailMessageRelation.slice(0, 1) },
+        {},
+        [id('003', 1), id('003', 8)],
+      );
+
+      expect(said['EmailMessageRelation']).toEqual({ relationsNotSent: { rows: 1, untied: 1 } });
+    });
+
+    it('counts every one where the target takes no lookup at whom it names, as the platform writes them', async () => {
+      const describes = new Map(
+        Object.entries({
+          ...DESCRIBED,
+          EmailMessageRelation: { fields: [DESCRIBED.EmailMessageRelation.fields[0]] },
+        }),
+      );
+      const { said } = await preview(rows, {
+        describes: { source: new Map(Object.entries(DESCRIBED)), target: describes },
+      });
+
+      expect(said['EmailMessageRelation']).toEqual({ relationsNotSent: { rows: 4, untied: 0 } });
+    });
+
+    it('counts none where the contacts of the clone could not be read: whom they name is not known', async () => {
+      const { said } = await preview(rows, {
+        rowsOf: async (name) => {
+          if (name === 'Contact') throw new Error('QUERY_TIMEOUT');
+          return rows[name as keyof typeof rows];
+        },
+      });
+
+      expect(said['EmailMessageRelation']).toBeUndefined();
+    });
   });
 });

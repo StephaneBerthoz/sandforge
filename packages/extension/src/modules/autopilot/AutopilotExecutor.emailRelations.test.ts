@@ -323,7 +323,9 @@ describe('AutopilotExecutor — the relations of an email', () => {
    */
   describe('of a list the plan counts apart, in a run that ends short', () => {
     const ALL = ['Contact', 'EmailMessage', 'EmailMessageRelation'];
-    const options: AutopilotRunOptions = { relationsLeftOut: { count: 1, lists: ['CcAddress'] } };
+    const options: AutopilotRunOptions = {
+      relationsLeftOut: { count: 1, lists: ['CcAddress'], tiedToNobody: new Set() },
+    };
     const withoutCc = {
       ...ROWS,
       EmailMessage: ROWS['EmailMessage'].map(({ CcAddress: _hidden, ...email }) => email),
@@ -365,6 +367,33 @@ describe('AutopilotExecutor — the relations of an email', () => {
 
       expect(said).toEqual([expect.stringMatching(/^1 email relation not written/)]);
       expect(result.objectOutcomes?.[RELATION]).toMatchObject({ written: 0, notSent: 2 });
+    });
+
+    it('gives none of those tied to nobody as kept from the target either, read by then or not', async () => {
+      const [from, to, cc] = ROWS[RELATION];
+      const ofNobody: AutopilotRunOptions = {
+        relationsLeftOut: { count: 0, lists: [], tiedToNobody: new Set([String(cc['Id'])]) },
+      };
+      const stoppedAt = async (at: string) => {
+        const stop = new AbortController();
+        const { result } = await copy(
+          ALL,
+          new EmailTarget(),
+          [],
+          { ...ROWS, [RELATION]: [cc, from, to] },
+          {
+            beforeRead: (name) => name === at && stop.abort(),
+            batchSize: 1,
+            signal: stop.signal,
+            options: ofNobody,
+          },
+        );
+        return result.objectOutcomes?.[RELATION];
+      };
+
+      // Two of the three were to be written, whichever read the stop came at.
+      expect(await stoppedAt('EmailMessage')).toMatchObject({ written: 0, notSent: 2 });
+      expect(await stoppedAt(RELATION)).toMatchObject({ written: 0, notSent: 2 });
     });
 
     it.each([

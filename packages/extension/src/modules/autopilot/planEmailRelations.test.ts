@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ApiName, AutopilotGraph, ExecutionPlan } from '@sandforge/shared';
 import { EMAIL_ORG_ROWS, emailOrg } from '../../test/emailOrg.js';
 import { fitConnection } from '../../test/fitOrg.js';
 import type { LargeOrg } from '../../test/largeOrg.js';
 import {
+  relationsLeftOut,
   relationsLeftOutLines,
+  relationsNotWritten,
   relationsWithoutAddress,
   withoutRelations,
   type PlanEmailRelations,
@@ -22,9 +24,9 @@ function countOf({
   copied = EMAIL_ORG_ROWS[RELATION].length,
   cutShort,
   rules = [],
-  relationsLeftOut,
+  kept,
 }: {
-  relationsLeftOut?: number;
+  kept?: ReadonlyArray<Record<string, unknown>>;
   target?: LargeOrg;
   source?: LargeOrg;
   objects?: ApiName[];
@@ -48,7 +50,7 @@ function countOf({
         ),
         parentIds: new Map(Object.entries(parentIds)) as Map<ApiName, string[]>,
         scope: { ...(cutShort ? { cutShort } : {}) } as never,
-        ...(relationsLeftOut !== undefined ? { relationsLeftOut } : {}),
+        ...(kept !== undefined ? { emailRelationsKept: kept } : {}),
       },
       rules,
     },
@@ -109,9 +111,9 @@ describe('relationsWithoutAddress', () => {
   });
 
   it('takes what a fit counted of the rows it kept, asking the source nothing', async () => {
-    const { counted, read } = countOf({ relationsLeftOut: 3 });
+    const { counted, read } = countOf({ kept: EMAIL_ORG_ROWS[RELATION].slice(1, 4) });
 
-    expect(await counted).toEqual({ count: 3, requests: 0, lists: ['ToAddress'] });
+    expect(await counted).toEqual({ count: 2, requests: 0, lists: ['ToAddress'] });
     expect(read.calls.queries).toEqual([]);
   });
 
@@ -150,6 +152,203 @@ describe('relationsWithoutAddress', () => {
   });
 });
 
+describe('relationsLeftOut', () => {
+  const LEE = '003000000000002AAA';
+  const USERS = ['005000000000001AAA', '005000000000002AAA'];
+  const of = (n: number, to: string, type = 'CcAddress') => ({
+    Id: `0CZ00000000000${n}AAA`,
+    EmailMessageId: '02s000000000001AAA',
+    RelationId: to,
+    RelationType: type,
+    RelationAddress: 'lee@example.com',
+    RelationObjectType: to.startsWith('005') ? 'User' : 'Contact',
+  });
+  /** Beside the five: a relation to a second contact, and three to two users, one of them of a closed list. */
+  const ROWS = [
+    ...EMAIL_ORG_ROWS[RELATION],
+    of(6, LEE),
+    of(7, USERS[0]),
+    of(8, USERS[1]),
+    of(9, USERS[1], 'ToAddress'),
+  ];
+
+  /** What a run of `objects` leaves out, into a target that holds the people of `held`. */
+  function leftOut({
+    objects = OBJECTS,
+    parentIds = {},
+    cutShort,
+    held = [USERS[0]],
+    closed = [],
+    copied = ROWS.length,
+    personAccounts = 0,
+    kept,
+    refused,
+  }: {
+    objects?: string[];
+    parentIds?: Record<string, string[]>;
+    cutShort?: Array<{ objectApiName: ApiName; copied: number; total: number }>;
+    held?: string[];
+    closed?: string[];
+    copied?: number;
+    personAccounts?: number;
+    kept?: ReadonlyArray<Record<string, unknown>>;
+    refused?: RegExp;
+  } = {}) {
+    const source = emailOrg({
+      ...EMAIL_ORG_ROWS,
+      Contact: [...EMAIL_ORG_ROWS['Contact'], { Id: LEE, Name: 'Lee' }],
+      [RELATION]: ROWS,
+    });
+    const relation = source.objects.get(RELATION);
+    if (relation) {
+      relation.fields = relation.fields.flatMap((field) =>
+        field.name === 'RelationId'
+          ? [
+              { ...field, referenceTo: ['Contact', 'Lead', 'User'] },
+              { ...field, name: 'RelationObjectType', type: 'picklist', referenceTo: [] },
+            ]
+          : [field],
+      );
+    }
+    const read = fitConnection(source);
+    const answered = read.conn.query;
+    read.conn.query = async (soql: string) => {
+      if (refused?.test(soql)) throw new Error('QUERY_TIMEOUT');
+      return answered(soql);
+    };
+    const asked: string[] = [];
+    const counted = relationsLeftOut(
+      {
+        source: read.conn,
+        targetFields: async (name) => emailOrg({}, closed).objects.get(name)?.fields ?? [],
+        queryTarget: async (soql) => {
+          asked.push(soql);
+          return held.filter((id) => soql.includes(`'${id}'`)).map((Id) => ({ Id }));
+        },
+      },
+      {
+        plan: { waves: [{ order: 0, objects: objects as ApiName[], dependsOn: [] }] },
+        scan: {
+          objectDescribes: new Map(
+            OBJECTS.map((name) => [
+              name,
+              { fields: source.objects.get(name)?.fields ?? [] } as never,
+            ]),
+          ),
+          recordCounts: new Map(
+            objects.map((name) => [
+              name as ApiName,
+              name === RELATION
+                ? copied
+                : (cutShort?.find(({ objectApiName }) => objectApiName === name)?.copied ?? 2),
+            ]),
+          ),
+          personAccounts: new Map([['Account' as ApiName, personAccounts]]),
+          parentIds: new Map(Object.entries(parentIds)) as Map<ApiName, string[]>,
+          scope: { ...(cutShort ? { cutShort } : {}) } as never,
+          ...(kept ? { emailRelationsKept: kept } : {}),
+        },
+        rules: [],
+      },
+    );
+    return { counted, queries: read.calls.queries, asked };
+  }
+
+  it('finds, reading those of nobody the plan copies whole alone, the ones the target holds nobody for', async () => {
+    const { counted, queries, asked } = leftOut();
+
+    // Two of the second user, whom the target does not hold.
+    expect(await counted).toEqual({
+      count: 0,
+      requests: 1,
+      lists: [],
+      tiedToNobody: new Set([ROWS[7].Id, ROWS[8].Id]),
+    });
+    expect(queries).toEqual([
+      `SELECT Id, RelationId, RelationType FROM ${RELATION} WHERE (RelationId != null) AND ` +
+        "(RelationObjectType NOT IN ('Contact')) ORDER BY Id",
+    ]);
+    expect(asked).toEqual([`SELECT Id FROM User WHERE Id IN ('${USERS[0]}', '${USERS[1]}')`]);
+  });
+
+  it('counts once one of a list its email goes in without, whoever it names', async () => {
+    const left = await leftOut({ closed: ['ToAddress'] }).counted;
+
+    expect(left).toMatchObject({ count: 3, tiedToNobody: new Set([ROWS[7].Id]) });
+    expect(relationsNotWritten(left)).toBe(4);
+  });
+
+  it('finds those of a contact the plan does not copy: none of them, or not that one', async () => {
+    const contacts = ROWS.filter(({ RelationId }) => String(RelationId).startsWith('003'));
+
+    const none = await leftOut({ objects: ['EmailMessage', RELATION], held: USERS }).counted;
+    expect(none.tiedToNobody).toEqual(new Set(contacts.map(({ Id }) => Id)));
+
+    const kim = String(EMAIL_ORG_ROWS['Contact'][0]['Id']);
+    const one = await leftOut({ parentIds: { Contact: [kim] }, held: USERS }).counted;
+    expect(one.tiedToNobody).toEqual(new Set([ROWS[5].Id]));
+    // Its first contact by Id alone is copied.
+    const cut = await leftOut({
+      cutShort: [{ objectApiName: 'Contact' as ApiName, copied: 1, total: 2 }],
+      held: USERS,
+    }).counted;
+    expect(cut.tiedToNobody).toEqual(new Set([ROWS[5].Id]));
+  });
+
+  it('asks the source nothing of the rows a fit kept', async () => {
+    const { counted, queries } = leftOut({ kept: ROWS.slice(6), copied: 3 });
+
+    expect(await counted).toMatchObject({
+      requests: 0,
+      tiedToNobody: new Set([ROWS[7].Id, ROWS[8].Id]),
+    });
+    expect(queries).toEqual([]);
+  });
+
+  it('counts at most those of contacts a person account of the plan may bring', async () => {
+    const objects = ['EmailMessage', RELATION];
+    const left = await leftOut({ objects, held: USERS, personAccounts: 1 }).counted;
+
+    expect(left).toMatchObject({ tiedToNobody: new Set(), mayBeUntied: 4 });
+    expect(relationsNotWritten(left)).toBe(0);
+  });
+
+  it('counts all of them, and says how many may be left out, where the source refuses the read', async () => {
+    const left = await leftOut({ refused: /RelationObjectType/ }).counted;
+
+    expect(left).toMatchObject({ tiedToNobody: new Set(), mayBeUntied: ROWS.length });
+  });
+
+  it('asks neither org where the plan copies whole everybody a relation can name', async () => {
+    const { counted, read } = countOf({ target: emailOrg() });
+    await counted;
+    const target = vi.fn(async () => []);
+
+    const left = await relationsLeftOut(
+      { source: read.conn, targetFields: async () => [], queryTarget: target },
+      {
+        plan: { waves: [{ order: 0, objects: OBJECTS, dependsOn: [] }] },
+        scan: {
+          objectDescribes: new Map(
+            OBJECTS.map((name) => [
+              name,
+              { fields: emailOrg().objects.get(name)?.fields ?? [] } as never,
+            ]),
+          ),
+          recordCounts: new Map(OBJECTS.map((name) => [name, 5])),
+          personAccounts: new Map(),
+          parentIds: new Map(),
+          scope: {} as never,
+        },
+        rules: [],
+      },
+    );
+
+    expect(left).toEqual({ count: 0, requests: 0, lists: [], tiedToNobody: new Set() });
+    expect([read.calls.queries, target.mock.calls]).toEqual([[], []]);
+  });
+});
+
 describe('withoutRelations', () => {
   const plan = { totalRecords: 8, waves: [] } as unknown as ExecutionPlan;
   const graph = {
@@ -185,6 +384,13 @@ describe('relationsLeftOutLines', () => {
     ]);
     expect(relationsLeftOutLines({ count: 0, unread: 'QUERY_TIMEOUT' })).toEqual([
       expect.stringContaining('could not be counted (QUERY_TIMEOUT)'),
+    ]);
+    expect(relationsLeftOutLines({ count: 0, tiedToNobody: new Set(['a', 'b']) })).toEqual([
+      expect.stringMatching(/^ {2}2 email relations .*no match/),
+    ]);
+    expect(relationsLeftOutLines({ count: 0, mayBeUntied: 7 })).toEqual([
+      '  of them, up to 7 EmailMessageRelation record(s) tied to a contact, a lead or a user the ' +
+        'run may not copy: one with no match in the target is not sent',
     ]);
   });
 });

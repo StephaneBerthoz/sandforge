@@ -38,6 +38,16 @@ export interface PlanRows {
   /** How many records of an object's whole table a condition holds for, in one request. */
   countWhere: (objectApiName: string, condition: string) => Promise<number>;
   /**
+   * Those records, with their id and `fields`, by Id.
+   *
+   * @throws When there are more than {@link ROWS_READ_AHEAD}, or a read fails.
+   */
+  rowsWhere: (
+    objectApiName: string,
+    fields: readonly string[],
+    condition: string,
+  ) => Promise<Array<Record<string, unknown>>>;
+  /**
    * The ids of those records.
    *
    * @throws When there are more than {@link ROWS_READ_AHEAD}, or a read fails.
@@ -64,8 +74,21 @@ export function planRowsOf(
       return source.queryMore(url);
     },
   };
+  const selectOf = (name: string, fields: readonly string[]): string =>
+    `SELECT ${[...new Set(['Id', ...fields])].map(assertSoqlIdentifier).join(', ')} ` +
+    `FROM ${assertSoqlIdentifier(name)}`;
+  const rowsWhere: PlanRows['rowsWhere'] = async (name, fields, condition) => {
+    const { records, truncated } = await queryAllPages(
+      paged,
+      `${selectOf(name, fields)} WHERE ${assertSoqlWhere(condition)} ORDER BY Id`,
+      ROWS_READ_AHEAD,
+    );
+    if (truncated) throw new Error(`more records than the ${ROWS_READ_AHEAD} read for it`);
+    return records;
+  };
   return {
     requests: () => requests,
+    rowsWhere,
     countWhere: async (name, condition) => {
       const { totalSize } = await paged.query(
         `SELECT COUNT() FROM ${assertSoqlIdentifier(name)} WHERE ${assertSoqlWhere(condition)}`,
@@ -73,23 +96,14 @@ export function planRowsOf(
       if (typeof totalSize !== 'number') throw new Error('the source gave no count');
       return totalSize;
     },
-    idsWhere: async (name, condition) => {
-      const { records, truncated } = await queryAllPages(
-        paged,
-        `SELECT Id FROM ${assertSoqlIdentifier(name)} WHERE ${assertSoqlWhere(condition)} ORDER BY Id`,
-        ROWS_READ_AHEAD,
-      );
-      if (truncated) throw new Error(`more records than the ${ROWS_READ_AHEAD} read for it`);
-      return records.map((record) => String(record['Id']));
-    },
+    idsWhere: async (name, condition) =>
+      (await rowsWhere(name, [], condition)).map((record) => String(record['Id'])),
     rowsOf: async (name, fields) => {
       const copied = scan.recordCounts.get(name) ?? 0;
       if (copied > ROWS_READ_AHEAD) {
         throw new Error(`${copied} records, more than the ${ROWS_READ_AHEAD} read for it`);
       }
-      const select =
-        `SELECT ${[...new Set(['Id', ...fields])].map(assertSoqlIdentifier).join(', ')} ` +
-        `FROM ${assertSoqlIdentifier(name)}`;
+      const select = selectOf(name, fields);
       const ids = scan.parentIds.get(name);
       if (!ids) return (await queryAllPages(paged, `${select} ORDER BY Id`, copied)).records;
       const rows: Record<string, unknown>[] = [];

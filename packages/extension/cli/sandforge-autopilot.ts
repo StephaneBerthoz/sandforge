@@ -192,8 +192,9 @@ import { contactPointsOfRun } from '../src/modules/autopilot/keptContactPoints.j
 import { withArchivedActivities } from '../src/modules/dataops/archivedActivities.js';
 import { valuesSetSinceLines } from './valuesSetSince.js';
 import {
+  relationsLeftOut as relationsItLeavesOut,
   relationsLeftOutLines,
-  relationsWithoutAddress,
+  relationsNotWritten,
   withoutRelations,
 } from '../src/modules/autopilot/planEmailRelations.js';
 import {
@@ -1086,13 +1087,15 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     ),
     checkboxesCopied,
   );
-  // The relations of emails its run leaves out for want of an address, which
-  // the plan counted among the records to write: counted before it runs, and
-  // again of what a fit keeps.
+  // The relations of emails its run leaves out, for want of an address or tied
+  // to nobody, which the plan counted among the records to write: counted
+  // before it runs, and again of what a fit keeps.
   const countRelationsLeftOut = () =>
-    relationsWithoutAddress(
+    relationsItLeavesOut(
       {
         source: sourceConn,
+        queryTarget: async (soql) =>
+          (await targetConn.query<Record<string, unknown>>(soql)).records,
         targetFields: async (objectApiName) => (await describeTarget(objectApiName)).fields,
       },
       { plan, scan, rules },
@@ -1101,7 +1104,10 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   let relationsRequests = relationsLeftOut.requests;
   /** What the plan writes and in what order, and what it copies of each object. */
   const sayThePlan = (): void => {
-    const { totalRecords } = withoutRelations({ plan, graph }, relationsLeftOut.count).plan;
+    const { totalRecords } = withoutRelations(
+      { plan, graph },
+      relationsNotWritten(relationsLeftOut),
+    ).plan;
     log(`plan: ${plan.waves.length} wave(s), ${totalRecords} record(s)`);
     plan.waves.forEach((wave, index) => {
       log(`  wave ${index + 1}: ${wave.objects.join(', ')}`);
@@ -1120,7 +1126,12 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   // --max-total and to what the target has left, as a clone is. With
   // --plan-only, what a real run would meet there.
   const writePlanNow = () =>
-    autopilotWritePlan(plan, recordCounts, scan.personAccounts, relationsLeftOut.count);
+    autopilotWritePlan(
+      plan,
+      recordCounts,
+      scan.personAccounts,
+      relationsNotWritten(relationsLeftOut),
+    );
   let writePlan = writePlanNow();
   /** What the target says of its storage, or why it said nothing. */
   const readStorage = async (): Promise<DataStorage | { unread: string }> => {
@@ -1699,17 +1710,24 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
             planOnly: true,
             anonymizationMode: modeOfCompliance(args.compliance),
             // The records it writes: of the relations of emails, those left out
-            // for want of an address are counted beside, absent when none is,
-            // and why they could not be, when the source would not say.
+            // for want of an address, and those tied to nobody, are counted
+            // beside, absent when none is, and why they could not be, when the
+            // source would not say, or how many may be left out at most.
             ...withoutRelations(
               { graph, plan: { ...plan, estimatedApiCalls } },
-              relationsLeftOut.count,
+              relationsNotWritten(relationsLeftOut),
             ),
             ...(relationsLeftOut.count > 0
               ? { emailRelationsWithoutAddress: relationsLeftOut.count }
               : {}),
             ...(relationsLeftOut.unread !== undefined
               ? { emailRelationsNotCounted: relationsLeftOut.unread }
+              : {}),
+            ...(relationsLeftOut.tiedToNobody.size > 0
+              ? { emailRelationsUntied: relationsLeftOut.tiedToNobody.size }
+              : {}),
+            ...(relationsLeftOut.mayBeUntied !== undefined
+              ? { emailRelationsMayBeUntied: relationsLeftOut.mayBeUntied }
               : {}),
             // The texts of one line a run that anonymizes every personal field
             // reads, whose names it reads first and what that takes of the
@@ -1981,7 +1999,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
         // What tells the encrypted fields read masked, and the texts of one line
         // of a run that anonymizes everything.
         sourceDescribes: scan.objectDescribes,
-        ...(relationsLeftOut.count > 0 ? { relationsLeftOut } : {}),
+        ...(relationsNotWritten(relationsLeftOut) > 0 ? { relationsLeftOut } : {}),
         // And of whom its records point at, of an object the plan leaves out.
         describeSource: async (objectApiName) =>
           (await (sourceConn as unknown as AutopilotConnection).describe(objectApiName)).fields,

@@ -35,6 +35,8 @@ describe('autopilot:plan-ready, the email relations its run leaves out for want 
   let guard: ProductionGuard;
   let source: ReturnType<typeof fitConnection>;
   let refused: RegExp | undefined;
+  /** The source as it describes itself, before a test changes it. */
+  let inSource: Pick<ReturnType<typeof fitConnection>['conn'], 'describe'>;
 
   beforeEach(() => {
     let n = 0;
@@ -74,12 +76,20 @@ describe('autopilot:plan-ready, the email relations its run leaves out for want 
       DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
     });
     source = fitConnection(emailOrg(EMAIL_ORG_ROWS));
+    const { describe: describeSource } = source.conn;
+    inSource = { describe: (name) => describeSource(name) };
     const answered = source.conn.query;
     source.conn.query = async (soql: string) => {
       if (refused?.test(soql)) throw new Error('QUERY_TIMEOUT');
       return answered(soql);
     };
     const target = fitConnection(emailOrg({}, ['ToAddress'])).conn;
+    const answeredByTarget = target.query;
+    // It holds none of the source's users.
+    target.query = async (soql: string) =>
+      soql.includes('FROM User')
+        ? { records: [], totalSize: 0, done: true }
+        : answeredByTarget(soql);
     vi.mocked(getJsforceConnection).mockImplementation(
       async (orgId: string) =>
         (orgId === 'src'
@@ -135,6 +145,44 @@ describe('autopilot:plan-ready, the email relations its run leaves out for want 
     expect(ready?.writeGate?.records).toBe(6);
     // A read of each of the three objects, the relations left out among them.
     expect(ready?.writeGate?.source?.estimate).toBe(3);
+  });
+
+  it('counts apart those tied to a user the target does not hold, in the plan and before its run', async () => {
+    const answered = source.conn.query;
+    source.conn.describe = async (name: string) => {
+      const described = await inSource.describe(name);
+      return {
+        ...described,
+        fields: described.fields.map((field) =>
+          field.name === 'RelationId' ? { ...field, referenceTo: ['Contact', 'User'] } : field,
+        ),
+      };
+    };
+    // One of the three that name somebody names a user of the source.
+    source.conn.query = async (soql: string) => {
+      const answer = await answered(soql);
+      const records = answer.records.map((row) =>
+        row['Id'] === '0CZ000000000003AAA' && 'RelationId' in row
+          ? { ...row, RelationId: '005000000000001AAA' }
+          : row,
+      );
+      return { ...answer, records };
+    };
+    await scan();
+    await plan('none');
+
+    const ready = readyOf('plan-none');
+    expect(ready).toMatchObject({
+      emailRelationsWithoutAddress: 2,
+      emailRelationsUntied: 1,
+      plan: { totalRecords: 5 },
+      graph: { stats: { totalRecords: 5 } },
+      writeGate: { records: 5 },
+    });
+
+    const checked = vi.spyOn(guard, 'check');
+    await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
+    expect(checked.mock.calls[0]?.[0]).toMatchObject({ recordCount: 5 });
   });
 
   it('asks before its run about the records it writes, and counts the relations once for a plan', async () => {

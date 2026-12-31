@@ -35,7 +35,7 @@ import type {
   ScanOptions,
   FitRow,
 } from './SchemaScanner.js';
-import { relationLeftOut } from './planEmailRelations.js';
+import { relationLeftOut, relationsNotWritten } from './planEmailRelations.js';
 import {
   chooseFitRecords,
   fitLookupsOf,
@@ -464,12 +464,10 @@ export class AutopilotOrchestrator {
     if (chosen.cannotFit !== undefined) return { ...answer, cannotFit: chosen.cannotFit };
     if (chosen.heldBy === 'whole') return answer;
 
-    const relations = chosen.kept.get(EMAIL_RELATION as ApiName) ?? [];
+    const emailRelationsKept = chosen.kept.get(EMAIL_RELATION as ApiName);
     const fittedScan: SchemaScanResult = {
       ...fittedScanOf(scan, chosen, report),
-      ...(lists.length > 0
-        ? { relationsLeftOut: relations.filter((row) => relationLeftOut(lists, row)).length }
-        : {}),
+      ...(emailRelationsKept ? { emailRelationsKept } : {}),
     };
     const fittedGraph = this.buildGraph(fittedScan, ask.batchSize);
     return {
@@ -542,7 +540,7 @@ export class AutopilotOrchestrator {
   ): Promise<ExecutionResult> {
     const totalRecords =
       Array.from(recordCounts.values()).reduce((s, c) => s + c, 0) -
-      (options.relationsLeftOut?.count ?? 0);
+      (options.relationsLeftOut ? relationsNotWritten(options.relationsLeftOut) : 0);
     const grappeActive = this.isGrappeActive(totalRecords);
     // One id for the run: the closing event names the run the opening one
     // started, not a second one minted when the executor returns.

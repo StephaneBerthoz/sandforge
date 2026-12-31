@@ -18,6 +18,7 @@ import { runTimeText } from '../../utils/runTime';
 import { storageCountedWords } from '../../utils/storageCounted';
 import { withoutItsStatement } from '../../utils/quotedStatement';
 import { syncNoteText } from '../../utils/syncNotes';
+import { EmailRelationsUntied } from '../shared/EmailRelationsUntied';
 import { moveText } from './syncMoveText';
 
 /** Megabytes as the run says them: rounded up, two decimals under 10 MB. */
@@ -218,6 +219,12 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
                   })}
                 </p>
               ))}
+              <EmailRelationsUntied
+                count={check.relationsMayBeUntied}
+                missing="mayBe"
+                testId="sync-write-check-relations-may-be-untied"
+                className="block text-text-secondary"
+              />
               {(check.relationsByThePlatform ?? 0) > 0 && (
                 <p
                   className="text-text-secondary"

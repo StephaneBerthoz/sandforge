@@ -251,18 +251,24 @@ describe('Autopilot bridge flow', () => {
       respondTo('autopilot:generate-plan', 'autopilot:plan-ready', { graph: GRAPH, ...rest });
     };
 
-    planned({ plan: { ...PLAN, totalRecords: 176 }, emailRelationsWithoutAddress: 4 });
+    planned({
+      plan: { ...PLAN, totalRecords: 175 },
+      emailRelationsWithoutAddress: 4,
+      emailRelationsUntied: 1,
+    });
 
     expect((await screen.findByTestId('step4-email-relations-left-out')).textContent).toContain(
       ': 4.',
     );
-    expect(screen.getByTestId('stat-records').textContent).toContain('176');
+    expect(screen.getByTestId('step4-email-relations-untied').textContent).toContain(': 1.');
+    expect(screen.getByTestId('stat-records').textContent).toContain('175');
 
     act(() => {
       useAutopilotStore.getState().setComplianceFramework('none');
     });
     planned({ plan: PLAN });
     expect(screen.queryByTestId('step4-email-relations-left-out')).toBeNull();
+    expect(screen.queryByTestId('step4-email-relations-untied')).toBeNull();
     expect(screen.getByTestId('stat-records').textContent).toContain('180');
   });
 

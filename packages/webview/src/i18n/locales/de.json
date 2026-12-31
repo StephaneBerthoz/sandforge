@@ -11581,7 +11581,9 @@
       "target": "Davon E-Mail-Beziehungen ohne Zuordnung, weil im Ziel keine Entsprechung für ihren Kontakt, Lead oder Benutzer gefunden wurde: {{count}}",
       "dataset": "Davon E-Mail-Beziehungen ohne Zuordnung, weil ihr Kontakt, Lead oder Benutzer nicht im Dataset ist: {{count}}",
       "type": "Davon E-Mail-Beziehungen ohne Zuordnung, weil das Dataset ihren Typ nicht enthält: {{count}}. Extrahieren Sie es erneut mit Regeln, die EmailMessageRelation.RelationType behalten.",
-      "address": "Nicht geschriebene E-Mail-Beziehungen, weil ihre E-Mail im Ziel ihre Adresse nicht enthält und Salesforce für eine bereits gespeicherte E-Mail keine neue annimmt: {{count}}. Die Adresse wurde aus dem Lauf oder dem Dataset weggelassen, der Benutzer des Laufs darf sie nicht lesen oder schreiben, oder das Ziel enthielt diese E-Mails schon vorher. Beheben Sie das, löschen Sie diese E-Mails im Ziel, und starten Sie erneut."
+      "address": "Nicht geschriebene E-Mail-Beziehungen, weil ihre E-Mail im Ziel ihre Adresse nicht enthält und Salesforce für eine bereits gespeicherte E-Mail keine neue annimmt: {{count}}. Die Adresse wurde aus dem Lauf oder dem Dataset weggelassen, der Benutzer des Laufs darf sie nicht lesen oder schreiben, oder das Ziel enthielt diese E-Mails schon vorher. Beheben Sie das, löschen Sie diese E-Mails im Ziel, und starten Sie erneut.",
+      "planned": "Nicht gesendete E-Mail-Beziehungen, weil im Ziel keine Entsprechung für den Kontakt, Lead oder Benutzer gefunden wurde, den sie jeweils nennen: {{count}}. Die Plattform schreibt sie aus den Adressen der E-Mail, ohne Zuordnung.",
+      "mayBe": "Von den gezählten E-Mail-Beziehungen diejenigen, die zu einem Kontakt, Lead oder Benutzer gehören, den der Lauf möglicherweise nicht kopiert: höchstens {{count}}. Eine ohne Entsprechung im Ziel wird nicht gesendet."
     },
     "currencies": {
       "title": "In einer anderen Währung geschrieben",

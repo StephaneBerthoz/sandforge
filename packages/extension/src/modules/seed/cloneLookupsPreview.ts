@@ -16,6 +16,7 @@
  */
 
 import type { ClonePreviewResult } from '@sandforge/shared';
+import { EMAIL_RELATION, TIED_TO, untiedRelations } from '../../core/common/emailRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { isNeverCopiedWhenPicked } from '../forge/excludedObjects.js';
 import { idsTheTargetLacks } from '../forge/stages/TargetHolds.js';
@@ -30,11 +31,18 @@ import {
 type Row = Record<string, unknown>;
 type PreviewedObject = ClonePreviewResult['objects'][number];
 
+/** The relations of emails the clone will leave to the platform, for whom they name. */
+export interface CloneRelationsNotSent {
+  readonly rows: number;
+  /** Of them, those of a contact, a lead or a user neither the clone nor the target holds. */
+  readonly untied: number;
+}
+
 /** What the preview says of an object's lookups: nothing of one whose records all go with theirs. */
 export type CloneObjectLookups = Pick<
   PreviewedObject,
   'lookupsNotCarried' | 'heldForLookups' | 'lookupsUnread'
->;
+> & { readonly relationsNotSent?: CloneRelationsNotSent };
 
 /** An object as an org describes it. */
 interface Described extends ParentDescribe {
@@ -76,7 +84,9 @@ function counted(held: Iterable<CloneRowHeld>): NonNullable<CloneObjectLookups['
 
 /**
  * Per object, the lookups the clone will write its records without, and the
- * records it will not send for want of the one they belong to. A read the
+ * records it will not send for want of the one they belong to; of the
+ * relations of emails, those of whom neither the clone nor the target holds,
+ * which it leaves to the platform rather than send without them. A read the
  * source refuses leaves the preview standing and is said on the object: the
  * run asks all the same.
  */
@@ -152,10 +162,34 @@ export async function lookupsPreviewed(
     }
   }
 
+  /** The relations of emails the run leaves to the platform, by its own rule: each then stays. */
+  const leaveUntied = async (rows: readonly Row[]): Promise<CloneRelationsNotSent | undefined> => {
+    const ties = ({ name }: { name: string }): boolean => name === TIED_TO;
+    const carried = lookupsOf(EMAIL_RELATION).some(ties);
+    if (carried && !judged(EMAIL_RELATION).some(ties)) return undefined;
+    const untied = await untiedRelations(
+      rows.map(({ [TIED_TO]: named }) => {
+        const inTheClone = typeof named === 'string' && read.has(named);
+        const goes = inTheClone && !stays.has(named);
+        // One the clone read and will not write is never taken for the target's own of its id.
+        return { sent: goes ? { [TIED_TO]: 'written' } : {}, read: inTheClone ? undefined : named };
+      }),
+      ask.query,
+      carried,
+    );
+    for (const at of untied.keys()) stays.add(String(rows[at]['Id']));
+    const unnamed = [...untied.values()].filter(({ untied: missing }) => missing !== undefined);
+    return untied.size > 0 ? { rows: untied.size, untied: unnamed.length } : undefined;
+  };
+
   for (const [objectApiName, all] of rowsOf) {
+    const goesIn = ({ Id: id }: Row): boolean => !stays.has(String(id));
+    const relationsNotSent =
+      objectApiName === EMAIL_RELATION ? await leaveUntied(all.filter(goesIn)) : undefined;
+    if (relationsNotSent) said.set(objectApiName, { relationsNotSent });
     const lookups = judged(objectApiName);
     if (lookups.length === 0) continue;
-    const rows = all.filter(({ Id: id }) => !stays.has(String(id)));
+    const rows = all.filter(goesIn);
     const sent = await input.asSent(objectApiName, rows);
     const held = await parents.settle({ objectApiName, read: rows, rows: sent });
     for (const id of held.keys()) stays.add(id);
@@ -180,6 +214,7 @@ export async function lookupsPreviewed(
     }
     if (without.size === 0 && held.size === 0) continue;
     said.set(objectApiName, {
+      ...said.get(objectApiName),
       ...(without.size > 0
         ? { lookupsNotCarried: [...without].map(([field, records]) => ({ field, records })) }
         : {}),

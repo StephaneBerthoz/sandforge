@@ -345,6 +345,28 @@ describe('ClonePreviewPanel', () => {
     expect(screen.getByTestId('clone-total-records').textContent).toContain('4 records');
   });
 
+  it('says, of the records it does not send, the relations of emails tied to nobody', () => {
+    const relations: ClonePreviewResult = {
+      insertOrder: ['EmailMessageRelation'],
+      objects: [
+        {
+          objectApiName: 'EmailMessageRelation',
+          recordCount: 5,
+          leftToThePlatform: 3,
+          emailRelationsUntied: 2,
+          sampleRecords: [],
+          relationships: [],
+        },
+      ],
+    };
+    render(<ClonePreviewPanel previewResult={relations} onExecute={vi.fn()} onBack={vi.fn()} />);
+
+    expect(screen.getByTestId('clone-preview-email-relations-untied').textContent).toMatch(
+      /^Of them, email relations tied to nobody, .*: 2$/,
+    );
+    expect(screen.getByTestId('clone-total-records').textContent).toContain('5 records');
+  });
+
   it('counts apart the relations of emails of an address their email goes in without', () => {
     const relations: ClonePreviewResult = {
       insertOrder: ['EmailMessageRelation'],

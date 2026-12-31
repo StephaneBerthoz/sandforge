@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { AutopilotPlanPicklists, EarlierCopies, EarlierRunsUnread } from '@sandforge/shared';
 import { EarlierCopiesNotice } from '../../../components/ui/EarlierCopiesNotice';
 import { useRefusalText } from '../../../hooks/useRefusalText';
+import type { PlanEmailRelations } from '../../../stores/useAutopilotStore';
 import { EmailRelationsUntied } from '../../shared/EmailRelationsUntied';
 import { PlanPicklists } from './PlanPicklists';
 
@@ -14,8 +15,8 @@ export interface PlanNotesProps {
   runsUnread: EarlierRunsUnread | null;
   /** The picklist values the target does not take, which the run leaves out. */
   picklists: AutopilotPlanPicklists | null;
-  /** The relations of emails the run leaves out for want of an address, in none of the plan's counts. */
-  emailRelationsLeftOut: number;
+  /** The relations of emails the run leaves out, or may; null when there are none. */
+  emailRelations: PlanEmailRelations | null;
   /** The target, as the user knows it. */
   target: string;
 }
@@ -25,11 +26,12 @@ export const PlanNotes: React.FC<PlanNotesProps> = ({
   earlierCopies,
   runsUnread,
   picklists,
-  emailRelationsLeftOut,
+  emailRelations,
   target,
 }) => {
   const { t } = useTranslation();
   const reason = useRefusalText(runsUnread?.reason);
+  const { withoutAddress, untied, mayBeUntied } = emailRelations ?? {};
   return (
     <>
       {earlierCopies && (
@@ -46,9 +48,21 @@ export const PlanNotes: React.FC<PlanNotesProps> = ({
         </p>
       )}
       <EmailRelationsUntied
-        count={emailRelationsLeftOut}
+        count={withoutAddress}
         missing="address"
         testId="step4-email-relations-left-out"
+        className="block text-xs text-text-secondary wrap-anywhere"
+      />
+      <EmailRelationsUntied
+        count={untied}
+        missing="planned"
+        testId="step4-email-relations-untied"
+        className="block text-xs text-text-secondary wrap-anywhere"
+      />
+      <EmailRelationsUntied
+        count={mayBeUntied}
+        missing="mayBe"
+        testId="step4-email-relations-may-be-untied"
         className="block text-xs text-text-secondary wrap-anywhere"
       />
       {picklists && <PlanPicklists picklists={picklists} target={target} />}

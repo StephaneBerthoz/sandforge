@@ -7,8 +7,12 @@ import { formatNumber } from '../../utils/formatters';
 export interface EmailRelationsUntiedProps {
   /** How many relations of emails are tied to nobody; nothing is shown for none. */
   count?: number;
-  /** What was missing to tie them. */
-  missing?: EmailRelationMissing;
+  /**
+   * What was missing to tie them; before a run, that no match was found for
+   * them (`planned`), or that none may be, of those among the records to write
+   * (`mayBe`).
+   */
+  missing?: EmailRelationMissing | 'planned' | 'mayBe';
   /** Test id of the line. */
   testId: string;
   /** Classes of the line. */
@@ -39,9 +43,11 @@ export const EmailRelationsUntied: React.FC<EmailRelationsUntiedProps> = ({
 };
 
 /** What is said of them, by what was missing. */
-const UNTIED_KEYS: Readonly<Record<EmailRelationMissing, string>> = {
+const UNTIED_KEYS: Readonly<Record<NonNullable<EmailRelationsUntiedProps['missing']>, string>> = {
   target: 'runResults.emailRelationsUntied.target',
   dataset: 'runResults.emailRelationsUntied.dataset',
   type: 'runResults.emailRelationsUntied.type',
   address: 'runResults.emailRelationsUntied.address',
+  planned: 'runResults.emailRelationsUntied.planned',
+  mayBe: 'runResults.emailRelationsUntied.mayBe',
 };

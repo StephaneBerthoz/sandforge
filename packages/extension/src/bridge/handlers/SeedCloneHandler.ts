@@ -1083,8 +1083,16 @@ export class SeedCloneHandler implements DomainHandler {
         log: (line) => this.deps.log(`[WARN] seed:clone:preview ${line}`),
       });
       const previewObjects: ClonePreviewResult['objects'] = counted.map((object) => {
-        const lookups = lookupsSaid.get(object.objectApiName);
-        const held = lookups?.heldForLookups ?? [];
+        const { relationsNotSent, ...lookups } = lookupsSaid.get(object.objectApiName) ?? {};
+        // The relations of emails tied to nobody are never sent: off the
+        // records to write, and off those the run is asked about.
+        if (relationsNotSent) {
+          const { rows, untied } = relationsNotSent;
+          object.recordCount = Math.max(0, object.recordCount - rows);
+          object.leftToThePlatform = (object.leftToThePlatform ?? 0) + rows;
+          if (untied > 0) object.emailRelationsUntied = untied;
+        }
+        const held = lookups.heldForLookups ?? [];
         return {
           ...object,
           recordCount: held.reduce((left, { records }) => left - records, object.recordCount),

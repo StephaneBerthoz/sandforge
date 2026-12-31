@@ -435,6 +435,12 @@ export interface ClonePreviewResult {
      */
     leftToThePlatform?: number;
     /**
+     * Of `leftToThePlatform`, the relations of emails tied to nobody: neither
+     * the clone nor the target holds the contact, the lead or the user each
+     * names. Absent when there are none.
+     */
+    emailRelationsUntied?: number;
+    /**
      * The relations of emails matching the filter the clone will not write for
      * want of an address: the emails go in without the list theirs is of, hidden
      * from the user of the source or closed to that of the target. Counted in

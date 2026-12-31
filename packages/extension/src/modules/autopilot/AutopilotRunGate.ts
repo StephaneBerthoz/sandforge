@@ -119,8 +119,8 @@ export const AUTOPILOT_FIT_CODES = {
  */
 export interface AutopilotWritePlan extends WritePlan {
   /**
-   * The relations of emails the run leaves out for want of an address
-   * (`relationsWithoutAddress`): in none of the counts, read all the same.
+   * The relations of emails the run leaves out, for want of an address or tied
+   * to nobody (`relationsLeftOut`): in none of the counts, read all the same.
    * Absent when there are none.
    */
   relationsLeftOut?: number;
@@ -147,7 +147,7 @@ export interface AutopilotWritePlan extends WritePlan {
  * @param personAccounts - Of the accounts and contacts, how many are person
  *   accounts or their contacts, as the scan counted them.
  * @param relationsLeftOut - Of the relations of emails, how many the run does
- *   not write, their email going in without their address.
+ *   not write (`relationsNotWritten`).
  */
 export function autopilotWritePlan(
   plan: Pick<ExecutionPlan, 'waves'> & Partial<Pick<ExecutionPlan, 'cycleResolutions'>>,

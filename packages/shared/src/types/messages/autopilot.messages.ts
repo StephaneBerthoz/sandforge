@@ -168,6 +168,20 @@ export interface AutopilotPlanReady extends BaseMessage {
      */
     emailRelationsWithoutAddress?: number;
     /**
+     * The relations of emails the run leaves to the platform, tied to nobody:
+     * neither the plan nor the target holds the contact, the lead or the user
+     * each names. Counted in none of the records either. Absent when there are
+     * none.
+     */
+    emailRelationsUntied?: number;
+    /**
+     * Of the relations of emails among the records to write, how many may be
+     * tied to nobody too, at most: they are more than are read ahead, the
+     * source refused the read, or a person account may bring the contact.
+     * Absent when none may.
+     */
+    emailRelationsMayBeUntied?: number;
+    /**
      * Of a plan that anonymizes every personal field, the texts of one line
      * its run reads for the personal data they hold, whose names it reads
      * first, and the requests to the source that takes, counted in

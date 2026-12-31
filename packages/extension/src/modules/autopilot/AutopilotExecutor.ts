@@ -110,7 +110,11 @@ import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { ChangedBefore } from '../forge/changedBefore.js';
 import { lookupsAtObjectsLeftOut } from '../forge/excludedObjects.js';
 import { sayNotSent } from './autopilotRunStatus.js';
-import { relationLeftOut, type RelationsWithoutAddress } from './planEmailRelations.js';
+import {
+  relationLeftOut,
+  relationsNotWritten,
+  type RelationsLeftOut,
+} from './planEmailRelations.js';
 import { ShortOfRows } from '../forge/stages/ShortOfRows.js';
 import { RowsNeverRead } from './rowsNeverRead.js';
 import { namesAUser } from '../forge/stages/usersInLookups.js';
@@ -628,10 +632,11 @@ export interface AutopilotRunOptions {
   splitAllowance?: number;
   /**
    * The relations of emails the plan counts apart, off its records to write:
-   * those of the `lists` of addresses its emails go in without. A run that
-   * ends short gives none of them as kept from the target. Absent, none is.
+   * those of the `lists` of addresses its emails go in without, and those
+   * `tiedToNobody`. A run that ends short gives none of them as kept from the
+   * target. Absent, none is.
    */
-  relationsLeftOut?: Pick<RelationsWithoutAddress, 'count' | 'lists'>;
+  relationsLeftOut?: Pick<RelationsLeftOut, 'count' | 'lists' | 'tiedToNobody'>;
   /**
    * Keeps what the run creates, each call told to it (`AutopilotRunKeeper`):
    * what the next run between the two orgs is told of. Absent, none is kept.
@@ -1417,8 +1422,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private readonly unmappedRecordTypes = new Set<string>();
   /** The records read and left to the platform, kept for the run: what hangs from them goes too. */
   private readonly leftToThePlatform = new RowsLeftToThePlatform(undefined, 'never');
-  /** The lists of addresses the emails go in without, and their relations the run has yet to read (`relationsLeftOut`). */
-  private addressListsLeftOut: readonly string[] = [];
+  /** What the plan counts apart (`relationsLeftOut`), and how many of them the run has yet to read. */
+  private relationsLeftOut: AutopilotRunOptions['relationsLeftOut'];
   private relationsYetToLeaveOut = 0;
   /** The run's emails and their tasks, which Salesforce writes itself: see `emailTaskLinks.ts`. */
   private readonly emailTasks = new EmailTaskLinks();
@@ -2137,8 +2142,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         : undefined;
     this.lease = options.lease;
     this.kept = options.kept;
-    this.addressListsLeftOut = options.relationsLeftOut?.lists ?? [];
-    this.relationsYetToLeaveOut = options.relationsLeftOut?.count ?? 0;
+    this.relationsLeftOut = options.relationsLeftOut;
+    this.relationsYetToLeaveOut = options.relationsLeftOut
+      ? relationsNotWritten(options.relationsLeftOut)
+      : 0;
     this.calls = new AutopilotCalls(options.splitAllowance);
     this.updateCalls = 0;
     this.fit = options.fit ? fitHeldToOf(options.fit) : undefined;
@@ -3333,9 +3340,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     state: ObjectState,
     underTheSameId: Set<Record<string, unknown>>,
   ): Promise<Record<string, unknown>[]> {
+    const { lists = [], tiedToNobody } = this.relationsLeftOut ?? {};
     const rows = read.filter((record) => {
-      if (relationLeftOut(this.addressListsLeftOut, record)) this.relationsYetToLeaveOut--;
       const id = String(record['Id']);
+      if (relationLeftOut(lists, record) || tiedToNobody?.has(id)) this.relationsYetToLeaveOut--;
       if (!this.emailTasks.unlisted.has(id)) return true;
       this.leftToThePlatform.leaveOutAs(EMAIL_RELATION, id, emailRelationUntied('address'));
       return false;

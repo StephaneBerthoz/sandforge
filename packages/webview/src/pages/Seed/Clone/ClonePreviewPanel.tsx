@@ -307,6 +307,14 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
             {previewResult.objects.map((obj) => (
               <EmailRelationsUntied
                 key={obj.objectApiName}
+                count={obj.emailRelationsUntied}
+                testId="clone-preview-email-relations-untied"
+                className="px-2 py-1 text-xs text-text-secondary"
+              />
+            ))}
+            {previewResult.objects.map((obj) => (
+              <EmailRelationsUntied
+                key={obj.objectApiName}
                 count={obj.emailRelationsWithoutAddress}
                 missing="address"
                 testId="clone-preview-email-relations-without-address"

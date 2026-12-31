@@ -11581,7 +11581,9 @@
       "target": "Of them, email relations tied to nobody, no match being found in the target for their contact, lead or user: {{count}}",
       "dataset": "Of them, email relations tied to nobody, their contact, lead or user not being in the dataset: {{count}}",
       "type": "Of them, email relations tied to nobody, the dataset not carrying their type: {{count}}. Extract it again with rules that keep EmailMessageRelation.RelationType.",
-      "address": "Email relations not written, their email in the target not holding their address, and Salesforce taking no new one on an email already saved: {{count}}. The address was left out of the run or of the dataset, the run's user may not read or write it, or the target held those emails before. Put that right, delete those emails from the target, then run again."
+      "address": "Email relations not written, their email in the target not holding their address, and Salesforce taking no new one on an email already saved: {{count}}. The address was left out of the run or of the dataset, the run's user may not read or write it, or the target held those emails before. Put that right, delete those emails from the target, then run again.",
+      "planned": "Email relations not sent, no match being found in the target for the contact, lead or user each names: {{count}}. The platform writes them from the email's addresses, tied to nobody.",
+      "mayBe": "Of the email relations counted, those tied to a contact, lead or user the run may not copy: {{count}} at most. One with no match in the target is not sent."
     },
     "currencies": {
       "title": "Written in another currency",

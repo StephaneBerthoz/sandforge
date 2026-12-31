@@ -11581,7 +11581,9 @@
       "target": "Deles, relações de e-mail sem vínculo com ninguém, porque não foi encontrada no destino uma correspondência para o contato, lead ou usuário delas: {{count}}",
       "dataset": "Deles, relações de e-mail sem vínculo com ninguém, porque o contato, lead ou usuário delas não está no dataset: {{count}}",
       "type": "Deles, relações de e-mail sem vínculo com ninguém, porque o dataset não traz o tipo delas: {{count}}. Extraia-o novamente com regras que mantenham EmailMessageRelation.RelationType.",
-      "address": "Relações de e-mail não gravadas, porque o e-mail delas no destino não contém o endereço delas e o Salesforce não aceita um novo em um e-mail já salvo: {{count}}. O endereço ficou fora da execução ou do dataset, o usuário da execução não pode lê-lo ou gravá-lo, ou o destino já tinha esses e-mails. Corrija isso, exclua esses e-mails do destino e execute de novo."
+      "address": "Relações de e-mail não gravadas, porque o e-mail delas no destino não contém o endereço delas e o Salesforce não aceita um novo em um e-mail já salvo: {{count}}. O endereço ficou fora da execução ou do dataset, o usuário da execução não pode lê-lo ou gravá-lo, ou o destino já tinha esses e-mails. Corrija isso, exclua esses e-mails do destino e execute de novo.",
+      "planned": "Relações de e-mail não enviadas, porque não foi encontrada no destino uma correspondência para o contato, lead ou usuário que cada uma nomeia: {{count}}. A plataforma as grava a partir dos endereços do e-mail, sem vínculo com ninguém.",
+      "mayBe": "Das relações de e-mail contadas, as vinculadas a um contato, lead ou usuário que a execução pode não copiar: {{count}} no máximo. A que não tem correspondência no destino não é enviada."
     },
     "currencies": {
       "title": "Gravadas em outra moeda",

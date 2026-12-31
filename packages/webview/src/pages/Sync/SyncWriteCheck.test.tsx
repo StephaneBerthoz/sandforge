@@ -631,6 +631,20 @@ describe('SyncWriteCheckCard', () => {
     );
   });
 
+  it('says how many of the relations it counts may be of somebody the target does not hold', () => {
+    const { rerender } = render(
+      <SyncWriteCheckCard check={{ ...PAST_EMAILS, relationsMayBeUntied: 12 }} />,
+    );
+
+    expect(screen.getByTestId('sync-write-check-relations-may-be-untied').textContent).toBe(
+      'Of the email relations counted, those tied to a contact, lead or user the run may not ' +
+        'copy: 12 at most. One with no match in the target is not sent.',
+    );
+
+    rerender(<SyncWriteCheckCard check={PAST_EMAILS} />);
+    expect(screen.queryByTestId('sync-write-check-relations-may-be-untied')).toBeNull();
+  });
+
   it('says apart, in the language of the panel, the rows a run reads and does not send', async () => {
     const check: SyncWriteCheck = {
       ...PAST_EMAILS,

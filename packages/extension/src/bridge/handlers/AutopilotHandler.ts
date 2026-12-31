@@ -71,9 +71,10 @@ import {
 } from '../../core/metadata/recordTypeAvailability.js';
 import type { PlanPicklistReads } from '../../modules/autopilot/planPicklists.js';
 import {
-  relationsWithoutAddress,
+  relationsLeftOut,
+  relationsNotWritten,
   withoutRelations,
-  type RelationsWithoutAddress,
+  type RelationsLeftOut,
 } from '../../modules/autopilot/planEmailRelations.js';
 import { lookupsOfCycles, planInWriteOrder } from '../../modules/autopilot/planOrder.js';
 import {
@@ -321,7 +322,7 @@ interface AutopilotOperation {
   relationsLeftOut?: {
     scan: SchemaScanResult;
     rules: readonly AutopilotAnonymizationRule[];
-    counted: Promise<RelationsWithoutAddress>;
+    counted: Promise<RelationsLeftOut>;
   };
   /**
    * Per object, what the last run of the operation wrote, as its nodes
@@ -837,9 +838,10 @@ export class AutopilotHandler implements DomainHandler {
         return undefined;
       },
     );
-    const relationsLeftOut = scanResult
-      ? (await this.relationsLeftOutOf(operation, plan, scanResult)).count
-      : 0;
+    const leftOut = scanResult
+      ? await this.relationsLeftOutOf(operation, plan, scanResult)
+      : undefined;
+    const relationsApart = leftOut ? relationsNotWritten(leftOut) : 0;
     // What the plan comes to is said beside it, never in its place: a plan
     // whose figures could not be told is shown without them.
     const gateOf = async (): Promise<AutopilotPlanWriteGate | undefined> => {
@@ -853,7 +855,7 @@ export class AutopilotHandler implements DomainHandler {
                 plan,
                 scanResult.recordCounts,
                 scanResult.personAccounts,
-                relationsLeftOut,
+                relationsApart,
               ),
               storage ?? (await this.readTargetDataStorage(operation.targetOrgId)),
             )
@@ -904,7 +906,7 @@ export class AutopilotHandler implements DomainHandler {
       this.planEarlierCopies(msg, operation, plan, scanResult),
     ]);
     if ((operation.fit ?? operation).plan !== plan) return;
-    const said = withoutRelations({ plan, graph }, relationsLeftOut);
+    const said = withoutRelations({ plan, graph }, relationsApart);
     const response = buildResponse(this.deps, msg, 'autopilot:plan-ready', {
       plan: { ...said.plan, estimatedApiCalls: expectedRequestsOf(plan, writeGate) },
       graph: withPersonalFields(
@@ -912,7 +914,13 @@ export class AutopilotHandler implements DomainHandler {
         operation.profile?.autoDetectedPII ?? [],
         operation.rules ?? [],
       ),
-      ...(relationsLeftOut > 0 ? { emailRelationsWithoutAddress: relationsLeftOut } : {}),
+      ...(leftOut && leftOut.count > 0 ? { emailRelationsWithoutAddress: leftOut.count } : {}),
+      ...(leftOut && leftOut.tiedToNobody.size > 0
+        ? { emailRelationsUntied: leftOut.tiedToNobody.size }
+        : {}),
+      ...(leftOut?.mayBeUntied !== undefined
+        ? { emailRelationsMayBeUntied: leftOut.mayBeUntied }
+        : {}),
       ...(writeGate ? { writeGate } : {}),
       ...requiredInTarget,
       ...(validationRules ? { validationRules } : {}),
@@ -1053,30 +1061,33 @@ export class AutopilotHandler implements DomainHandler {
   }
 
   /**
-   * The relations of emails a run of `plan` leaves out for want of an address,
-   * which it counted among the records to write: counted once for the plan's
-   * scan and rules, in the source, as the target describes its emails. None
-   * where the source would not say, which the log names: the next that asks
-   * asks again.
+   * The relations of emails a run of `plan` leaves out, for want of an address
+   * or tied to nobody, which it counted among the records to write: counted
+   * once for the plan's scan and rules, in the source, as the target describes
+   * its emails and answers of whom they name. None where the source would not
+   * say, which the log names: the next that asks asks again.
    */
   private relationsLeftOutOf(
     operation: AutopilotOperation,
     plan: ExecutionPlan,
     scan: SchemaScanResult,
-  ): Promise<RelationsWithoutAddress> {
+  ): Promise<RelationsLeftOut> {
     const { connections, rules = [], relationsLeftOut: held } = operation;
     if (held?.scan === scan && held.rules === rules) return held.counted;
-    if (!connections) return Promise.resolve({ count: 0, requests: 0, lists: [] });
-    const { source } = connections;
+    if (!connections) {
+      return Promise.resolve({ count: 0, requests: 0, lists: [], tiedToNobody: new Set() });
+    }
+    const { source, target } = connections;
     const until = Date.now() + AUTOMATION_TIMEOUT_MS;
     const within = <T>(read: () => Promise<T>): Promise<T> =>
       new TimeoutManager(Math.max(1, until - Date.now())).withTimeout(
         'autopilot:email-relations',
         read,
       );
-    const counting = relationsWithoutAddress(
+    const counting = relationsLeftOut(
       {
         targetFields: this.targetFieldsOf(operation, until),
+        queryTarget: async (soql) => (await within(() => target.query(soql))).records,
         source: {
           query: (soql) => within(() => source.query(soql)),
           queryMore: (url) =>
@@ -1689,11 +1700,11 @@ export class AutopilotHandler implements DomainHandler {
     tracked.catch(() => {});
     this.registry?.register(msg.id, 'autopilot', 'Autopilot run', tracked, abortController);
 
-    const relationsApart = await this.relationsLeftOutOf(operation, plan, scanResult);
-    const relationsLeftOut = relationsApart.count;
+    const leftOut = await this.relationsLeftOutOf(operation, plan, scanResult);
+    const relationsApart = relationsNotWritten(leftOut);
     /** The records it sets out to write. */
     const totalRecords =
-      Array.from(scanResult.recordCounts.values()).reduce((s, c) => s + c, 0) - relationsLeftOut;
+      Array.from(scanResult.recordCounts.values()).reduce((s, c) => s + c, 0) - relationsApart;
     /** What the audit trail keeps of the fit the plan came from, when it was fitted. */
     const auditFit = fit
       ? autopilotAuditFitOf(
@@ -1759,7 +1770,7 @@ export class AutopilotHandler implements DomainHandler {
       plan,
       scanResult.recordCounts,
       scanResult.personAccounts,
-      relationsLeftOut,
+      relationsApart,
     );
     // Asked to mute, the run plans it from what the target runs on the
     // objects the plan writes, and its gate counts the emails of what still
@@ -2180,7 +2191,7 @@ export class AutopilotHandler implements DomainHandler {
           // What tells the encrypted fields read masked and, under the framework
           // that reads them, the texts of one line.
           sourceDescribes: scanResult.objectDescribes,
-          ...(relationsLeftOut > 0 ? { relationsLeftOut: relationsApart } : {}),
+          ...(relationsApart > 0 ? { relationsLeftOut: leftOut } : {}),
           // And of whom the records point at, of an object the plan leaves out,
           // which no other framework looks for in a text.
           ...(plan.complianceFramework === 'every_personal_field' && source
@@ -2350,7 +2361,7 @@ export class AutopilotHandler implements DomainHandler {
             // the entry read as a run that never met it.
             const notSent =
               (scanResult.recordCounts.get(name) ?? 0) -
-              (name === EMAIL_RELATION ? relationsLeftOut : 0);
+              (name === EMAIL_RELATION ? relationsApart : 0);
             written.set(name, {
               ...emptyCounts(name),
               skipped: 'counted',

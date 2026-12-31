@@ -21,7 +21,7 @@ export const PlanNotesPart: React.FC<PlanNotesProps> = (props) =>
   props.earlierCopies === null &&
   props.runsUnread === null &&
   props.picklists === null &&
-  props.emailRelationsLeftOut === 0 ? null : (
+  props.emailRelations === null ? null : (
     <PartBoundary>
       <PartSuspense fallback={null}>
         <LoadedPlanNotes {...props} />

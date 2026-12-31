@@ -144,7 +144,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   const validationRules = useAutopilotStore((s) => s.validationRules);
   const requiredInTarget = useAutopilotStore((s) => s.requiredInTarget);
   const picklistValues = useAutopilotStore((s) => s.picklistValues);
-  const emailRelationsLeftOut = useAutopilotStore((s) => s.emailRelationsLeftOut);
+  const emailRelations = useAutopilotStore((s) => s.emailRelations);
   const duplicateRules = useAutopilotStore((s) => s.duplicateRules);
   const earlierCopies = useAutopilotStore((s) => s.earlierCopies);
   const runsUnread = useAutopilotStore((s) => s.earlierRunsUnread);
@@ -393,7 +393,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
         earlierCopies={earlierCopies}
         runsUnread={runsUnread}
         picklists={picklistValues}
-        emailRelationsLeftOut={emailRelationsLeftOut}
+        emailRelations={emailRelations}
         target={targetName}
       />
       {/* What the target requires that records of the run go without, and all

@@ -1,7 +1,8 @@
 /**
- * The relations of emails a run of a plan leaves out for want of an address,
- * told before it runs, as the preview of a Seed copy tells them
- * (`cloneEmailRelations.ts`): the plan and its dry run counted each among the
+ * The relations of emails a run of a plan leaves out, told before it runs as
+ * the preview of a Seed copy tells them (`cloneEmailRelations.ts`): those for
+ * want of an address, and those of a contact, a lead or a user neither the
+ * plan nor the target holds. The plan and its dry run counted each among the
  * records to write, where the run writes none.
  */
 
@@ -13,15 +14,23 @@ import type {
 } from '@sandforge/shared';
 import {
   EMAIL_RELATION,
+  EMAIL_RELATION_UNTIED,
   RECIPIENTS,
+  TIED_TO,
   emailRelationUntied,
+  mayBeUntiedLine,
+  untiedRelations,
 } from '../../core/common/emailRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
+  ACCOUNT,
+  CONTACT,
   EMAIL_MESSAGE,
+  LEAD,
   leftToThePlatformNote,
   notSentByACopy,
   rowsNotThePlatforms,
+  type SoqlQuery,
 } from '../../core/common/platformRecords.js';
 import type { TargetFieldTaken } from '../seed/cloneFields.js';
 import { emailListsLeftOut, relationsOfLists } from '../seed/cloneEmailRelations.js';
@@ -40,7 +49,7 @@ export interface PlanEmailRelations {
   plan: Pick<ExecutionPlan, 'waves'>;
   scan: Pick<
     SchemaScanResult,
-    'objectDescribes' | 'recordCounts' | 'parentIds' | 'scope' | 'relationsLeftOut'
+    'objectDescribes' | 'recordCounts' | 'parentIds' | 'scope' | 'emailRelationsKept'
   >;
   rules: ReadonlyArray<
     Pick<AutopilotAnonymizationRule, 'objectApiName' | 'fieldApiName' | 'method'>
@@ -57,6 +66,26 @@ export interface RelationsWithoutAddress {
   /** Why they could not be counted: all are then among the records to write. */
   unread?: string;
 }
+
+/** All the relations a run leaves out, and what counting them took. */
+export interface RelationsLeftOut extends RelationsWithoutAddress {
+  /**
+   * The ids of those of a contact, a lead or a user neither the plan nor the
+   * target holds: the run ties them to nobody, and leaves them to the platform.
+   */
+  tiedToNobody: ReadonlySet<string>;
+  /**
+   * Of the relations among the records to write, how many may be tied to
+   * nobody too, at most, their count being out of reach. Absent when none may.
+   */
+  mayBeUntied?: number;
+}
+
+/** How many relations of a plan its run does not write. */
+export const relationsNotWritten = ({
+  count,
+  tiedToNobody,
+}: Pick<RelationsLeftOut, 'count' | 'tiedToNobody'>): number => count + tiedToNobody.size;
 
 /** Whether a relation, as read, is one a run leaves out for want of an address of `lists`. */
 export function relationLeftOut(
@@ -99,13 +128,11 @@ export async function relationsWithoutAddress(
     }
     lists = RECIPIENTS.filter((list) => closed.has(list));
     if (lists.length === 0) return none;
-    if (scan.relationsLeftOut !== undefined) {
-      return { count: scan.relationsLeftOut, requests: 0, lists };
+    if (scan.emailRelationsKept !== undefined) {
+      const kept = scan.emailRelationsKept.filter((row) => relationLeftOut(lists, row));
+      return { count: kept.length, requests: 0, lists };
     }
-    const whole =
-      !scan.parentIds.has(relation) &&
-      !scan.scope.cutShort?.some(({ objectApiName }) => objectApiName === EMAIL_RELATION);
-    if (whole) {
+    if (copiedWhole(scan, EMAIL_RELATION)) {
       const where = [...rowsNotThePlatforms(EMAIL_RELATION), relationsOfLists(lists)];
       const count = await rows.countWhere(
         EMAIL_RELATION,
@@ -118,6 +145,118 @@ export async function relationsWithoutAddress(
     return { count, requests: rows.requests(), lists };
   } catch (err: unknown) {
     return { count: 0, requests: rows.requests(), lists, unread: extractErrorMessage(err) };
+  }
+}
+
+/** Whether a plan copies the whole table of an object it copies. */
+const copiedWhole = (
+  { parentIds, scope }: Pick<SchemaScanResult, 'parentIds' | 'scope'>,
+  name: string,
+): boolean =>
+  !parentIds.has(name as ApiName) &&
+  !scope.cutShort?.some(({ objectApiName }) => objectApiName === name);
+
+/** The objects of the people a plan copies, by the first characters of their ids: it copies no user. */
+const COPIED_PEOPLE = [
+  ['003', CONTACT],
+  ['00Q', LEAD],
+] as const;
+
+/**
+ * All the relations of a plan its run leaves out: {@link relationsWithoutAddress},
+ * and those of a contact, a lead or a user neither the plan nor the target
+ * holds, which the run ties to nobody and does not send
+ * ({@link untiedRelations}). The source is asked for those alone that may name
+ * one the plan does not copy, and the target for whom they name.
+ */
+export async function relationsLeftOut(
+  reads: EmailRelationsReads & {
+    /** What the target answers a query; absent, it is asked nothing, and each it may hold is counted. */
+    queryTarget?: SoqlQuery;
+  },
+  planned: PlanEmailRelations & { scan: Pick<SchemaScanResult, 'personAccounts'> },
+): Promise<RelationsLeftOut> {
+  const withoutAddress = await relationsWithoutAddress(reads, planned);
+  const { count, lists, requests, unread } = withoutAddress;
+  const none = { ...withoutAddress, tiedToNobody: new Set<string>() };
+  const { plan, scan } = planned;
+  const copied = (name: string): number =>
+    plan.waves.some(({ objects }) => objects.some((object) => object === name))
+      ? (scan.recordCounts.get(name as ApiName) ?? 0)
+      : 0;
+  if (unread !== undefined || copied(EMAIL_RELATION) === 0) return none;
+  const fields = scan.objectDescribes.get(EMAIL_RELATION as ApiName)?.fields ?? [];
+  const tie = fields.find(({ name }) => name === TIED_TO);
+  if (!tie || !fields.some(({ name }) => name === 'RelationType')) return none;
+
+  const rows = planRowsOf(reads.source, scan);
+  const asked = () => requests + rows.requests();
+  try {
+    /** The ids the plan copies of an object it does not copy whole. */
+    const people = new Map<string, ReadonlySet<string> | 'all'>();
+    for (const [, name] of COPIED_PEOPLE) {
+      if (copied(name) > 0 && copiedWhole(scan, name)) people.set(name, 'all');
+    }
+    if ((tie.referenceTo ?? []).every((name) => people.get(name) === 'all')) return none;
+    for (const [, name] of COPIED_PEOPLE) {
+      if (people.has(name) || copied(name) === 0) continue;
+      const ids =
+        scan.parentIds.get(name as ApiName) ??
+        (await rows.rowsOf(name, [])).map(({ Id: id }) => String(id));
+      people.set(name, new Set(ids));
+    }
+    const copiesPerson = (id: string): boolean => {
+      const ofObject = people.get(
+        COPIED_PEOPLE.find(([prefix]) => id.startsWith(prefix))?.[1] ?? '',
+      );
+      return ofObject === 'all' || ofObject?.has(id) === true;
+    };
+
+    const columns = [TIED_TO, 'RelationType'];
+    const wholes = [...people].flatMap(([name, ids]) => (ids === 'all' ? [`'${name}'`] : []));
+    const listed = fields.some(({ name }) => name === 'RelationObjectType');
+    const conditions = [
+      ...rowsNotThePlatforms(EMAIL_RELATION),
+      ...(lists.length > 0 ? [relationsOfLists(lists, true)] : []),
+      ...(listed && wholes.length > 0 ? [`RelationObjectType NOT IN (${wholes.join(', ')})`] : []),
+    ];
+    const read =
+      scan.emailRelationsKept ??
+      (copiedWhole(scan, EMAIL_RELATION)
+        ? await rows.rowsWhere(
+            EMAIL_RELATION,
+            columns,
+            conditions.map((condition) => `(${condition})`).join(' AND '),
+          )
+        : await rows.rowsOf(EMAIL_RELATION, columns));
+    const open = read.filter(
+      (row) =>
+        notSentByACopy(EMAIL_RELATION, row) === undefined &&
+        !relationLeftOut(lists, row) &&
+        !copiesPerson(String(row[TIED_TO])),
+    );
+    const untied = await untiedRelations(
+      open.map((row) => ({ sent: {}, read: row[TIED_TO] })),
+      reads.queryTarget ?? (async () => Promise.reject(new Error('the target was not asked'))),
+    );
+    // The contact of a person account comes with its account, which only the run tells.
+    const broughtByAnAccount = (row: Readonly<Record<string, unknown>>): boolean =>
+      (scan.personAccounts.get(ACCOUNT as ApiName) ?? 0) > 0 &&
+      String(row[TIED_TO]).startsWith('003');
+    const nobody = [...untied.keys()].map((at) => open[at]);
+    const maybe = nobody.filter(broughtByAnAccount).length;
+    return {
+      count,
+      lists,
+      requests: asked(),
+      tiedToNobody: new Set(
+        nobody.flatMap((row) => (broughtByAnAccount(row) ? [] : [String(row['Id'])])),
+      ),
+      ...(maybe > 0 ? { mayBeUntied: maybe } : {}),
+    };
+  } catch {
+    // More of them than are read ahead, or a read refused: each stays counted.
+    return { ...none, requests: asked(), mayBeUntied: copied(EMAIL_RELATION) - count };
   }
 }
 
@@ -148,12 +287,20 @@ export function withoutRelations<
 export function relationsLeftOutLines({
   count,
   unread,
-}: Pick<RelationsWithoutAddress, 'count' | 'unread'>): string[] {
+  tiedToNobody,
+  mayBeUntied = 0,
+}: Pick<RelationsWithoutAddress, 'count' | 'unread'> &
+  Partial<Pick<RelationsLeftOut, 'tiedToNobody' | 'mayBeUntied'>>): string[] {
   if (unread !== undefined) {
     return [
       `  the email relations that go in with no address could not be counted (${unread}): they ` +
         'are among the records above, and the run writes none of them',
     ];
   }
-  return count > 0 ? [`  ${leftToThePlatformNote(count, emailRelationUntied('address'))}`] : [];
+  const nobody = tiedToNobody?.size ?? 0;
+  return [
+    ...(count > 0 ? [`  ${leftToThePlatformNote(count, emailRelationUntied('address'))}`] : []),
+    ...(nobody > 0 ? [`  ${leftToThePlatformNote(nobody, EMAIL_RELATION_UNTIED)}`] : []),
+    ...(mayBeUntied > 0 ? [mayBeUntiedLine(mayBeUntied)] : []),
+  ];
 }

@@ -925,6 +925,7 @@ describe('AutopilotOrchestrator grappe bracketing', () => {
   });
 
   it('counts among its records none of the email relations its plan counts apart', async () => {
+    const hundred = new Set(Array.from({ length: 100 }, (_, n) => `relation ${n}`));
     const { orchestrator, events } = bracketed(10_000);
 
     await orchestrator.executePlan(
@@ -935,7 +936,7 @@ describe('AutopilotOrchestrator grappe bracketing', () => {
       undefined,
       undefined,
       undefined,
-      { relationsLeftOut: { count: 500, lists: ['ToAddress'] } },
+      { relationsLeftOut: { count: 400, lists: ['ToAddress'], tiedToNobody: hundred } },
     );
 
     expect(events[0].payload).toMatchObject({ totalRecords: 11_500 });

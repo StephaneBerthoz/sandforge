@@ -61,6 +61,14 @@ export const emailRelationUntied = (untied: EmailRelationMissing): LeftToThePlat
 /** {@link emailRelationUntied} for a record with no match in the target. */
 export const EMAIL_RELATION_UNTIED: LeftToThePlatform = emailRelationUntied('target');
 
+/**
+ * What a command prints, under the records a run counts to write, of the
+ * relations of emails among them that may be tied to nobody, at most.
+ */
+export const mayBeUntiedLine = (relations: number): string =>
+  `  of them, up to ${relations} ${EMAIL_RELATION} record(s) tied to a contact, a lead or a user ` +
+  'the run may not copy: one with no match in the target is not sent';
+
 /** An id as it compares, whichever of its two lengths a row holds. */
 const idKey = (value: unknown): string => String(value ?? '').slice(0, 15);
 
