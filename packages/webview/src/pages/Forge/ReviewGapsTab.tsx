@@ -115,6 +115,7 @@ function detailText(
   value: string | number | boolean | string[],
 ): string {
   if (isForgeGapDetailValue(key, value)) return t(`forgeRun.gaps.detailValue.${key}.${value}`);
+  if (typeof value === 'number') return formatNumber(value);
   return Array.isArray(value) ? value.join(', ') : String(value);
 }
 

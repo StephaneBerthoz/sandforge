@@ -155,22 +155,27 @@ export const NOT_DRAWN: readonly Wording[] = [
   wording('refusals.draw.loosen', 'Loosen the filters on the roots{{_?}}, or draw without them.'),
 ];
 
-/** The roots a window lets in: how it says them, and the key of those made in it and of those last modified. */
-const IN_A_WINDOW: ReadonlyArray<readonly [key: string, bounds: string]> = [
-  ['Between', 'from {{windowFrom}} to before {{windowTo}}'],
-  ['LastDays', 'in the last {{count}} days, from {{windowFrom}}'],
-  ['From', 'from {{windowFrom}}'],
-  ['To', 'to before {{windowTo}}'],
-];
-
 /** The lists those refusals hold. */
 export const DRAW_LISTS: WordingLists = {
   /** What chose the roots: the window, then the filter of each object. */
   chosenBy: [
-    ...IN_A_WINDOW.flatMap(([key, bounds]) => [
-      wording(`refusals.draw.made${key}`, `roots made ${bounds}`),
-      wording(`refusals.draw.modified${key}`, `roots last modified ${bounds}`),
-    ]),
+    wording('refusals.draw.madeBetween', 'roots made from {{windowFrom}} to before {{windowTo}}'),
+    wording(
+      'refusals.draw.modifiedBetween',
+      'roots last modified from {{windowFrom}} to before {{windowTo}}',
+    ),
+    wording(
+      'refusals.draw.madeLastDays',
+      'roots made in the last {{count}} days, from {{windowFrom}}',
+    ),
+    wording(
+      'refusals.draw.modifiedLastDays',
+      'roots last modified in the last {{count}} days, from {{windowFrom}}',
+    ),
+    wording('refusals.draw.madeFrom', 'roots made from {{windowFrom}}'),
+    wording('refusals.draw.modifiedFrom', 'roots last modified from {{windowFrom}}'),
+    wording('refusals.draw.madeTo', 'roots made to before {{windowTo}}'),
+    wording('refusals.draw.modifiedTo', 'roots last modified to before {{windowTo}}'),
     wording('refusals.draw.filtered', '{{apiName}} where {{filter}}'),
   ],
   /** The roots the source holds outside them, an object after another. */

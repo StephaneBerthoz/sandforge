@@ -88,8 +88,8 @@ const ForgeTableRow = memo(function ForgeTableRow({
         <input
           type="checkbox"
           data-testid={`forge-table-include-${node.objectApiName}`}
-          // The column header is the bare word "PII" two cells away:
-          // the row's object is the only thing that names this box.
+          // No header names this column: the row's object is the only
+          // thing that names this box.
           aria-label={t('a11y.includeObject', { object: node.objectApiName })}
           checked={node.included}
           onChange={() => onToggleIncluded(node.objectApiName)}
@@ -260,7 +260,9 @@ export const ForgeTableView = memo(function ForgeTableView({
             {renderHeader('recordCount', t('forgeRun.records'))}
             {renderHeader('fieldCount', t('forge.fields'))}
             {renderHeader('status', t('forgeRun.status'))}
-            <th className="px-3 py-2 text-left text-xs font-medium text-text-secondary">PII</th>
+            <th className="px-3 py-2 text-left text-xs font-medium text-text-secondary">
+              {t('forge.personalFields')}
+            </th>
           </tr>
         </thead>
         <tbody>

@@ -6607,6 +6607,8 @@
     "piiWarningHint": "氏名、生年月日、その他の個人情報の項目はそのままコピーされます。「PII を匿名化」は、見つかった項目をマスクします。",
     "previewPersonalFields": "{{object}} で認識した個人項目: 置き換え {{replaced}} 件、そのままコピー {{asIs}} 件。",
     "previewFieldAsIs": "そのまま",
+    "previewFieldPersonal": "PII",
+    "personalFields": "PII 項目",
     "direct": {
       "action": "直接クローン",
       "hint": "確認画面を経ずに、検出とクローンを一度に行います。差異についての判断もメタデータ比較も行いません。ターゲットが挿入時に実行する処理は、引き続き先に確認を求めます。",
@@ -7908,6 +7910,39 @@
           "notCreateableInSource": "ソースではこの項目を設定できません",
           "excluded": "実行がこの項目を除外するか、別の名前で書き込みます",
           "requiredCycle": "ターゲットは 2 つのオブジェクト間に双方向の参照項目を必須としており、どの順序でも両方を書き込めません"
+        },
+        "formula": {
+          "read": "読み取り済み",
+          "notRead": "未読み取り",
+          "unreadable": "読み取れませんでした"
+        },
+        "type": {
+          "address": "住所",
+          "anyType": "任意の型",
+          "base64": "ファイルの内容",
+          "boolean": "チェックボックス",
+          "combobox": "他の値も入力できる選択リスト",
+          "complexvalue": "複合値",
+          "currency": "通貨",
+          "date": "日付",
+          "datetime": "日付/時間",
+          "double": "数値",
+          "email": "メール",
+          "encryptedstring": "暗号化テキスト",
+          "id": "レコード Id",
+          "int": "整数",
+          "json": "JSON",
+          "location": "地理位置情報",
+          "long": "整数",
+          "multipicklist": "複数選択リスト",
+          "percent": "パーセント",
+          "phone": "電話",
+          "picklist": "選択リスト",
+          "reference": "参照",
+          "string": "テキスト",
+          "textarea": "ロングテキスト",
+          "time": "時間",
+          "url": "URL"
         }
       },
       "detailSentence": {

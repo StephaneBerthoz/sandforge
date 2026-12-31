@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { ForgeLivePreviewPanel } from './ForgeLivePreviewPanel';
 import type { ForgeLivePreviewPanelProps } from './ForgeLivePreviewPanel';
 import type { RecordPreview } from './forgeUtils';
@@ -169,6 +170,18 @@ describe('ForgeLivePreviewPanel', () => {
       'Personal fields recognized on Contact: 5 replaced, 0 copied as they are.',
     );
     expect(screen.getByTestId('forge-record-preview').textContent).toContain('PIILondon');
+  });
+
+  it('marks a personal field in the language of the page', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      renderPanel({ preview: PREVIEW, anonymize: true, everything: true });
+      expect(screen.getByTestId('forge-record-preview').textContent).toContain('personnelLondon');
+      expect(screen.getByTestId('forge-record-preview').textContent).not.toContain('PII');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('marks nothing on an object whose fields the detector does not recognize', () => {

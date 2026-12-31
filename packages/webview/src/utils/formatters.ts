@@ -17,6 +17,7 @@ import {
   formatPercent as formatPercentIn,
   formatSeconds as formatSecondsIn,
   formatSizeMB as formatSizeMBIn,
+  unitSymbol as unitSymbolIn,
   withUnit as withUnitIn,
   type FigureUnit,
 } from '@sandforge/shared';
@@ -36,6 +37,11 @@ export function withUnit(
   locale: string = uiLocale(),
 ): string {
   return withUnitIn(n, unit, locale, decimals);
+}
+
+/** A unit alone, beside the field its figure is typed in, in the interface language. */
+export function unitSymbol(unit: FigureUnit, locale: string = uiLocale()): string {
+  return unitSymbolIn(unit, locale);
 }
 
 /** A duration in milliseconds, "2h 14min", in the interface language. */

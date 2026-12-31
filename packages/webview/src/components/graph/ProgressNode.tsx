@@ -186,17 +186,22 @@ export const ProgressNode: React.FC<NodeProps<ProgressFlowNode>> = ({ data }) =>
         </div>
         <div className="flex items-center gap-1">
           {edgeType && (
-            <span
+            <abbr
               data-testid="edge-type-badge"
+              title={t(
+                edgeType === 'master-detail'
+                  ? 'autopilot.graph.masterDetail'
+                  : 'autopilot.graph.lookup',
+              )}
               className={cn(
-                'text-[9px] font-bold px-1 rounded-sm',
+                'text-[9px] font-bold px-1 rounded-sm no-underline',
                 edgeType === 'master-detail'
                   ? 'bg-forge/20 text-hue-forge'
                   : 'bg-[color-mix(in_srgb,var(--sf-text-secondary)_10%,transparent)] text-text-primary',
               )}
             >
               {edgeType === 'master-detail' ? 'MD' : 'LK'}
-            </span>
+            </abbr>
           )}
           <StatusIcon status={status} />
           <span id={`${idBase}-status`} className="sr-only">

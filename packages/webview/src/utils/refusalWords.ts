@@ -1,6 +1,11 @@
-import { refusalWords, type SyncNoteValue, type SyncNoteWords } from '@sandforge/shared';
+import {
+  refusalWords,
+  type FigureUnit,
+  type SyncNoteValue,
+  type SyncNoteWords,
+} from '@sandforge/shared';
 import type { TFunction } from 'i18next';
-import { formatNumber, localInstant, utcInstant } from './formatters';
+import { formatNumber, localInstant, utcInstant, withUnit } from './formatters';
 
 /** What holds a figure: the rest is a name, or someone's words. */
 const FIGURES: ReadonlySet<string> = new Set([
@@ -18,7 +23,7 @@ const INSTANTS: ReadonlySet<string> = new Set(['loadedAt', 'beganAt', 'sentAt'])
 /** What bounds a window of dates, in UTC. */
 const BOUNDS: ReadonlySet<string> = new Set(['windowFrom', 'windowTo']);
 /** A figure, and the unit of a size after it: `12.3 MB`. */
-const A_FIGURE = /^(\d+(?:,\d{3})*(?:\.\d+)?)( [KMGT]?B)?$/;
+const A_FIGURE = /^(\d+(?:,\d{3})*(?:\.\d+)?)(?: ([KMGT]?B))?$/;
 
 /** Several of a list, one after another: sentences, or what one sentence holds. */
 function listed(t: TFunction, items: readonly string[]): string {
@@ -37,8 +42,10 @@ function paramWords(t: TFunction, name: string, value: SyncNoteValue): string | 
   }
   if (typeof value !== 'string') return value;
   if (FIGURES.has(name)) {
-    const [, figure, unit = ''] = A_FIGURE.exec(value) ?? [];
-    return figure === undefined ? value : formatNumber(Number(figure.replace(/,/g, ''))) + unit;
+    const [, figure, unit] = A_FIGURE.exec(value) ?? [];
+    if (figure === undefined) return value;
+    const n = Number(figure.replace(/,/g, ''));
+    return unit === undefined ? formatNumber(n) : withUnit(n, unit as FigureUnit, { most: 3 });
   }
   if (INSTANTS.has(name)) return localInstant(value, 'medium');
   if (BOUNDS.has(name)) return utcInstant(value);

@@ -51,6 +51,7 @@
     "monitor.liveOps.activeCount_one",
     "org.tagsPlaceholder",
     "orgAutomation.flow",
+    "refusals.draw.outsideOf",
     "refusals.leavesOf",
     "refusals.listed",
     "reports.context.decisionCount",

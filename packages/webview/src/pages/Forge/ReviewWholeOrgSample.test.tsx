@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act, fireEvent, within } from '@testing-library/react';
 import type { BaseMessage, ForgeConfig, ForgeSampleBudget } from '@sandforge/shared';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { ReviewWholeOrgSample } from './ReviewWholeOrgSample';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { sampleBudget, wholeOrgGraph } from './testing/wholeOrg';
@@ -305,6 +306,19 @@ describe('ReviewWholeOrgSample', () => {
     fireEvent.change(parents, { target: { value: 'required' } });
 
     expect(sample()).toEqual({ parents: 'required' });
+  });
+
+  it('writes the unit of the size asked as the language of the page does', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      renderBlock({ ...WHOLE_ORG, sample: {} });
+      const said = screen.getByTestId('review-sample-options').textContent ?? '';
+      expect(said).toContain('Mo');
+      expect(said).not.toMatch(/\bMB\b/);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('caps the children of a record per relation, 100 by default, or takes them all', () => {

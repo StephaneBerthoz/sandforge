@@ -31,6 +31,11 @@ const UNIT_SYMBOLS: Readonly<Record<string, Partial<Record<FigureUnit, string>>>
   ja: { day: '日', h: '時間', min: '分', s: '秒', ms: 'ミリ秒' },
 };
 
+/** A unit alone, as a language writes it beside a field to fill: "MB", "Mo" in French. */
+export function unitSymbol(unit: FigureUnit, locale = 'en'): string {
+  return UNIT_SYMBOLS[locale.split('-')[0].toLowerCase()]?.[unit] ?? unit;
+}
+
 /** The units English writes against their figure: "18.9s", beside "1.2 MB". */
 const TIGHT_IN_ENGLISH: ReadonlySet<FigureUnit> = new Set<FigureUnit>([
   'day',
@@ -60,7 +65,7 @@ export function withUnit(
     minimumFractionDigits: least,
     maximumFractionDigits: Math.max(least, most),
   }).format(Number.isFinite(n) ? n : 0);
-  const symbol = UNIT_SYMBOLS[language]?.[unit] ?? unit;
+  const symbol = unitSymbol(unit, locale);
   if (language !== 'en') return `${figure}\u00a0${symbol}`;
   return `${figure}${TIGHT_IN_ENGLISH.has(unit) ? '' : ' '}${symbol}`;
 }

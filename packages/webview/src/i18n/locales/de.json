@@ -1306,7 +1306,7 @@
     "orgPicker": "Org, deren Zustand angezeigt wird",
     "limitReachedIn": "Limit erreicht in ~{{hours}} h",
     "period24h": "24 h",
-    "period7d": "7d",
+    "period7d": "7 Tage",
     "alertsCount_one": "Warnung",
     "alertsCount_other": "Warnungen",
     "openApexJobs": "Apex-Jobs in Salesforce öffnen",
@@ -7348,6 +7348,8 @@
     "piiWarningHint": "Namen, Geburtsdaten und andere personenbezogene Felder werden unverändert übertragen; „Personenbezogene Daten anonymisieren“ maskiert die gefundenen.",
     "previewPersonalFields": "Erkannte personenbezogene Felder auf {{object}}: {{replaced}} ersetzt, {{asIs}} unverändert kopiert.",
     "previewFieldAsIs": "unverändert",
+    "previewFieldPersonal": "personenbezogen",
+    "personalFields": "Personenbezogene Felder",
     "direct": {
       "action": "Direkt klonen",
       "hint": "Ermittelt und klont in einem Zug, ohne Überprüfung: keine Abweichung entschieden, kein Metadatenvergleich; was das Ziel beim Einfügen ausführt, wird Ihnen trotzdem zuerst vorgelegt.",
@@ -8766,6 +8768,39 @@
           "notCreateableInSource": "die Quelle lässt das Feld nicht setzen",
           "excluded": "der Lauf lässt das Feld aus oder schreibt es unter einem anderen Namen",
           "requiredCycle": "das Ziel verlangt eine Nachschlagebeziehung zwischen den beiden Objekten in beide Richtungen, und keine Reihenfolge schreibt beide"
+        },
+        "formula": {
+          "read": "gelesen",
+          "notRead": "nicht gelesen",
+          "unreadable": "nicht lesbar"
+        },
+        "type": {
+          "address": "Adresse",
+          "anyType": "beliebiger Typ",
+          "base64": "Dateiinhalt",
+          "boolean": "Kontrollkästchen",
+          "combobox": "Auswahlliste, die andere Werte zulässt",
+          "complexvalue": "zusammengesetzter Wert",
+          "currency": "Währung",
+          "date": "Datum",
+          "datetime": "Datum und Uhrzeit",
+          "double": "Zahl",
+          "email": "E-Mail",
+          "encryptedstring": "verschlüsselter Text",
+          "id": "Datensatz-Id",
+          "int": "ganze Zahl",
+          "json": "JSON",
+          "location": "Geolocation",
+          "long": "ganze Zahl",
+          "multipicklist": "Mehrfachauswahlliste",
+          "percent": "Prozentsatz",
+          "phone": "Telefon",
+          "picklist": "Auswahlliste",
+          "reference": "Nachschlagebeziehung",
+          "string": "Text",
+          "textarea": "langer Text",
+          "time": "Uhrzeit",
+          "url": "URL"
         }
       },
       "detailSentence": {

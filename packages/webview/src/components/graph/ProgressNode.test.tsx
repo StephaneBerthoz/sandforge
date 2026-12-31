@@ -190,13 +190,13 @@ describe('ProgressNode', () => {
   it('should show MD badge for master-detail edge type', () => {
     render(<ProgressNode {...makeNodeProps({ edgeType: 'master-detail' })} />);
     expect(screen.getByTestId('edge-type-badge')).toBeDefined();
-    expect(screen.getByText('MD')).toBeDefined();
+    expect(screen.getByText('MD').getAttribute('title')).toBe('Master-Detail');
   });
 
   it('should show LK badge for lookup edge type', () => {
     render(<ProgressNode {...makeNodeProps({ edgeType: 'lookup' })} />);
     expect(screen.getByTestId('edge-type-badge')).toBeDefined();
-    expect(screen.getByText('LK')).toBeDefined();
+    expect(screen.getByText('LK').getAttribute('title')).toBe('Lookup');
   });
 
   it('should not show edge type badge when edgeType is null', () => {

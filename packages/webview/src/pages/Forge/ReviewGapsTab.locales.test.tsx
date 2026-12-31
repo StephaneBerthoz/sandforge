@@ -323,6 +323,28 @@ describe('ReviewGapsTab — the detail of a gap, in six locales', () => {
       expect(field).not.toContain('notCreateableInSource');
     });
 
+    it(`says the type of a field and what became of a formula in words, a figure as the language groups it, in ${locale}`, async () => {
+      await act(async () => {
+        await instance.changeLanguage(locale);
+      });
+      const { detail, detailValue } = translation.forgeRun.gaps as {
+        detail: Record<string, string>;
+        detailValue: Record<string, Record<string, string>>;
+      };
+      const typed: ForgeGap = {
+        ...NOT_SET,
+        detail: { type: 'multipicklist', formula: 'read', max: 15_000 },
+      };
+      act(() => useForgeStore.getState().setGaps('metadata', [typed]));
+      render(tab());
+
+      const said = screen.getByTestId(`gap-${typed.id}`).textContent;
+      expect(said).toContain(`${detail['type']}${detailValue['type']?.['multipicklist']}`);
+      expect(said).toContain(`${detail['formula']}${detailValue['formula']?.['read']}`);
+      // The figures of a page follow the interface's own instance of i18next, English here.
+      expect(said).toContain(`${detail['max']}15,000`);
+    });
+
     it(`says how many rows a duplicate rule refused the run leaves refused, in words, in ${locale}`, async () => {
       await act(async () => {
         await instance.changeLanguage(locale);

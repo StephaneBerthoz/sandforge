@@ -88,6 +88,7 @@ export type ForgeGapDetailKey = keyof typeof FORGE_GAP_DETAIL_KEYS;
 export const FORGE_GAP_DETAIL_VALUES = {
   action: ['block', 'allow', 'unknown'],
   estimate: ['exact', 'atMost', 'unknown'],
+  formula: ['read', 'notRead', 'unreadable'],
   reason: [
     'not-in-target',
     'record-type',
@@ -96,6 +97,35 @@ export const FORGE_GAP_DETAIL_VALUES = {
     'notCreateableInSource',
     'excluded',
     'requiredCycle',
+  ],
+  // The types a describe gives a field: `string`, `double`, `reference`.
+  type: [
+    'address',
+    'anyType',
+    'base64',
+    'boolean',
+    'combobox',
+    'complexvalue',
+    'currency',
+    'date',
+    'datetime',
+    'double',
+    'email',
+    'encryptedstring',
+    'id',
+    'int',
+    'json',
+    'location',
+    'long',
+    'multipicklist',
+    'percent',
+    'phone',
+    'picklist',
+    'reference',
+    'string',
+    'textarea',
+    'time',
+    'url',
   ],
 } as const satisfies Partial<Record<ForgeGapDetailKey, readonly string[]>>;
 

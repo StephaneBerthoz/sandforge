@@ -148,7 +148,7 @@ export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
                 anonymized: picked.anonymized,
                 found: piiFieldCount,
               })
-            : counted
+            : counted && piiFieldCount > 0
               ? t('forgeRun.review.anonymizeTheseFields', { count: piiFieldCount })
               : t('forgeRun.review.personalFields.anonymize')}
         </span>

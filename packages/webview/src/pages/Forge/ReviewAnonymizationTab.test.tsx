@@ -356,6 +356,21 @@ describe('ReviewAnonymizationTab', () => {
     expect(mockSetAnonymizePII).toHaveBeenCalledWith(false);
   });
 
+  it('names no count where discovery found no personal field', () => {
+    mockGraphOverride.graph = {
+      ...mockGraph,
+      nodes: mockGraph.nodes.map((node) => ({ ...node, piiFields: [], anonymizeFields: [] })),
+    };
+    try {
+      render(<ReviewAnonymizationTab />);
+      expect(screen.getByTestId('anonymization-switch').parentElement?.textContent).toBe(
+        'Anonymize the personal fields of these objects',
+      );
+    } finally {
+      mockGraphOverride.graph = undefined;
+    }
+  });
+
   it('shows the preset the store holds, which a template may have brought back', () => {
     mockPreset.id = 'preset:gdpr-default';
     render(<ReviewAnonymizationTab />);

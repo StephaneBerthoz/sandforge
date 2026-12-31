@@ -145,7 +145,11 @@ export const ForgeLivePreviewPanel: React.FC<ForgeLivePreviewPanelProps> = ({
                 <span className="text-text-primary font-mono truncate flex items-center gap-1">
                   {personal.has(f.name) && (
                     <span className="shrink-0 text-[9px] px-1 py-px rounded-sm bg-status-error/10 text-status-error font-sans">
-                      {anonymize && !personal.get(f.name) ? t('forge.previewFieldAsIs') : 'PII'}
+                      {t(
+                        anonymize && !personal.get(f.name)
+                          ? 'forge.previewFieldAsIs'
+                          : 'forge.previewFieldPersonal',
+                      )}
                     </span>
                   )}
                   {f.value}

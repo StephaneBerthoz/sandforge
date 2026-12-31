@@ -1306,7 +1306,7 @@
     "orgPicker": "Org cuyo estado se muestra",
     "limitReachedIn": "Se alcanzará el límite en ~{{hours}} h",
     "period24h": "24 h",
-    "period7d": "7d",
+    "period7d": "7 días",
     "alertsCount_one": "alerta",
     "alertsCount_other": "alertas",
     "openApexJobs": "Abrir trabajos de Apex en Salesforce",
@@ -7348,6 +7348,8 @@
     "piiWarningHint": "Los nombres, las fechas de nacimiento y otros campos personales se copian tal cual; Anonimizar PII enmascara los que encuentra.",
     "previewPersonalFields": "Campos personales reconocidos en {{object}}, reemplazados: {{replaced}}, copiados tal cual: {{asIs}}.",
     "previewFieldAsIs": "tal cual",
+    "previewFieldPersonal": "PII",
+    "personalFields": "Campos PII",
     "direct": {
       "action": "Clonar directamente",
       "hint": "Descubre y clona de una vez, sin la revisión: ninguna discrepancia decidida, sin comparación de metadatos; lo que el destino ejecuta al insertar se le presenta igualmente primero.",
@@ -8766,6 +8768,39 @@
           "notCreateableInSource": "el origen no permite rellenar ese campo",
           "excluded": "la ejecución deja el campo fuera o lo escribe con otro nombre",
           "requiredCycle": "el destino exige una relación de búsqueda entre los dos objetos en ambos sentidos, y ningún orden escribe los dos"
+        },
+        "formula": {
+          "read": "leída",
+          "notRead": "no leída",
+          "unreadable": "no se pudo leer"
+        },
+        "type": {
+          "address": "dirección",
+          "anyType": "cualquier tipo",
+          "base64": "contenido de archivo",
+          "boolean": "casilla de verificación",
+          "combobox": "lista de selección abierta a otros valores",
+          "complexvalue": "valor compuesto",
+          "currency": "divisa",
+          "date": "fecha",
+          "datetime": "fecha y hora",
+          "double": "número",
+          "email": "correo electrónico",
+          "encryptedstring": "texto cifrado",
+          "id": "Id de registro",
+          "int": "número entero",
+          "json": "JSON",
+          "location": "geolocalización",
+          "long": "número entero",
+          "multipicklist": "lista de selección múltiple",
+          "percent": "porcentaje",
+          "phone": "teléfono",
+          "picklist": "lista de selección",
+          "reference": "búsqueda",
+          "string": "texto",
+          "textarea": "texto largo",
+          "time": "hora",
+          "url": "URL"
         }
       },
       "detailSentence": {

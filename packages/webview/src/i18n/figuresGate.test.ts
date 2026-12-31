@@ -11,9 +11,10 @@ import { describe, expect, it } from 'vitest';
  * French page read "À insérer: 0" and "18.9s" where French writes "À insérer :
  * 0" and "18,9 s". `withColon` (i18n/typography) writes the colon and
  * `formatSeconds`, `formatFileSize`, `formatPercent` and `withUnit`
- * (utils/formatters) the units, each as the interface language does. Here a
- * page that does it by hand again fails, and so does a text of the catalogues
- * whose colon or unit is stuck to the word before it.
+ * (utils/formatters) the units, each as the interface language does; `semicolon`
+ * joins the clauses of a page. Here a page that does it by hand again fails,
+ * and so does a text of the catalogues whose colon or unit is stuck to the
+ * word before it.
  */
 
 const SRC = join(__dirname, '..');
@@ -30,6 +31,7 @@ const NOT_A_PAGE: Record<string, string> = {
   'pages/Forge/forgeDirectRelationsReport.ts': 'the lines of the report copied in English',
   'pages/Forge/forgeResultsExport.ts': 'the lines of the report copied in English',
   'pages/Frozen/FrozenConfigFile.tsx': 'the lines the extension wrote, handed to SchemaIssueText',
+  'pages/Reports/auditTrailExport.ts': 'the cells of the file exported in English',
   'pages/Reports/LineageGraph.tsx': 'a margin handed to the drawing of the graph',
   'pages/Seed/Scenario/ScenarioReview.tsx': "the schema's lines, handed to SchemaIssueText",
   'utils/issueUrl.ts': 'the English of an issue on GitHub',
@@ -45,6 +47,7 @@ function sourceFiles(dir: string, acc: string[] = []): string[] {
   return acc;
 }
 
+const A_UNIT = /^\s*[KMG]B\s*$/;
 const UNIT_AFTER = /^\s?(?:%|(?:ms|min|s|h|[KMG]B)\b)/;
 /** `line` is what SchemaIssueText is handed, and words. */
 const IN_A_STYLE =
@@ -88,10 +91,25 @@ function finishedByHand(name: string, text: string, isReport = false): string[] 
           report(child);
           return;
         }
+        if (ts.isJsxText(child) && A_UNIT.test(child.text)) {
+          report(child);
+          return;
+        }
         if (!ts.isJsxText(child) || before === undefined || ts.isJsxText(before)) return;
         if (/^\s*:(?:\s|$)/.test(child.text)) report(child);
         else if (ts.isJsxExpression(before) && UNIT_AFTER.test(child.text)) report(child);
       });
+    }
+    if (
+      !isReport &&
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === 'join' &&
+      node.arguments[0] !== undefined &&
+      ts.isStringLiteral(node.arguments[0]) &&
+      node.arguments[0].text === '; '
+    ) {
+      report(node);
     }
     if (ts.isTemplateExpression(node) && !isReport && !unread(node)) {
       const by =
@@ -123,6 +141,9 @@ describe('a label and its colon, a figure and its unit', () => {
       "const j = open ? 'a' : 'b';",
       "const k = <span><b>{name}</b>{': '}{n}</span>;",
       'const l = names.length > 0 && `: ${names[0]}`;',
+      'const m = <label><input /><span>MB</span></label>;',
+      "const n = clauses.join('; ');",
+      "const o = clauses.join(semicolon()) + names.join(', ');",
     ].join('\n');
     expect(finishedByHand('probe.tsx', page).map((one) => one.split(' — ')[0])).toEqual([
       'probe.tsx:1',
@@ -133,6 +154,8 @@ describe('a label and its colon, a figure and its unit', () => {
       'probe.tsx:6',
       'probe.tsx:11',
       'probe.tsx:12',
+      'probe.tsx:13',
+      'probe.tsx:14',
     ]);
   });
 

@@ -16,7 +16,7 @@ import {
 } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useForgeStore } from '../../stores/useForgeStore';
-import { formatEstimateSec } from '../../utils/formatters';
+import { formatEstimateSec, unitSymbol } from '../../utils/formatters';
 import { storageCountedWords } from '../../utils/storageCounted';
 import { Button } from '../../components/ui/Button';
 import { cn } from '../../theme';
@@ -483,7 +483,7 @@ export const ReviewWholeOrgSample: React.FC<ReviewWholeOrgSampleProps> = ({
                       withinRefused ? 'border-status-error/60' : 'border-(--sf-border-input)',
                     )}
                   />
-                  <span className="text-text-secondary">MB</span>
+                  <span className="text-text-secondary">{unitSymbol('MB')}</span>
                 </div>
                 <p id={withinHintId} className="text-text-secondary">
                   {t('forgeRun.review.sample.within.hint')}
