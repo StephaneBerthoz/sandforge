@@ -20,6 +20,15 @@ const ABROAD = /^[^\p{L}\d]*(?:[+\uff0b]|00(?!0))/u;
 /** `1` before the ten digits of a number of North America, and `8` before those of a Russian mobile. */
 const TRUNK_OF_ELEVEN = /^(?:1(?=[2-9]\d{2}[2-9]\d{6}$)|8(?=9\d{9}$))/;
 
+/**
+ * The eleven digits of a number of France behind its country code with no plus
+ * before it, `33198765432` as an export writes it or `33 1 98 76 54 32` as a
+ * person does, their groups parted by a space. The mobile of a Brazilian area,
+ * `(33) 98765-4321` or `33 9 8765-4321`, has as many: only the pairs after a 9
+ * that stands alone tell it from a number of France.
+ */
+const OF_FRANCE = /^33(?:[1-9]\d{8}| [1-8] [\d ]+| 9(?: \d\d){4})$/;
+
 /** A number as it is told from another, however each is written. */
 export interface PhoneNumber {
   /**
@@ -49,8 +58,7 @@ export function phoneNumberOf(value: string): PhoneNumber {
     return { national, ...(country === '' ? {} : { country }) };
   }
   if (digits.length === 11) {
-    // The country code of France with no plus before it, as an export writes it.
-    if (groups.length === 1 && /^33[1-9]/.test(digits)) {
+    if (OF_FRANCE.test(groups.join(' '))) {
       return { national: digits.slice(2), country: '33' };
     }
     const [trunk] = TRUNK_OF_ELEVEN.exec(digits) ?? [];
