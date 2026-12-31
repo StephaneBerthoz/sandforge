@@ -177,8 +177,11 @@ export async function landedLate(
       const object = assertSoqlIdentifier(objectApiName);
       for (const user of users) {
         const found = Object.entries(await stampsWritten(org, object, ids, from, async () => user));
+        // One the call left as it was, refused, keeps the date the rewind gave
+        // it before: the undelete that brought it back, seconds earlier. Read
+        // as the call's first save, it put the others past the last.
         const saved = savedByTheCall(
-          found.map(([, dated]) => Date.parse(dated)),
+          found.map(([, dated]) => Date.parse(dated)).filter((on) => on > went || on >= rewindEnd),
           [went],
         );
         const late = found.filter(([id, dated]) => {

@@ -391,6 +391,48 @@ describe('landedLate', () => {
     expect(read.notes).toEqual([`1 Account ${TAKEN}`, `1 Account ${KEPT}`]);
   });
 
+  it.each([
+    ['five seconds before', -5 / 60],
+    ['in the second the call went', 0],
+  ])(
+    'takes what an update saved a while after it went, though it refused a record the rewind had brought back %s',
+    async (_when, broughtBack) => {
+      const [refused, ...saved] = IDS.slice(0, 3);
+      await killedGiving([refused!, ...saved]);
+      const after = dated(14 / 60);
+
+      const read = await landing(
+        [
+          // As the undelete of the rewind dated it: the update left it as it was.
+          { Id: refused!, Name: 'Before', ...dated(broughtBack) },
+          ...saved.map((Id) => ({ Id, Name: 'Then', ...after })),
+        ],
+        IDS,
+      );
+
+      expect(read.stamps).toEqual(
+        Object.fromEntries(saved.map((id) => [id, after.LastModifiedDate])),
+      );
+      expect(read.notes).toEqual([`2 Account ${TAKEN}`]);
+    },
+  );
+
+  it('keeps an edit made a while after an update whose records it saved at once', async () => {
+    await killedGiving(IDS.slice(0, 2));
+    const [written, typed] = IDS;
+
+    const read = await landing(
+      [
+        { Id: written!, Name: 'Then', ...dated(2 / 60) },
+        { Id: typed!, Name: 'Typed', ...dated(15 / 60) },
+      ],
+      IDS,
+    );
+
+    expect(read.stamps).toEqual({});
+    expect(read.notes).toEqual([`1 Account ${KEPT}`]);
+  });
+
   it('counts once a record two such calls were sent, as the call that wrote it last', async () => {
     await killedGiving(IDS.slice(0, 1));
     machine = SENT + 5 * 60_000;
