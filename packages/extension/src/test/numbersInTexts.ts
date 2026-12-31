@@ -179,6 +179,22 @@ export const TEXTS_THAT_GO: Readonly<Record<string, readonly TextThatGoes[]>> = 
     goes('user_email=jane.me@web.example', 'user_email={email}'),
     goes('jane.doe@web.example.pdf', '{email}.pdf'),
   ],
+  'a phone beside a day or an hour': [
+    ...[
+      ['2026-12-31 14:30 ', ' called'],
+      ['2026-12-31 14:30:05 ', ''],
+      ['14:30 ', ''],
+      ['31/12/2026 ', ' Mme X'],
+      ['2026-12-31 14.30 ', ''],
+      ['2026-12-31 14-30 ', ''],
+      ['9.00-17.30 ', ''],
+    ].map(([ahead, past]) => goes(`${ahead}06-12-34-56-78${past}`, `${ahead}{phone}${past}`)),
+    goes('Appel 31/12/2026 06 12 34 56 78', 'Appel 31/12/2026 {phone}'),
+    goes('Le 31 d\u00e9cembre 2026 01 23 45 67 89', 'Le 31 d\u00e9cembre 2026 {phone}'),
+    goes('14:30 20-12-34-56', '14:30 20-12-34-56', '14:30 {phone}'),
+    goes('Kessler 0151 20861212', 'Kessler {phone}'),
+    goes('Call 31/12 212.555.0147', 'Call 31/12 {phone}', 'Call 31/{phone}'),
+  ],
   'a phone, whatever word comes after it': [
     ...[
       'Call 2125550147 to confirm the appointment.',
@@ -244,6 +260,7 @@ export const TEXTS_LEFT: Readonly<Record<string, readonly string[]>> = {
     'Du 01.01.2026-31.12.2026, du 01.01.26-31.12.26, 01.2026-06.2027',
     'Le 31 12 2026, le 31 12 2026 14:30, le 31/12/2026 14 30',
     'Scan 2026-12-31 10.15.30.png, backup-2026-12-31-10-15-30.zip',
+    'Backup 2026-12-31 14-30-05 done, 2026-12-31 14-30 done',
     '20261231143005, 20261231-143005, 20261231 1430, 202612311430',
     '2026/12/31 10.15.30, 31/12/26 14 30 05, 2026-12-31T10:15:30Z',
     'Dec 31 2026 14:30:05, 31 d\u00e9c. 2026 14.30, 31 Dezember 2026 14 30',

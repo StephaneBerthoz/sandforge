@@ -1416,7 +1416,9 @@ mask:
     and of a quoted email; from a day to another, `01.01.2026-31.12.2026`, from
     an hour to another, `09.00-17.30`, and years, `2023 2024`. A day whose year
     has two figures is one where nothing but an hour, another day or a phone
-    comes after it, `31.12.26 14:30`
+    comes after it, `31.12.26 14:30`; and an hour with dashes, dots or spaces is
+    one where its digits end there, `2026-12-31 14-30-05`: the phone of
+    `2026-12-31 14:30 06-12-34-56-78` goes
   - an amount, a quantity and a ratio: with a decimal point, `250000.00`, or in
     thousands with their cents or round to a thousand, `12 500 000,50`,
     `10 000 000`, a currency beside them or not; any other beside a currency, by

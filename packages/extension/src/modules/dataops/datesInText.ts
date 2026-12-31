@@ -10,7 +10,9 @@
  *
  * A phone may be written in the same groups: two figures for the year say a
  * day where nothing but an hour or another day comes after them, and spaces
- * where the groups are a day's and no more, "31 12 2026".
+ * where the groups are a day's and no more, "31 12 2026". So may an hour be the
+ * first pairs of one, "2026-12-31 06-12-34-56-78": it is one where its digits
+ * end there.
  *
  * Pure: a text and a place in, where the date that stands there ends.
  */
@@ -43,7 +45,9 @@ const DAYS = sticky(
 /** The same where they are the first digits of a number: past others, they may be a part of theirs. */
 const DAYS_FIRST = sticky(
   `${DD} ${MM} ${YEAR}${NO_MORE}`,
-  `${YEAR} ${MM} ${DD}${NO_MORE}`,
+  // "2026 06 12 34 56 78" is a year and a phone, its last pairs no hour.
+  `${YEAR} ${MM} ${DD}(?! \\d{2} \\d{2} \\d{2}(?!\\d)| \\d{3} \\d{3}(?!\\d))${NO_MORE}`,
+  `${YEAR} ${MM} ${DD}(?= ${HH} ${MINUTES} ${MINUTES}(?!\\d))`,
   `${DD}${MM}${YEAR}${NO_MORE}`,
   // A month and its year, or years, up to others: "01.2026-06.2026", "2024-2025", "2023 2024 2025".
   `${MM}[.-]${YEAR} ?- ?${MM}[.-]${YEAR}${NO_MORE}`,
@@ -63,16 +67,27 @@ const AFTER_A_SHORT_DAY = new RegExp(
   'iu',
 );
 
+/** No phone as France writes it, whatever stands between its pairs: "06-12-34-56-78", "09.12-34.56.78". */
+const NO_PHONE = String.raw`(?!0[1-9](?:[ .-]\d{2}){4}(?!\d))`;
+/** Where such a phone alone comes after an hour. */
+const BEFORE_A_PHONE = String.raw`(?= 0[1-9](?:[ .-]\d{2}){4}(?!\d))`;
+/** Where the digits of an hour end, or before such a phone. */
+const AN_HOUR_ENDS = String.raw`(?:(?![ .-]?\d)|${BEFORE_A_PHONE})`;
+
+/** The address of a machine: "10.15.30.123", and neither "10.15.05.123" nor "10.15.30.456". */
+const A_BYTE = String.raw`(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)`;
+const NO_ADDRESS = String.raw`(?!${A_BYTE}(?:\.${A_BYTE}){3}(?![.\d]))`;
+
 /** The hour after a day, in the forms its digits run on in; its colon ends them. */
 const HOURS = sticky(
-  String.raw`(?:[01]?\d|2[0-4])\.${MINUTES}(?:\.${MINUTES}(?:\.\d{1,9})?)?(?!\.?\d)`,
-  String.raw`${HH}-${MINUTES}(?:-${MINUTES})?${NO_MORE}`,
-  String.raw`${HH} ${MINUTES}(?: ${MINUTES})?(?! ?\d)`,
+  String.raw`${NO_PHONE}${NO_ADDRESS}(?:[01]?\d|2[0-4])\.${MINUTES}(?:\.${MINUTES}(?:\.\d{1,9})?)?(?![.-]?\d)`,
+  String.raw`${HH}-${MINUTES}(?:-${MINUTES})?${AN_HOUR_ENDS}`,
+  String.raw`${HH} ${MINUTES}(?: ${MINUTES})?${AN_HOUR_ENDS}`,
 );
 
 /** From an hour to another: "9.00-17.30". */
 const HOUR = String.raw`(?:[01]?\d|2[0-4])\.${MINUTES}`;
-const FROM_AN_HOUR = sticky(String.raw`${HOUR} ?- ?${HOUR}(?!\d|\.\d)`);
+const FROM_AN_HOUR = sticky(String.raw`${NO_PHONE}${HOUR} ?- ?${HOUR}(?![.-]?\d)`);
 
 /** A month by its name in the languages texts are written in, before a day and its year, or its year alone. */
 const AFTER_A_MONTH = new RegExp(
@@ -136,14 +151,12 @@ export interface PlaceInANumber {
   isAfterADay: boolean;
 }
 
-/** What says a date of the digits after it, by what stands before the first of them. */
-function saidBefore(text: string, at: number): readonly RegExp[] {
-  const before = text.slice(Math.max(0, at - DATE_REACH), at);
+/** What ends a date that starts before the digits after it: the year of "31/12/2026 06 12 34 56 78" is no day's there. */
+function restOfADate(before: string): readonly RegExp[] {
   if (AFTER_DAY_AND_MONTH.test(before)) return LAST_OF_A_DAY;
   if (AFTER_YEAR_AND_MONTH.test(before)) return DAY_ALONE;
   if (AFTER_AN_HOUR.test(before)) return MINUTES_OR_SECONDS;
-  if (AFTER_A_MONTH.test(before)) return DAY_AND_YEAR;
-  return AFTER_A_YEAR_WORD.test(before) ? YEAR_ALONE : [];
+  return AFTER_A_MONTH.test(before) ? DAY_AND_YEAR : [];
 }
 
 /**
@@ -165,11 +178,12 @@ export function dateAt(
     if (hour !== undefined) return hour;
   }
   if (!isFirst) return undefined;
-  const first = endOfFirst(DAYS_FIRST, text, at);
+  const before = text.slice(Math.max(0, at - DATE_REACH), at);
+  const first = endOfFirst(restOfADate(before), text, at) ?? endOfFirst(DAYS_FIRST, text, at);
   if (first !== undefined) return first;
   const short = endOfFirst(SHORT_DAYS, text, at);
   if (short !== undefined && AFTER_A_SHORT_DAY.test(text.slice(short, short + DATE_REACH))) {
     return short;
   }
-  return endOfFirst(saidBefore(text, at), text, at);
+  return AFTER_A_YEAR_WORD.test(before) ? endOfFirst(YEAR_ALONE, text, at) : undefined;
 }

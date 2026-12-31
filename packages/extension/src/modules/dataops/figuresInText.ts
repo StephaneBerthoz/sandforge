@@ -55,7 +55,11 @@ function figuresOfARun(
   /** The digits of a phone that may have begun, not whole yet. */
   let ofAPhone = 0;
   while (at < end) {
-    const day = dateAt(text, at, { isFirst, isAfterADay });
+    // "0151 20861212": digits run together past the first groups of a phone are no day.
+    const isOfAPhone = ofAPhone > 0 && /^\d{8}(?!\d)/.test(text.slice(at, at + 9));
+    const day: number | undefined = isOfAPhone
+      ? undefined
+      : dateAt(text, at, { isFirst, isAfterADay });
     const last =
       day ??
       (isFirst ? endOfFirst([REFERENCE], text, at) : undefined) ??

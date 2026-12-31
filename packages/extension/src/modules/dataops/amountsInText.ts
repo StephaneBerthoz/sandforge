@@ -124,9 +124,13 @@ const IN_SPACES = /[1-9]\d{0,2}(?: \d{3}){1,6}(?!\d)/uy;
 const IN_DOTS = /[1-9]\d{0,2}(?:\.\d{3}){2,6}(?!\.?\d)/uy;
 const WHOLE = /[1-9]\d*(?!\.?\d)/uy;
 
-/** The cents of an amount in thousands: with a point after spaces alone, "12.500.00" is none. */
+/**
+ * The cents of an amount in thousands: with a point after spaces alone,
+ * "12.500.00" is none, and where its digits end, as "31 612.345.678", a day and
+ * a phone, do not.
+ */
 const CENTS_AFTER_DOTS = /^,\d{1,2}(?!\d)/;
-const CENTS_AFTER_SPACES = /^(?:,\d{1,2}|\.\d{1,3})(?!\d)/;
+const CENTS_AFTER_SPACES = /^(?:,\d{1,2}|\.\d{1,3})(?![.-]?\d)/;
 
 /** Round to a thousand, as no phone ends: "10 000 000", "250 000 000", and neither "612 345 000" nor "2125500000". */
 const ROUND =

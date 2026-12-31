@@ -41,8 +41,45 @@ describe('dateAt', () => {
     '31.12.26.10',
     '2023 2024 555',
     '12.34-56.78',
+    '09.12-17.30-45',
+    '2026 06 12 34 56 78',
   ])('reads none at the start of %s', (text) => {
     expect(read(text)).toBeUndefined();
+  });
+
+  it.each([
+    ['14-30-05 done', '14-30-05'],
+    ['14-30 done', '14-30'],
+    ['14 30 05', '14 30 05'],
+    ['14.30.05.123', '14.30.05.123'],
+    ['14.30.15.456', '14.30.15.456'],
+  ])('reads the hour of %s after a day', (text, hour) => {
+    expect(read(text, '2026-12-31 ', { isFirst: true, isAfterADay: true })).toBe(hour);
+  });
+
+  it.each([
+    '06-12-34-56-78',
+    '06-12-34 56 78',
+    '20-12-34-56',
+    '20-12 34-56',
+    '06 12 34 56 78',
+    '06 12 34-56-78',
+    '06.12.34.56.78',
+    '06.12 34 56 78',
+    '06.12-34-56-78',
+    '01-23.45.67.89',
+    '12.34.56.78',
+    '10.15.30.123',
+  ])('reads none in the phone or the address %s after a day', (text) => {
+    expect(read(text, '2026-12-31 ', { isFirst: true, isAfterADay: true })).toBeUndefined();
+  });
+
+  it('reads the year of a day alone before a phone in pairs, and a day and its hour in pairs', () => {
+    expect(read('2026 06 12 34 56 78', '31/12/')).toBe('2026');
+    expect(read('2026 06 12 34 56 78', '31 d\u00e9cembre ')).toBe('2026');
+    expect(read('2026 06 12 34 56 78', 'in ')).toBe('2026');
+    expect(read('2026 06 12 14 30 05')).toBe('2026 06 12');
+    expect(read('2026 06 12 14 30')).toBe('2026 06 12');
   });
 
   it('reads what a slash, a colon, a month or a word before it says', () => {
