@@ -126,10 +126,13 @@ const LIST_STEP = 5;
 /** The words of a tax or of a register, just before a company's number: "TVA", "KBO nr". */
 const REGISTER_BEFORE = new RegExp(
   String.raw`(?<!\p{L})(?:vat|tva|btw|mwst|ust|partita iva|p\. ?iva|iva|tax|bce|kbo|kvk|abn|acn|rsin|siren|siret|cif|nif|nipc|` +
-    String.raw`cnpj|cuit|rut|ruc|nit|ein|nip|regon|krs|org\.? ?nr|orgnr|cvr|uen|crn|company (?:id|registration))(?!\p{L})` +
+    String.raw`cnpj|cuit|rut|ruc|nit|nip|regon|krs|org\.? ?nr|orgnr|cvr|uen|crn|company (?:id|registration))(?!\p{L})` +
     String.raw`[\s.:#-]*(?:${NUMBER_WORD}(?!\p{L}))?[\s.:#-]*(?:be)?[\s.:#-]*$`,
   'iu',
 );
+
+/** The same of the United States, an article in German but for its capitals: "Ein 06 12 34 56 78". */
+const EIN_BEFORE = /(?<!\p{L})EIN(?!\p{L})[\s.:#-]*(?:[Nn]umber|[Nn]o|[Nn]r)?[\s.:#-]*$/u;
 
 /** The groups of a company's number in Belgium, and the words before it that are no register's. */
 const BELGIAN_COMPANY = /^0\d{3}[ .]\d{3}[ .]\d{3}$/;
@@ -147,7 +150,7 @@ const LETTERS_OF_A_CODE = /(?:(?<![\p{L}\p{N}])\p{Lu}{3,8}[-_/]|#)$/u;
  * after its word or its letters, "Order 4500-123456", or a company's. One that starts with a
  * zero or a bracket, or that is in the groups of a national layout, is read as
  * a phone all the same, and so is one that ends with such a phone, "Order 45
- * 0612345678".
+ * 0612345678", "#12 612 345 678".
  *
  * @param before - What stands just before it, its last {@link CODE_REACH} characters at least.
  */
@@ -160,7 +163,7 @@ export function isSaidNoPhone(written: string, before: string): boolean {
     const digits = rest.replace(/\D/g, '').length;
     if (digits < 8) return true;
     if (rest.startsWith('0') || nationalPhonesIn(rest).length > 0) return false;
-    if (at > 0 && /^\d{9,}/.test(rest)) return false;
+    if (at > 0 && /^(?:\d{9,}|[5-9]\d{2} \d{3} \d{3}$)/.test(rest)) return false;
   }
   return true;
 }
@@ -177,7 +180,7 @@ function nextGroup(written: string, at: number): number {
  * check the others. A mobile's do once in a hundred.
  */
 function isCompanyNumber(written: string, before: string): boolean {
-  if (REGISTER_BEFORE.test(before)) return true;
+  if (REGISTER_BEFORE.test(before) || EIN_BEFORE.test(before)) return true;
   if (!BELGIAN_COMPANY.test(written)) return false;
   if (BELGIAN_COMPANY_BEFORE.test(before)) return true;
   const digits = written.replace(/\D/g, '');
@@ -386,6 +389,10 @@ function withItsExtension(text: string, number: NationalPhone): NationalPhone {
   return { ...number, end: number.end + extension.length };
 }
 
+/** The five pairs of a French number right after the letters that say a phone, "T06.12.34.56.78". */
+const PAIRS_AFTER_LETTERS =
+  /(?<=(?<![\p{L}\p{N}])\p{L}{1,4})0[1-9]([ .-])\d{2}(?:\1\d{2}){3}(?![\p{L}\p{N}]|[ .-]\d)/gu;
+
 /** The label a text stands after: "caller id: ". */
 const A_LABEL_ENDS = /[^\n:]{1,60}: $/;
 
@@ -431,6 +438,11 @@ export function phonesSaidIn(text: string, before: () => string = () => ''): Nat
       text.slice(Math.max(0, keyAt - BEFORE_ITS_KEY), keyAt),
     );
     if (isOne) numbers.push({ start, end, digits });
+  }
+  for (const { 0: written, index } of matchesIn(text, PAIRS_AFTER_LETTERS)) {
+    if (isList(written.split(/\D/).map(Number))) continue;
+    const digits = written.replace(/\D/g, '');
+    numbers.push({ start: index, end: index + written.length, digits });
   }
   for (const { 0: written, index } of matchesIn(text, WITH_ITS_EXTENSION)) {
     const digits = written.replace(/\D/g, '');

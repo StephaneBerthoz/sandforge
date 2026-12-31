@@ -155,6 +155,31 @@ export const TEXTS_THAT_GO: Readonly<Record<string, readonly TextThatGoes[]>> = 
       'caller_id=2125550147',
     ].map((says) => goes(says, says.replace(/\d{9,}/, '{phone}'))),
   ],
+  // One line names no number by such a word, and leaves ten digits in a row.
+  'a phone beside a word of an error, of a time or of a version': [
+    ...[
+      'Customer returned 2125550147 yesterday',
+      'Call returned 2125550147',
+      'SMS error: 33612345678 unreachable',
+      'Erreur 33612345678 injoignable',
+      'Exception: 2125550147 is not in service',
+      'Contact: -2125550147',
+      'SMS error: -33612345678',
+      'Hotline (-2125550147)',
+      'R\u00fcckruf unter 1512345678',
+      'Bitte 1512345678 anrufen',
+      'Client 1512345678 malade',
+      'Reach him at 1512345678',
+      '#12 612 345 678 called',
+    ].map((says) => goes(says, says, says.replace(/\d[\d ]+\d/, '{phone}'))),
+    ...['Office 212.555.0147', 'Version 212.555.0147', 'Ein 06 12 34 56 78'].map((says) =>
+      goes(says, says.replace(/\d.*/, '{phone}')),
+    ),
+    goes('T06.12.34.56.78', 'T{phone}'),
+    goes('Portable M06-12-34-56-78', 'Portable M{phone}'),
+    goes('Teams 44.20.7946.0958', 'Teams 44.20.7946.0958', 'Teams {phone}'),
+    goes('33.0.6.12.34.56.78', '33.0.6.12.34.56.78', '{phone}'),
+  ],
   // The groups of a phone in no layout the short texts read stay there.
   'a phone in the groups of an amount, or beside one': [
     goes('Call 612 345 678 today', 'Call 612 345 678 today', 'Call {phone} today'),
@@ -365,8 +390,13 @@ export const TEXTS_LEFT: Readonly<Record<string, readonly string[]>> = {
     'created=1767225600000&id=7004512345',
     'HRESULT: -2147024891',
     'Error code 2147942405, error -2147217900',
+    'errno 2147942405, SQLCODE=-1234567890, exit code -1073741819',
+    "Code d'erreur : 2147942405, returned -2147024891, 0x80070005 (-2147024891)",
     'memory 1073741824 bytes',
     'Token issued at 1767225600, timestamp 1760123456789',
+    'created=1767225600, expires 1767225600, since 1767225600',
+    '<ts>1767225600</ts>, "expiresAt":"1767225600"',
+    '1767225600 INFO main started',
     '<svg viewBox="0 0 1200 1200"><path d="M10 10 L1200.5 1200.5 C 1 2 3 4 5 6 7 8"/></svg>',
     '<polygon points="100 200 300 400 500 600"/>',
   ],
@@ -384,6 +414,7 @@ export const TEXTS_LEFT: Readonly<Record<string, readonly string[]>> = {
     'x=12.345678, y=98.765432, 99.99999999%',
     'Release version 12.0.4567.1234, v12.0.4567.1234',
     'Outlook 16.0.17126.20132, build 2010.3050.77',
+    'Chrome/120.5.6099.2168, Windows 10.0.19045.3803, driver 31.0.15.4601',
     '1.3.6.1.4.1.311.21.8',
   ],
   'that hold the identifier a machine gives': [

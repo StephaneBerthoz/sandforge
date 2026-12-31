@@ -85,7 +85,9 @@ describe('machineNumberAt', () => {
   };
 
   it.each([
-    ['1767225600', ''],
+    ['1767225600', 'Token issued at '],
+    ['1767225600', '{"expires":"'],
+    ['1767225600', 'last_seen='],
     ['1767225600000', ''],
     ['1760123456789', 'timestamp '],
     ['1760123456789', '{"createdAt":"'],
@@ -94,7 +96,11 @@ describe('machineNumberAt', () => {
     ['2147024891', 'HRESULT: -'],
     ['2147217900', 'error -'],
     ['2147942405', 'Error code '],
-    ['1234567890', '(-'],
+    ['2147024891', 'returned -'],
+    ['2147024891', 'failed: 0x80070005 (-'],
+    ['2147942405', "Code d'erreur : "],
+    ['2147942405', 'errno '],
+    ['1234567890', 'SQLCODE = -'],
     ['7004512345', '{"orderId":"'],
     ['7004512345', 'order_id='],
   ])('reads %s after "%s"', (number, before) => {
@@ -104,6 +110,15 @@ describe('machineNumberAt', () => {
   it.each([
     ['1850578006084', ''],
     ['1512345678', 'Appeler '],
+    ['1512345678', ''],
+    ['1512345678', 'R\u00fcckruf angelegt, created '],
+    ['1512345678', 'Reach him at '],
+    ['2125550147', 'Customer returned '],
+    ['33612345678', 'Erreur '],
+    ['2125550147', 'Exception: '],
+    ['2125550147', 'Contact: -'],
+    ['33612345678', 'SMS error: -'],
+    ['1234567890', '(-'],
     ['0612345678', 'Error '],
     ['7004512345', '{"value":"'],
     ['4111111111111111', '{"orderId":"'],
@@ -111,6 +126,14 @@ describe('machineNumberAt', () => {
     ['1767-22560000', ''],
   ])('reads none in %s after "%s"', (number, before) => {
     expect(read(number, before)).toBeUndefined();
+  });
+});
+
+describe('machineNumberAt, of a line of a log', () => {
+  it('reads the time it starts with before the level of its message', () => {
+    const line = '1767225600 INFO main started';
+    expect(machineNumberAt(line, 0, '')).toBe(10);
+    expect(machineNumberAt('1512345678 Ingrid', 0, '')).toBeUndefined();
   });
 });
 

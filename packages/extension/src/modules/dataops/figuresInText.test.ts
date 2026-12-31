@@ -26,7 +26,7 @@ describe('figuresIn', () => {
 
   it('tells the numbers of a machine', () => {
     expect(read('{"id":7004512345,"at":1767225600000}')).toEqual(['7004512345', '1767225600000']);
-    expect(read('1767225600 1767225700')).toEqual(['1767225600', '1767225700']);
+    expect(read('created 1767225600, 1767225600000')).toEqual(['1767225600', '1767225600000']);
     expect(read('49 1512345678')).toEqual([]);
     expect(read('{"ref":4111111111111111}')).toEqual([]);
   });

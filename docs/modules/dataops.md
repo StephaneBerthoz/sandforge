@@ -1439,17 +1439,23 @@ mask:
     digits, `48.856614, 2.352222`, `8.34615917`, `0.1 0.2 0.3`; with a comma,
     two side by side or one after its word, `48,8566140 2,3522219`, `Latitude
     48,8566140123`; and a version, after its word or by a group that is a zero
-    alone, `version 12.10.4567.1234`, `16.0.17126.20132`
+    alone, `version 12.10.4567.1234`, `16.0.17126.20132`, but for the groups of
+    a phone, `Office 212.555.0147`, `T06.12.34.56.78`
   - a code in groups after its word or its letters, `Order 4500-123456`,
     `Invoice 2026-000123`, `SAP-4500-123456`, but for one in the groups of a
     phone of a country, `Order 212-555-0123`; and a company's number after its
     word, `SIREN 732 829 320`, `TVA BE 0412.345.678`
   - what a machine writes: a value of a JSON body with no quotes,
     `{"id":7004512345}`, and one whose key or element names a code,
-    `"orderId":"7004512345"`, `<OrderId>`; a time counted since 1970,
-    `1767225600`, `1767225600000`, but where a word before it says someone is
-    called; the code of an error, `HRESULT: -2147024891`, `Error code
-    2147942405`; and the figures of a drawing, `viewBox="0 0 1200 1200"`, the
+    `"orderId":"7004512345"`, `<OrderId>`; a time counted since 1970, in
+    milliseconds, `1767225600000`, and in seconds where a word, its key or the
+    level of a log's message beside it says so, `issued at 1767225600`,
+    `created=1767225600`, `1767225600 INFO`: ten digits that start with 1 are a
+    German mobile as often, and go with none of these; the code of an error,
+    after a word for one, `Error code 2147942405`, `errno`, or under zero after
+    a word that says an error, `HRESULT: -2147024891`, `returned -2147024891`,
+    where `Call returned 2125550147` and `SMS error: 33612345678` go; and the
+    figures of a drawing, `viewBox="0 0 1200 1200"`, the
     `d` of a path. A JSON value that is someone's, by its key, by the digits of a
     card or as the record's own phone, becomes a number too, and the body
     still parses: `{"ssn":0}`, `{"phone":33639981234}`. A key says so where it

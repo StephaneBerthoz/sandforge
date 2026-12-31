@@ -100,19 +100,37 @@ function labelAtTheEnd(before: string): string | undefined {
 /** What says that a machine counts a time: any word of a key, or the last ones before a number in a sentence. */
 const TIME_IN_A_KEY =
   /time|date|stamp|created|modified|updated|changed|expir|epoch|(?<!\p{L})(?:ts|t|at|on|exp|iat|nbf|since|start(?:ed)?|end(?:ed)?|from|to|until|last|unix|m?s|fecha|heure|zeit)(?!\p{L})/iu;
-const TIME_BEFORE =
-  /(?<!\p{L})(?:time ?stamps?|epoch|unix(?: time)?|ts|millis(?:econds)?|horodatage|zeitstempel)(?!\p{L})[^\p{L}\p{N}]{0,6}$/iu;
+const TIME_BEFORE = new RegExp(
+  String.raw`(?<!\p{L})(?:time ?stamps?|epoch|unix(?: time)?|ts|millis(?:econds)?|horodatage|zeitstempel|exp|iat|nbf|since|` +
+    String.raw`(?:issued|expir(?:es?|ed|y|ation|ing)|created|updated|modified|changed|started|ended|logged|refreshed|synced)` +
+    String.raw`(?: (?:at|on|since|time|date))?)(?!\p{L})[^\p{L}\p{N}]{0,6}$`,
+  'iu',
+);
 
-/** The words of an error, before its code. */
-const ERROR_BEFORE =
-  /(?<!\p{L})(?:errors?|erreurs?|fehler(?:code)?|errore?|erro|err|errno|hresult|exit|exception|returned|sqlcode|rc|\u30a8\u30e9\u30fc)(?!\p{L})[^\p{L}\p{N}]{0,6}(?:(?:code|id|no|nr|num|number)(?!\p{L})[^\p{L}\p{N}]{0,4})?$/iu;
+/** What says an error, or what a program ended on, and what names its code: "Code d'erreur : ", "errno ". */
+const ERROR = String.raw`(?:errors?|erreurs?|fehler|errore?|erro|err)`;
+const ERROR_CODE_BEFORE = new RegExp(
+  String.raw`(?<!\p{L})(?:(?:${ERROR}|exit|return|status|result|reason|response)[ _-]?codes?|fehlercode|codes? (?:d['\u2019]? ?|di |de |do )?${ERROR}|` +
+    String.raw`c[o\u00f3]digo de ${ERROR}|codice(?: di)? ${ERROR}|hresult|errno|sqlcode|ntstatus|\u30a8\u30e9\u30fc\u30b3\u30fc\u30c9)(?!\p{L})[^\p{L}\p{N}]{0,6}$`,
+  'iu',
+);
+/** The same before a number under zero, where fewer words say so: "error -", "returned -", "0x80070005 (-". */
+const UNDER_ZERO = new RegExp(
+  String.raw`(?:(?<!\p{L})(?:${ERROR}|exit(?:ed with)?|exception|return(?:ed|s)?|failed(?: with)?|status|result|rc|hr)(?!\p{L})|` +
+    String.raw`0x[\da-f]{8})[^\p{L}\p{N}]{0,6}-$`,
+  'iu',
+);
+/** The lowest number of 32 bits, as an error's code is one: 2147483648 under zero. */
+const LOWEST = 2_147_483_648;
 
-/** A number under zero: "(-1234567890)", "= -2147024891". */
-const UNDER_ZERO = /(?:^|[:=([,]\s?)-$/;
-
-/** Someone called: "Contact 1512345678" is a phone's. */
+/** Someone called, within a word too: "R\u00fcckruf", "Contact". */
 const SOMEONE_CALLED =
-  /appel|joindre|joignable|contact|compos|(?<!\p{L})(?:t[e\u00e9]l|call|phone|dial|ring|ruf|llam|sms|whatsapp|fax|mobile|portable)/iu;
+  /appel|joindre|joignable|[ck]onta[ck]t|compos|anruf|ruf(?!\p{Ll})|t[e\u00e9]l[e\u00e9]|phone|handy|mobil|portable|sms|whatsapp|num(?:m?er|[e\u00e9]ro)|(?<!\p{L})(?:t[e\u00e9]l|call|dial|ring|llam|fax|reach)/iu;
+
+/** What comes after the time a line of a log starts with: the level of its message. */
+const STARTS_A_LINE = /(?:^|\n)[ \t]*[[(]?$/;
+const A_LEVEL =
+  /^[\])]?[ \t:|,-]{1,4}[[(]?(?:TRACE|DEBUG|INFO|NOTICE|WARN(?:ING)?|ERROR|FATAL|SEVERE|CRITICAL)(?!\p{L})/u;
 
 /** Digits in a row, none of them a sign apart. */
 const IN_A_ROW = /[1-9]\d{7,}(?![.-]?\d)/uy;
@@ -136,10 +154,15 @@ export function machineNumberAt(text: string, at: number, before: string): numbe
   const digits = IN_A_ROW.exec(text)?.[0];
   if (digits === undefined) return undefined;
   const end = at + digits.length;
-  if (UNDER_ZERO.test(before) || ERROR_BEFORE.test(before)) return end;
+  if (ERROR_CODE_BEFORE.test(before.replace(/-$/, ''))) return end;
+  if (UNDER_ZERO.test(before) && Number(digits) <= LOWEST) return end;
   const label = labelAtTheEnd(before.replace(/-$/, ''));
   const saysATime = TIME_BEFORE.test(before) || (label !== undefined && TIME_IN_A_KEY.test(label));
-  if (SECONDS.test(digits)) return SOMEONE_CALLED.test(before) ? undefined : end;
+  // Ten digits that start with 1 are a mobile of Germany as often.
+  if (SECONDS.test(digits)) {
+    const isInALog = STARTS_A_LINE.test(before) && A_LEVEL.test(text.slice(end, end + 24));
+    return (saysATime || isInALog) && !SOMEONE_CALLED.test(before) ? end : undefined;
+  }
   if (MILLISECONDS.test(digits) && (saysATime || !HAS_A_MONTH.test(digits))) return end;
   if (FINER.test(digits) && (saysATime || digits.endsWith('000'))) return end;
   return label !== undefined && namesACode(label) && !provesItself(digits) ? end : undefined;
